@@ -1,0 +1,77 @@
+/* Task page: header, conversation, dock. Also tunes the shared transcript to Mate's look. */
+
+.mt-task-page { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
+
+.mt-task-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--topbar-bg);
+}
+.mt-task-titlebox { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; }
+.mt-task-name { margin: 0; overflow: hidden; color: var(--text-strong); font-size: 14.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.mt-task-tools { display: flex; flex: none; align-items: center; gap: 2px; }
+
+.mt-state { display: inline-flex; flex: none; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 11px; font-size: 12px; font-weight: 500; }
+.mt-state.run { background: var(--accent-bg); color: var(--accent-text); }
+.mt-state.warn { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); }
+
+.mt-thread { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.mt-thread-inner { min-height: 100%; max-width: 800px; margin: 0 auto; padding: 22px 24px 28px; }
+.mt-loading { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 80px 0; color: var(--text-dim); }
+
+.mt-dock { position: relative; flex: none; width: 100%; max-width: 800px; margin: 0 auto; padding: 0 24px 10px; }
+.mt-dock .mt-fineprint { margin-top: 8px; }
+
+.mt-to-bottom {
+  position: absolute;
+  top: -46px;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  transform: translateX(-50%);
+  border: 1px solid var(--border2);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-md);
+}
+.mt-to-bottom:hover { background: var(--surface-hover); }
+
+.mt-pending {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--warning) 12%, var(--surface));
+  color: var(--text);
+  font-size: 13px;
+}
+.mt-pending svg { flex: none; color: var(--warning); }
+.mt-pending button { margin-left: auto; border: 0; background: none; color: var(--accent-text); font-size: 13px; font-weight: 600; }
+
+.mt-runline { display: flex; align-items: center; gap: 8px; margin: 0 4px 8px; min-width: 0; color: var(--text-dim); font-size: 12.5px; }
+.mt-runline-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse 1.4s ease-in-out infinite; }
+.mt-runline-step { flex: none; max-width: 60%; overflow: hidden; color: var(--text); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.mt-runline-sep { flex: none; color: var(--text-3); }
+.mt-runline-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The shared transcript was laid out for a wider, IDE-sized column: trim its own side padding,
+   and give the user's bubble Mate's neutral colour instead of the accent tint. */
+.mt-thread .msg-row { padding-left: 0; padding-right: 0; }
+.mt-thread .msg-row.user .msg-bubble {
+  border-color: var(--user-bubble-border);
+  background: var(--user-bubble-bg);
+  color: var(--user-bubble-text);
+  box-shadow: none;
+}
+.mt-thread .msg-main-content { line-height: 1.7; }

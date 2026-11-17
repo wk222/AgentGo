@@ -5,6 +5,7 @@ import { wailsCall } from '../../shared/wails'
 import { notify, confirmDialog } from '../../shared/ui/notify'
 import { useChatContext } from './chatContext'
 import { useTurnRollback } from './useTurnRollback'
+import { useToolNamer } from './toolDisplay'
 import ReasoningBubble from './ReasoningBubble'
 import ToolCallBubble from './ToolCallBubble'
 import AUICard from './AUICard'
@@ -249,6 +250,7 @@ export default defineComponent({
     // 之前这里自己调 useChat()，「撤销未接受改动」拿到空会话 id、什么也不做。
     const chat = useChatContext()
     const rollback = useTurnRollback(chat)
+    const nameOf = useToolNamer()
     const expandedExploreKeys = ref<Record<string, boolean>>({})
     const expandedSubagentKeys = ref<Record<string, boolean>>({})
     const questionInput = ref<Record<string, string>>({})
@@ -334,7 +336,7 @@ export default defineComponent({
                           <span class="flowchat-explore-title">{summary.title}</span>
                           <div class="flowchat-explore-badges">
                             {summary.toolBadges.map(b => (
-                              <span key={b} class="flowchat-explore-badge">{b}</span>
+                              <span key={b} class="flowchat-explore-badge" title={b}>{nameOf(b)}</span>
                             ))}
                           </div>
                         </div>
@@ -398,12 +400,13 @@ export default defineComponent({
 
                 // 已处理的审批折叠为单行紧凑胶囊，不再保留大块黄框与禁用按钮
                 if (msg.resolved) {
+                  const refused = msg.status === 'rejected'
                   return (
                     <div key={seg.key} class="msg-row assistant tool-call-row" data-msg-idx={index}>
-                      <div class="flowchat-approval-resolved">
-                        <span class="flowchat-approval-resolved-icon">✓</span>
-                        <span class="flowchat-approval-resolved-label">{isArmor ? '已回答' : '已确认执行'}</span>
-                        {msg.toolName && <code class="flowchat-approval-tool">{msg.toolName}</code>}
+                      <div class={['flowchat-approval-resolved', refused && 'rejected']}>
+                        <span class="flowchat-approval-resolved-icon">{refused ? '✕' : '✓'}</span>
+                        <span class="flowchat-approval-resolved-label">{isArmor ? '已回答' : refused ? '已拒绝' : '已确认执行'}</span>
+                        {msg.toolName && <code class="flowchat-approval-tool" title={msg.toolName}>{nameOf(msg.toolName)}</code>}
                         <span class="flowchat-approval-resolved-desc">{msg.content || '命令审批已完成'}</span>
                       </div>
                     </div>
@@ -419,7 +422,7 @@ export default defineComponent({
                           <span>{isArmor ? '是否开始越狱' : '等待确认执行'}</span>
                         </div>
                         {msg.toolName && !isArmor && (
-                          <code class="flowchat-approval-tool">{msg.toolName}</code>
+                          <code class="flowchat-approval-tool" title={msg.toolName}>{nameOf(msg.toolName)}</code>
                         )}
                       </div>
                       <div class="msg-approval-prompt">{msg.content || '需要您的批准才能继续'}</div>

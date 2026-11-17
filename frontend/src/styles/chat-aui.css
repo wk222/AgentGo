@@ -384,6 +384,10 @@
   font-weight: 700;
   flex-shrink: 0;
 }
+.flowchat-approval-resolved.rejected .flowchat-approval-resolved-icon {
+  background: color-mix(in srgb, var(--error) 14%, transparent);
+  color: var(--error);
+}
 .flowchat-approval-resolved-label {
   font-weight: 600;
   color: var(--text);

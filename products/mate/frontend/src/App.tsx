@@ -1,0 +1,156 @@
+// Mate's window: sidebar | home or task page or settings | details panel.
+//
+// The engine side is the shared chat store (useChat) and the ChatContext the shared transcript
+// reads, wired the same way AgentGo's own shell does it, minus the IDE parts.
+import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
+import UiHost from '@agentgo/shared/ui/UiHost'
+import { notify } from '@agentgo/shared/ui/notify'
+import { wailsCall } from '@agentgo/shared/wails'
+import { provideChatContext } from '@agentgo/features/chat/chatContext'
+import { provideToolNamer } from '@agentgo/features/chat/toolDisplay'
+import { useChat } from '@agentgo/stores/useChat'
+import { useLlmSettings } from '@agentgo/stores/useLlmSettings'
+import { useRunningWork } from '@agentgo/stores/useRunningWork'
+import { useSessionMode } from '@agentgo/stores/useSessionMode'
+import { useWorkspace } from '@agentgo/stores/useWorkspace'
+import { toolLabel } from './models/progressModel'
+import { hasConversation } from './models/transcript'
+import { provideChat, useTaskActions } from './state/mateChat'
+import { panelTabs, useMate } from './state/useMate'
+import { useFileDrop } from './state/useFileDrop'
+import { usePermission } from './state/usePermission'
+import HomeView from './components/HomeView'
+import RightPanel from './components/RightPanel'
+import SettingsView from './components/SettingsView'
+import Sidebar from './components/Sidebar'
+import TaskView from './components/TaskView'
+
+export default defineComponent({
+  name: 'MateApp',
+  setup() {
+    const chat = useChat()
+    const mode = useSessionMode()
+    const llm = useLlmSettings()
+    const ws = useWorkspace()
+    const running = useRunningWork()
+    const perm = usePermission()
+    const mate = useMate()
+    const drop = useFileDrop()
+    const actions = useTaskActions(chat)
+    const { ui } = mate
+
+    provideChat(chat)
+    // Tool cards say "读取文件", not "read_file".
+    provideToolNamer(toolLabel)
+
+    // Every task starts under change protection, so what the agent edits in the working folder can be
+    // kept or undone from the panel. Failing to start it does not stop the conversation, only says so.
+    const beginReview = async (sessionID: string) => {
+      try {
+        const review = await wailsCall('BeginWorkspaceReview', sessionID)
+        if (review?.success === false || review?.error) {
+          notify.warning(`没能开启修改保护，这次仍可对话，但文件修改不能一键撤销：${review?.error || '未知原因'}`)
+        }
+      } catch (e) {
+        notify.warning(`没能开启修改保护，这次仍可对话，但文件修改不能一键撤销：${(e as Error)?.message || e}`)
+      }
+    }
+    const send = (text: string, images?: string[]) => chat.sendMessage(text, images, beginReview)
+
+    provideChatContext({
+      messages: chat.messages,
+      sessionId: chat.sessionId,
+      sessions: chat.sessions,
+      sessionLoading: chat.sessionLoading,
+      sending: chat.sending,
+      forking: chat.forking,
+      awaitingInteract: chat.awaitingInteract,
+      runStatusLine: chat.runStatusLine,
+      chatPaneKey: chat.chatPaneKey,
+      contextOpen: false,
+      formInputs: chat.formInputs,
+      modeProfile: mode.profile,
+      modeCanvas: mode.canvas,
+      modeSaving: mode.saving,
+      send,
+      stop: chat.stopGeneration,
+      toggleContext: () => {},
+      reload: chat.reloadCurrentSession,
+      newChat: actions.startNew,
+      clearChat: chat.clearSession,
+      forkChat: actions.fork,
+      selectSession: id => { void actions.open(id) },
+      deleteSession: id => { void chat.deleteSession(id) },
+      approve: (id, note, overrideArgs, remember) => { void chat.handleApprove(id, note, overrideArgs, remember) },
+      reject: (id, note) => { void chat.handleReject(id, note) },
+      steer: text => chat.steerSession(text),
+      submitAUI: (msg, val, idx) => { void chat.submitAUIForm(msg, val, idx) },
+      submitAUIAction: (msg, val, idx) => { void chat.submitAUIAction(msg, val, idx) },
+      submitQuestion: (msg, answer, idx) => { void chat.submitQuestion(msg, answer, idx) },
+      setFormInput: (key, field, val) => {
+        chat.formInputs.value[key] = { ...(chat.formInputs.value[key] || {}), [field]: val }
+      },
+      changeMode: (p, c) => { void mode.change(chat.sessionId.value, p, c) },
+    })
+
+    // The open task's mode follows it; with no task open the shown mode is the default for the next one.
+    watch(chat.sessionId, id => { void mode.load(id) })
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
+      const k = e.key.toLowerCase()
+      if (k === 'n') { e.preventDefault(); actions.startNew() }
+      else if (k === 'b') { e.preventDefault(); mate.toggleSidebar() }
+      else if (k === 'j') { e.preventDefault(); mate.togglePanel() }
+      else if (k === ',') { e.preventDefault(); mate.openSettings() }
+      else if (k === 'k') {
+        e.preventDefault()
+        ui.sidebarOpen = true
+        void nextTick(() => document.querySelector<HTMLInputElement>('.mt-search input')?.focus())
+      }
+    }
+
+    onMounted(async () => {
+      window.addEventListener('keydown', onKey)
+      running.start()
+      // In parallel; one failing only affects itself.
+      const settings = Promise.allSettled([ws.refresh(), llm.load(), perm.load()])
+      try {
+        await chat.setupWailsEvents()
+        await chat.loadSessions()
+        await mode.load(chat.sessionId.value)
+        await settings
+      } finally {
+        ui.booted = true
+      }
+      // `?demo=done|run|ask` shows a made-up conversation; the import is dropped from production builds.
+      if (import.meta.env.DEV) void import('./dev/demo').then(m => m.installDemo(chat))
+    })
+
+    onBeforeUnmount(() => {
+      window.removeEventListener('keydown', onKey)
+      running.stop()
+      chat.cleanup()
+    })
+
+    // The home screen stands in for an empty conversation.
+    const isHome = computed(() => !hasConversation(chat.messages.value, chat.sessionLoading.value))
+    const showPanel = computed(() => ui.panelOpen && ui.page === 'main' && !isHome.value && panelTabs.length > 0)
+
+    return () => (
+      <div class={['mt-root', ui.sidebarOpen && 'with-sidebar', showPanel.value && 'with-panel']}>
+        <UiHost />
+        {ui.sidebarOpen && <Sidebar />}
+        <main class="mt-main" data-file-drop-target="chat" {...drop.handlers}>
+          {ui.page === 'settings' ? <SettingsView /> : isHome.value ? <HomeView /> : <TaskView />}
+          {drop.dragging.value && ui.page === 'main' && (
+            <div class="mt-drop" aria-hidden="true">
+              <div class="mt-drop-card">松开鼠标，把文件交给我</div>
+            </div>
+          )}
+        </main>
+        {showPanel.value && <RightPanel />}
+      </div>
+    )
+  },
+})

@@ -86,6 +86,10 @@ export const SettingsPanel = defineComponent({
     onModeChange: { type: Function as PropType<(profile: string, canvas: string) => void>, required: true },
     onSaved: { type: Function as PropType<() => void>, default: undefined },
     onClose: { type: Function as PropType<() => void>, default: undefined },
+    // The name at the foot of the navigation; a product built on this page shows its own.
+    brandName: { type: String, default: 'AgentGo' },
+    brandTagline: { type: String, default: '你的工作空间，由你定义' },
+    brandMark: { type: String, default: 'a' },
   },
   setup(props) {
     const section = ref<'account' | 'models' | 'agent' | 'appearance' | 'usage' | 'advanced'>(PrivateAccountCard ? 'account' : 'models')
@@ -280,7 +284,7 @@ export const SettingsPanel = defineComponent({
     return () => <div class={['panel-wrap settings-page', props.theme === 'dark' ? 'settings-is-dark' : '']}>
       <header class="settings-topbar"><div class="settings-title"><Settings2 size={19} /><span>设置</span><span class="settings-topbar-divider" />偏好与连接</div>{props.onClose && <button class="settings-quiet" onClick={props.onClose}><ArrowLeft size={14} />返回工作区</button>}</header>
       <div class="settings-shell">
-        <aside class="settings-navigation"><div class="settings-nav-caption">工作空间偏好</div><nav aria-label="设置分类">{navigation.map(item => <button key={item.id} class={['settings-nav-item', section.value === item.id ? 'active' : '']} aria-current={section.value === item.id ? 'page' : undefined} onClick={() => { section.value = item.id; status.value = null }}><item.icon size={17} strokeWidth={1.7} /><span><strong>{item.label}</strong><small>{item.detail}</small></span>{section.value === item.id && <span class="settings-nav-dot" />}</button>)}</nav><div class="settings-nav-footer"><span class="settings-app-monogram">a</span><div><strong>AgentGo</strong><small>你的工作空间，由你定义</small></div></div></aside>
+        <aside class="settings-navigation"><div class="settings-nav-caption">工作空间偏好</div><nav aria-label="设置分类">{navigation.map(item => <button key={item.id} class={['settings-nav-item', section.value === item.id ? 'active' : '']} aria-current={section.value === item.id ? 'page' : undefined} onClick={() => { section.value = item.id; status.value = null }}><item.icon size={17} strokeWidth={1.7} /><span><strong>{item.label}</strong><small>{item.detail}</small></span>{section.value === item.id && <span class="settings-nav-dot" />}</button>)}</nav><div class="settings-nav-footer"><span class="settings-app-monogram">{props.brandMark}</span><div><strong>{props.brandName}</strong><small>{props.brandTagline}</small></div></div></aside>
         <main class="settings-main"><div class="settings-content">
           <div class="settings-heading"><div><div class="settings-breadcrumb">设置 / {navigation.find(n => n.id === section.value)?.label}</div><h2>{headings[section.value][0]}</h2><p>{headings[section.value][1]}</p></div><button class="settings-icon-button" title="刷新配置" aria-label="刷新配置" onClick={load}><RefreshCw size={16} /></button></div>
           <div class="settings-connection-summary"><span class={['settings-connection-icon', connection.value]}><PlugZap size={17} /></span><div><span>当前模型<span class="settings-provider-label">{providerName.value}</span></span><strong title={model.value}>{model.value || '尚未配置模型'}</strong></div><span class={['settings-health', connection.value]}><i />{connection.value === 'ok' ? '测试通过' : connection.value === 'error' ? '连接异常' : '待验证'}</span><button class="settings-text-action" disabled={testing.value || dirty.value || !model.value} onClick={testLLM}>{testing.value ? <LoaderCircle size={14} class="settings-spin" /> : <ArrowRight size={14} />}{testing.value ? '验证中' : '测试模型'}</button></div>

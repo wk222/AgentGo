@@ -1,0 +1,123 @@
+{
+  "codeName": "mate",
+  "productName": "Mate",
+  "tagline": "你的办公搭档",
+  "dataFolderName": "mate",
+  "window": { "title": "Mate", "width": 1360, "height": 880, "minWidth": 980, "minHeight": 640 },
+  "brand": { "accent": "#2f6bff", "mark": "M" },
+  "home": {
+    "greeting": "今天想让我做点什么？",
+    "placeholder": "描述你的任务，或把文件拖进来……",
+    "disclaimer": "内容由 AI 生成，重要信息请核对后再使用。"
+  },
+  "modes": [
+    { "id": "quick", "label": "快速", "hint": "步数少、响应快，适合简单问题和小改动", "profile": "assistant", "canvas": "focused" },
+    { "id": "standard", "label": "标准", "hint": "默认档位，适合大多数办公任务", "profile": "assistant", "canvas": "balanced" },
+    { "id": "deep", "label": "深入", "hint": "步数多，会拆成待办逐项推进，适合复杂的长任务", "profile": "assistant", "canvas": "deep" }
+  ],
+  "permissions": [
+    { "id": "strict", "label": "每次都问我", "hint": "改文件、执行命令前都先问你" },
+    { "id": "balanced", "label": "有风险再问", "hint": "按风险分级：低风险直接做，高风险先问你（默认）" },
+    { "id": "open", "label": "不再询问", "hint": "不再逐次确认，请只在可信环境使用" }
+  ],
+  "defaults": { "mode": "standard", "permission": "balanced", "scene": "office" },
+  "features": { "artifacts": true, "progress": true, "overview": true, "settings": true },
+  "scenes": [
+    {
+      "id": "office",
+      "label": "办公",
+      "title": "文档与汇报",
+      "subtitle": "纪要、周报、PPT、邮件，我来起草，你来定稿",
+      "cases": [
+        {
+          "id": "minutes", "icon": "FileText", "needs": "file",
+          "title": "整理会议纪要",
+          "desc": "从会议记录里提炼结论、待办和风险，输出 Word",
+          "prompt": "请把我提供的会议记录整理成会议纪要，包含：会议结论、待办事项（负责人与截止时间）、需要关注的风险。最后生成 Word 文档交付给我。"
+        },
+        {
+          "id": "weekly", "icon": "NotebookPen", "needs": "",
+          "title": "写一份周报",
+          "desc": "按你口述的内容，写成给领导看的周报",
+          "prompt": "我要写本周周报。请先问我本周做了什么、有什么阻碍和下周计划，再整理成条理清楚、突出成果的周报，生成 Word 文档交付给我。"
+        },
+        {
+          "id": "deck", "icon": "Presentation", "needs": "",
+          "title": "做一份汇报 PPT",
+          "desc": "先出大纲给你确认，再生成 10 页左右的演示文稿",
+          "prompt": "帮我做一份季度工作汇报 PPT。请先问清主题、听众和重点，给出页面大纲让我确认，确认后再生成 10 页左右的 pptx 交付给我。"
+        },
+        {
+          "id": "mail", "icon": "Mail", "needs": "",
+          "title": "润色邮件或通知",
+          "desc": "把一段话改成得体、简洁的商务表达",
+          "prompt": "请把我接下来发给你的文字改写成得体、简洁的商务邮件，保留原意，语气专业友好，并给出一个更简短的备选版本。"
+        }
+      ]
+    },
+    {
+      "id": "data",
+      "label": "数据与表格",
+      "title": "表格与数据",
+      "subtitle": "清洗、对账、汇总、出图，交给我跑一遍",
+      "cases": [
+        {
+          "id": "merge", "icon": "Table2", "needs": "file",
+          "title": "合并清洗多张表",
+          "desc": "统一列名、去重、标出缺失值，输出 Excel",
+          "prompt": "请把我提供的几个 Excel 或 CSV 合并成一张表：统一列名、去重、标出缺失值，并说明做了哪些处理。最后生成 xlsx 交付给我。"
+        },
+        {
+          "id": "analyze", "icon": "ChartColumn", "needs": "file",
+          "title": "分析一份数据",
+          "desc": "给出关键指标、异常值和可执行的结论",
+          "prompt": "请分析我提供的表格：给出关键指标、异常值，以及 3 条可以直接执行的结论，并生成一张汇总图表。结果整理成 Excel 或 Word 交付给我。"
+        },
+        {
+          "id": "reconcile", "icon": "GitCompare", "needs": "file",
+          "title": "两份表格对账",
+          "desc": "列出新增、缺失和金额不一致的行",
+          "prompt": "请对比我提供的两份表格，列出：只在一边出现的行、两边都有但金额或数量不一致的行，并生成差异清单（xlsx）交付给我。"
+        },
+        {
+          "id": "pivot", "icon": "Sigma", "needs": "file",
+          "title": "加公式与透视汇总",
+          "desc": "在原表里加计算列，并按月份做汇总",
+          "prompt": "请在我提供的 Excel 里新增需要的计算列（先告诉我打算怎么算），并按月份做透视汇总，保留公式，生成新的 xlsx 交付给我。"
+        }
+      ]
+    },
+    {
+      "id": "research",
+      "label": "研究与整理",
+      "title": "资料与归档",
+      "subtitle": "查资料、做对比、整理文件，先给方案再动手",
+      "cases": [
+        {
+          "id": "brief", "icon": "Search", "needs": "",
+          "title": "行业速览",
+          "desc": "背景、关键玩家、近两年趋势，注明来源",
+          "prompt": "请围绕我接下来说的主题做一份 1 页行业速览：背景、关键玩家、近两年的主要趋势，每个要点注明信息来源。先和我确认主题与范围。"
+        },
+        {
+          "id": "compare", "icon": "Scale", "needs": "",
+          "title": "方案或产品对比",
+          "desc": "功能、价格、适用场景，给出选型建议",
+          "prompt": "请对比我接下来给出的几个产品或方案：功能、价格、适用场景和风险，输出对比表和一个明确的选型建议，并说明依据。"
+        },
+        {
+          "id": "digest", "icon": "BookOpen", "needs": "file",
+          "title": "归纳一份资料",
+          "desc": "提炼要点、列出疑问、给出行动建议",
+          "prompt": "请阅读我提供的文档，提炼 5 个要点，列出你认为还不清楚的问题，并给出 3 条可执行的行动建议。"
+        },
+        {
+          "id": "tidy", "icon": "FolderTree", "needs": "folder",
+          "title": "整理一个文件夹",
+          "desc": "按类型和日期归档，先给方案，你确认再动手",
+          "prompt": "请帮我整理当前工作文件夹：先列出现状，给出按类型和日期归档的方案，等我确认后再动手移动文件，不要删除任何文件。"
+        }
+      ]
+    }
+  ]
+}

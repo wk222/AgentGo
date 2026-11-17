@@ -1,0 +1,203 @@
+// The task page: a header with the task's name and state, the conversation (the shared transcript:
+// messages, tool cards, approvals, questions), and the composer docked at the bottom.
+import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ArrowDown, CircleAlert, Ellipsis, GitFork, LoaderCircle, PanelLeft, PanelRight, PanelRightClose, Pencil, Trash2 } from 'lucide-vue-next'
+import FlowChatTranscript from '@agentgo/features/chat/FlowChatTranscript'
+import { useChatContext } from '@agentgo/features/chat/chatContext'
+import { parseArtifact } from '@agentgo/features/chat/artifactModel'
+import { extractSessionPlanTasks } from '@agentgo/features/chat/planTasks'
+import { sessionIdOf, sessionTitle } from '@agentgo/stores/useChat'
+import { product } from '../product'
+import { collectArtifacts } from '../models/artifactsModel'
+import { pendingInteraction, planLine } from '../models/progressModel'
+import { visibleMessages } from '../models/transcript'
+import { useMateChat, useTaskActions } from '../state/mateChat'
+import { panelTabs, useMate } from '../state/useMate'
+import Composer from './Composer'
+import { MenuDivider, MenuItem, Popover } from './Popover'
+
+// Closer than this to the bottom counts as "following along": new content keeps the view pinned.
+const FOLLOW_PX = 120
+
+export default defineComponent({
+  name: 'MateTask',
+  setup() {
+    const chat = useMateChat()
+    const ctx = useChatContext()
+    const mate = useMate()
+    const actions = useTaskActions(chat)
+
+    const thread = ref<HTMLElement>()
+    const content = ref<HTMLElement>()
+    const follow = ref(true)
+    const menuOpen = ref(false)
+
+    const messages = computed(() => visibleMessages(ctx.messages))
+    const session = computed(() => ctx.sessions.find(s => sessionIdOf(s) === ctx.sessionId))
+    const title = computed(() => (ctx.sessionId ? sessionTitle(session.value) : '新任务'))
+    const pending = computed(() => pendingInteraction(messages.value))
+    // The plan's checklist lives in the panel; this is its one-line form for the run line below the thread.
+    const plan = computed(() => planLine(extractSessionPlanTasks(ctx.messages)))
+    const artifactCount = computed(() => collectArtifacts(messages.value, parseArtifact).filter(a => a.status !== 'removed').length)
+
+    const nearBottom = () => {
+      const el = thread.value
+      return !el || el.scrollHeight - el.scrollTop - el.clientHeight < FOLLOW_PX
+    }
+    const toBottom = (smooth = false) => {
+      const el = thread.value
+      if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
+    }
+    const onScroll = () => { follow.value = nearBottom() }
+
+    const jumpTo = (index: number) => {
+      thread.value?.querySelector<HTMLElement>(`[data-msg-idx="${index}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+    const scrollEdge = (edge: 'top' | 'bottom') => {
+      thread.value?.scrollTo({ top: edge === 'top' ? 0 : thread.value.scrollHeight, behavior: 'smooth' })
+    }
+
+    // Content grows while the agent streams and when a tool card opens: follow it only if the
+    // reader is at the bottom, so scrolling up to re-read is never fought.
+    let observer: ResizeObserver | null = null
+    onMounted(() => {
+      if (content.value && typeof ResizeObserver !== 'undefined') {
+        observer = new ResizeObserver(() => { if (follow.value) toBottom() })
+        observer.observe(content.value)
+      }
+      toBottom()
+    })
+    onBeforeUnmount(() => observer?.disconnect())
+
+    // Opening another task, or sending a message, always lands on the newest content.
+    watch(() => [ctx.sessionId, ctx.chatPaneKey, ctx.sessionLoading] as const, () => {
+      follow.value = true
+      void nextTick(() => requestAnimationFrame(() => toBottom()))
+    })
+    watch(() => ctx.sending, sending => {
+      if (!sending) return
+      follow.value = true
+      void nextTick(() => toBottom())
+    })
+
+    // The first file a task delivers opens the panel on it, once per task.
+    let seenId = ctx.sessionId
+    let seenCount = artifactCount.value
+    watch([() => ctx.sessionId, artifactCount] as const, ([id, n]) => {
+      if (id !== seenId) { seenId = id; seenCount = n; return }
+      if (seenCount === 0 && n > 0 && panelTabs.includes('artifacts')) mate.showPanel('artifacts')
+      seenCount = n
+    })
+
+    const renderState = () => {
+      if (ctx.awaitingInteract) return <span class="mt-state warn"><CircleAlert size={13} />等你确认</span>
+      if (ctx.sending) return <span class="mt-state run"><LoaderCircle class="mt-spin" size={13} />进行中</span>
+      return null
+    }
+
+    return () => {
+      const { ui } = mate
+      const p = pending.value
+      const status = (ctx.sending || ctx.awaitingInteract) && ctx.runStatusLine ? ctx.runStatusLine : ''
+      const step = ctx.sending ? plan.value : ''
+      return (
+        <section class="mt-task-page">
+          <header class="mt-task-head">
+            {!ui.sidebarOpen && (
+              <button type="button" class="mt-icon-btn" title="展开侧栏 (Ctrl+B)" aria-label="展开侧栏" onClick={mate.toggleSidebar}>
+                <PanelLeft size={17} />
+              </button>
+            )}
+            <div class="mt-task-titlebox">
+              <h1 class="mt-task-name" title={title.value}>{title.value}</h1>
+              {renderState()}
+            </div>
+            <div class="mt-task-tools">
+              <Popover open={menuOpen.value} align="end" placement="bottom" width={190} onClose={() => { menuOpen.value = false }}>
+                {{
+                  trigger: () => (
+                    <button type="button" class="mt-icon-btn" title="更多" aria-label="更多操作" aria-expanded={menuOpen.value} disabled={!ctx.sessionId} onClick={() => { menuOpen.value = !menuOpen.value }}>
+                      <Ellipsis size={17} />
+                    </button>
+                  ),
+                  default: () => (
+                    <>
+                      <MenuItem label="重命名" onSelect={() => { menuOpen.value = false; mate.startRename(ctx.sessionId) }}>
+                        {{ icon: () => <Pencil size={15} /> }}
+                      </MenuItem>
+                      <MenuItem label="分叉成新任务" hint="复制整段对话，各走各的" onSelect={() => { menuOpen.value = false; actions.fork() }}>
+                        {{ icon: () => <GitFork size={15} /> }}
+                      </MenuItem>
+                      <MenuDivider />
+                      <MenuItem label="删除任务" danger onSelect={() => { menuOpen.value = false; void actions.remove(ctx.sessionId, title.value) }}>
+                        {{ icon: () => <Trash2 size={15} /> }}
+                      </MenuItem>
+                    </>
+                  ),
+                }}
+              </Popover>
+              {panelTabs.length > 0 && (
+                <button
+                  type="button"
+                  class={['mt-icon-btn', ui.panelOpen && 'on']}
+                  title="任务详情 (Ctrl+J)"
+                  aria-label="任务详情"
+                  aria-pressed={ui.panelOpen}
+                  onClick={mate.togglePanel}
+                >
+                  {ui.panelOpen ? <PanelRightClose size={17} /> : <PanelRight size={17} />}
+                  {!ui.panelOpen && artifactCount.value > 0 && <span class="mt-badge">{artifactCount.value}</span>}
+                </button>
+              )}
+            </div>
+          </header>
+
+          <div class="mt-thread" ref={thread} onScroll={onScroll}>
+            <div class="mt-thread-inner" ref={content}>
+              {ctx.sessionLoading ? (
+                <div class="mt-loading"><LoaderCircle class="mt-spin" size={18} />正在打开任务…</div>
+              ) : (
+                <FlowChatTranscript
+                  messages={messages.value}
+                  formInputs={ctx.formInputs}
+                  onApprove={ctx.approve}
+                  onReject={ctx.reject}
+                  onSubmitAUI={ctx.submitAUI}
+                  onSubmitAUIAction={ctx.submitAUIAction}
+                  onSubmitQuestion={ctx.submitQuestion}
+                  onFormInput={ctx.setFormInput}
+                  onJumpTurn={jumpTo}
+                  onScrollEdge={scrollEdge}
+                />
+              )}
+            </div>
+          </div>
+
+          <div class="mt-dock">
+            {!follow.value && (
+              <button type="button" class="mt-to-bottom" title="回到最新" aria-label="回到最新" onClick={() => { follow.value = true; toBottom(true) }}>
+                <ArrowDown size={16} />
+              </button>
+            )}
+            {p ? (
+              <div class="mt-pending" role="status">
+                <CircleAlert size={15} />
+                <span>{p.asking ? '它有一个问题在等你回答' : '有一项操作在等你确认'}</span>
+                <button type="button" onClick={() => jumpTo(p.index)}>查看</button>
+              </div>
+            ) : step || status ? (
+              <div class="mt-runline" role="status" aria-live="polite">
+                <span class="mt-runline-dot" />
+                {step && <span class="mt-runline-step">{step}</span>}
+                {step && status && <span class="mt-runline-sep">·</span>}
+                {status && <span class="mt-runline-status">{status}</span>}
+              </div>
+            ) : null}
+            <Composer variant="task" />
+            <p class="mt-fineprint">{product.home.disclaimer}</p>
+          </div>
+        </section>
+      )
+    }
+  },
+})

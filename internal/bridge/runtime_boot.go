@@ -54,7 +54,11 @@ const (
 
 // DefaultDataDir is the user's AgentGo data directory. Surfaces that look for a
 // running host (see internal/hostlink) need it before they have a Runtime.
+// A product built on the engine can move it with SetDataDir.
 func DefaultDataDir() string {
+	if dir := dataDirOverride(); dir != "" {
+		return dir
+	}
 	p, err := xdg.DataFile("agentgo")
 	if err != nil {
 		return filepath.Join(".", "data")

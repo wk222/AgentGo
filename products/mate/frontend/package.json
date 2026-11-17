@@ -1,0 +1,13 @@
+{
+  "name": "mate-frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "link": "node scripts/link-deps.mjs",
+    "dev": "node scripts/link-deps.mjs && vite",
+    "build": "node scripts/link-deps.mjs && vite build",
+    "typecheck": "node scripts/link-deps.mjs && tsc --noEmit",
+    "check:css": "python scripts/check-css-vars.py",
+    "test": "node scripts/link-deps.mjs && node --test scripts/product.test.cjs scripts/progress-model.test.cjs scripts/session-groups.test.cjs scripts/artifacts-model.test.cjs scripts/transcript-model.test.cjs"
+  }
+}

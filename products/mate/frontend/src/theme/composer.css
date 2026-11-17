@@ -1,0 +1,137 @@
+/* The input box (home and task page) and the small menus that open from it. */
+
+.mt-composer {
+  position: relative;
+  border: 1px solid var(--border2);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.mt-composer:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border2));
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+.mt-composer.home { box-shadow: var(--shadow-md); }
+.mt-composer.task { border-radius: 16px; }
+
+/* what a starter case says it needs */
+.mt-need {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 12px 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.mt-need button { flex: none; height: 26px; margin-left: auto; padding: 0 10px; border: 0; border-radius: 7px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; }
+
+/* attached files and images */
+.mt-attach { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 14px 0; }
+.mt-file { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; height: 28px; padding: 0 4px 0 9px; border-radius: 8px; background: var(--surface-2); color: var(--text); font-size: 12.5px; }
+.mt-file.busy { padding: 0 10px; color: var(--text-dim); }
+.mt-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-file-x { display: grid; flex: none; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 5px; background: transparent; color: var(--text-dim); }
+.mt-file-x:hover { background: var(--hover-bg); color: var(--text-strong); }
+.mt-thumb { position: relative; width: 48px; height: 48px; overflow: hidden; border-radius: 9px; background: var(--surface-2); }
+.mt-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mt-thumb-x { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 18px; height: 18px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.55); color: #fff; }
+
+.mt-input {
+  display: block;
+  width: 100%;
+  min-height: 26px;
+  max-height: 240px;
+  padding: 14px 16px 6px;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  color: var(--text-strong);
+  font-size: 15px;
+  line-height: 1.6;
+}
+.mt-composer.home .mt-input { min-height: 58px; padding-top: 16px; }
+.mt-composer.task .mt-input { padding-top: 12px; font-size: 14.5px; }
+.mt-input::placeholder { color: var(--text-dim); opacity: 0.85; }
+
+.mt-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px 10px; }
+.mt-bar-left { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.mt-bar-right { display: flex; flex: none; align-items: center; gap: 8px; }
+
+.mt-tool { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--border); border-radius: 50%; background: transparent; color: var(--text-dim); }
+.mt-tool:hover, .mt-tool[aria-expanded='true'] { background: var(--hover-bg); color: var(--text-strong); }
+
+.mt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 200px;
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.mt-pill:hover:not(:disabled), .mt-pill[aria-expanded='true'] { background: var(--hover-bg); color: var(--text-strong); }
+.mt-pill:disabled { opacity: 0.5; }
+.mt-pill-text { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.mt-model { max-width: 160px; padding: 4px 6px; overflow: hidden; border: 0; border-radius: 6px; background: transparent; color: var(--text-dim); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.mt-model:hover { background: var(--hover-bg); color: var(--text-strong); }
+.mt-model.warn { color: var(--warning); font-weight: 600; }
+/* Until the first load finishes the chips would show defaults, not the user's folder and model: keep their place, fade in when real. */
+.mt-pill, .mt-model { transition: opacity 0.15s ease, background 0.12s ease, color 0.12s ease; }
+.mt-composer.booting .mt-pill, .mt-composer.booting .mt-model { opacity: 0; pointer-events: none; }
+
+.mt-send { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--mt-primary); color: var(--mt-primary-fg); transition: background 0.12s; }
+.mt-send:hover:not(:disabled) { background: var(--mt-primary-hover); }
+.mt-send:disabled { background: var(--surface-2); color: var(--text-dim); }
+
+/* popovers and menu rows */
+.mt-pop { position: relative; display: inline-flex; }
+.mt-pop-panel {
+  position: absolute;
+  z-index: 60;
+  max-height: 360px;
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--border2);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.mt-pop-panel.top { bottom: calc(100% + 8px); }
+.mt-pop-panel.bottom { top: calc(100% + 8px); }
+.mt-pop-panel.start { left: 0; }
+.mt-pop-panel.end { right: 0; }
+
+.mt-menu-group { padding: 6px 10px 4px; color: var(--text-dim); font-size: 11.5px; font-weight: 600; }
+.mt-menu-item { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); text-align: left; }
+.mt-menu-item:hover:not(:disabled) { background: var(--surface-hover); }
+.mt-menu-item:disabled { opacity: 0.45; }
+.mt-menu-item.selected .mt-menu-label { font-weight: 600; }
+.mt-menu-item.danger { color: var(--error); }
+.mt-menu-icon { display: grid; flex: none; place-items: center; height: 20px; color: var(--text-dim); }
+.mt-menu-item.danger .mt-menu-icon { color: inherit; }
+.mt-menu-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.mt-menu-label { font-size: 13.5px; line-height: 20px; }
+.mt-menu-hint {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.45;
+  word-break: break-all;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.mt-menu-check { flex: none; margin-top: 2px; color: var(--accent); }
+.mt-menu-divider { height: 1px; margin: 5px 6px; background: var(--border-subtle); }

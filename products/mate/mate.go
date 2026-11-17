@@ -1,0 +1,210 @@
+// Package mate is the Mate product: the AgentGo engine behind a task-style
+// desktop UI for office work.
+//
+// Everything that differs from the stock AgentGo app lives under products/mate:
+// product.json (name, data folder, modes, permissions, scenes and cases), the web
+// UI in frontend/, and the entry points in cmd/. The engine itself is shared, so
+// fixes to it reach both products.
+package mate
+
+import (
+	"bytes"
+	"embed"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/adrg/xdg"
+)
+
+//go:embed product.json
+var productJSON []byte
+
+// frontend/dist is a build product (npm run build in products/mate/frontend);
+// dist/.gitkeep only keeps the directory present so this pattern compiles.
+//
+//go:embed frontend/dist/*
+var distFS embed.FS
+
+// Config is product.json. The UI reads the same file, so every field the UI
+// depends on is checked by Validate rather than trusted.
+type Config struct {
+	CodeName       string          `json:"codeName"`
+	ProductName    string          `json:"productName"`
+	Tagline        string          `json:"tagline"`
+	DataFolderName string          `json:"dataFolderName"`
+	Window         Window          `json:"window"`
+	Brand          Brand           `json:"brand"`
+	Home           Home            `json:"home"`
+	Modes          []Mode          `json:"modes"`
+	Permissions    []Permission    `json:"permissions"`
+	Defaults       Defaults        `json:"defaults"`
+	Features       map[string]bool `json:"features"`
+	Scenes         []Scene         `json:"scenes"`
+}
+
+type Window struct {
+	Title     string `json:"title"`
+	Width     int    `json:"width"`
+	Height    int    `json:"height"`
+	MinWidth  int    `json:"minWidth"`
+	MinHeight int    `json:"minHeight"`
+}
+
+type Brand struct {
+	Accent string `json:"accent"`
+	Mark   string `json:"mark"`
+}
+
+type Home struct {
+	Greeting    string `json:"greeting"`
+	Placeholder string `json:"placeholder"`
+	Disclaimer  string `json:"disclaimer"`
+}
+
+// Mode is one entry of the composer's mode menu. It maps onto an engine session
+// profile and execution canvas (see internal/agent).
+type Mode struct {
+	ID      string `json:"id"`
+	Label   string `json:"label"`
+	Hint    string `json:"hint"`
+	Profile string `json:"profile"`
+	Canvas  string `json:"canvas"`
+}
+
+// Permission is one entry of the composer's permission menu; ID is an engine
+// control mode (strict, balanced or open).
+type Permission struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Hint  string `json:"hint"`
+}
+
+type Defaults struct {
+	Mode       string `json:"mode"`
+	Permission string `json:"permission"`
+	Scene      string `json:"scene"`
+}
+
+type Scene struct {
+	ID       string `json:"id"`
+	Label    string `json:"label"`
+	Title    string `json:"title"`
+	Subtitle string `json:"subtitle"`
+	Cases    []Case `json:"cases"`
+}
+
+// Case is a starter task shown on the home page. Needs says what the user has
+// to bring along: "file", "folder" or nothing.
+type Case struct {
+	ID     string `json:"id"`
+	Icon   string `json:"icon"`
+	Title  string `json:"title"`
+	Desc   string `json:"desc"`
+	Needs  string `json:"needs"`
+	Prompt string `json:"prompt"`
+}
+
+var (
+	codeNameRE   = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	controlModes = map[string]bool{"strict": true, "balanced": true, "open": true}
+)
+
+// Load parses and validates the embedded product.json.
+func Load() (Config, error) {
+	var c Config
+	dec := json.NewDecoder(bytes.NewReader(productJSON))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&c); err != nil {
+		return Config{}, fmt.Errorf("product.json: %w", err)
+	}
+	if err := c.Validate(); err != nil {
+		return Config{}, fmt.Errorf("product.json: %w", err)
+	}
+	return c, nil
+}
+
+// Validate reports the first thing in the configuration the app could not run with.
+func (c Config) Validate() error {
+	if !codeNameRE.MatchString(c.CodeName) {
+		return fmt.Errorf("codeName %q must be lower-case letters, digits and dashes", c.CodeName)
+	}
+	if strings.TrimSpace(c.ProductName) == "" || strings.TrimSpace(c.Window.Title) == "" {
+		return fmt.Errorf("productName and window.title are required")
+	}
+	// The stock AgentGo directory is named agentgo; sharing it would mix both
+	// products' sessions and settings.
+	name := c.DataFolderName
+	if name == "" || strings.EqualFold(name, "agentgo") || strings.ContainsAny(name, `/\:`) || name == "." || name == ".." {
+		return fmt.Errorf("dataFolderName %q must be a plain folder name other than agentgo", name)
+	}
+	if c.Window.Width <= 0 || c.Window.Height <= 0 {
+		return fmt.Errorf("window size must be positive")
+	}
+	if len(c.Modes) == 0 || len(c.Permissions) == 0 || len(c.Scenes) == 0 {
+		return fmt.Errorf("modes, permissions and scenes must not be empty")
+	}
+	modes := map[string]bool{}
+	for _, m := range c.Modes {
+		if m.ID == "" || m.Label == "" || m.Profile == "" || m.Canvas == "" || modes[m.ID] {
+			return fmt.Errorf("mode %q is incomplete or duplicated", m.ID)
+		}
+		modes[m.ID] = true
+	}
+	perms := map[string]bool{}
+	for _, p := range c.Permissions {
+		if !controlModes[p.ID] || p.Label == "" || perms[p.ID] {
+			return fmt.Errorf("permission %q must be strict, balanced or open, labelled, and listed once", p.ID)
+		}
+		perms[p.ID] = true
+	}
+	scenes := map[string]bool{}
+	for _, s := range c.Scenes {
+		if s.ID == "" || s.Label == "" || len(s.Cases) == 0 || scenes[s.ID] {
+			return fmt.Errorf("scene %q needs an id, a label, at least one case, and a unique id", s.ID)
+		}
+		scenes[s.ID] = true
+		cases := map[string]bool{}
+		for _, k := range s.Cases {
+			if k.ID == "" || k.Title == "" || k.Prompt == "" || k.Icon == "" || cases[k.ID] {
+				return fmt.Errorf("case %q in scene %q needs id, icon, title and prompt, and a unique id", k.ID, s.ID)
+			}
+			if k.Needs != "" && k.Needs != "file" && k.Needs != "folder" {
+				return fmt.Errorf("case %q: needs must be empty, file or folder", k.ID)
+			}
+			cases[k.ID] = true
+		}
+	}
+	if !modes[c.Defaults.Mode] || !perms[c.Defaults.Permission] || !scenes[c.Defaults.Scene] {
+		return fmt.Errorf("defaults must name an existing mode, permission and scene")
+	}
+	return nil
+}
+
+// DataDirEnv names the environment variable that moves the data directory
+// (MATE_DATA_DIR for code name "mate"); tests and side-by-side installs use it.
+func (c Config) DataDirEnv() string {
+	return strings.ToUpper(strings.ReplaceAll(c.CodeName, "-", "_")) + "_DATA_DIR"
+}
+
+// DataDir is where this product keeps its database, settings and logs: its own
+// folder next to the other per-user data, never the stock AgentGo location.
+func (c Config) DataDir() string {
+	if dir := strings.TrimSpace(os.Getenv(c.DataDirEnv())); dir != "" {
+		return dir
+	}
+	return filepath.Join(xdg.DataHome, c.DataFolderName)
+}
+
+// Assets is the built UI (the contents of frontend/dist).
+func Assets() fs.FS {
+	sub, err := fs.Sub(distFS, "frontend/dist")
+	if err != nil {
+		panic(err) // the path is a constant that the embed directive guarantees
+	}
+	return sub
+}

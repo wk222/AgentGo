@@ -133,6 +133,7 @@ cmd/agentgo/          Wails v3 desktop entrypoint
 cmd/agentgo-web/      Browser edition served by one local binary (also the Windows 7 build)
 cmd/agentgo-cli/      Own terminal client: full-screen TUI chat on a terminal, `-plain` line mode, `run "task"`, approvals
 frontend/src/         Vue 3 TSX UI, panels, Wails bridge, mock runtime
+products/mate/        "Mate": a task-style office assistant (own window, theme, data dir) built on the same engine; `product.json` drives name, scenes and defaults
 internal/agent/       Session orchestration, modes, ADK/Eino integration
 internal/bridge/      Wails-facing application service and IPC methods
 internal/workflow/    Workflow model, executors, checkpoints, graph/tool bridge

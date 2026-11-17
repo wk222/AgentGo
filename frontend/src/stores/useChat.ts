@@ -1184,6 +1184,6 @@ export function useChat() {
     awaitingInteract, runStatusLine, chatPaneKey, streamMsgIndex, formInputs, runBadges,
     loadSessions, newSession, selectSession, deleteSession, renameSession, forkSession, forking, deleteSessionsBatch, deleteOtherSessions, deleteSessionsByTitle, clearSession, stopGeneration, stopSessionById, sendMessage,
     handleApprove, handleReject, steerSession, submitQuestion, submitAUIForm, submitAUIAction,
-    reloadCurrentSession, setupWailsEvents, cleanup,
+    reloadCurrentSession, setupWailsEvents, cleanup, leaveCurrent,
   }
 }
