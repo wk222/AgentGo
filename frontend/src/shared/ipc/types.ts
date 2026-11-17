@@ -315,6 +315,29 @@ export interface GovernancePolicyReply {
   policy?: Record<string, unknown>
 }
 
+/** 一条治理审计记录（Go: governance.AuditEntry，经 bridge.ListGovernanceAudit / QueryGovernanceAudit 返回）。 */
+export interface GovernanceAuditEntry {
+  id: string
+  /** Unix 秒。 */
+  timestamp: number
+  channel: string
+  session_id: string
+  /** tool_invoke / approval_create / approval_approve / approval_reject / policy_deny … */
+  action: string
+  tool_name?: string
+  /** 工具参数的 JSON 文本。 */
+  arguments?: string
+  /** success / denied / rejected / interrupted / flagged / `error: …`。 */
+  result?: string
+  risk_level?: string
+  explanation?: string
+  user_id?: string
+  policy_snapshot?: Record<string, string> | null
+}
+
+/** Go: bridge.ListGovernanceAudit。entries 新的在前；truncated 为真表示更早的记录因条数上限没有返回。 */
+export type GovernanceAuditReply = Reply<{ entries?: GovernanceAuditEntry[]; truncated?: boolean }>
+
 export interface ConfigEntry {
   name: string
   kind: string

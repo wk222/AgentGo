@@ -2,7 +2,7 @@
 // 参数与 Go 方法签名一一对应（internal/bridge）；新增后端方法时先在这里登记，
 // wailsCall 才会给出参数/返回类型检查。未登记的方法仍可用旧签名调用（返回 unknown）。
 import type {
-  APITestResult, AppInfo, ArtifactRecord, CallTraceEvent, BackgroundTask, CapabilityGrant, ChannelStatus, ConfigEntry, DiagnosticsExport, ExpertInfo, ExpertListReply, ForkSessionReply, GovernancePolicyReply, HooksStatus, IMLoginState, IMSaveRequest, IMStatus, MemoryContradiction, MemoryRecord, NewSessionWithExpertReply, SessionExpertReply,
+  APITestResult, AppInfo, ArtifactRecord, CallTraceEvent, BackgroundTask, CapabilityGrant, ChannelStatus, ConfigEntry, DiagnosticsExport, ExpertInfo, ExpertListReply, ForkSessionReply, GovernanceAuditReply, GovernancePolicyReply, HooksStatus, IMLoginState, IMSaveRequest, IMStatus, MemoryContradiction, MemoryRecord, NewSessionWithExpertReply, SessionExpertReply,
   MemoryTreeNode, MemoryTreeOverview, MemoryGraphData, ApplyTruthReply, ContextReport, FeatureFlagsReply, FlowgramReply, LLMConfigReply, Reply, ResolveApplyTruthReply, SessionExport, SessionSummary, TerminalInfo,
   RunningWork, TruthResolution, UsageSummary, WorkflowDefinition, WorkspaceEntry, WorkspaceInfoReply,
 } from './types'
@@ -67,6 +67,8 @@ export interface IpcContract {
   // 操作确认方式 strict / balanced / open：改文件、执行命令前要不要逐次询问（设置后立即对新的工具调用生效）
   GetGovernancePolicy: M<[], GovernancePolicyReply>
   SetGovernanceControlMode: M<[mode: string], GovernancePolicyReply>
+  // 所有对话最近的操作记录（新的在前）。limit ≤ 0 取默认条数，sinceUnix > 0 只要这个时间（Unix 秒）之后的
+  ListGovernanceAudit: M<[limit: number, sinceUnix: number], GovernanceAuditReply>
   GetMemorySettings: M<[], { total_tokens: number; automatic_tokens: number; hierarchy: boolean }>
   SetMemorySettings: M<[totalTokens: number, automaticTokens: number, hierarchy: boolean], Reply>
   GetConfigSnapshot: M<[], ConfigEntry[]>

@@ -10,6 +10,7 @@ import { MOCK_EXPERTS, findMockExpert, mockExpertNotFound } from './experts'
 import { mockMemoryTree } from './memoryTree'
 import { mockMemoryGraph } from './memoryGraph'
 import { mockAppInfo, mockDiagnostics, mockUsageSummary } from './usage'
+import { mockGovernanceAudit } from './audit'
 import { mockHooksStatus } from './hooks'
 import { mockIMStatus, mockRemoveIMChannel, mockSaveIMChannel, mockStartWeixinLogin, mockWeixinLoginState } from './im'
 import type { IMSaveRequest } from '../types'
@@ -132,6 +133,8 @@ export async function mockCall(method: string, ...params: any[]): Promise<any> {
     }
     case 'GetGovernancePolicy':
       return { success: true, control_mode: mockControlMode, modes: ['strict', 'balanced', 'open'], policy: {} }
+    case 'ListGovernanceAudit':
+      return mockGovernanceAudit(Number(params[0]) || 0, Number(params[1]) || 0)
     case 'SetGovernanceControlMode': {
       const mode = String(params[0] || '')
       if (mode !== 'strict' && mode !== 'balanced' && mode !== 'open') return { success: false, error: 'mode must be strict, balanced, or open' }
