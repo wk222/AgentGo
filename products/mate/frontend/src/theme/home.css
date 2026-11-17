@@ -24,7 +24,8 @@
   background: url('../assets/home-hills.svg') center bottom / 100% 100% no-repeat;
 }
 :root.dark .mt-home-art::after { filter: brightness(0.22) saturate(0.7); opacity: 0.55; }
-:root:not([data-palette='sage']) .mt-home-art { display: none; }
+/* The plain ink palette stays flat; the coloured ones get the art. */
+:root[data-palette='neutral'] .mt-home-art { display: none; }
 
 .mt-home-top { display: flex; flex: none; align-items: center; height: 52px; padding: 0 12px; }
 

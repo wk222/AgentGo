@@ -151,19 +151,19 @@
   font-size: 19px;
   font-weight: 700;
 }
-/* The neutral palette keeps every tile one graphite tone; only the sage palette tints them per expert. */
-:root[data-palette='sage'] .mt-avatar.t0 { --av: #2f6a4e; }
-:root[data-palette='sage'] .mt-avatar.t1 { --av: #2f5f9e; }
-:root[data-palette='sage'] .mt-avatar.t2 { --av: #5b4a99; }
-:root[data-palette='sage'] .mt-avatar.t3 { --av: #8a5a12; }
-:root[data-palette='sage'] .mt-avatar.t4 { --av: #9a4452; }
-:root[data-palette='sage'] .mt-avatar.t5 { --av: #25686a; }
-:root.dark[data-palette='sage'] .mt-avatar.t0 { --av: #8fd0ae; }
-:root.dark[data-palette='sage'] .mt-avatar.t1 { --av: #8db4ea; }
-:root.dark[data-palette='sage'] .mt-avatar.t2 { --av: #b5a6ea; }
-:root.dark[data-palette='sage'] .mt-avatar.t3 { --av: #e0b565; }
-:root.dark[data-palette='sage'] .mt-avatar.t4 { --av: #e59aa6; }
-:root.dark[data-palette='sage'] .mt-avatar.t5 { --av: #7fcfd1; }
+/* The neutral palette keeps every tile one graphite tone; the coloured palettes tint them per expert. */
+:root:not([data-palette='neutral']) .mt-avatar.t0 { --av: #2c6f52; }
+:root:not([data-palette='neutral']) .mt-avatar.t1 { --av: #2f5f9e; }
+:root:not([data-palette='neutral']) .mt-avatar.t2 { --av: #5b4a99; }
+:root:not([data-palette='neutral']) .mt-avatar.t3 { --av: #8a5a12; }
+:root:not([data-palette='neutral']) .mt-avatar.t4 { --av: #9a4452; }
+:root:not([data-palette='neutral']) .mt-avatar.t5 { --av: #25686a; }
+:root.dark:not([data-palette='neutral']) .mt-avatar.t0 { --av: #8fd0ae; }
+:root.dark:not([data-palette='neutral']) .mt-avatar.t1 { --av: #8db4ea; }
+:root.dark:not([data-palette='neutral']) .mt-avatar.t2 { --av: #b5a6ea; }
+:root.dark:not([data-palette='neutral']) .mt-avatar.t3 { --av: #e0b565; }
+:root.dark:not([data-palette='neutral']) .mt-avatar.t4 { --av: #e59aa6; }
+:root.dark:not([data-palette='neutral']) .mt-avatar.t5 { --av: #7fcfd1; }
 .mt-expert-body { display: flex; flex: 1; flex-direction: column; gap: 5px; min-width: 0; }
 .mt-expert-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .mt-expert-title { overflow: hidden; color: var(--text-strong); font-size: 14.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }

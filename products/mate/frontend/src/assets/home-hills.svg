@@ -1,16 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 400" preserveAspectRatio="none">
   <defs>
     <linearGradient id="far" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#c8dfd0" stop-opacity="0.7"/>
-      <stop offset="1" stop-color="#e3eee6" stop-opacity="0"/>
+      <stop offset="0" stop-color="#c3d3ef" stop-opacity="0.7"/>
+      <stop offset="1" stop-color="#e2eafa" stop-opacity="0"/>
     </linearGradient>
     <linearGradient id="mid" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#b3d3bf" stop-opacity="0.75"/>
-      <stop offset="1" stop-color="#d8e9de" stop-opacity="0"/>
+      <stop offset="0" stop-color="#b0c4e6" stop-opacity="0.72"/>
+      <stop offset="1" stop-color="#d7e2f6" stop-opacity="0"/>
     </linearGradient>
     <linearGradient id="near" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#97c4a8" stop-opacity="0.75"/>
-      <stop offset="1" stop-color="#cbe2d3" stop-opacity="0.15"/>
+      <stop offset="0" stop-color="#93aad4" stop-opacity="0.7"/>
+      <stop offset="1" stop-color="#c6d5ee" stop-opacity="0.14"/>
     </linearGradient>
   </defs>
   <path fill="url(#far)" d="M0 170 C 180 100 340 130 520 172 S 860 236 1040 168 S 1320 96 1440 146 L1440 400 L0 400 Z"/>
