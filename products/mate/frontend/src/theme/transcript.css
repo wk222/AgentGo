@@ -1,0 +1,208 @@
+/*
+ * Tool cards, diffs and the model's reasoning inside the conversation.
+ *
+ * The markup comes from AgentGo's shared transcript; AgentGo styles it in its IDE stylesheet, which Mate
+ * does not load, so Mate styles it here: quiet rows in the neutral palette, a plain-language label
+ * (see provideToolNamer in App.tsx) instead of a monospace tool name.
+ */
+
+.tool-call-row { width: 100%; }
+/* Consecutive cards read as one run of steps; the shared 22px gap between messages is for prose. */
+.mt-thread .msg-row.tool-call-row { margin-bottom: 6px; }
+
+.tool-call-card {
+  width: 100%;
+  max-width: 100%;
+  margin: 3px 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: none;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.tool-call-card:hover { border-color: var(--border2); }
+.tool-call-card.running { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.tool-call-card.failed { border-color: color-mix(in srgb, var(--error) 55%, transparent); }
+
+.tool-call-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
+  padding: 6px 8px 6px 10px;
+  cursor: pointer;
+  user-select: none;
+}
+.tool-call-main { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; }
+.tool-call-icon-box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.tool-call-name { flex: none; color: var(--text-strong); font-family: var(--font-ui); font-size: 13px; font-weight: 600; }
+.tool-call-arg-summary {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: none;
+  overflow: hidden;
+  padding: 1px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--code-bg);
+  color: var(--text-dim);
+  font: 12px/1.5 var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-status-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.tool-status-pill.running { background: var(--accent-bg); color: var(--accent-text); }
+.tool-status-pill.success { background: color-mix(in srgb, var(--success) 12%, transparent); color: var(--success); }
+.tool-status-pill.failed { background: color-mix(in srgb, var(--error) 12%, transparent); color: var(--error); }
+
+.tool-call-actions { display: flex; flex: none; align-items: center; gap: 2px; }
+.tool-copy-btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-3);
+}
+.tool-copy-btn:hover { background: var(--hover-bg); color: var(--text); }
+.tool-toggle-icon { display: grid; place-items: center; width: 22px; color: var(--text-3); }
+/* Opens the IDE's code workbench, which Mate does not have. */
+.tool-open-file-btn { display: none; }
+
+.tool-call-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--surface-1);
+}
+.tool-call-section { display: flex; flex-direction: column; }
+.tool-section-label { margin-bottom: 4px; color: var(--text-dim); font-size: 11.5px; font-weight: 600; }
+.tool-code-block {
+  max-height: 220px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font: 12px/1.5 var(--font-mono);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* What a file edit changed, shown under the card. */
+.tool-diff-stat-group { display: inline-flex; flex: none; gap: 4px; font: 600 11px var(--font-mono); }
+.tool-diff-stat { padding: 1px 5px; border-radius: 5px; }
+.tool-diff-stat.add { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); }
+.tool-diff-stat.del { background: color-mix(in srgb, var(--error) 14%, transparent); color: var(--error); }
+
+.tool-inline-diff-box { border-top: 1px solid var(--border-subtle); background: var(--code-bg); font: 12px/1.5 var(--font-mono); }
+.tool-inline-diff-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  background: var(--surface-hover);
+  color: var(--text-dim);
+  font-size: 11.5px;
+  cursor: pointer;
+  user-select: none;
+}
+.tool-inline-diff-path { overflow: hidden; color: var(--text); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.tool-inline-diff-toggle { flex: none; color: var(--accent-text); }
+.tool-inline-diff-lines { max-height: 190px; padding: 4px 0; overflow: auto; }
+.tool-diff-line { padding: 1px 10px; line-height: 1.45; white-space: pre; }
+.tool-diff-line.is-add { background: color-mix(in srgb, var(--success) 12%, transparent); color: var(--success); }
+.tool-diff-line.is-del { background: color-mix(in srgb, var(--error) 12%, transparent); color: var(--error); }
+.tool-diff-line.is-meta { color: var(--accent-text); opacity: 0.85; }
+.tool-diff-more { padding: 4px 10px; border-top: 1px dashed var(--border-subtle); color: var(--text-dim); font-size: 11.5px; cursor: pointer; }
+.tool-diff-more:hover { color: var(--accent-text); }
+
+/* The model's thinking: one quiet line that opens on click. */
+.reasoning-bubble {
+  max-width: 100%;
+  margin: 4px 0 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.reasoning-bubble-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  color: var(--text-dim);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+}
+.reasoning-bubble-header:hover { background: var(--surface-hover); color: var(--text); }
+.reasoning-bubble-title { display: flex; align-items: center; gap: 6px; }
+.reasoning-icon { color: var(--text-3); }
+.reasoning-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 9px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-size: 11.5px;
+}
+.reasoning-size { color: var(--text-3); font-size: 11.5px; font-weight: 400; }
+.reasoning-bubble-toggle { display: grid; place-items: center; color: var(--text-3); }
+.reasoning-bubble-content { padding: 8px 12px; border-top: 1px dashed var(--border-subtle); background: var(--surface-1); }
+.reasoning-pre {
+  max-height: 280px;
+  margin: 0;
+  overflow-y: auto;
+  color: var(--text-dim);
+  font: 12.5px/1.6 var(--font-mono);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Confirmation and question cards are the one decision a task asks of the user, so they are a little
+   roomier than in the IDE, and "go ahead" is Mate's primary colour like every other main action. */
+.mt-thread .msg-approval { width: 100%; padding: 14px 16px; border-radius: 12px; box-shadow: none; }
+.mt-thread .msg-approval-label { font-size: 12.5px; }
+.mt-thread .msg-approval-prompt { margin-bottom: 10px; color: var(--text-strong); font-size: 14px; line-height: 1.6; }
+.mt-thread .msg-approval-args-preview { max-height: 96px; font-size: 12px; }
+.mt-thread .msg-approve-btn { padding: 6px 14px; border-radius: 8px; font-size: 13px; }
+.mt-thread .msg-approve-btn.ok { background: var(--mt-primary); color: var(--mt-primary-fg); }
+.mt-thread .msg-choice-btn,
+.mt-thread .msg-choice-check { padding: 7px 12px; border-radius: 8px; font-size: 13px; }
+.mt-thread .flowchat-approval-resolved { font-size: 12.5px; }
+
+/* Spinners in the cards above (AgentGo defines none for `.spin`). */
+.spin, .reasoning-spin { animation: spin 1s linear infinite; }

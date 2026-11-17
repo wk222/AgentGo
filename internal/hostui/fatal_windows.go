@@ -1,14 +1,16 @@
 //go:build windows
 
-package main
+package hostui
 
 import (
 	"syscall"
 	"unsafe"
 )
 
-// showFatalDialog shows a modal error box (MessageBoxW exists on Windows 7 and later).
-func showFatalDialog(title, text string) {
+// ShowFatalDialog shows a modal error box (MessageBoxW exists on Windows 7 and later).
+// The desktop builds have no console, so without it a failed start looks like the
+// program silently not opening.
+func ShowFatalDialog(title, text string) {
 	t, errTitle := syscall.UTF16PtrFromString(title)
 	m, errText := syscall.UTF16PtrFromString(text)
 	if errTitle != nil || errText != nil {

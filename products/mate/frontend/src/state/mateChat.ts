@@ -1,0 +1,82 @@
+// The app creates one chat store (useChat()) and shares it with the components below through
+// provide/inject, next to the ChatContext the shared transcript reads.
+import { inject, provide } from 'vue'
+import type { useChat } from '@agentgo/stores/useChat'
+import { confirmDialog, notify } from '@agentgo/shared/ui/notify'
+import { useComposer } from './useComposer'
+import { useMate } from './useMate'
+
+export type Chat = ReturnType<typeof useChat>
+
+const KEY = Symbol('mate.chat')
+
+export function provideChat(chat: Chat): void {
+  provide(KEY, chat)
+}
+
+export function useMateChat(): Chat {
+  const chat = inject<Chat | null>(KEY, null)
+  if (!chat) throw new Error('useMateChat 必须在 App 提供 chat 之后使用')
+  return chat
+}
+
+/** What the sidebar and the task header can do to a task. */
+export function useTaskActions(chat: Chat) {
+  const mate = useMate()
+  const composer = useComposer()
+
+  /** Back to the home screen. No session is created: that happens with the first message. */
+  const startNew = () => {
+    mate.closeSettings()
+    const from = chat.sessionId.value
+    if (from) {
+      composer.park(from)
+      chat.leaveCurrent()
+      composer.restore('')
+    }
+    composer.focus()
+  }
+
+  const open = async (id: string) => {
+    mate.closeSettings()
+    const from = chat.sessionId.value
+    if (id === from) return
+    composer.park(from) // '' while on the home screen
+    await chat.selectSession(id)
+    composer.restore(id)
+  }
+
+  const remove = async (id: string, title: string) => {
+    const ok = await confirmDialog(`删除任务「${title}」？它的对话记录会被删除且无法恢复，电脑上的文件不受影响。`, {
+      title: '删除任务',
+      okText: '删除',
+      danger: true,
+    })
+    if (!ok) return
+    // Leave first when it is the open one: deleting the open session would otherwise create an
+    // empty replacement, and an empty task would sit in the list.
+    composer.drop(id)
+    if (id === chat.sessionId.value) {
+      composer.clear()
+      chat.leaveCurrent()
+      composer.restore('')
+    }
+    await chat.deleteSession(id)
+  }
+
+  const rename = async (id: string, title: string): Promise<boolean> => {
+    const next = title.trim()
+    if (!next) return false
+    try {
+      await chat.renameSession(id, next)
+      return true
+    } catch (e) {
+      notify.error(`重命名失败：${(e as Error)?.message || e}`)
+      return false
+    }
+  }
+
+  const fork = () => { void chat.forkSession() }
+
+  return { startNew, open, remove, rename, fork }
+}

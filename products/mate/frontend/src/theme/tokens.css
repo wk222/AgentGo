@@ -1,0 +1,192 @@
+/*
+ * Design tokens for the Mate product.
+ *
+ * The chat components and CSS shared with AgentGo read a fixed set of variable names (--bg, --surface,
+ * --border, --accent ...), so this file defines every one of them, with Mate's own values: a quiet
+ * neutral palette, one blue accent, black as the primary action colour in light mode.
+ * scripts/check-css-vars.py fails when an imported stylesheet reads a name that is missing here.
+ */
+:root {
+  color-scheme: light;
+
+  /* surfaces */
+  --bg: #ffffff;
+  --main-bg: #ffffff;
+  --editor-bg: #ffffff;
+  --sidebar: #f6f6f7;
+  --surface: #ffffff;
+  --surface-1: #f8f8f9;
+  --surface-2: #f0f0f2;
+  --surface-hover: rgba(24, 24, 27, 0.05);
+  --hover-bg: rgba(24, 24, 27, 0.06);
+  --topbar-bg: rgba(255, 255, 255, 0.86);
+  --input-bg: #ffffff;
+
+  /* lines */
+  --border: rgba(24, 24, 27, 0.1);
+  --border2: rgba(24, 24, 27, 0.18);
+  --border-subtle: rgba(24, 24, 27, 0.06);
+  --border-muted: rgba(24, 24, 27, 0.1);
+  --border-strong: rgba(24, 24, 27, 0.28);
+
+  /* text */
+  --text: #1f1f23;
+  --text-2: #52525b;
+  --text-3: #8e8e98;
+  --text-dim: #71717a;
+  --text-strong: #09090b;
+
+  /* accent */
+  --accent: #2f6bff;
+  --accent-hover: #1f56e0;
+  --accent-soft: rgba(47, 107, 255, 0.14);
+  --accent-bg: rgba(47, 107, 255, 0.08);
+  --accent-bg-strong: rgba(47, 107, 255, 0.16);
+  --accent-text: #2456d6;
+  --focus-ring: rgba(47, 107, 255, 0.3);
+
+  /* code */
+  --code-bg: #f4f4f6;
+  --code-text: #3f3f46;
+
+  /* conversation */
+  --user-bubble-bg: #f1f1f3;
+  --user-bubble-border: transparent;
+  --user-bubble-text: #1f1f23;
+
+  /* status */
+  --error: #dc3d43;
+  --success: #1a9558;
+  --warning: #cc7a00;
+  --info: #2f6bff;
+
+  /* names read by shared CSS that came from the IDE layout */
+  --activitybar-bg: var(--sidebar);
+  --activitybar-fg: var(--text-dim);
+  --activitybar-active: var(--accent);
+  --tab-bg: var(--surface-1);
+  --tab-active-bg: var(--surface);
+
+  /* shape */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-card: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  /* type */
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  --font-mono: 'Cascadia Mono', 'JetBrains Mono', Consolas, 'SFMono-Regular', Menlo, 'Microsoft YaHei UI', monospace;
+
+  /* depth */
+  --shadow-sm: 0 1px 2px rgba(16, 16, 20, 0.06);
+  --shadow-md: 0 4px 14px rgba(16, 16, 20, 0.08);
+  --shadow-lg: 0 10px 30px rgba(16, 16, 20, 0.12);
+  --shadow-xl: 0 18px 48px rgba(16, 16, 20, 0.18);
+
+  /* layout */
+  --sb-width: 264px;
+  --rp-width: 344px;
+
+  /* Mate's own */
+  --mt-primary: #18181b;
+  --mt-primary-hover: #2e2e33;
+  --mt-primary-fg: #ffffff;
+  --mt-card: #ffffff;
+  --mt-card-hover: #fafafb;
+  --mt-chip: rgba(24, 24, 27, 0.06);
+}
+
+:root.dark {
+  color-scheme: dark;
+
+  --bg: #131315;
+  --main-bg: #131315;
+  --editor-bg: #131315;
+  --sidebar: #19191c;
+  --surface: #1c1c20;
+  --surface-1: #1f1f23;
+  --surface-2: #27272c;
+  --surface-hover: rgba(255, 255, 255, 0.06);
+  --hover-bg: rgba(255, 255, 255, 0.08);
+  --topbar-bg: rgba(19, 19, 21, 0.86);
+  --input-bg: #1c1c20;
+
+  --border: rgba(255, 255, 255, 0.1);
+  --border2: rgba(255, 255, 255, 0.18);
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-muted: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.3);
+
+  --text: #e8e8ec;
+  --text-2: #b4b4bd;
+  --text-3: #82828c;
+  --text-dim: #9b9ba5;
+  --text-strong: #fafafa;
+
+  --accent: #6b95ff;
+  --accent-hover: #86a9ff;
+  --accent-soft: rgba(107, 149, 255, 0.2);
+  --accent-bg: rgba(107, 149, 255, 0.14);
+  --accent-bg-strong: rgba(107, 149, 255, 0.24);
+  --accent-text: #8fb0ff;
+  --focus-ring: rgba(107, 149, 255, 0.4);
+
+  --code-bg: #212126;
+  --code-text: #d4d4da;
+
+  --user-bubble-bg: #27272c;
+  --user-bubble-border: transparent;
+  --user-bubble-text: #e8e8ec;
+
+  --error: #f0686d;
+  --success: #3ccb85;
+  --warning: #f0a53a;
+  --info: #6b95ff;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.5);
+  --shadow-xl: 0 18px 48px rgba(0, 0, 0, 0.6);
+
+  --mt-primary: #f2f2f5;
+  --mt-primary-hover: #ffffff;
+  --mt-primary-fg: #131315;
+  --mt-card: #1c1c20;
+  --mt-card-hover: #212126;
+  --mt-chip: rgba(255, 255, 255, 0.08);
+}
+
+/* base */
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #app { height: 100%; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow: hidden;
+}
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+a { color: var(--accent-text); }
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+::selection { background: var(--accent-bg-strong); }
+
+/* thin scrollbars that stay out of the way */
+* { scrollbar-width: thin; scrollbar-color: var(--border2) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 8px; border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-dim); background-clip: content-box; border: 3px solid transparent; }
+::-webkit-scrollbar-track { background: transparent; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+}

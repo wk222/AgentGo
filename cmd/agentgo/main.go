@@ -13,6 +13,7 @@ import (
 	frontendui "agentgo/frontend"
 	"agentgo/internal/bridge"
 	"agentgo/internal/config"
+	"agentgo/internal/hostui"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -191,7 +192,7 @@ func main() {
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/attachments/") {
-			serveDesktopAttachment(w, r, filepath.Join(rt.DataDir(), "attachments"))
+			hostui.ServeAttachment(w, r, filepath.Join(rt.DataDir(), "attachments"))
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/agentgo/") {

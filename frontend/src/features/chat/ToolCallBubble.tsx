@@ -15,6 +15,7 @@ import {
 } from 'lucide-vue-next'
 import { stageState } from '../../stores/agentBridge'
 import { useLayout } from '../../stores/useLayout'
+import { useToolNamer } from './toolDisplay'
 
 const FILE_EDIT_TOOL_RE = /(write_file|edit_file|replace_in_file|str_replace|apply_patch|create_file)/i
 
@@ -115,6 +116,7 @@ export default defineComponent({
     const isCopied = ref(false)
     const showInlineDiff = ref(true)
     const layout = useLayout()
+    const nameOf = useToolNamer()
 
     const diffPreview = computed(() => extractFileEditDiff(props.toolName, props.arguments))
 
@@ -192,7 +194,7 @@ export default defineComponent({
               <span class="tool-call-icon-box">
                 {diff ? <FileCode2 size={12} /> : <Wrench size={12} />}
               </span>
-              <span class="tool-call-name">{props.toolName}</span>
+              <span class="tool-call-name" title={props.toolName}>{nameOf(props.toolName)}</span>
               {argSummary && (
                 <code class="tool-call-arg-summary" title={argSummary}>{argSummary}</code>
               )}

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"agentgo/internal/bridge"
+	"agentgo/internal/hostui"
 )
 
 // interactiveStart reports whether a person is waiting for the window (the default desktop mode).
@@ -23,7 +24,7 @@ func fatalStart(what string, err error) {
 		"\n\n详细日志：" + filepath.Join(bridge.DefaultDataDir(), "agentgo.log")
 	log.Print("[AgentGo] " + text)
 	if interactiveStart() {
-		showFatalDialog("AgentGo 无法启动", text)
+		hostui.ShowFatalDialog("AgentGo 无法启动", text)
 	}
 	os.Exit(1)
 }
