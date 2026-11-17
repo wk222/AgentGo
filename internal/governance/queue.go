@@ -93,6 +93,7 @@ func initSchema(db *sql.DB) error {
 		duration_ms INTEGER
 	);
 	CREATE INDEX IF NOT EXISTS idx_gov_audit_session ON governance_audit_log(session_id);
+	CREATE INDEX IF NOT EXISTS idx_gov_audit_time ON governance_audit_log(timestamp);
 	`
 	_, err := db.Exec(query + executionSchema)
 	if err != nil {
