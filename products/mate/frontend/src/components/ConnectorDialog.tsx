@@ -81,7 +81,7 @@ export default defineComponent({
       const c = props.connector
       if (!c || busy.value) return
       const ok = await confirmDialog(`“${c.name}”会被断开并删除，保存的访问口令和环境变量也会一并删除。`, {
-        title: '删除这个连接器？', okText: '删除', danger: true,
+        title: '删除这个应用？', okText: '删除', danger: true,
       })
       if (!ok) return
       const why = await connectors.remove(c.name)
@@ -227,7 +227,7 @@ export default defineComponent({
 
     return () => {
       const c = props.connector
-      const title = creating ? '添加连接器' : c?.name ?? ''
+      const title = creating ? '添加应用' : c?.name ?? ''
       return (
         <div class="mt-modal-backdrop" onMousedown={(e: MouseEvent) => { if (e.target === e.currentTarget && !dirty.value) close() }}>
           <div ref={root} class="mt-modal sm mt-chan-dlg mt-conn-dlg" role="dialog" aria-modal="true" aria-label={title}>
@@ -248,16 +248,16 @@ export default defineComponent({
               {draft.kind === 'remote' ? renderRemote() : renderLocal()}
               <label class="mt-field">
                 <span>说明（可选）</span>
-                <input type="text" autocomplete="off" maxlength={200} placeholder="这个连接器是做什么的" {...text(() => draft.description, v => { draft.description = v })} />
+                <input type="text" autocomplete="off" maxlength={200} placeholder="这个应用是做什么的" {...text(() => draft.description, v => { draft.description = v })} />
               </label>
               {draft.kind === 'remote' && renderTransport()}
               <div class="mt-chan-row">
-                <div class="mt-chan-row-text"><b>{creating ? '保存后马上连接' : '启用这个连接器'}</b><span>关掉后设置会保留，但不再连接。</span></div>
+                <div class="mt-chan-row-text"><b>{creating ? '保存后马上连接' : '启用这个应用'}</b><span>关掉后设置会保留，但不再连接。</span></div>
                 <button
                   type="button"
                   role="switch"
                   aria-checked={draft.enabled}
-                  aria-label="启用这个连接器"
+                  aria-label="启用这个应用"
                   class={['mt-switch', draft.enabled && 'on']}
                   onClick={() => { draft.enabled = !draft.enabled }}
                 >

@@ -19,7 +19,7 @@ const state = reactive({
 /** Takes what the engine returned, or throws when it is not a list (an older engine without these calls). */
 function apply(next: MCPConnectorList) {
   if (!next || typeof next !== 'object' || !Array.isArray(next.connectors)) {
-    throw new Error('没能读到连接器的状态，可能需要更新到新版本。')
+    throw new Error('没能读到应用的状态，可能需要更新到新版本。')
   }
   state.list = { config_path: next.config_path ?? '', problem: next.problem ?? '', connectors: next.connectors }
 }
