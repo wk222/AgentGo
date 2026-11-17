@@ -6,7 +6,7 @@
 .mt-tab { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border: 0; border-radius: 8px; background: transparent; color: var(--text-dim); font-size: 13px; font-weight: 500; }
 .mt-tab:hover { background: var(--surface-hover); color: var(--text-strong); }
 .mt-tab.active { background: var(--hover-bg); color: var(--text-strong); font-weight: 600; }
-.mt-tab-count { min-width: 16px; height: 16px; padding: 0 5px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 10.5px; font-weight: 600; line-height: 16px; text-align: center; }
+.mt-tab-count { min-width: 16px; height: 16px; padding: 0 5px; border-radius: 8px; background: var(--mt-primary); color: var(--mt-primary-fg); font-size: 10.5px; font-weight: 600; line-height: 16px; text-align: center; }
 .mt-panel-body { flex: 1; min-height: 0; padding: 16px 14px 24px; overflow-y: auto; }
 
 /* delivered files and file changes */

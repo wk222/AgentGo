@@ -3,7 +3,8 @@
  *
  * The chat components and CSS shared with AgentGo read a fixed set of variable names (--bg, --surface,
  * --border, --accent ...), so this file defines every one of them, with Mate's own values: a quiet
- * neutral palette, one blue accent, black as the primary action colour in light mode.
+ * neutral palette where ink (black in light mode, off-white in dark) is both the accent and the primary
+ * action colour, and blue shows up only as the link colour.
  * scripts/check-css-vars.py fails when an imported stylesheet reads a name that is missing here.
  */
 :root {
@@ -36,14 +37,15 @@
   --text-dim: #71717a;
   --text-strong: #09090b;
 
-  /* accent */
-  --accent: #2f6bff;
-  --accent-hover: #1f56e0;
-  --accent-soft: rgba(47, 107, 255, 0.14);
-  --accent-bg: rgba(47, 107, 255, 0.08);
-  --accent-bg-strong: rgba(47, 107, 255, 0.16);
-  --accent-text: #2456d6;
-  --focus-ring: rgba(47, 107, 255, 0.3);
+  /* accent: ink. Selection and emphasis are graphite; colour is left to status (error, success, warning) and links. */
+  --accent: #18181b;
+  --accent-hover: #3f3f46;
+  --accent-soft: rgba(24, 24, 27, 0.1);
+  --accent-bg: rgba(24, 24, 27, 0.05);
+  --accent-bg-strong: rgba(24, 24, 27, 0.1);
+  --accent-text: #18181b;
+  --link: #2456d6;
+  --focus-ring: rgba(24, 24, 27, 0.2);
 
   /* code */
   --code-bg: #f4f4f6;
@@ -58,7 +60,7 @@
   --error: #dc3d43;
   --success: #1a9558;
   --warning: #cc7a00;
-  --info: #2f6bff;
+  --info: #52525b;
 
   /* names read by shared CSS that came from the IDE layout */
   --activitybar-bg: var(--sidebar);
@@ -125,13 +127,14 @@
   --text-dim: #9b9ba5;
   --text-strong: #fafafa;
 
-  --accent: #6b95ff;
-  --accent-hover: #86a9ff;
-  --accent-soft: rgba(107, 149, 255, 0.2);
-  --accent-bg: rgba(107, 149, 255, 0.14);
-  --accent-bg-strong: rgba(107, 149, 255, 0.24);
-  --accent-text: #8fb0ff;
-  --focus-ring: rgba(107, 149, 255, 0.4);
+  --accent: #e8e8ec;
+  --accent-hover: #ffffff;
+  --accent-soft: rgba(255, 255, 255, 0.16);
+  --accent-bg: rgba(255, 255, 255, 0.08);
+  --accent-bg-strong: rgba(255, 255, 255, 0.16);
+  --accent-text: #f2f2f5;
+  --link: #8fb0ff;
+  --focus-ring: rgba(255, 255, 255, 0.28);
 
   --code-bg: #212126;
   --code-text: #d4d4da;
@@ -143,7 +146,7 @@
   --error: #f0686d;
   --success: #3ccb85;
   --warning: #f0a53a;
-  --info: #6b95ff;
+  --info: #b4b4bd;
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.4);
@@ -195,6 +198,7 @@
   --accent-bg: rgba(71, 127, 99, 0.09);
   --accent-bg-strong: rgba(71, 127, 99, 0.18);
   --accent-text: #2f6a4e;
+  --link: #2f6a4e;
   --focus-ring: rgba(71, 127, 99, 0.32);
 
   --code-bg: #eef3ef;
@@ -248,6 +252,7 @@
   --accent-bg: rgba(127, 186, 156, 0.14);
   --accent-bg-strong: rgba(127, 186, 156, 0.24);
   --accent-text: #9ad0b3;
+  --link: #9ad0b3;
   --focus-ring: rgba(127, 186, 156, 0.4);
 
   --code-bg: #1f2722;
@@ -286,7 +291,7 @@ body {
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
-a { color: var(--accent-text); }
+a { color: var(--link); }
 :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 ::selection { background: var(--accent-bg-strong); }
 

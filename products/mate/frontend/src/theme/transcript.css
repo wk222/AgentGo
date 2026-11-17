@@ -10,6 +10,10 @@
 /* Consecutive cards read as one run of steps; the shared 22px gap between messages is for prose. */
 .mt-thread .msg-row.tool-call-row { margin-bottom: 6px; }
 
+/* Links in a reply keep a colour of their own (the accent is ink now) and are underlined, so they read as links. */
+.mt-thread .msg-bubble a { color: var(--link); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--link) 40%, transparent); text-underline-offset: 2px; }
+.mt-thread .msg-bubble a:hover { text-decoration-color: currentColor; }
+
 .tool-call-card {
   width: 100%;
   max-width: 100%;
@@ -194,7 +198,10 @@
 
 /* Confirmation and question cards are the one decision a task asks of the user, so they are a little
    roomier than in the IDE, and "go ahead" is Mate's primary colour like every other main action. */
-.mt-thread .msg-approval { width: 100%; padding: 14px 16px; border-radius: 12px; box-shadow: none; }
+/* A card that asks for a decision is neutral (the shared one is amber); the small status dot keeps the colour. The
+   question card sets its own left edge and label in --info, which is graphite in this palette. */
+.mt-thread .msg-approval { width: 100%; padding: 14px 16px; border: 1px solid var(--border); border-left: 3px solid var(--info); border-radius: 12px; box-shadow: none; }
+.mt-thread .msg-approval-label { color: var(--text-2); }
 .mt-thread .msg-approval-label { font-size: 12.5px; }
 .mt-thread .msg-approval-prompt { margin-bottom: 10px; color: var(--text-strong); font-size: 14px; line-height: 1.6; }
 .mt-thread .msg-approval-args-preview { max-height: 96px; font-size: 12px; }
@@ -206,3 +213,8 @@
 
 /* Spinners in the cards above (AgentGo defines none for `.spin`). */
 .spin, .reasoning-spin { animation: spin 1s linear infinite; }
+
+/* The shared card for a delivered file fills its main button with --settings-accent, which only the settings page
+   defines, and writes white on it: in the light theme the button was white on nothing. It takes the primary pair. */
+.artifact-card { --settings-accent: var(--mt-primary); }
+.artifact-card .artifact-btn.primary { color: var(--mt-primary-fg); }
