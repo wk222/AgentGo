@@ -22,6 +22,21 @@
   ],
   "defaults": { "mode": "standard", "permission": "balanced", "scene": "office" },
   "features": { "artifacts": true, "progress": true, "overview": true, "settings": true, "schedule": true, "experts": true },
+  "skills": {
+    "hide": ["office", "agentgo-doctor", "mcp-connect", "skill-writer"],
+    "labels": [
+      { "id": "office-docx", "name": "Word 文档", "summary": "把内容写成真正的 Word 文档：工作报告、周报月报、会议纪要、方案、通知" },
+      { "id": "office-xlsx", "name": "Excel 表格", "summary": "新建、读取、修改 Excel：台账、预算、统计表，带公式和图表的报表" },
+      { "id": "office-pptx", "name": "PPT 演示稿", "summary": "生成并检查 PowerPoint：工作汇报、复盘、方案、培训" },
+      { "id": "office-report", "name": "数据分析与通报", "summary": "分析一张表，写通报、月报、分析报告：排名、对比上月、找出没达标的" },
+      { "id": "office-dashboard", "name": "看板与仪表盘", "summary": "做 KPI 总览和经营驾驶舱：一个 Excel，数据一改看板自己更新" },
+      { "id": "office-financial-model", "name": "财务测算", "summary": "预算、投资回报、盈亏平衡、人力成本、报价测算：改一个假设，整张表跟着变" },
+      { "id": "office-paper", "name": "长文与研究报告", "summary": "论文、研究报告、技术报告、可行性分析、白皮书：先定大纲、读材料，再成稿" },
+      { "id": "office-pitch-deck", "name": "路演与答辩稿", "summary": "路演、融资 BP、产品发布、项目评审答辩、年度述职这类要说服人的 PPT" },
+      { "id": "document-qa", "name": "文档问答", "summary": "读文档回答问题、总结、对比、找依据，每个事实都带出处，找不到就如实说" }
+    ]
+  },
+  "experts": { "hide": ["agentgo-guide", "skill-author", "connector-engineer", "software-engineer", "code-reviewer", "bug-hunter"] },
   "scenes": [
     {
       "id": "office",

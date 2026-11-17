@@ -19,7 +19,11 @@ export interface ExpertCard {
 }
 
 export interface SkillCard {
+  /** The engine's id ("skill:office-xlsx"): unique, for keys. */
   id: string
+  /** The engine's own name ("office-xlsx"): what the model finds the skill by, and what product.json's lists use. */
+  ref: string
+  /** What the person reads: the catalog's label, else the engine's name. */
   name: string
   description: string
   scopeLabel: string
@@ -42,22 +46,33 @@ const SCOPE_LABELS: Record<string, string> = { builtin: '内置', official: '内
 
 export const categoryLabel = (category: string): string => CATEGORY_LABELS[category] ?? (category || '其他')
 
+/** Where a category sits in the lists: the known ones in a fixed order, unknown ones after them. */
+const categoryRank = (id: string): number => {
+  const i = CATEGORY_ORDER.indexOf(id)
+  return i < 0 ? CATEGORY_ORDER.length : i
+}
+
 function hashOf(s: string): number {
   let h = 0
   for (const ch of s) h = (h * 31 + ch.codePointAt(0)!) >>> 0
   return h
 }
 
-/** The reply of ListExperts (or its `experts` array) as cards, in the engine's order (`order`, then name). */
-export function normalizeExperts(raw: unknown): ExpertCard[] {
+/**
+ * The reply of ListExperts (or its `experts` array) as cards, without the ids this product leaves out (product.json
+ * `experts.hide`). Grouped by category in the usual order (office first), the engine's `order`, then the name, within
+ * each group: a flat list then reads as sections instead of mixing writers in among analysts.
+ */
+export function normalizeExperts(raw: unknown, hide: readonly string[] = []): ExpertCard[] {
   const list = Array.isArray(raw) ? raw : Array.isArray((raw as { experts?: unknown } | null)?.experts) ? (raw as { experts: unknown[] }).experts : []
+  const hidden = new Set(hide)
   const out: ExpertCard[] = []
   for (const row of list) {
     if (!row || typeof row !== 'object') continue
     const o = row as Record<string, unknown>
     const id = String(o.id ?? '').trim()
     const name = String(o.name ?? '').trim() || id
-    if (!id) continue
+    if (!id || hidden.has(id)) continue
     const category = String(o.category ?? '').trim()
     out.push({
       id,
@@ -73,19 +88,16 @@ export function normalizeExperts(raw: unknown): ExpertCard[] {
       order: Number.isFinite(Number(o.order)) ? Number(o.order) : 0,
     })
   }
-  return out.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'zh-Hans-CN'))
+  return out.sort((a, b) =>
+    categoryRank(a.category) - categoryRank(b.category) || a.order - b.order || a.name.localeCompare(b.name, 'zh-Hans-CN'))
 }
 
 /** "全部" first, then the categories that have experts, in a fixed order with unknown ones at the end. */
 export function categoriesOf(cards: ExpertCard[]): CategoryChip[] {
   const counts = new Map<string, number>()
   for (const c of cards) counts.set(c.category, (counts.get(c.category) ?? 0) + 1)
-  const rank = (id: string) => {
-    const i = CATEGORY_ORDER.indexOf(id)
-    return i < 0 ? CATEGORY_ORDER.length : i
-  }
   const chips = [...counts.entries()]
-    .sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0]))
+    .sort((a, b) => categoryRank(a[0]) - categoryRank(b[0]) || a[0].localeCompare(b[0]))
     .map(([id, count]) => ({ id, label: categoryLabel(id), count }))
   return [{ id: '', label: '全部', count: cards.length }, ...chips]
 }
@@ -99,25 +111,46 @@ export function filterExperts(cards: ExpertCard[], category: string, query: stri
   return cards.filter(c => (!category || c.category === category) && matches(query, c.name, c.summary, c.categoryLabel))
 }
 
-/** The reply of ListSkills as cards, by name. */
-export function normalizeSkills(raw: unknown): SkillCard[] {
+/** product.json `skills`: which of the engine's skills to leave out, and a readable name and line for the rest. Keyed by the engine's name. */
+export interface SkillCatalog {
+  hide?: readonly string[]
+  labels?: readonly { id: string; name: string; summary: string }[]
+}
+
+/**
+ * The reply of ListSkills as cards. The engine's names are ids and its descriptions are written for the model, so a
+ * skill the catalog labels shows the label's name and summary (its `ref` stays the engine's name), and one it hides is
+ * left out. Any other skill (one the person wrote) shows what the engine says. The labelled ones come first, in the
+ * order the catalog lists them (the common office files first); the rest follow by name.
+ */
+export function normalizeSkills(raw: unknown, catalog: SkillCatalog = {}): SkillCard[] {
   if (!Array.isArray(raw)) return []
+  const hidden = new Set(catalog.hide ?? [])
+  const labelList = catalog.labels ?? []
+  const labels = new Map(labelList.map((l, i) => [l.id, { ...l, rank: i }]))
+  const rank = new Map<string, number>()
   const out: SkillCard[] = []
   for (const row of raw) {
     if (!row || typeof row !== 'object') continue
     const o = row as Record<string, unknown>
     const id = String(o.id ?? '').trim()
     if (!id) continue
+    const ref = String(o.name ?? '').trim() || id.replace(/^skill:/, '')
+    if (hidden.has(ref)) continue
+    const label = labels.get(ref)
+    rank.set(id, label ? label.rank : labelList.length)
     out.push({
       id,
-      name: String(o.name ?? '').trim() || id,
-      description: String(o.description ?? '').trim(),
+      ref,
+      name: label?.name || ref,
+      description: label?.summary || String(o.description ?? '').trim(),
       scopeLabel: SCOPE_LABELS[String(o.scope ?? '').toLowerCase()] ?? '',
     })
   }
-  return out.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'))
+  return out.sort((a, b) => rank.get(a.id)! - rank.get(b.id)! || a.name.localeCompare(b.name, 'zh-Hans-CN'))
 }
 
+/** By words in the name, the description or the engine's name (someone who knows it as "xlsx" can still find it). */
 export function filterSkills(cards: SkillCard[], query: string): SkillCard[] {
-  return cards.filter(c => matches(query, c.name, c.description))
+  return cards.filter(c => matches(query, c.name, c.description, c.ref))
 }

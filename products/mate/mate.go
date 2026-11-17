@@ -44,7 +44,28 @@ type Config struct {
 	Permissions    []Permission    `json:"permissions"`
 	Defaults       Defaults        `json:"defaults"`
 	Features       map[string]bool `json:"features"`
+	Skills         Catalog         `json:"skills"`
+	Experts        Catalog         `json:"experts"`
 	Scenes         []Scene         `json:"scenes"`
+}
+
+// Catalog says how the engine's skills (or experts) are listed in this product:
+// which ones it does not offer, and, for skills, what the rest are called. The
+// engine's skill names are ids and its descriptions are written for the model,
+// not for the person choosing; the UI shows the label and keeps the id for the
+// sentence it hands to the model. A skill without a label keeps the engine's own
+// name and description (a skill the user wrote), and an expert already has both.
+type Catalog struct {
+	// Hide lists the ids this product leaves out: the platform's own helpers, tools an office user never asks for.
+	Hide   []string `json:"hide"`
+	Labels []Label  `json:"labels,omitempty"`
+}
+
+// Label is a skill's name and one line a person can read.
+type Label struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Summary string `json:"summary"`
 }
 
 type Window struct {
@@ -193,6 +214,12 @@ func (c Config) Validate() error {
 			cases[k.ID] = true
 		}
 	}
+	if err := c.Skills.validate("skills", true); err != nil {
+		return err
+	}
+	if err := c.Experts.validate("experts", false); err != nil {
+		return err
+	}
 	if !modes[c.Defaults.Mode] || !perms[c.Defaults.Permission] || !scenes[c.Defaults.Scene] {
 		return fmt.Errorf("defaults must name an existing mode, permission and scene")
 	}
@@ -202,6 +229,32 @@ func (c Config) Validate() error {
 		if m.ID == c.Defaults.Mode && m.ReadOnly {
 			return fmt.Errorf("default mode %q is read-only; new tasks would not be able to change any file", m.ID)
 		}
+	}
+	return nil
+}
+
+// validate checks one catalog: every id is named, once, and a label is complete
+// and belongs to a skill that is shown. Experts (labelled=false) have no labels.
+func (k Catalog) validate(what string, labelled bool) error {
+	hidden := map[string]bool{}
+	for _, id := range k.Hide {
+		if strings.TrimSpace(id) == "" || hidden[id] {
+			return fmt.Errorf("%s.hide: %q is empty or listed twice", what, id)
+		}
+		hidden[id] = true
+	}
+	if !labelled && len(k.Labels) > 0 {
+		return fmt.Errorf("%s have a name and a summary of their own; labels are for skills", what)
+	}
+	named := map[string]bool{}
+	for _, l := range k.Labels {
+		if l.ID == "" || strings.TrimSpace(l.Name) == "" || strings.TrimSpace(l.Summary) == "" || named[l.ID] {
+			return fmt.Errorf("%s.labels: %q needs an id, a name and a summary, and a unique id", what, l.ID)
+		}
+		if hidden[l.ID] {
+			return fmt.Errorf("%s.labels: %q is hidden, so labelling it does nothing", what, l.ID)
+		}
+		named[l.ID] = true
 	}
 	return nil
 }

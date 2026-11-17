@@ -3,6 +3,7 @@
 import { reactive } from 'vue'
 import { wailsCall } from '@agentgo/shared/wails'
 import { normalizeExperts, normalizeSkills, type ExpertCard, type SkillCard } from '../models/expertsModel'
+import { product } from '../product'
 
 const state = reactive({
   experts: [] as ExpertCard[],
@@ -18,10 +19,10 @@ async function load() {
   const [experts, skills] = await Promise.allSettled([wailsCall('ListExperts'), wailsCall('ListSkills')])
   state.failed = experts.status === 'rejected' && skills.status === 'rejected'
   if (experts.status === 'fulfilled') {
-    state.experts = normalizeExperts(experts.value)
+    state.experts = normalizeExperts(experts.value, product.experts.hide)
     state.warnings = Array.isArray(experts.value?.warnings) ? experts.value.warnings.map(String) : []
   }
-  if (skills.status === 'fulfilled') state.skills = normalizeSkills(skills.value)
+  if (skills.status === 'fulfilled') state.skills = normalizeSkills(skills.value, product.skills)
   state.loaded = true
 }
 

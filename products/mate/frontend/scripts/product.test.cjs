@@ -27,6 +27,22 @@ test('ids are unique where the UI indexes by them', () => {
   assert.ok(unique(caseIds), 'case ids')
 })
 
+// The Go side checks these against the engine's own lists; this checks the UI's copy of the file reads the way the
+// UI expects (a label always has the words a person will read, and a skill is never both hidden and labelled).
+test('the skill and expert catalogs are complete and do not contradict themselves', () => {
+  const hide = new Set(product.skills.hide)
+  assert.equal(hide.size, product.skills.hide.length, 'a skill is hidden twice')
+  const labelled = new Set()
+  for (const l of product.skills.labels) {
+    assert.ok(l.id && String(l.name).trim() && String(l.summary).trim(), `label ${l.id} is incomplete`)
+    assert.ok(!hide.has(l.id), `${l.id} is hidden and labelled`)
+    assert.ok(!labelled.has(l.id), `${l.id} is labelled twice`)
+    labelled.add(l.id)
+  }
+  assert.equal(new Set(product.experts.hide).size, product.experts.hide.length, 'an expert is hidden twice')
+  assert.equal(product.experts.labels, undefined, 'experts have names of their own')
+})
+
 test('defaults point at things that exist', () => {
   assert.ok(product.modes.some(m => m.id === product.defaults.mode))
   assert.ok(product.permissions.some(p => p.id === product.defaults.permission))

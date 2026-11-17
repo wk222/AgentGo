@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"agentgo/internal/agent"
+	"agentgo/internal/experts"
+	"agentgo/internal/skills"
 )
 
 func TestShippedProductJSONLoads(t *testing.T) {
@@ -65,6 +67,48 @@ func TestReadOnlyFlagMatchesWhatTheEngineOffers(t *testing.T) {
 	}
 }
 
+// The skill and expert lists are the engine's, trimmed and renamed for this product. An id in product.json that the
+// engine does not have (a skill renamed there) would stop doing its job without a word, and a skill added there would
+// show up here under its raw id with a description written for the model, so both directions are checked.
+func TestCatalogsNameRealSkillsAndExperts(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	have := map[string]bool{}
+	for _, n := range skills.BuiltinNames() {
+		have[n] = true
+	}
+	handled := map[string]bool{}
+	for _, id := range c.Skills.Hide {
+		handled[id] = true
+		if !have[id] {
+			t.Errorf("skills.hide: %q is not a built-in skill (have %v)", id, skills.BuiltinNames())
+		}
+	}
+	for _, l := range c.Skills.Labels {
+		handled[l.ID] = true
+		if !have[l.ID] {
+			t.Errorf("skills.labels: %q is not a built-in skill (have %v)", l.ID, skills.BuiltinNames())
+		}
+	}
+	for _, n := range skills.BuiltinNames() {
+		if !handled[n] {
+			t.Errorf("built-in skill %q is neither hidden nor labelled in product.json; it would show its raw id and a description written for the model", n)
+		}
+	}
+
+	known := map[string]bool{}
+	for _, id := range experts.OfficialIDs() {
+		known[id] = true
+	}
+	for _, id := range c.Experts.Hide {
+		if !known[id] {
+			t.Errorf("experts.hide: %q is not a built-in expert (have %v)", id, experts.OfficialIDs())
+		}
+	}
+}
+
 func TestValidateRejectsConfigsTheAppCannotRunWith(t *testing.T) {
 	cases := map[string]func(c *Config){
 		"bad code name":         func(c *Config) { c.CodeName = "Mate!" },
@@ -89,6 +133,14 @@ func TestValidateRejectsConfigsTheAppCannotRunWith(t *testing.T) {
 		"case without prompt":    func(c *Config) { c.Scenes[0].Cases[0].Prompt = "" },
 		"case with odd needs":    func(c *Config) { c.Scenes[0].Cases[0].Needs = "printer" },
 		"duplicate case in room": func(c *Config) { c.Scenes[0].Cases[1].ID = c.Scenes[0].Cases[0].ID },
+
+		"skill hidden twice":            func(c *Config) { c.Skills.Hide = append(c.Skills.Hide, c.Skills.Hide[0]) },
+		"skill label without a summary": func(c *Config) { c.Skills.Labels[0].Summary = " " },
+		"skill label without a name":    func(c *Config) { c.Skills.Labels[0].Name = "" },
+		"skill labelled twice":          func(c *Config) { c.Skills.Labels[1].ID = c.Skills.Labels[0].ID },
+		"label on a hidden skill":       func(c *Config) { c.Skills.Labels[0].ID = c.Skills.Hide[0] },
+		"labels on experts":             func(c *Config) { c.Experts.Labels = []Label{{ID: "x", Name: "x", Summary: "x"}} },
+		"empty hidden expert id":        func(c *Config) { c.Experts.Hide = append(c.Experts.Hide, "  ") },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {

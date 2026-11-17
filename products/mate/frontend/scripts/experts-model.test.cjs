@@ -16,9 +16,9 @@ const RAW = {
   ],
 }
 
-test('experts keep the engine order, with names and tags ready for the card', () => {
+test('experts come grouped by category, in the engine order within each, with names and tags ready for the card', () => {
   const cards = m.normalizeExperts(RAW)
-  assert.deepEqual(cards.map(c => c.id), ['odd', 'software-engineer', 'financial-modeler', 'pitch-deck', 'weekly-report'])
+  assert.deepEqual(cards.map(c => c.id), ['financial-modeler', 'pitch-deck', 'weekly-report', 'software-engineer', 'odd'])
   const fin = cards.find(c => c.id === 'financial-modeler')
   assert.equal(fin.categoryLabel, '办公')
   assert.equal(fin.sourceLabel, '')
@@ -66,6 +66,65 @@ test('filtering by category and by words in name, summary or category', () => {
   assert.deepEqual(m.filterExperts(cards, 'office', '财务').map(c => c.id), ['financial-modeler'])
   assert.deepEqual(m.filterExperts(cards, 'writing', '财务'), [])
   assert.equal(m.filterExperts(cards, '', '  ').length, 5)
+})
+
+test('the experts a product hides are left out, and the categories follow', () => {
+  const cards = m.normalizeExperts(RAW, ['software-engineer', 'not-there'])
+  assert.deepEqual(cards.map(c => c.id), ['financial-modeler', 'pitch-deck', 'weekly-report', 'odd'])
+  assert.deepEqual(m.categoriesOf(cards).map(c => c.id), ['', 'office', 'writing', 'misc']) // no 编程 chip once its experts are gone
+})
+
+// The engine names a skill ("office-xlsx") and gives it an id with a prefix ("skill:office-xlsx"); a description is
+// written for the model. A product's catalog is keyed by the name.
+const ENGINE_SKILLS = [
+  { id: 'skill:office-xlsx', name: 'office-xlsx', description: '用 `create_xlsx` 新建 Excel 工作簿', path: 'builtin:office-xlsx/SKILL.md', scope: 'builtin' },
+  { id: 'skill:office', name: 'office', description: '用户要新建 Excel 时先读本技能', path: 'builtin:office/SKILL.md', scope: 'builtin' },
+  { id: 'skill:skill-writer', name: 'skill-writer', description: '把做法存成技能', path: 'builtin:skill-writer/SKILL.md', scope: 'builtin' },
+  { id: 'skill:weekly', name: 'weekly', description: '我自己写的周报流程', path: 'workspace:weekly/SKILL.md', scope: 'workspace' },
+]
+const CATALOG = {
+  hide: ['office', 'skill-writer'],
+  labels: [{ id: 'office-xlsx', name: 'Excel 表格', summary: '新建、读取、修改 Excel' }],
+}
+
+test('a skill the catalog labels shows the label, a hidden one is gone, and one the person wrote shows its own words', () => {
+  const skills = m.normalizeSkills(ENGINE_SKILLS, CATALOG)
+  assert.deepEqual(skills.map(s => s.ref).sort(), ['office-xlsx', 'weekly'])
+  const xlsx = skills.find(s => s.ref === 'office-xlsx')
+  assert.equal(xlsx.name, 'Excel 表格')
+  assert.equal(xlsx.description, '新建、读取、修改 Excel')
+  assert.equal(xlsx.id, 'skill:office-xlsx') // the engine's id stays, for keys
+  const mine = skills.find(s => s.ref === 'weekly')
+  assert.equal(mine.name, 'weekly')
+  assert.equal(mine.description, '我自己写的周报流程')
+  assert.equal(mine.scopeLabel, '项目')
+  // Without a catalog nothing is changed.
+  assert.equal(m.normalizeSkills(ENGINE_SKILLS).length, 4)
+})
+
+test('labelled skills come first in the catalog\'s order, the others after them by name', () => {
+  const catalog = {
+    hide: [],
+    labels: [
+      { id: 'office-xlsx', name: 'Excel 表格', summary: 'x' },
+      { id: 'document-qa', name: '文档问答', summary: 'y' },
+    ],
+  }
+  const raw = [
+    { id: 'skill:zeta', name: 'zeta', description: '', scope: 'user' },
+    { id: 'skill:document-qa', name: 'document-qa', description: '', scope: 'builtin' },
+    { id: 'skill:alpha', name: 'alpha', description: '', scope: 'user' },
+    { id: 'skill:office-xlsx', name: 'office-xlsx', description: '', scope: 'builtin' },
+  ]
+  assert.deepEqual(m.normalizeSkills(raw, catalog).map(s => s.ref), ['office-xlsx', 'document-qa', 'alpha', 'zeta'])
+})
+
+test('a skill is found by its label, its summary or the engine name behind it', () => {
+  const skills = m.normalizeSkills(ENGINE_SKILLS, CATALOG)
+  assert.deepEqual(m.filterSkills(skills, '表格').map(s => s.ref), ['office-xlsx'])
+  assert.deepEqual(m.filterSkills(skills, 'xlsx').map(s => s.ref), ['office-xlsx'])
+  assert.deepEqual(m.filterSkills(skills, '读取').map(s => s.ref), ['office-xlsx'])
+  assert.deepEqual(m.filterSkills(skills, '周报').map(s => s.ref), ['weekly'])
 })
 
 test('skills are sorted by name, labelled by where they come from, and searchable', () => {
