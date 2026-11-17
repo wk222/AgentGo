@@ -27,7 +27,7 @@ import ExpertsPage from './components/ExpertsPage'
 import HomeView from './components/HomeView'
 import RightPanel from './components/RightPanel'
 import SchedulePage from './components/SchedulePage'
-import SettingsView from './components/SettingsView'
+import SettingsView from './components/SettingsLazy'
 import Sidebar from './components/Sidebar'
 import TaskView from './components/TaskView'
 

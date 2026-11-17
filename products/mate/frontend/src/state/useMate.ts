@@ -2,6 +2,7 @@
 // singleton (like the shared stores), persisted in localStorage so the window reopens as it was.
 import { reactive, watch } from 'vue'
 import type { ArtifactRecord } from '@agentgo/shared/ipc/types'
+import { isSectionId, type SectionId } from '../models/settingsModel'
 import { featureOn, product } from '../product'
 
 export type Theme = 'light' | 'dark'
@@ -45,6 +46,8 @@ function initialTheme(): Theme {
 const ui = reactive({
   page: 'main' as Page,
   settingsOpen: false,
+  /** The section settings shows (and reopens at). Not saved. */
+  settingsSection: 'general' as SectionId,
   // No saved choice yet: open beside the page, but folded away where it would cover the page.
   sidebarOpen: saved.sidebar === undefined ? !isNarrow() : saved.sidebar !== false,
   panelOpen: saved.panel === true && panelTabs.length > 0,
@@ -121,7 +124,13 @@ export function useMate() {
     },
     /** Edit a task's title in the sidebar, opening the sidebar if it is folded away. */
     startRename: (id: string) => { ui.sidebarOpen = true; ui.renamingId = id },
-    openSettings: () => { if (featureOn('settings')) ui.settingsOpen = true },
+    /** Open settings, at `section` when it names one. Several buttons pass this straight to onClick, so anything
+     *  that is not a section id (the click event) is ignored and settings opens where it was last. */
+    openSettings: (section?: unknown) => {
+      if (!featureOn('settings')) return
+      if (isSectionId(section)) ui.settingsSection = section
+      ui.settingsOpen = true
+    },
     closeSettings: () => { ui.settingsOpen = false },
     /** Show a page in the middle column (and put settings away). A page this product turns off stays unreachable. */
     openPage: (page: Page) => {

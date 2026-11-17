@@ -9,12 +9,14 @@ import { mentionTag } from '@agentgo/features/chat/droppedFiles'
 import { useWorkspace } from '@agentgo/stores/useWorkspace'
 import { useLlmSettings } from '@agentgo/stores/useLlmSettings'
 import { pendingPlan } from '../models/planModel'
+import { sendHint, sendsMessage } from '../models/prefsModel'
 import { visibleMessages } from '../models/transcript'
 import { modeForPreset, permissionById, product, type Mode, type Permission } from '../product'
 import { usePlanActions } from '../state/planActions'
 import { useComposer } from '../state/useComposer'
 import { useMate } from '../state/useMate'
 import { usePermission } from '../state/usePermission'
+import { usePrefs } from '../state/usePrefs'
 import { pickWorkspaceFolder, switchWorkspace } from '../state/workspaceActions'
 import { MenuDivider, MenuItem, MenuLabel, Popover } from './Popover'
 import PlusMenu from './PlusMenu'
@@ -34,6 +36,7 @@ export default defineComponent({
     const { draft } = composer
     const mate = useMate()
     const perm = usePermission()
+    const { prefs } = usePrefs()
     const ws = useWorkspace()
     const llm = useLlmSettings()
 
@@ -99,10 +102,9 @@ export default defineComponent({
       ctx.send(prompt, images)
     }
 
+    // Which key sends is the person's choice (settings): Enter, or Ctrl+Enter with Enter making a new line.
     const onKeydown = (e: KeyboardEvent) => {
-      // Enter confirming an IME candidate must not send the half-typed sentence.
-      if (e.isComposing || e.keyCode === 229) return
-      if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (sendsMessage(e, prefs.sendKey)) {
         e.preventDefault()
         void submit()
       }
@@ -176,7 +178,7 @@ export default defineComponent({
         ? product.home.placeholder
         : ctx.sending ? '任务进行中，补充的话会作为新的指示发给它'
           : planWaiting.value ? '告诉我哪里要改，或点上面的「批准并开始执行」'
-            : '继续说你的要求，Enter 发送，Shift+Enter 换行'
+            : `继续说你的要求，${sendHint(prefs.sendKey)}`
 
       return (
         <div class={['mt-composer-wrap', home ? 'home' : 'task', !mate.ui.booted && 'booting']}>
@@ -280,7 +282,7 @@ export default defineComponent({
                   type="button"
                   class={['mt-model', noModel && 'warn']}
                   title={noModel ? '还没有配置模型，点这里去设置' : '当前模型，点击打开设置'}
-                  onClick={mate.openSettings}
+                  onClick={() => mate.openSettings('model')}
                 >
                   {noModel ? '未配置模型' : llm.form.value.model}
                 </button>
