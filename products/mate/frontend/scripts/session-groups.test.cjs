@@ -2,7 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const { loadTs } = require('./load-ts.cjs')
 
-const { groupSessions, filterSessions, sessionTime } = loadTs('src/models/sessionGroups.ts')
+const { groupSessions, filterSessions, sessionTime, whenLabel } = loadTs('src/models/sessionGroups.ts')
 
 // A fixed "now" in local time, so the day boundaries do not depend on when the test runs.
 const NOW = new Date(2026, 10, 17, 15, 30, 0).getTime() // 2026-11-17 15:30 local
@@ -70,6 +70,22 @@ test('updated_at wins over updated; the input array is not reordered', () => {
   const groups = groupSessions(input, NOW)
   assert.equal(groups[0].items[0].id, 'a')
   assert.deepEqual(input, copy)
+})
+
+test('a task row shows the time today, then 昨天, 月日, and the year only for other years', () => {
+  const t = (y, mo, d, h = 9, mi = 5) => new Date(y, mo - 1, d, h, mi, 0).getTime()
+  assert.equal(whenLabel(t(2026, 11, 17, 9, 5), NOW), '09:05')
+  assert.equal(whenLabel(t(2026, 11, 17, 0, 0), NOW), '00:00')
+  assert.equal(whenLabel(t(2026, 11, 16, 23, 59), NOW), '昨天')
+  assert.equal(whenLabel(t(2026, 11, 10), NOW), '11月10日')
+  assert.equal(whenLabel(t(2026, 1, 2), NOW), '1月2日')
+  assert.equal(whenLabel(t(2025, 12, 31), NOW), '2025/12/31')
+})
+
+test('a task without a time shows no date', () => {
+  assert.equal(whenLabel(0, NOW), '')
+  assert.equal(whenLabel(-5, NOW), '')
+  assert.equal(whenLabel(NaN, NOW), '')
 })
 
 test('search matches titles case-insensitively and ignores blanks', () => {

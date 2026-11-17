@@ -19,8 +19,10 @@ import { provideChat, useTaskActions } from './state/mateChat'
 import { panelTabs, useMate } from './state/useMate'
 import { useFileDrop } from './state/useFileDrop'
 import { usePermission } from './state/usePermission'
+import ExpertsPage from './components/ExpertsPage'
 import HomeView from './components/HomeView'
 import RightPanel from './components/RightPanel'
+import SchedulePage from './components/SchedulePage'
 import SettingsView from './components/SettingsView'
 import Sidebar from './components/Sidebar'
 import TaskView from './components/TaskView'
@@ -55,7 +57,23 @@ export default defineComponent({
         notify.warning(`没能开启修改保护，这次仍可对话，但文件修改不能一键撤销：${(e as Error)?.message || e}`)
       }
     }
-    const send = (text: string, images?: string[]) => chat.sendMessage(text, images, beginReview)
+    // An expert picked on the experts page joins the task the moment it exists, before its first run.
+    const bindExpert = async (sessionID: string) => {
+      const pick = ui.expert
+      if (!pick) return
+      ui.expert = null
+      try {
+        const r = await wailsCall('SetSessionExpert', sessionID, pick.id)
+        if (r?.success === false || r?.error) notify.warning(`没能让「${pick.name}」参与这个任务：${r?.error || '未知原因'}。这次按默认方式进行。`)
+        else ui.boundExpert = { sessionId: sessionID, name: pick.name }
+      } catch (e) {
+        notify.warning(`没能让「${pick.name}」参与这个任务：${(e as Error)?.message || e}。这次按默认方式进行。`)
+      }
+    }
+    const send = (text: string, images?: string[]) => chat.sendMessage(text, images, async sessionID => {
+      await beginReview(sessionID)
+      await bindExpert(sessionID)
+    })
 
     provideChatContext({
       messages: chat.messages,
@@ -137,12 +155,20 @@ export default defineComponent({
     const isHome = computed(() => !hasConversation(chat.messages.value, chat.sessionLoading.value))
     const showPanel = computed(() => ui.panelOpen && ui.page === 'main' && !isHome.value && panelTabs.length > 0)
 
+    // What the middle column shows: a page (scheduled tasks, experts and skills) or the task screens.
+    const body = () => {
+      if (ui.page === 'schedule') return <SchedulePage />
+      if (ui.page === 'experts') return <ExpertsPage />
+      return isHome.value ? <HomeView /> : <TaskView />
+    }
+
     return () => (
       <div class={['mt-root', ui.sidebarOpen && 'with-sidebar', showPanel.value && 'with-panel']}>
         <UiHost />
         {ui.sidebarOpen && <Sidebar />}
+        {ui.sidebarOpen && <div class="mt-scrim" aria-hidden="true" onClick={() => { ui.sidebarOpen = false }} />}
         <main class="mt-main" data-file-drop-target="chat" {...drop.handlers}>
-          {ui.page === 'settings' ? <SettingsView /> : isHome.value ? <HomeView /> : <TaskView />}
+          {body()}
           {drop.dragging.value && ui.page === 'main' && (
             <div class="mt-drop" aria-hidden="true">
               <div class="mt-drop-card">松开鼠标，把文件交给我</div>
@@ -150,6 +176,7 @@ export default defineComponent({
           )}
         </main>
         {showPanel.value && <RightPanel />}
+        {ui.settingsOpen && <SettingsView />}
       </div>
     )
   },

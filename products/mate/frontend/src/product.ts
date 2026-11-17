@@ -19,7 +19,7 @@ export interface Product {
   productName: string
   tagline: string
   dataFolderName: string
-  brand: { accent: string; mark: string }
+  brand: { accent: string; mark: string; palette: 'sage' | 'neutral' }
   home: { greeting: string; placeholder: string; disclaimer: string }
   modes: Mode[]
   permissions: Permission[]

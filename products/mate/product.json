@@ -4,7 +4,7 @@
   "tagline": "你的办公搭档",
   "dataFolderName": "mate",
   "window": { "title": "Mate", "width": 1360, "height": 880, "minWidth": 980, "minHeight": 640 },
-  "brand": { "accent": "#2f6bff", "mark": "M" },
+  "brand": { "accent": "#477f63", "mark": "M", "palette": "sage" },
   "home": {
     "greeting": "今天想让我做点什么？",
     "placeholder": "描述你的任务，或把文件拖进来……",
@@ -21,7 +21,7 @@
     { "id": "open", "label": "不再询问", "hint": "不再逐次确认，请只在可信环境使用" }
   ],
   "defaults": { "mode": "standard", "permission": "balanced", "scene": "office" },
-  "features": { "artifacts": true, "progress": true, "overview": true, "settings": true },
+  "features": { "artifacts": true, "progress": true, "overview": true, "settings": true, "schedule": true, "experts": true },
   "scenes": [
     {
       "id": "office",

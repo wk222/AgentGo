@@ -5,7 +5,8 @@ import { featureOn, product } from '../product'
 
 export type Theme = 'light' | 'dark'
 export type PanelTab = 'artifacts' | 'progress' | 'overview'
-export type Page = 'main' | 'settings'
+/** What fills the middle column. Settings is not a page: it opens over whichever page is showing. */
+export type Page = 'main' | 'schedule' | 'experts'
 
 const THEME_KEY = 'mate-theme'
 const UI_KEY = 'mate-ui.v1'
@@ -26,6 +27,10 @@ export const panelTabs: PanelTab[] = (['artifacts', 'progress', 'overview'] as c
 
 const saved = readSaved()
 
+/** Below this width the sidebar floats over the page instead of sitting beside it (shell.css keeps the same number). */
+const NARROW = '(max-width: 860px)'
+const isNarrow = () => typeof matchMedia === 'function' && matchMedia(NARROW).matches
+
 /** The saved choice; until there is one, the system's. The class on <html> cannot be trusted at this point:
  *  AgentGo's layout store (pulled in by the shared chat components) sets it from its own saved theme as it loads. */
 function initialTheme(): Theme {
@@ -38,7 +43,9 @@ function initialTheme(): Theme {
 
 const ui = reactive({
   page: 'main' as Page,
-  sidebarOpen: saved.sidebar !== false,
+  settingsOpen: false,
+  // No saved choice yet: open beside the page, but folded away where it would cover the page.
+  sidebarOpen: saved.sidebar === undefined ? !isNarrow() : saved.sidebar !== false,
   panelOpen: saved.panel === true && panelTabs.length > 0,
   panelTab: (panelTabs.includes(saved.tab as PanelTab) ? saved.tab : panelTabs[0]) as PanelTab,
   scene: product.scenes.some(s => s.id === saved.scene) ? String(saved.scene) : product.defaults.scene,
@@ -46,6 +53,11 @@ const ui = reactive({
   search: '',
   /** The task whose title is being edited in the sidebar ('' when none). */
   renamingId: '',
+  /** The expert picked on the experts page for the task about to start. It is bound to the task when the first
+   *  message creates it (App.tsx), and dropped when the person goes anywhere else first. Not saved. */
+  expert: null as null | { id: string; name: string; starters: string[] },
+  /** The task an expert was just bound to, so its header can say so before the engine is asked again. */
+  boundExpert: null as null | { sessionId: string; name: string },
   /** False until the first load of tasks, model and folder has finished. Until then the screen would show
    *  defaults ("gpt-4o", "还没有任务") that are not the user's, so those spots stay empty. Not saved. */
   booted: false,
@@ -60,9 +72,11 @@ watch(
   },
 )
 
-/** Puts the current theme on <html>, where the stylesheets read it. */
+/** Puts the current theme and the product's palette on <html>, where the stylesheets read them. */
 function applyTheme() {
-  document.documentElement.classList.toggle('dark', ui.theme === 'dark')
+  const root = document.documentElement
+  root.classList.toggle('dark', ui.theme === 'dark')
+  root.dataset.palette = product.brand.palette
 }
 
 function setTheme(theme: Theme) {
@@ -87,7 +101,15 @@ export function useMate() {
     },
     /** Edit a task's title in the sidebar, opening the sidebar if it is folded away. */
     startRename: (id: string) => { ui.sidebarOpen = true; ui.renamingId = id },
-    openSettings: () => { if (featureOn('settings')) ui.page = 'settings' },
-    closeSettings: () => { ui.page = 'main' },
+    openSettings: () => { if (featureOn('settings')) ui.settingsOpen = true },
+    closeSettings: () => { ui.settingsOpen = false },
+    /** Show a page in the middle column (and put settings away). A page this product turns off stays unreachable. */
+    openPage: (page: Page) => {
+      if (page !== 'main' && !featureOn(page)) return
+      ui.page = page
+      ui.settingsOpen = false
+      // Where the sidebar floats over the page, choosing something is how it gets out of the way.
+      if (isNarrow()) ui.sidebarOpen = false
+    },
   }
 }

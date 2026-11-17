@@ -41,6 +41,8 @@ func TestValidateRejectsConfigsTheAppCannotRunWith(t *testing.T) {
 		"stock data folder":      func(c *Config) { c.DataFolderName = "AgentGo" },
 		"data folder is a path":  func(c *Config) { c.DataFolderName = `a\b` },
 		"no window size":         func(c *Config) { c.Window.Width = 0 },
+		"unknown palette":        func(c *Config) { c.Brand.Palette = "neon" },
+		"missing palette":        func(c *Config) { c.Brand.Palette = "" },
 		"no modes":               func(c *Config) { c.Modes = nil },
 		"duplicate mode":         func(c *Config) { c.Modes = append(c.Modes, c.Modes[0]) },
 		"unknown control mode":   func(c *Config) { c.Permissions[0].ID = "yolo" },
