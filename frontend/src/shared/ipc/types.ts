@@ -293,6 +293,71 @@ export interface IMLoginState {
   user_id?: string
 }
 
+/** 「连接器」（MCP 服务）的一行（Go: bridge.MCPConnectorView）。密钥只回名字或「是否已填」，不回值。 */
+export interface MCPConnector {
+  name: string
+  /** local = 本机上的一个程序；remote = 一个网址。 */
+  kind: 'local' | 'remote'
+  /** user = 在这里添加的（可改可删）；other = 来自工作区文件或智能体自己加的（只读）。 */
+  source: 'user' | 'other'
+  enabled: boolean
+  connected: boolean
+  description: string
+  /** 本机程序名（不含参数）。 */
+  command: string
+  /** 本机程序的参数，只在自己添加的连接器上有（编辑要用）。 */
+  args: string[]
+  /** 本机程序用到的环境变量名（值不回）。 */
+  env_keys: string[]
+  /** 网址，不含账号、问号后的内容和锚点。 */
+  address: string
+  /** 已保存的或实际连上的通信方式：'' / http / sse / stdio。 */
+  transport: string
+  /** 网址型连接器已保存了访问口令。 */
+  token_set: boolean
+  /** 连上后对方提供的工具名。 */
+  tools: string[]
+  /** 这次运行里最近一次连接失败的原因（英文原文，由界面翻译）。 */
+  error: string
+}
+
+/** Go: bridge.MCPConnectorList。problem 非空 = 配置文件读不了（此时不会覆盖它）。 */
+export interface MCPConnectorList {
+  config_path: string
+  problem: string
+  connectors: MCPConnector[]
+}
+
+/** 添加/修改连接器的表单（Go: bridge.MCPConnectorRequest）。密钥留空 = 保持原值。 */
+export interface MCPConnectorRequest {
+  /** 添加：名字已被占用就拒绝。 */
+  create: boolean
+  name: string
+  kind: 'local' | 'remote'
+  description: string
+  command: string
+  args: string[]
+  /** 想要的环境变量全集；值为空 = 保持已保存的值，没列出的变量会被删掉。 */
+  env: Record<string, string>
+  /** 留空 = 沿用已保存的地址。 */
+  url: string
+  /** '' 自动 / http / sse。 */
+  transport: string
+  /** 以 Authorization: Bearer 发送；留空 = 保持原口令。 */
+  token: string
+  clear_token: boolean
+  /** 保存后马上连接，之后每次启动也自动连接。 */
+  enabled: boolean
+}
+
+/** Go: bridge.TestMCPConnector：只试连一次，不保存也不挂载。 */
+export interface MCPTestResult {
+  ok: boolean
+  error: string
+  transport: string
+  tools: string[]
+}
+
 /** A conversation written as a Markdown file (Go: bridge.ExportSession). `filename` is what the saved file should be called. */
 export interface SessionExport {
   name: string
