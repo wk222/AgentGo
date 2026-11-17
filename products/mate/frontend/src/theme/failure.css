@@ -1,0 +1,71 @@
+/*
+ * A turn that went wrong (components/ErrorCard.tsx) and the small controls under a finished reply
+ * (components/ReplyActions.tsx).
+ */
+
+.mt-err {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--error) 30%, var(--border));
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+/* Said something since: the failure is history, so it stops asking for attention. */
+.mt-err.past, .mt-err.quiet { border-color: var(--border); background: var(--surface-1); }
+.mt-err.quiet .mt-err-icon { background: var(--surface-2); color: var(--text-dim); }
+.mt-err-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--error) 12%, transparent);
+  color: var(--error);
+}
+.mt-err.past .mt-err-icon { background: var(--surface-2); color: var(--text-dim); }
+.mt-err-body { flex: 1; min-width: 0; }
+.mt-err-title { margin: 4px 0 0; color: var(--text-strong); font-size: 14px; font-weight: 600; line-height: 1.5; }
+.mt-err-hint { margin: 3px 0 0; color: var(--text-2); font-size: 13px; line-height: 1.6; }
+.mt-err-note { margin: 8px 0 0; padding: 6px 10px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); font-size: 12.5px; line-height: 1.55; }
+.mt-err-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.mt-err-actions .mt-btn { gap: 6px; height: 28px; padding: 0 12px; font-size: 12.5px; }
+
+.mt-err-tech { margin-top: 10px; font-size: 12px; }
+.mt-err-tech summary { width: fit-content; color: var(--text-dim); cursor: pointer; user-select: none; }
+.mt-err-tech summary:hover { color: var(--text); }
+.mt-err-tech[open] summary { margin-bottom: 6px; }
+.mt-err-detail {
+  max-height: 140px;
+  margin: 0 0 6px;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--code-bg);
+  color: var(--text-2);
+  font: 11.5px/1.6 var(--font-mono);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.mt-err-tech .mt-link { display: inline-flex; align-items: center; gap: 4px; }
+
+/* Under an assistant's finished reply: out of the way until the pointer is over the message (always there on touch). */
+.mt-reply-actions { display: flex; gap: 4px; margin: 2px 0 0 2px; opacity: 0; transition: opacity 0.15s; }
+.msg-row:hover .mt-reply-actions, .msg-row:focus-within .mt-reply-actions { opacity: 1; }
+@media (hover: none) { .mt-reply-actions { opacity: 1; } }
+.mt-reply-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.mt-reply-btn:hover { background: var(--hover-bg); color: var(--text); }
+.mt-reply-btn.done { color: var(--success); }
