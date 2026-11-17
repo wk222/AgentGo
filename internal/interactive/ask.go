@@ -11,14 +11,21 @@ type Choice struct {
 	Label string `json:"label"`
 }
 
+// KindPlan marks a question that is a plan waiting for the user's approval (the submit_plan tool). A plain
+// question has no kind.
+const KindPlan = "plan"
+
 // QuestionPayload is stored in tool.Interrupt info.
 type QuestionPayload struct {
 	Tool       string   `json:"tool"`
-	Prompt     string   `json:"prompt"`
+	Prompt     string   `json:"prompt"` // for a plan: the plan itself, in Markdown
 	Choices    []Choice `json:"choices,omitempty"`
 	Multiple   bool     `json:"multiple"`
 	FreeText   bool     `json:"free_text"`
 	QuestionID string   `json:"question_id"`
+	Kind       string   `json:"kind,omitempty"`  // "" for a question, KindPlan for a plan to approve
+	Title      string   `json:"title,omitempty"` // plan: short title
+	Files      []string `json:"files,omitempty"` // plan: the key files or folders it reads or changes
 }
 
 // Answer is submitted from the UI.

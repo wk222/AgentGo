@@ -28,20 +28,32 @@ function plainApproval(m: Message): Message {
   return { ...m, content }
 }
 
-/** The messages to render: everything except the seeded welcome line and the to-do bookkeeping. */
-export function visibleMessages(messages: Message[]): Message[] {
-  return messages.filter(m => !isWelcome(m) && !isPlanningCall(m)).map(plainApproval)
+// The call that hands a plan over: the plan card is what it leaves in the conversation (see planModel.ts).
+const PLAN_TOOL = 'submit_plan'
+
+function isPlanHandover(m: Message): boolean {
+  return m.type === 'tool_call' && String(m.toolName || '').trim() === PLAN_TOOL
+}
+
+// The message that starts the work after a plan is approved carries the plan itself for the agent (planModel.ts has
+// it: executeMessage). The plan is on its card just above, so the conversation shows that message's first line only.
+// The same sentence as planModel.ts's APPROVE_MESSAGE; the transcript test holds the two together.
+const GO_AHEAD = '计划已批准，请按这份计划开始执行。'
+
+function shortGoAhead(m: Message): Message {
+  if (m.role !== 'user' || (m.type && m.type !== 'text')) return m
+  return String(m.content || '').startsWith(GO_AHEAD + '\n') ? { ...m, content: GO_AHEAD } : m
 }
 
 /**
- * Whether the agent's last word is a plain text reply, something the person can answer with "go ahead":
- * not a tool card, an approval waiting for them, or an empty line. Used to offer "按计划执行" only when
- * there is a plan to follow.
+ * The messages to render: everything except the seeded welcome line, the to-do bookkeeping and the plan hand-over
+ * call; the raw approval prompts and the plan carried by the go-ahead message are put in plain words.
  */
-export function endsWithReply(messages: Message[]): boolean {
-  const list = visibleMessages(messages)
-  const last = list[list.length - 1]
-  return !!last && last.role === 'assistant' && last.type === 'text' && String(last.content || '').trim() !== ''
+export function visibleMessages(messages: Message[]): Message[] {
+  return messages
+    .filter(m => !isWelcome(m) && !isPlanningCall(m) && !isPlanHandover(m))
+    .map(plainApproval)
+    .map(shortGoAhead)
 }
 
 /**

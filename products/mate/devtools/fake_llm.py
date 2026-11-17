@@ -5,6 +5,11 @@ Why: it makes a whole office turn reproducible and free: list the folder -> read
 through the same engine code as a real model, so tool cards, approvals, the artifacts panel, file changes and
 history replay can be looked at (and screenshotted) without depending on a gateway.
 
+In the read-only "计划" mode (the engine then offers submit_plan) it plays a planning turn instead: list the folder ->
+read the notes -> ask_user (a question with choices) -> submit_plan (the plan card). The run pauses at both, like it
+does for a real model. Approve the plan and it ends the turn with one line, and the next run is the office turn above;
+answer the plan with something else and it hands over a second plan that carries those words.
+
 Usage (from the repo root):
 
     python products/mate/devtools/fake_llm.py --prepare <dir>    # once: <dir>/config.json + a demo workspace
@@ -18,6 +23,7 @@ Only the standard library is used.
 import argparse
 import json
 import os
+import re
 import tempfile
 import threading
 import time
@@ -67,15 +73,40 @@ FINAL_TEXT = (
     "如果需要换成其他格式或补充议题背景，直接告诉我。"
 )
 
-# What a model says when the engine offers it no tool that writes files (the read-only "计划" mode):
-# it can only describe what it would do, and waits for a go-ahead.
-PLAN_TEXT = (
-    "我先只读了会议记录，还没有改动任何文件。打算这样做：\n\n"
-    "1. 把内容整理成三段：会议结论、待办事项（负责人 + 截止时间）、需要关注的风险；\n"
-    "2. 生成《会议纪要.docx》放进工作文件夹，并作为文件交付给你。\n\n"
-    "你确认后我就开始。"
-)
+# The read-only "计划" mode offers submit_plan. The scripted model then plays a planning turn: look at the folder and the
+# notes, ask one question (the answer comes back as the tool's result), hand over a plan, and stop. The plan card in
+# the conversation does the rest.
+SUBMIT_PLAN = "submit_plan"
 WRITERS = {"create_docx"}
+PLAN_QUESTION = {
+    "prompt": "纪要要整理成哪种格式？",
+    "choices": json.dumps([{"id": "word", "label": "Word 文档"}, {"id": "md", "label": "Markdown 文本"}], ensure_ascii=False),
+    "free_text": True,
+}
+PLAN_ARGS = {
+    "title": "整理 11 月例会纪要",
+    "plan": (
+        "## 目标\n把会议记录整理成一份可以直接转发的 Word 纪要。\n\n"
+        "## 步骤\n"
+        "1. 读取《会议记录.txt》，提取会议结论、待办事项（负责人 + 截止时间）和风险；\n"
+        "2. 生成《会议纪要.docx》，放进工作文件夹；\n"
+        "3. 把文件交给你，并概述要点。\n\n"
+        "## 会改动的内容\n- 新建 `会议纪要.docx`，不会改动原始记录。\n\n"
+        "## 需要注意\n- 待办的截止时间只写会上明确提到的，没提到的标“待定”。"
+    ),
+    "files": ["会议记录.txt", "会议纪要.docx"],
+}
+PLAN_FINAL = "计划已交给你确认，通过后我再开始动手。"
+PLAN_APPROVED = "收到，计划已批准。下一轮我会按计划开始动手。"
+
+
+def plan_revised(feedback):
+    """The second plan, after the person asked for a change: the same plan with their words worked in."""
+    args = dict(PLAN_ARGS)
+    args["title"] = PLAN_ARGS["title"] + "（已按意见调整）"
+    args["plan"] = PLAN_ARGS["plan"] + "\n\n## 按你的意见调整\n" + (feedback or "（没有说明具体要改什么）")
+    return args
+
 
 SCRIPT = [
     ("list_workspace_dir", {"relative_path": "."}),
@@ -83,6 +114,13 @@ SCRIPT = [
     ("create_docx", {"relative_path": "会议纪要.docx", "title": "11 月例会纪要", "markdown": MINUTES_MD, "overwrite": True}),
     ("tool_search", {"query": "deliver_file"}),
     ("deliver_file", {"path": "会议纪要.docx", "title": "会议纪要"}),
+]
+
+# What the planning turn does before it hands the plan over. The plan itself (and a revised one) comes after.
+PLAN_PREP = [
+    ("list_workspace_dir", {"relative_path": "."}),
+    ("code_view", {"file_path": "会议记录.txt"}),
+    ("ask_user", PLAN_QUESTION),
 ]
 
 
@@ -94,6 +132,9 @@ def log(msg):
 
 def tool_names(tools):
     return {t.get("function", {}).get("name", "") for t in tools}
+
+
+last_tool_set = None
 
 
 # From a session's second turn on, the engine appends a user-role "run context" message (recalled memories) after the
@@ -109,18 +150,69 @@ def is_person(m):
     return not text.startswith(HOST_CONTEXT)
 
 
-def plan_next(tools, n_tool):
-    """('call', [call]) or ('text', str) for the n-th round after the last user message.
+def one_call(name, args, n):
+    return "call", [{"name": name, "id": f"call_{n}_{name}", "arguments": json.dumps(args, ensure_ascii=False)}]
 
-    A round whose tool is not offered ends the script with the final answer, so the log shows how far it got."""
+
+def run_state(messages, last_user):
+    """What the current run has done so far: the tools it called, in order, and the newest tool result.
+
+    A run that paused (ask_user, submit_plan) and was answered goes on with the same history, so this is also how the
+    second half knows where the first half stopped."""
+    called, result = [], ""
+    for m in messages[last_user + 1:]:
+        if m.get("role") == "assistant":
+            called += [c.get("function", {}).get("name", "") for c in m.get("tool_calls") or []]
+        elif m.get("role") == "tool":
+            c = m.get("content")
+            result = c if isinstance(c, str) else json.dumps(c, ensure_ascii=False)
+    return called, result
+
+
+def plan_turn(called, result):
+    """The planning turn, worked out from what this run has done: prepare, ask, hand the plan over, then react to the answer."""
+    if len(called) < len(PLAN_PREP):
+        name, args = PLAN_PREP[len(called)]
+        return one_call(name, args, len(called))
+    if SUBMIT_PLAN not in called:
+        return one_call(SUBMIT_PLAN, PLAN_ARGS, len(called))
+    status, feedback = "", ""
+    try:
+        out = json.loads(result)
+        status = out.get("status", "")
+        m = re.search(r"wants this changed:\n(.*)\nRevise the plan", out.get("message", ""), re.S)
+        feedback = m.group(1).strip() if m else ""
+    except (ValueError, AttributeError):
+        pass
+    if status == "changes_requested" and called.count(SUBMIT_PLAN) < 2:
+        return one_call(SUBMIT_PLAN, plan_revised(feedback), len(called))
+    return "text", PLAN_APPROVED if status == "approved" else PLAN_FINAL
+
+
+def plan_next(tools, messages, last_user):
+    """('call', [call]) or ('text', str) for the next round of the current run.
+
+    Which script plays depends on what the engine offers: submit_plan means the read-only plan mode. A round whose tool
+    is not offered ends the script with the final answer, so the log shows how far it got."""
+    called, result = run_state(messages, last_user)
+    if SUBMIT_PLAN in tool_names(tools):
+        return plan_turn(called, result)
+    n_tool = len(called)
     if n_tool < len(SCRIPT):
         name, args = SCRIPT[n_tool]
         if name in tool_names(tools):
-            return "call", [{"name": name, "id": f"call_{n_tool}_{name}", "arguments": json.dumps(args, ensure_ascii=False)}]
+            return one_call(name, args, n_tool)
         log(f"  !! tool {name} not offered at round {n_tool}")
-        if name in WRITERS:
-            return "text", PLAN_TEXT  # read-only mode: describe the plan instead of pretending to have done it
     return "text", FINAL_TEXT
+
+
+def log_history(messages):
+    """The whole conversation the engine sent, one line per message: what the model really gets to see."""
+    for i, m in enumerate(messages):
+        c = m.get("content")
+        text = c if isinstance(c, str) else json.dumps(c, ensure_ascii=False)
+        calls = ",".join(tc.get("function", {}).get("name", "") for tc in m.get("tool_calls") or [])
+        log(f"    [{i}] {m.get('role')}{' calls=' + calls if calls else ''}: {text[:300]!r}")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -155,12 +247,20 @@ class Handler(BaseHTTPRequestHandler):
         stream = bool(body.get("stream"))
         last_user = max([i for i, m in enumerate(messages) if is_person(m)] or [-1])
         n_tool = sum(1 for m in messages[last_user + 1:] if m.get("role") == "tool")
-        log(f"POST stream={stream} tools={len(tools)} n_tool={n_tool} writer_offered={bool(WRITERS & tool_names(tools))}")
+        log(f"POST stream={stream} tools={len(tools)} n_tool={n_tool} writer_offered={bool(WRITERS & tool_names(tools))} plan_offered={SUBMIT_PLAN in tool_names(tools)}")
+        # The tools on offer, written whenever the set changes: what the engine really hands the model in a mode.
+        global last_tool_set
+        names = sorted(tool_names(tools))
+        if names != last_tool_set:
+            last_tool_set = names
+            log(f"  tool set ({len(names)}): {', '.join(names)}")
         # The last few messages, so a run that does not advance can be explained from the log.
         tail = " | ".join(f"{m.get('role')}:{str(m.get('content') or m.get('tool_calls') or '')[:60]!r}" for m in messages[-5:])
         log(f"  tail: {tail}")
+        if tools and n_tool == 0:
+            log_history(messages)
         # Requests without tools (titles, background upkeep) get a short plain answer.
-        kind, payload = plan_next(tools, n_tool) if tools else ("text", "会议纪要整理")
+        kind, payload = plan_next(tools, messages, last_user) if tools else ("text", "会议纪要整理")
         created = int(time.time())
 
         def chunk(delta, finish=None):

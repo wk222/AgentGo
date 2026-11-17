@@ -8,9 +8,10 @@ import { useChatContext } from '@agentgo/features/chat/chatContext'
 import { mentionTag } from '@agentgo/features/chat/droppedFiles'
 import { useWorkspace } from '@agentgo/stores/useWorkspace'
 import { useLlmSettings } from '@agentgo/stores/useLlmSettings'
-import { useSessionMode } from '@agentgo/stores/useSessionMode'
-import { endsWithReply } from '../models/transcript'
+import { pendingPlan } from '../models/planModel'
+import { visibleMessages } from '../models/transcript'
 import { modeForPreset, permissionById, product, type Mode, type Permission } from '../product'
+import { usePlanActions } from '../state/planActions'
 import { useComposer } from '../state/useComposer'
 import { useMate } from '../state/useMate'
 import { usePermission } from '../state/usePermission'
@@ -27,6 +28,7 @@ export default defineComponent({
   setup(props) {
     const ctx = useChatContext()
     const composer = useComposer()
+    const planActions = usePlanActions()
     const { draft } = composer
     const mate = useMate()
     const perm = usePermission()
@@ -62,28 +64,12 @@ export default defineComponent({
 
     const currentMode = computed<Mode | undefined>(() => modeForPreset(ctx.modeProfile, ctx.modeCanvas))
 
-    // In a read-only (planning) mode the agent can look and think but not change anything. Once it has said
-    // something, the person can approve: switch this task to the product's default mode, which can act, and say go ahead.
-    const sessionMode = useSessionMode()
-    const goAhead = computed(() =>
-      props.variant === 'task' && currentMode.value?.readOnly === true && !ctx.sending && !ctx.sessionLoading && endsWithReply(ctx.messages))
-    const switching = ref(false)
-    const executePlan = async () => {
-      const target = product.modes.find(m => m.id === product.defaults.mode)
-      const sid = ctx.sessionId
-      if (!target || !sid || switching.value) return
-      switching.value = true
-      try {
-        // The run that follows has to start in the doing mode, so wait until the switch is saved and read it back
-        // from the engine. If it did not take (the failed save already said why), nothing is sent.
-        await sessionMode.change(sid, target.profile, target.canvas)
-        await sessionMode.load(sid)
-        if (sessionMode.canvas.value !== target.canvas) return
-        ctx.send('好的，请按上面的计划开始执行。')
-      } finally {
-        switching.value = false
-      }
-    }
+    // A plan the agent has handed over and the person has not answered yet. The card in the conversation has the
+    // buttons; what is typed in the box here is the person's answer to the plan: what to change in it. That holds in
+    // plan mode only: someone who has left it for another mode is talking about something else.
+    const waitingPlan = computed(() =>
+      props.variant === 'task' && currentMode.value?.readOnly === true ? pendingPlan(visibleMessages(ctx.messages)) : null)
+    const planWaiting = computed(() => waitingPlan.value !== null)
 
     const hasContent = computed(() => draft.text.trim() !== '' || draft.files.length > 0 || draft.images.length > 0)
     const canSend = computed(() => hasContent.value && draft.busy === 0 && !ctx.sessionLoading)
@@ -98,6 +84,12 @@ export default defineComponent({
       if (prompt === '' && draft.images.length > 0) prompt = '请查看这些图片。'
       const images = [...draft.images]
       composer.clear()
+      // The words go to the plan as its answer, so the agent revises that plan instead of starting from a new message.
+      const waiting = waitingPlan.value
+      if (waiting && !ctx.sending && images.length === 0) {
+        void planActions.feedback(waiting.message, waiting.index, prompt)
+        return
+      }
       if (ctx.sending) {
         await ctx.steer(prompt)
         return
@@ -173,17 +165,12 @@ export default defineComponent({
       const below = home ? 'bottom' : 'top'
       const placeholder = home
         ? product.home.placeholder
-        : ctx.sending ? '任务进行中，补充的话会作为新的指示发给它' : '继续说你的要求，Enter 发送，Shift+Enter 换行'
+        : ctx.sending ? '任务进行中，补充的话会作为新的指示发给它'
+          : planWaiting.value ? '告诉我哪里要改，或点上面的「批准并开始执行」'
+            : '继续说你的要求，Enter 发送，Shift+Enter 换行'
 
       return (
         <div class={['mt-composer-wrap', home ? 'home' : 'task', !mate.ui.booted && 'booting']}>
-          {goAhead.value && (
-            <div class="mt-planbar" role="status">
-              <ClipboardList size={15} />
-              <span>计划模式只看、只想，不会改动你的文件。方案满意就开始，想调整就接着说。</span>
-              <button type="button" disabled={switching.value} onClick={() => { void executePlan() }}>按计划执行</button>
-            </div>
-          )}
           <div class={['mt-composer', home ? 'home' : 'task']}>
             {hint && (
               <div class="mt-need">

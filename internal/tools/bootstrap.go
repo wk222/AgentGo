@@ -22,6 +22,9 @@ func Bootstrap(ctx context.Context, r *Registry, workspaceRoot string) error {
 	if err := registerAskUser(r); err != nil {
 		return err
 	}
+	if err := registerSubmitPlan(r); err != nil {
+		return err
+	}
 
 	// Web search: DuckDuckGo (free, no API key needed)
 	if err := registerDuckDuckGoSearch(r); err != nil {

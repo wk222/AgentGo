@@ -125,6 +125,10 @@ func (m SessionMode) StaticToolAllowlist() map[string]bool {
 			allowWorkspaceActionTools(allow)
 			allow["activate_skill"] = true
 		}
+		if offersPlanMode(p, c) {
+			// The read-only canvas is the planning mode: it ends by handing the user a plan to approve.
+			allow[tools.SubmitPlanTool] = true
+		}
 		if c == CanvasDeep {
 			allow["run_workflow"] = true
 			allow["list_dynamic_tools"] = true
