@@ -7,12 +7,16 @@ import UiHost from '@agentgo/shared/ui/UiHost'
 import { notify } from '@agentgo/shared/ui/notify'
 import { wailsCall } from '@agentgo/shared/wails'
 import { provideChatContext } from '@agentgo/features/chat/chatContext'
+import { provideArtifactViewer } from '@agentgo/features/chat/artifactActions'
+import { parseArtifact } from '@agentgo/features/chat/artifactModel'
 import { provideToolNamer } from '@agentgo/features/chat/toolDisplay'
 import { useChat } from '@agentgo/stores/useChat'
 import { useLlmSettings } from '@agentgo/stores/useLlmSettings'
 import { useRunningWork } from '@agentgo/stores/useRunningWork'
 import { useSessionMode } from '@agentgo/stores/useSessionMode'
 import { useWorkspace } from '@agentgo/stores/useWorkspace'
+import { collectArtifacts } from './models/artifactsModel'
+import { previewKind } from './models/previewModel'
 import { toolLabel } from './models/progressModel'
 import { hasConversation } from './models/transcript'
 import { provideChat, useTaskActions } from './state/mateChat'
@@ -44,6 +48,26 @@ export default defineComponent({
     provideChat(chat)
     // Tool cards say "读取文件", not "read_file".
     provideToolNamer(toolLabel)
+    // A delivered file's card in the conversation opens it in the right panel.
+    provideArtifactViewer({ canOpen: r => previewKind(r.name) !== 'none', open: r => mate.openPreview(r) })
+
+    // The first file a task delivers while it runs brings the panel out (once per task), on its files, so it is not missed.
+    const delivered = computed(() => collectArtifacts(chat.messages.value, parseArtifact).length)
+    let seenFor = ''
+    let seen = 0
+    let broughtOut = ''
+    watch(() => [chat.sessionId.value, delivered.value] as const, ([sid, n]) => {
+      if (sid !== seenFor) {
+        seenFor = sid
+        seen = n
+        return
+      }
+      if (n > seen && chat.sending.value && !ui.panelOpen && broughtOut !== sid) {
+        broughtOut = sid
+        mate.showPanel('artifacts')
+      }
+      seen = n
+    })
 
     // Every task starts under change protection, so what the agent edits in the working folder can be
     // kept or undone from the panel. Failing to start it does not stop the conversation, only says so.

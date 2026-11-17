@@ -1,16 +1,23 @@
 // Right column: what this task produced (files), how far it is (progress) and how it runs
 // (overview). Shown on the task page; folded away with the button in the task header.
-import { computed, defineComponent } from 'vue'
+// A delivered file opened from "产物" (or from its card in the conversation) takes the column over as a preview,
+// which can be dragged wider or expanded.
+import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { PanelRightClose } from 'lucide-vue-next'
 import { buildSteps } from '../models/progressModel'
+import { previewBounds, previewWidth } from '../models/previewModel'
 import { panelTabs, useMate, type PanelTab } from '../state/useMate'
 import { useChatContext } from '@agentgo/features/chat/chatContext'
 import { useOutputs } from '../state/useOutputs'
 import ArtifactsTab from './ArtifactsTab'
 import OverviewTab from './OverviewTab'
+import PreviewPane from './PreviewPane'
 import ProgressTab from './ProgressTab'
 
 const LABELS: Record<PanelTab, string> = { artifacts: '产物', progress: '进度', overview: '概览' }
+/** The sidebar's width (tokens.css --sb-width) and the window width below which it floats over the page instead (shell.css). */
+const SIDEBAR = 264
+const NARROW = 860
 
 export default defineComponent({
   name: 'MatePanel',
@@ -20,16 +27,102 @@ export default defineComponent({
     const outputs = useOutputs()
     const running = computed(() => buildSteps(ctx.messages).filter(s => s.status === 'running' || s.status === 'waiting').length)
 
+    const viewport = ref(window.innerWidth)
+    const onResize = () => { viewport.value = window.innerWidth }
+    onMounted(() => window.addEventListener('resize', onResize))
+    onBeforeUnmount(() => window.removeEventListener('resize', onResize))
+
     const count = (tab: PanelTab): number => {
       if (tab === 'artifacts') return outputs.artifacts.value.filter(a => a.status !== 'removed').length
       if (tab === 'progress') return running.value
       return 0
     }
 
+    // A preview belongs to the task it was opened in, and goes when its file is removed.
+    watch(() => ctx.sessionId, () => mate.closePreview())
+    watch(() => outputs.artifacts.value, list => {
+      const open = mate.ui.preview
+      if (open && list.find(a => a.id === open.id)?.status === 'removed') mate.closePreview()
+    })
+
+    const sidebarWidth = () => (mate.ui.sidebarOpen && viewport.value > NARROW ? SIDEBAR : 0)
+
+    // Dragging the left edge sets the width; double-click puts it back to the usual one.
+    const resizing = ref(false)
+    const startDrag = (e: PointerEvent) => {
+      const { ui } = mate
+      const handle = e.currentTarget as HTMLElement
+      const bounds = previewBounds(viewport.value, sidebarWidth())
+      const startX = e.clientX
+      const startW = previewWidth(ui.previewWidth, ui.previewWide, viewport.value, sidebarWidth())
+      handle.setPointerCapture(e.pointerId)
+      resizing.value = true
+      const move = (ev: PointerEvent) => {
+        ui.previewWide = false
+        ui.previewWidth = Math.round(Math.min(bounds.max, Math.max(bounds.min, startW + (startX - ev.clientX))))
+      }
+      const stop = (ev: PointerEvent) => {
+        if (handle.hasPointerCapture(ev.pointerId)) handle.releasePointerCapture(ev.pointerId)
+        handle.removeEventListener('pointermove', move)
+        handle.removeEventListener('pointerup', stop)
+        handle.removeEventListener('pointercancel', stop)
+        resizing.value = false
+      }
+      handle.addEventListener('pointermove', move)
+      handle.addEventListener('pointerup', stop)
+      handle.addEventListener('pointercancel', stop)
+      e.preventDefault()
+    }
+    const resetWidth = () => {
+      mate.ui.previewWidth = 0
+      mate.ui.previewWide = false
+    }
+    // The same from the keyboard (the "window splitter" pattern): ← wider, → narrower (Shift: bigger steps), Home widest,
+    // End narrowest, Enter back to the usual width.
+    const nudge = (e: KeyboardEvent) => {
+      const { ui } = mate
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        resetWidth()
+        return
+      }
+      const bounds = previewBounds(viewport.value, sidebarWidth())
+      const now = previewWidth(ui.previewWidth, ui.previewWide, viewport.value, sidebarWidth())
+      const step = e.shiftKey ? 96 : 24
+      const next = e.key === 'ArrowLeft' ? now + step : e.key === 'ArrowRight' ? now - step : e.key === 'Home' ? bounds.max : e.key === 'End' ? bounds.min : null
+      if (next === null) return
+      e.preventDefault()
+      ui.previewWide = false
+      ui.previewWidth = Math.round(Math.min(bounds.max, Math.max(bounds.min, next)))
+    }
+
     return () => {
       const { ui } = mate
+      const previewing = ui.preview !== null && ui.panelTab === 'artifacts'
+      const width = previewWidth(ui.previewWidth, ui.previewWide, viewport.value, sidebarWidth())
+      const bounds = previewBounds(viewport.value, sidebarWidth())
       return (
-        <aside class="mt-panel" aria-label="任务详情">
+        <aside
+          class={['mt-panel', previewing && 'previewing', resizing.value && 'resizing']}
+          style={previewing ? { width: `${width}px` } : undefined}
+          aria-label="任务详情"
+        >
+          {previewing && (
+            <div
+              class="mt-resizer"
+              role="separator"
+              tabindex={0}
+              aria-orientation="vertical"
+              aria-valuemin={bounds.min}
+              aria-valuemax={bounds.max}
+              aria-valuenow={width}
+              aria-label="调整预览宽度"
+              title="拖动调整宽度，双击还原"
+              onPointerdown={startDrag}
+              onDblclick={resetWidth}
+              onKeydown={nudge}
+            />
+          )}
           <div class="mt-panel-head">
             <div class="mt-tabs" role="tablist">
               {panelTabs.map(tab => (
@@ -50,8 +143,8 @@ export default defineComponent({
               <PanelRightClose size={17} />
             </button>
           </div>
-          <div class="mt-panel-body" role="tabpanel">
-            {ui.panelTab === 'artifacts' && <ArtifactsTab outputs={outputs} />}
+          <div class={['mt-panel-body', previewing && 'flush']} role="tabpanel">
+            {ui.panelTab === 'artifacts' && (ui.preview ? <PreviewPane record={ui.preview} /> : <ArtifactsTab outputs={outputs} />)}
             {ui.panelTab === 'progress' && <ProgressTab />}
             {ui.panelTab === 'overview' && <OverviewTab />}
           </div>

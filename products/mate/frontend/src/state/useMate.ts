@@ -1,6 +1,7 @@
 // Mate's own UI state: which page, which panels are open, theme, the scene tab. A module
 // singleton (like the shared stores), persisted in localStorage so the window reopens as it was.
 import { reactive, watch } from 'vue'
+import type { ArtifactRecord } from '@agentgo/shared/ipc/types'
 import { featureOn, product } from '../product'
 
 export type Theme = 'light' | 'dark'
@@ -11,7 +12,7 @@ export type Page = 'main' | 'schedule' | 'experts'
 const THEME_KEY = 'mate-theme'
 const UI_KEY = 'mate-ui.v1'
 
-interface Saved { sidebar?: boolean; panel?: boolean; tab?: string; scene?: string }
+interface Saved { sidebar?: boolean; panel?: boolean; tab?: string; scene?: string; previewWidth?: number }
 
 function readSaved(): Saved {
   try {
@@ -48,6 +49,11 @@ const ui = reactive({
   sidebarOpen: saved.sidebar === undefined ? !isNarrow() : saved.sidebar !== false,
   panelOpen: saved.panel === true && panelTabs.length > 0,
   panelTab: (panelTabs.includes(saved.tab as PanelTab) ? saved.tab : panelTabs[0]) as PanelTab,
+  /** The delivered file open in the panel's "产物" tab (null shows the file list). Belongs to the open task; not saved. */
+  preview: null as null | ArtifactRecord,
+  /** The preview column's width when the person dragged it (0 = the usual width), and whether it is expanded. */
+  previewWidth: typeof saved.previewWidth === 'number' && saved.previewWidth > 0 ? saved.previewWidth : 0,
+  previewWide: false,
   scene: product.scenes.some(s => s.id === saved.scene) ? String(saved.scene) : product.defaults.scene,
   theme: initialTheme(),
   search: '',
@@ -64,10 +70,12 @@ const ui = reactive({
 })
 
 watch(
-  () => [ui.sidebarOpen, ui.panelOpen, ui.panelTab, ui.scene],
+  () => [ui.sidebarOpen, ui.panelOpen, ui.panelTab, ui.scene, ui.previewWidth],
   () => {
     try {
-      localStorage.setItem(UI_KEY, JSON.stringify({ sidebar: ui.sidebarOpen, panel: ui.panelOpen, tab: ui.panelTab, scene: ui.scene }))
+      localStorage.setItem(UI_KEY, JSON.stringify({
+        sidebar: ui.sidebarOpen, panel: ui.panelOpen, tab: ui.panelTab, scene: ui.scene, previewWidth: ui.previewWidth,
+      }))
     } catch { /* a preference may be lost */ }
   },
 )
@@ -98,6 +106,18 @@ export function useMate() {
       if (panelTabs.length === 0) return
       if (tab && panelTabs.includes(tab)) ui.panelTab = tab
       ui.panelOpen = true
+    },
+    /** Show a delivered file in the panel's "产物" tab, opening the panel if it is folded away. */
+    openPreview: (record: ArtifactRecord) => {
+      if (!panelTabs.includes('artifacts')) return
+      ui.preview = record
+      ui.panelTab = 'artifacts'
+      ui.panelOpen = true
+    },
+    /** Back from a file to the list of files. */
+    closePreview: () => {
+      ui.preview = null
+      ui.previewWide = false
     },
     /** Edit a task's title in the sidebar, opening the sidebar if it is folded away. */
     startRename: (id: string) => { ui.sidebarOpen = true; ui.renamingId = id },

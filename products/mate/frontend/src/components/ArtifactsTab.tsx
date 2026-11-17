@@ -11,6 +11,8 @@ import { formatBytes } from '@agentgo/features/settings/usageModel'
 import type { ArtifactRecord } from '@agentgo/shared/ipc/types'
 import type { WorkspaceReviewChange } from '@agentgo/features/workspace/types'
 import { fileKind } from '../models/artifactsModel'
+import { previewKind } from '../models/previewModel'
+import { useMate } from '../state/useMate'
 import type { Outputs } from '../state/useOutputs'
 
 const CHANGE_LABEL: Record<WorkspaceReviewChange['status'], string> = { added: '新增', modified: '修改', deleted: '删除' }
@@ -22,6 +24,7 @@ export default defineComponent({
   },
   setup(props) {
     const ctx = useChatContext()
+    const mate = useMate()
     const busy = ref('')
 
     // Runs one IPC call that returns { success, error }, reports a failure, and reloads either way.
@@ -61,8 +64,13 @@ export default defineComponent({
     const renderArtifact = (r: ArtifactRecord) => {
       const kind = fileKind(r.name)
       const gone = r.status === 'removed'
+      const viewable = !gone && previewKind(r.name) !== 'none'
+      // The card opens the preview; its own buttons keep doing what they say.
+      const open = (e: MouseEvent) => {
+        if (viewable && !(e.target as HTMLElement).closest('a, button')) mate.openPreview(r)
+      }
       return (
-        <li key={r.id} class={['mt-art', gone && 'gone']}>
+        <li key={r.id} class={['mt-art', gone && 'gone', viewable && 'viewable']} onClick={open}>
           <span class={['mt-ftype', kind.kind]} aria-hidden="true">{kind.label}</span>
           <div class="mt-art-main">
             <strong class="mt-art-name" title={r.path}>{r.title || r.name}</strong>
@@ -70,8 +78,9 @@ export default defineComponent({
               {r.title && r.title !== r.name ? `${r.name} · ` : ''}{formatBytes(r.size)} · {artifactBadge(r)}
             </span>
             <div class="mt-art-actions">
+              {viewable && <button type="button" class="mt-btn primary" onClick={() => mate.openPreview(r)}>预览</button>}
               {!gone && artifactDownloadable(r) && (
-                <a class="mt-btn primary" href={r.url} download={r.name} target="_blank" rel="noopener">下载</a>
+                <a class={['mt-btn', !viewable && 'primary']} href={r.url} download={r.name} target="_blank" rel="noopener">下载</a>
               )}
               <button type="button" class="mt-btn" title={r.path} onClick={() => { void copyPath(r) }}>复制路径</button>
               {!gone && (
