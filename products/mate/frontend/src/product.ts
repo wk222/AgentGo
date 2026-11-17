@@ -2,7 +2,8 @@
 // (products/mate/mate.go); the UI reads it at build time instead of asking the host.
 import raw from '../../product.json'
 
-export interface Mode { id: string; label: string; hint: string; profile: string; canvas: string }
+/** readOnly: the engine offers no tool that changes a file or runs a command in this mode (a planning mode). */
+export interface Mode { id: string; label: string; hint: string; profile: string; canvas: string; readOnly?: boolean }
 export interface Permission { id: 'strict' | 'balanced' | 'open'; label: string; hint: string }
 export interface StarterCase {
   id: string

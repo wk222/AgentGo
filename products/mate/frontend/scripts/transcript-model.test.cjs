@@ -2,7 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const { loadTs } = require('./load-ts.cjs')
 
-const { isWelcome, isPlanningCall, visibleMessages, hasConversation } = loadTs('src/models/transcript.ts')
+const { isWelcome, isPlanningCall, visibleMessages, hasConversation, endsWithReply } = loadTs('src/models/transcript.ts')
 
 const welcome = { role: 'assistant', type: 'text', content: '新会话已就绪，输入消息开始对话。', _key: 'welcome_1' }
 const user = { role: 'user', type: 'text', content: '你好' }
@@ -67,4 +67,22 @@ test('a conversation exists once anything but the welcome line is there, or whil
   assert.equal(hasConversation([user, streaming], false), true)
   assert.equal(hasConversation([welcome], true), true)
   assert.equal(hasConversation([], true), true)
+})
+
+test('"go ahead" is only offered after the agent has said something in plain text', () => {
+  const answer = { role: 'assistant', type: 'text', content: '打算这样做：1. 整理结论；2. 生成 Word。' }
+  const toolCard = { role: 'assistant', type: 'tool_call', toolName: 'read_file' }
+  const approval = { role: 'assistant', type: 'approval', content: '' }
+  const todo = { role: 'assistant', type: 'tool_call', toolName: 'write_todos' }
+  assert.equal(endsWithReply([user, answer]), true)
+  // The welcome line is not a plan, and neither is an empty conversation or one the person spoke last.
+  assert.equal(endsWithReply([welcome]), false)
+  assert.equal(endsWithReply([]), false)
+  assert.equal(endsWithReply([answer, user]), false)
+  // Still working, waiting on an approval, or an empty streaming reply: nothing to go ahead with yet.
+  assert.equal(endsWithReply([user, toolCard]), false)
+  assert.equal(endsWithReply([user, answer, approval]), false)
+  assert.equal(endsWithReply([user, streaming]), false)
+  // The to-do bookkeeping after the reply does not hide it.
+  assert.equal(endsWithReply([user, answer, todo]), true)
 })

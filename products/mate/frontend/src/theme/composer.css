@@ -100,6 +100,16 @@
 .mt-pill.risky { background: color-mix(in srgb, var(--error) 11%, transparent); color: var(--error); }
 .mt-pill.risky:hover:not(:disabled), .mt-pill.risky[aria-expanded='true'] { background: color-mix(in srgb, var(--error) 18%, transparent); color: var(--error); }
 
+/* a read-only (planning) mode stays in the accent colour so it is not forgotten; once there is a plan the strip above the card offers "go ahead" */
+.mt-pill.plan { background: var(--accent-bg); color: var(--accent-text); }
+.mt-pill.plan:hover:not(:disabled), .mt-pill.plan[aria-expanded='true'] { background: var(--accent-soft); color: var(--accent-text); }
+.mt-planbar { display: flex; align-items: center; gap: 10px; margin: 0 6px 8px; padding: 8px 12px; border-radius: 12px; background: var(--accent-bg); color: var(--accent-text); font-size: 12.5px; line-height: 1.5; }
+.mt-planbar svg { flex: none; }
+.mt-planbar span { min-width: 0; }
+.mt-planbar button { flex: none; height: 28px; margin-left: auto; padding: 0 12px; border: 0; border-radius: 8px; background: var(--mt-primary); color: var(--mt-primary-fg); font-size: 12.5px; font-weight: 600; }
+.mt-planbar button:hover:not(:disabled) { background: var(--mt-primary-hover); }
+.mt-planbar button:disabled { opacity: 0.55; }
+
 .mt-send { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--mt-primary); color: var(--mt-primary-fg); transition: background 0.12s; }
 .mt-send:hover:not(:disabled) { background: var(--mt-primary-hover); }
 .mt-send:disabled { background: var(--surface-2); color: var(--text-dim); }
