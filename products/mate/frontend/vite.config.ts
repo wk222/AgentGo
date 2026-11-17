@@ -32,7 +32,8 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
-    chunkSizeWarningLimit: 1200,
+    // pptx-preview carries its own charting library (1.25 MB). It is one lazy chunk, fetched only when a .pptx is previewed.
+    chunkSizeWarningLimit: 1400,
     rollupOptions: {
       external: ['/wails/runtime.js'],
       output: {

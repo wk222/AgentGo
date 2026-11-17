@@ -20,6 +20,7 @@ import './theme/task.css'
 import './theme/transcript.css'
 import './theme/plan.css'
 import './theme/panel.css'
+import './theme/preview.css'
 
 // AgentGo's layout store, loaded along with the shared chat components, puts its own saved theme on <html>
 // the moment it is imported. Every import has run by here, so this is the last word on it.
