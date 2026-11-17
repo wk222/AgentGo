@@ -2,7 +2,8 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const { loadTs } = require('./load-ts.cjs')
 
-const { isWelcome, isPlanningCall, visibleMessages, hasConversation, endsWithReply } = loadTs('src/models/transcript.ts')
+const { isWelcome, isPlanningCall, visibleMessages, hasConversation } = loadTs('src/models/transcript.ts')
+const { APPROVE_MESSAGE, executeMessage } = loadTs('src/models/planModel.ts')
 
 const welcome = { role: 'assistant', type: 'text', content: '新会话已就绪，输入消息开始对话。', _key: 'welcome_1' }
 const user = { role: 'user', type: 'text', content: '你好' }
@@ -26,6 +27,31 @@ test('visibleMessages drops the welcome line and the to-do bookkeeping, and keep
   assert.deepEqual(visibleMessages([]), [])
   const plan = (toolName) => ({ role: 'assistant', type: 'tool_call', toolName })
   assert.deepEqual(visibleMessages([user, plan('TaskCreate'), tool, plan('TaskUpdate'), plan('write_todos')]), [user, tool])
+})
+
+test('the plan hand-over call stays out of the conversation, the plan card it leaves does not', () => {
+  const handover = (toolName = 'submit_plan', type = 'tool_call') => ({ role: 'assistant', type, toolName })
+  const card = { role: 'assistant', type: 'question', content: '## 目标', data: { kind: 'plan' } }
+  assert.deepEqual(visibleMessages([user, handover(), card]), [user, card])
+  assert.deepEqual(visibleMessages([user, handover(' submit_plan ')]), [user])
+  // Other tools, and an approval for a tool of that name, are still shown.
+  assert.deepEqual(visibleMessages([user, handover('submit_plans')]), [user, handover('submit_plans')])
+  assert.deepEqual(visibleMessages([user, handover('submit_plan', 'approval')]), [user, handover('submit_plan', 'approval')])
+})
+
+test('the message that starts the work after a plan shows as its first line; the agent still gets the plan', () => {
+  const sent = { role: 'user', type: 'text', content: executeMessage({ title: 't', body: '## 目标\n整理纪要', files: [] }) }
+  assert.ok(sent.content.includes('## 目标'))
+  // The line the transcript keeps is the one the plan card sends: if the two sentences drift apart this breaks.
+  assert.deepEqual(visibleMessages([user, sent]), [user, { ...sent, content: APPROVE_MESSAGE }])
+  // The stored message is not touched.
+  assert.ok(sent.content.includes('## 目标'))
+  // The line alone, the same words later in a message, and what an assistant or a card says are left as they are.
+  const alone = { role: 'user', type: 'text', content: APPROVE_MESSAGE }
+  const later = { role: 'user', type: 'text', content: `好的。${APPROVE_MESSAGE}\n\n详情` }
+  const said = { ...sent, role: 'assistant' }
+  const card = { ...sent, type: 'approval' }
+  assert.deepEqual(visibleMessages([alone, later, said, card]), [alone, later, said, { ...card, content: sent.content }])
 })
 
 test('only the to-do tools count as bookkeeping, not tools that merely look like them', () => {
@@ -67,22 +93,4 @@ test('a conversation exists once anything but the welcome line is there, or whil
   assert.equal(hasConversation([user, streaming], false), true)
   assert.equal(hasConversation([welcome], true), true)
   assert.equal(hasConversation([], true), true)
-})
-
-test('"go ahead" is only offered after the agent has said something in plain text', () => {
-  const answer = { role: 'assistant', type: 'text', content: '打算这样做：1. 整理结论；2. 生成 Word。' }
-  const toolCard = { role: 'assistant', type: 'tool_call', toolName: 'read_file' }
-  const approval = { role: 'assistant', type: 'approval', content: '' }
-  const todo = { role: 'assistant', type: 'tool_call', toolName: 'write_todos' }
-  assert.equal(endsWithReply([user, answer]), true)
-  // The welcome line is not a plan, and neither is an empty conversation or one the person spoke last.
-  assert.equal(endsWithReply([welcome]), false)
-  assert.equal(endsWithReply([]), false)
-  assert.equal(endsWithReply([answer, user]), false)
-  // Still working, waiting on an approval, or an empty streaming reply: nothing to go ahead with yet.
-  assert.equal(endsWithReply([user, toolCard]), false)
-  assert.equal(endsWithReply([user, answer, approval]), false)
-  assert.equal(endsWithReply([user, streaming]), false)
-  // The to-do bookkeeping after the reply does not hide it.
-  assert.equal(endsWithReply([user, answer, todo]), true)
 })

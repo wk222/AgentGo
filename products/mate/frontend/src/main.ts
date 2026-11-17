@@ -18,6 +18,7 @@ import './theme/composer.css'
 import './theme/pages.css'
 import './theme/task.css'
 import './theme/transcript.css'
+import './theme/plan.css'
 import './theme/panel.css'
 
 // AgentGo's layout store, loaded along with the shared chat components, puts its own saved theme on <html>

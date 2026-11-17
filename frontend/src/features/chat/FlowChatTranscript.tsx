@@ -244,6 +244,9 @@ export default defineComponent({
     onFormInput: { type: Function as PropType<(key: string, field: string, val: any) => void>, required: true },
     onJumpTurn: { type: Function as PropType<(msgIndex: number) => void>, required: true },
     onScrollEdge: { type: Function as PropType<(edge: 'top' | 'bottom') => void>, required: true },
+    // A product's own card for a question the agent is waiting on (a plan to approve, say). Returning nothing keeps
+    // the standard question card.
+    renderQuestion: { type: Function as PropType<(msg: Message, index: number) => any>, required: false },
   },
   setup(props) {
     // 必须用 AppShell 注入的那一份：useChat() 每调用一次就是一份全新的空状态（sessionId 恒为空），
@@ -498,6 +501,14 @@ export default defineComponent({
               }
 
               if (msg.type === 'question') {
+                const custom = props.renderQuestion?.(msg, index)
+                if (custom) {
+                  return (
+                    <div key={seg.key} class="msg-row assistant" data-msg-idx={index}>
+                      {custom}
+                    </div>
+                  )
+                }
                 const key = msg.interactId || msg.approval_id || String(index)
                 let qData: Record<string, any> = (msg.data && typeof msg.data === 'object') ? { ...msg.data } : {}
                 if (msg.arguments && typeof msg.arguments === 'string' && msg.arguments.trim()) {

@@ -79,11 +79,11 @@ func (rt *Runtime) registerPending(sessionID, userText string, p *agent.PendingA
 		ApprovalID: approvalID, InterruptID: interruptID,
 	})
 	if p.ToolName == "ask_user" && p.Question != nil {
+		// The card needs the whole question (choices, multiple, free text) and resuming rebuilds it from these
+		// arguments; p.Arguments alone is only the prompt text, which would leave a question without its options.
 		qArgs := p.Arguments
-		if strings.TrimSpace(qArgs) == "" {
-			if raw, err := json.Marshal(p.Question); err == nil {
-				qArgs = string(raw)
-			}
+		if raw, err := json.Marshal(p.Question); err == nil {
+			qArgs = string(raw)
 		}
 		return ChatMessageDTO{
 			Role: "assistant", Type: "question", ApprovalID: p.ApprovalID,

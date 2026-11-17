@@ -779,9 +779,16 @@ export function useChat() {
     }
   }
 
-  const submitQuestion = async (msg: Message, answer: string, index: number) => {
+  /**
+   * Answer a question a paused run is waiting on. Returns whether the paused run took the answer.
+   * When it did not (the pause is gone: an old task, an expired checkpoint) the answer is sent as a new message
+   * instead, so a click on a choice always does something. A caller whose answer is a token rather than words
+   * (a plan's approval) passes `sendOnFail: false` and decides for itself.
+   */
+  const submitQuestion = async (msg: Message, answer: string, index: number, opts: { sendOnFail?: boolean } = {}): Promise<boolean> => {
+    const sendOnFail = opts.sendOnFail !== false
     const cleanAns = String(answer || '').trim()
-    if (!cleanAns) return
+    if (!cleanAns) return false
     const st = cur.value
     const interruptID = msg.interactId || msg.approval_id || ''
     msg.resolved = true
@@ -794,9 +801,10 @@ export function useChat() {
 
     if (!interruptID) {
       st.sending = false
+      if (!sendOnFail) return false
       st.status = '已提交选择…'
       await sendMessage(cleanAns)
-      return
+      return false
     }
     // 回答会把暂停的运行续跑到结束才返回，期间界面保持"运行中"。
     st.sending = true
@@ -829,14 +837,16 @@ export function useChat() {
           }
         }
         void loadSessions()
-      } else {
-        // 历史问题或检查点已过期：自动将所选选项作为新消息发送，保证选项点击 100% 可用
-        st.sending = false
-        await sendMessage(cleanAns)
+        return true
       }
+      // 历史问题或检查点已过期：自动将所选选项作为新消息发送，保证选项点击 100% 可用
+      st.sending = false
+      if (sendOnFail) await sendMessage(cleanAns)
+      return false
     } catch {
       st.sending = false
-      await sendMessage(cleanAns)
+      if (sendOnFail) await sendMessage(cleanAns)
+      return false
     }
   }
 

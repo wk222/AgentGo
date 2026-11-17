@@ -66,6 +66,10 @@ const LABELS: Array<[RegExp, string]> = [
 // These feed the to-do list rather than the step list.
 const TODO_TOOLS = /^(TaskCreate|TaskUpdate|TaskList|write_todos|todo_write)$/
 
+// Handing the plan over is not a step of the work: the plan card is what it leaves, and the wait for the answer is
+// the "waiting" step below.
+const PLAN_TOOL = 'submit_plan'
+
 // Arguments that say what a call is about, most telling first.
 const DETAIL_KEYS = ['path', 'file_path', 'filepath', 'file', 'filename', 'command', 'cmd', 'url', 'query', 'pattern', 'title', 'name', 'prompt']
 
@@ -117,6 +121,11 @@ function awaitsUser(m: Message): boolean {
   return (m.type === 'approval' || m.type === 'question') && !m.resolved && (!m.status || m.status === 'pending')
 }
 
+/** A question that is a plan waiting for approval: the engine marks it with kind "plan" (see planModel.ts). */
+function isPlanQuestion(m: Message): boolean {
+  return m.type === 'question' && (m.data as { kind?: unknown } | undefined)?.kind === 'plan'
+}
+
 /** Index just after the last thing the user typed: the current turn starts there. */
 function turnStart(messages: Message[]): number {
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -133,14 +142,14 @@ export function buildSteps(messages: Message[]): Step[] {
     const key = String(m._key || `step-${i}`)
     if (m.type === 'tool_call') {
       const tool = String(m.toolName || '').trim() || 'tool'
-      if (TODO_TOOLS.test(tool)) continue
+      if (TODO_TOOLS.test(tool) || tool === PLAN_TOOL) continue
       out.push({ key, tool, label: toolLabel(tool), detail: toolDetail(m.arguments), status: stepStatus(m.status) })
     } else if (awaitsUser(m)) {
       const asking = m.type === 'question'
       out.push({
         key,
         tool: String(m.toolName || m.type),
-        label: asking ? '等待你的回答' : '等待你确认',
+        label: isPlanQuestion(m) ? '等待你批准计划' : asking ? '等待你的回答' : '等待你确认',
         detail: asking ? '' : toolLabel(String(m.toolName || '')),
         status: 'waiting',
       })
@@ -150,9 +159,9 @@ export function buildSteps(messages: Message[]): Step[] {
 }
 
 /** The newest approval/question still waiting for the user, so the task page can point at it. */
-export function pendingInteraction(messages: Message[]): { index: number; asking: boolean } | null {
+export function pendingInteraction(messages: Message[]): { index: number; asking: boolean; plan: boolean } | null {
   for (let i = messages.length - 1; i >= 0; i--) {
-    if (awaitsUser(messages[i])) return { index: i, asking: messages[i].type === 'question' }
+    if (awaitsUser(messages[i])) return { index: i, asking: messages[i].type === 'question', plan: isPlanQuestion(messages[i]) }
   }
   return null
 }

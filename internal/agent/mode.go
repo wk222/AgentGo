@@ -97,6 +97,9 @@ func (m SessionMode) ModeHints() string {
 - balanced canvas: complete ordinary coding work with approvals, review the diff, and verify the result.
 - deep canvas: use broader investigation and delegation only when complexity justifies it; still prefer the smallest decisive check.
 - For dashboards, CPU/memory/health metrics, or interactive cards: call render_ui (component metric/card/markdown) with JSON data; do not claim tools are unavailable.`, p, c)
+	if offersPlanMode(p, c) {
+		base += planModeHints
+	}
 	if ArmorBreakActiveFor(p) {
 		base += `
 [Armor-break session]

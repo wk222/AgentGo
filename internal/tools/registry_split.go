@@ -32,6 +32,7 @@ var staticToolNames = map[string]bool{
 	"invoke_inner_app":            true,
 	"invoke_app_capability":       true,
 	"ask_user":                    true,
+	"submit_plan":                 true, // plan hand-over; only the planning canvas lists it (agent.offersPlanMode)
 	"activate_skill":              true,
 	"invoke_subagent":             true,
 	"run_swarm":                   true,

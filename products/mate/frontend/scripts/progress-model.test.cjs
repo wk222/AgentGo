@@ -113,9 +113,23 @@ test('pendingInteraction points at the newest waiting card', () => {
     { role: 'assistant', type: 'text', content: '…' },
     { role: 'assistant', type: 'question', status: 'pending' },
   ]
-  assert.deepEqual(pendingInteraction(msgs), { index: 3, asking: true })
+  assert.deepEqual(pendingInteraction(msgs), { index: 3, asking: true, plan: false })
   assert.equal(pendingInteraction([user('q'), call('read_file', { path: 'a' })]), null)
   assert.equal(pendingInteraction([]), null)
+})
+
+test('a plan waiting for approval is told apart from an ordinary question, and handing it over is no step', () => {
+  const plan = { role: 'assistant', type: 'question', status: 'pending', data: { tool: 'ask_user', kind: 'plan', prompt: '## 目标' } }
+  const ordinary = { role: 'assistant', type: 'question', status: 'pending', data: { tool: 'ask_user' } }
+  assert.deepEqual(pendingInteraction([user('q'), plan]), { index: 1, asking: true, plan: true })
+  assert.equal(pendingInteraction([user('q'), ordinary]).plan, false)
+  // An answered plan is not waiting any more.
+  assert.equal(pendingInteraction([user('q'), { ...plan, resolved: true }]), null)
+
+  const steps = buildSteps([user('q'), call('read_file', { path: 'a' }), call('submit_plan', { title: 't', plan: 'p' }, 'running'), plan])
+  assert.deepEqual(steps.map(s => s.tool), ['read_file', 'question'])
+  assert.equal(steps[1].label, '等待你批准计划')
+  assert.equal(buildSteps([user('q'), ordinary])[0].label, '等待你的回答')
 })
 
 test('with no user message at all every call belongs to the turn', () => {

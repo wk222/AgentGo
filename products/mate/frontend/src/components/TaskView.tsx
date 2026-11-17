@@ -7,14 +7,16 @@ import FlowChatTranscript from '@agentgo/features/chat/FlowChatTranscript'
 import { useChatContext } from '@agentgo/features/chat/chatContext'
 import { parseArtifact } from '@agentgo/features/chat/artifactModel'
 import { extractSessionPlanTasks } from '@agentgo/features/chat/planTasks'
-import { sessionIdOf, sessionTitle } from '@agentgo/stores/useChat'
+import { sessionIdOf, sessionTitle, type Message } from '@agentgo/stores/useChat'
 import { product } from '../product'
 import { collectArtifacts } from '../models/artifactsModel'
 import { pendingInteraction, planLine } from '../models/progressModel'
+import { planOf } from '../models/planModel'
 import { visibleMessages } from '../models/transcript'
 import { useMateChat, useTaskActions } from '../state/mateChat'
 import { panelTabs, useMate } from '../state/useMate'
 import Composer from './Composer'
+import PlanCard from './PlanCard'
 import { MenuDivider, MenuItem, Popover } from './Popover'
 
 // Closer than this to the bottom counts as "following along": new content keeps the view pinned.
@@ -47,6 +49,10 @@ export default defineComponent({
     const expertName = computed(() => (mate.ui.boundExpert?.sessionId === ctx.sessionId ? mate.ui.boundExpert.name : fetchedExpert.value))
 
     const messages = computed(() => visibleMessages(ctx.messages))
+    // The agent's plan is a question it is waiting on; it is shown as a card to approve. Any other question keeps the
+    // standard card.
+    const renderQuestion = (m: Message, index: number) =>
+      planOf(m) ? <PlanCard message={m} index={index} messages={messages.value} /> : null
     const session = computed(() => ctx.sessions.find(s => sessionIdOf(s) === ctx.sessionId))
     const title = computed(() => (ctx.sessionId ? sessionTitle(session.value) : '新任务'))
     const pending = computed(() => pendingInteraction(messages.value))
@@ -183,6 +189,7 @@ export default defineComponent({
                   onFormInput={ctx.setFormInput}
                   onJumpTurn={jumpTo}
                   onScrollEdge={scrollEdge}
+                  renderQuestion={renderQuestion}
                 />
               )}
             </div>
@@ -197,7 +204,7 @@ export default defineComponent({
             {p ? (
               <div class="mt-pending" role="status">
                 <CircleAlert size={15} />
-                <span>{p.asking ? '它有一个问题在等你回答' : '有一项操作在等你确认'}</span>
+                <span>{p.plan ? '它的计划在等你确认' : p.asking ? '它有一个问题在等你回答' : '有一项操作在等你确认'}</span>
                 <button type="button" onClick={() => jumpTo(p.index)}>查看</button>
               </div>
             ) : step || status ? (
