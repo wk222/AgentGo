@@ -13,7 +13,8 @@ import { mockAppInfo, mockDiagnostics, mockUsageSummary } from './usage'
 import { mockGovernanceAudit } from './audit'
 import { mockHooksStatus } from './hooks'
 import { mockIMStatus, mockRemoveIMChannel, mockSaveIMChannel, mockStartWeixinLogin, mockWeixinLoginState } from './im'
-import type { IMSaveRequest } from '../types'
+import { mockMCPConnectors, mockRemoveMCPConnector, mockSaveMCPConnector, mockSetMCPConnectorEnabled, mockTestMCPConnector } from './connectors'
+import type { IMSaveRequest, MCPConnectorRequest } from '../types'
 import { DEFAULT_HARNESSES } from '../../harness'
 
 let mockReviewActive = false
@@ -806,6 +807,16 @@ export async function mockCall(method: string, ...params: any[]): Promise<any> {
       return mockSaveIMChannel(params[0] as IMSaveRequest)
     case 'RemoveIMChannel':
       return mockRemoveIMChannel(String(params[0]))
+    case 'ListMCPConnectors':
+      return mockMCPConnectors()
+    case 'SaveMCPConnector':
+      return mockSaveMCPConnector(params[0] as MCPConnectorRequest)
+    case 'SetMCPConnectorEnabled':
+      return mockSetMCPConnectorEnabled(String(params[0]), Boolean(params[1]))
+    case 'RemoveMCPConnector':
+      return mockRemoveMCPConnector(String(params[0]))
+    case 'TestMCPConnector':
+      return mockTestMCPConnector(params[0] as MCPConnectorRequest)
     case 'StartWeixinLogin':
       return mockStartWeixinLogin()
     case 'GetWeixinLoginState':

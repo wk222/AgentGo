@@ -2,7 +2,7 @@
 // 参数与 Go 方法签名一一对应（internal/bridge）；新增后端方法时先在这里登记，
 // wailsCall 才会给出参数/返回类型检查。未登记的方法仍可用旧签名调用（返回 unknown）。
 import type {
-  APITestResult, AppInfo, ArtifactRecord, CallTraceEvent, BackgroundTask, CapabilityGrant, ChannelStatus, ConfigEntry, DiagnosticsExport, ExpertInfo, ExpertListReply, ForkSessionReply, GovernanceAuditReply, GovernancePolicyReply, HooksStatus, IMLoginState, IMSaveRequest, IMStatus, MemoryContradiction, MemoryRecord, NewSessionWithExpertReply, SessionExpertReply,
+  APITestResult, AppInfo, ArtifactRecord, CallTraceEvent, BackgroundTask, CapabilityGrant, ChannelStatus, ConfigEntry, DiagnosticsExport, ExpertInfo, ExpertListReply, ForkSessionReply, GovernanceAuditReply, GovernancePolicyReply, HooksStatus, IMLoginState, IMSaveRequest, IMStatus, MCPConnectorList, MCPConnectorRequest, MCPTestResult, MemoryContradiction, MemoryRecord, NewSessionWithExpertReply, SessionExpertReply,
   MemoryTreeNode, MemoryTreeOverview, MemoryGraphData, ApplyTruthReply, ContextReport, FeatureFlagsReply, FlowgramReply, LLMConfigReply, Reply, ResolveApplyTruthReply, SessionExport, SessionSummary, TerminalInfo,
   RunningWork, TruthResolution, UsageSummary, WorkflowDefinition, WorkspaceEntry, WorkspaceInfoReply,
 } from './types'
@@ -91,6 +91,13 @@ export interface IpcContract {
   SaveIMChannel: M<[req: IMSaveRequest], IMStatus>
   RemoveIMChannel: M<[platform: string], IMStatus>
   ReloadIM: M<[], IMStatus>
+  // 连接器（MCP）：在这里添加的存在 <数据目录>/mcp_servers.json，每次启动自动连接；密钥只写不读（只回名字/是否已填）。
+  // 保存会先真的连一次，连不上就不保存、原来的连接不动；失败时 Promise 拒绝，消息是英文原因
+  ListMCPConnectors: M<[], MCPConnectorList>
+  SaveMCPConnector: M<[req: MCPConnectorRequest], MCPConnectorList>
+  SetMCPConnectorEnabled: M<[name: string, enabled: boolean], MCPConnectorList>
+  RemoveMCPConnector: M<[name: string], MCPConnectorList>
+  TestMCPConnector: M<[req: MCPConnectorRequest], MCPTestResult>
   StartWeixinLogin: M<[], IMLoginState>
   GetWeixinLoginState: M<[], IMLoginState>
   CancelWeixinLogin: M<[], IMLoginState>

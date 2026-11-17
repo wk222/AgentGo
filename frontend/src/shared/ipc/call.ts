@@ -102,6 +102,8 @@ function defaultTimeout(method: string): number {
  const extra = extensionTimeouts.get(method)
  if (extra !== undefined) return extra
  if (method === 'TestLLM') return 65000
+ // 连接器要真的连一次对方（本机程序最长 10 秒、网址最长 20 秒）；默认 15 秒会把慢一点的服务误报成超时。
+ if (method === 'SaveMCPConnector' || method === 'SetMCPConnectorEnabled' || method === 'TestMCPConnector') return 30000
  if (method === 'ImportChatFile') return 60000
  // 回退要扫两遍工作区再写文件：15 秒的超时会把还在进行的回退误报成失败。
  if (method === 'PreviewTurnRollback' || method === 'RollbackToTurn') return 60000
