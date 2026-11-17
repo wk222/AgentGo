@@ -72,12 +72,18 @@ type Home struct {
 
 // Mode is one entry of the composer's mode menu. It maps onto an engine session
 // profile and execution canvas (see internal/agent).
+//
+// ReadOnly marks a mode in which the engine does not offer any tool that changes
+// a file or runs a command (the "focused" canvas). The UI uses it to say so and to
+// offer "go ahead" once the plan is good; mate_test.go checks the flag against the
+// engine's own tool list, so it cannot drift from what the engine really does.
 type Mode struct {
-	ID      string `json:"id"`
-	Label   string `json:"label"`
-	Hint    string `json:"hint"`
-	Profile string `json:"profile"`
-	Canvas  string `json:"canvas"`
+	ID       string `json:"id"`
+	Label    string `json:"label"`
+	Hint     string `json:"hint"`
+	Profile  string `json:"profile"`
+	Canvas   string `json:"canvas"`
+	ReadOnly bool   `json:"readOnly,omitempty"`
 }
 
 // Permission is one entry of the composer's permission menu; ID is an engine
@@ -189,6 +195,13 @@ func (c Config) Validate() error {
 	}
 	if !modes[c.Defaults.Mode] || !perms[c.Defaults.Permission] || !scenes[c.Defaults.Scene] {
 		return fmt.Errorf("defaults must name an existing mode, permission and scene")
+	}
+	// A new task starts in the default mode; if that one cannot change files, every
+	// case on the home screen that ends in a Word or Excel file would quietly fail.
+	for _, m := range c.Modes {
+		if m.ID == c.Defaults.Mode && m.ReadOnly {
+			return fmt.Errorf("default mode %q is read-only; new tasks would not be able to change any file", m.ID)
+		}
 	}
 	return nil
 }

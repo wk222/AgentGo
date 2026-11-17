@@ -67,6 +67,16 @@ FINAL_TEXT = (
     "如果需要换成其他格式或补充议题背景，直接告诉我。"
 )
 
+# What a model says when the engine offers it no tool that writes files (the read-only "计划" mode):
+# it can only describe what it would do, and waits for a go-ahead.
+PLAN_TEXT = (
+    "我先只读了会议记录，还没有改动任何文件。打算这样做：\n\n"
+    "1. 把内容整理成三段：会议结论、待办事项（负责人 + 截止时间）、需要关注的风险；\n"
+    "2. 生成《会议纪要.docx》放进工作文件夹，并作为文件交付给你。\n\n"
+    "你确认后我就开始。"
+)
+WRITERS = {"create_docx"}
+
 SCRIPT = [
     ("list_workspace_dir", {"relative_path": "."}),
     ("code_view", {"file_path": "会议记录.txt"}),
@@ -86,6 +96,19 @@ def tool_names(tools):
     return {t.get("function", {}).get("name", "") for t in tools}
 
 
+# From a session's second turn on, the engine appends a user-role "run context" message (recalled memories) after the
+# tool results of every round. It is not something the person said, so it must not restart the script.
+HOST_CONTEXT = "运行上下文（宿主提供的参考数据"
+
+
+def is_person(m):
+    if m.get("role") != "user":
+        return False
+    c = m.get("content")
+    text = c if isinstance(c, str) else "".join(p.get("text", "") for p in (c or []) if isinstance(p, dict))
+    return not text.startswith(HOST_CONTEXT)
+
+
 def plan_next(tools, n_tool):
     """('call', [call]) or ('text', str) for the n-th round after the last user message.
 
@@ -95,6 +118,8 @@ def plan_next(tools, n_tool):
         if name in tool_names(tools):
             return "call", [{"name": name, "id": f"call_{n_tool}_{name}", "arguments": json.dumps(args, ensure_ascii=False)}]
         log(f"  !! tool {name} not offered at round {n_tool}")
+        if name in WRITERS:
+            return "text", PLAN_TEXT  # read-only mode: describe the plan instead of pretending to have done it
     return "text", FINAL_TEXT
 
 
@@ -128,9 +153,12 @@ class Handler(BaseHTTPRequestHandler):
         messages = body.get("messages") or []
         tools = body.get("tools") or []
         stream = bool(body.get("stream"))
-        last_user = max([i for i, m in enumerate(messages) if m.get("role") == "user"] or [-1])
+        last_user = max([i for i, m in enumerate(messages) if is_person(m)] or [-1])
         n_tool = sum(1 for m in messages[last_user + 1:] if m.get("role") == "tool")
-        log(f"POST stream={stream} tools={len(tools)} n_tool={n_tool}")
+        log(f"POST stream={stream} tools={len(tools)} n_tool={n_tool} writer_offered={bool(WRITERS & tool_names(tools))}")
+        # The last few messages, so a run that does not advance can be explained from the log.
+        tail = " | ".join(f"{m.get('role')}:{str(m.get('content') or m.get('tool_calls') or '')[:60]!r}" for m in messages[-5:])
+        log(f"  tail: {tail}")
         # Requests without tools (titles, background upkeep) get a short plain answer.
         kind, payload = plan_next(tools, n_tool) if tools else ("text", "会议纪要整理")
         created = int(time.time())

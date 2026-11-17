@@ -46,3 +46,11 @@ test('every scene has cases and every case has a prompt to fill in', () => {
 test('modes are the engine canvases the UI knows how to describe', () => {
   for (const m of product.modes) assert.ok(['focused', 'balanced', 'deep'].includes(m.canvas), `${m.id}: ${m.canvas}`)
 })
+
+// The focused canvas is the engine's read-only one (no file-writing or command tools). The Go test checks the flag
+// against the engine; this checks the UI's copy of the same file, and that a new task never starts read-only.
+test('exactly the focused canvas is flagged read-only, and the default mode is not', () => {
+  for (const m of product.modes) assert.equal(Boolean(m.readOnly), m.canvas === 'focused', `${m.id}: readOnly=${m.readOnly}, canvas=${m.canvas}`)
+  assert.ok(product.modes.some(m => m.readOnly), 'there is no planning mode')
+  assert.ok(!product.modes.find(m => m.id === product.defaults.mode).readOnly, 'the default mode is read-only')
+})

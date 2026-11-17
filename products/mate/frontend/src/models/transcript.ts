@@ -34,6 +34,17 @@ export function visibleMessages(messages: Message[]): Message[] {
 }
 
 /**
+ * Whether the agent's last word is a plain text reply, something the person can answer with "go ahead":
+ * not a tool card, an approval waiting for them, or an empty line. Used to offer "按计划执行" only when
+ * there is a plan to follow.
+ */
+export function endsWithReply(messages: Message[]): boolean {
+  const list = visibleMessages(messages)
+  const last = list[list.length - 1]
+  return !!last && last.role === 'assistant' && last.type === 'text' && String(last.content || '').trim() !== ''
+}
+
+/**
  * Whether the open conversation has anything in it. While a history load is under way the answer is
  * "yes" so the home screen does not flash up between two tasks.
  */

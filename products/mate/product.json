@@ -11,7 +11,7 @@
     "disclaimer": "内容由 AI 生成，重要信息请核对后再使用。"
   },
   "modes": [
-    { "id": "quick", "label": "快速", "hint": "步数少、响应快，适合简单问题和小改动", "profile": "assistant", "canvas": "focused" },
+    { "id": "plan", "label": "计划", "hint": "只读：查资料、做分析、列方案，不改文件、不执行命令；方案定了再点“按计划执行”", "profile": "assistant", "canvas": "focused", "readOnly": true },
     { "id": "standard", "label": "标准", "hint": "默认档位，适合大多数办公任务", "profile": "assistant", "canvas": "balanced" },
     { "id": "deep", "label": "深入", "hint": "步数多，会拆成待办逐项推进，适合复杂的长任务", "profile": "assistant", "canvas": "deep" }
   ],
