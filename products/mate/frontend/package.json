@@ -8,6 +8,6 @@
     "build": "node scripts/link-deps.mjs && vite build",
     "typecheck": "node scripts/link-deps.mjs && tsc --noEmit",
     "check:css": "python scripts/check-css-vars.py",
-    "test": "node scripts/link-deps.mjs && node --test scripts/product.test.cjs scripts/progress-model.test.cjs scripts/session-groups.test.cjs scripts/artifacts-model.test.cjs scripts/transcript-model.test.cjs scripts/schedule-model.test.cjs scripts/experts-model.test.cjs scripts/plan-model.test.cjs scripts/preview-model.test.cjs scripts/xlsx-model.test.cjs scripts/pptx-model.test.cjs"
+    "test": "node scripts/link-deps.mjs && node --test scripts/product.test.cjs scripts/progress-model.test.cjs scripts/session-groups.test.cjs scripts/artifacts-model.test.cjs scripts/transcript-model.test.cjs scripts/schedule-model.test.cjs scripts/experts-model.test.cjs scripts/plan-model.test.cjs scripts/preview-model.test.cjs scripts/xlsx-model.test.cjs scripts/pptx-model.test.cjs scripts/error-model.test.cjs scripts/copy-model.test.cjs"
   }
 }

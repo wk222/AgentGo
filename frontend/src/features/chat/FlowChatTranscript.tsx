@@ -247,6 +247,11 @@ export default defineComponent({
     // A product's own card for a question the agent is waiting on (a plan to approve, say). Returning nothing keeps
     // the standard question card.
     renderQuestion: { type: Function as PropType<(msg: Message, index: number) => any>, required: false },
+    // A product's own card for a message that is not plain conversation (a run that failed, say), recognised by whatever
+    // the product put on the message. Returning nothing keeps the standard bubble.
+    renderMessage: { type: Function as PropType<(msg: Message, index: number) => any>, required: false },
+    // Controls under an assistant's finished reply (copy, say). Called only for replies that have text.
+    renderReplyActions: { type: Function as PropType<(msg: Message, index: number) => any>, required: false },
   },
   setup(props) {
     // 必须用 AppShell 注入的那一份：useChat() 每调用一次就是一份全新的空状态（sessionId 恒为空），
@@ -672,6 +677,15 @@ export default defineComponent({
                 )
               }
 
+              const custom = props.renderMessage?.(msg, index)
+              if (custom) {
+                return (
+                  <div key={seg.key} class="msg-row assistant" data-msg-idx={index}>
+                    {custom}
+                  </div>
+                )
+              }
+
               const { thinking, main } = extractThinking(msg.content || '')
               // 发送时预占的回复气泡：模型直接去调工具 / 被停止时一个字也没有，不留一块空白。
               if (msg.role === 'assistant' && !msg.streaming && !main && !thinking) return null
@@ -729,6 +743,7 @@ export default defineComponent({
                       )}
                     </div>
                   )}
+                  {msg.role === 'assistant' && !msg.streaming && main && props.renderReplyActions?.(msg, index)}
                   {msg.role === 'user' && msg.content && (
                     <div class="msg-user-actions">
                       <button

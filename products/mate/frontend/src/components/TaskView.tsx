@@ -3,21 +3,24 @@
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowDown, CircleAlert, Ellipsis, GitFork, LoaderCircle, PanelLeft, PanelRight, PanelRightClose, Pencil, Sparkles, Trash2 } from 'lucide-vue-next'
 import { wailsCall } from '@agentgo/shared/wails'
-import FlowChatTranscript from '@agentgo/features/chat/FlowChatTranscript'
+import FlowChatTranscript, { extractThinking } from '@agentgo/features/chat/FlowChatTranscript'
 import { useChatContext } from '@agentgo/features/chat/chatContext'
 import { parseArtifact } from '@agentgo/features/chat/artifactModel'
 import { extractSessionPlanTasks } from '@agentgo/features/chat/planTasks'
 import { sessionIdOf, sessionTitle, type Message } from '@agentgo/stores/useChat'
 import { product } from '../product'
 import { collectArtifacts } from '../models/artifactsModel'
+import { failureOf, unansweredRow } from '../models/errorModel'
 import { pendingInteraction, planLine } from '../models/progressModel'
 import { planOf } from '../models/planModel'
 import { visibleMessages } from '../models/transcript'
 import { useMateChat, useTaskActions } from '../state/mateChat'
 import { panelTabs, useMate } from '../state/useMate'
 import Composer from './Composer'
+import ErrorCard from './ErrorCard'
 import PlanCard from './PlanCard'
 import { MenuDivider, MenuItem, Popover } from './Popover'
+import ReplyActions from './ReplyActions'
 
 // Closer than this to the bottom counts as "following along": new content keeps the view pinned.
 const FOLLOW_PX = 120
@@ -48,11 +51,20 @@ export default defineComponent({
     }, { immediate: true })
     const expertName = computed(() => (mate.ui.boundExpert?.sessionId === ctx.sessionId ? mate.ui.boundExpert.name : fetchedExpert.value))
 
-    const messages = computed(() => visibleMessages(ctx.messages))
+    const messages = computed(() => {
+      const shown = visibleMessages(ctx.messages)
+      // A task opened later, or after a reload, whose last word is the person's: say so, and offer to go again.
+      const silent = unansweredRow(shown, ctx.sending || ctx.sessionLoading || ctx.awaitingInteract)
+      return silent ? [...shown, silent] : shown
+    })
     // The agent's plan is a question it is waiting on; it is shown as a card to approve. Any other question keeps the
     // standard card.
     const renderQuestion = (m: Message, index: number) =>
       planOf(m) ? <PlanCard message={m} index={index} messages={messages.value} /> : null
+    // A turn that went wrong is a card in plain words (models/errorModel.ts); a finished reply can be copied.
+    const renderMessage = (m: Message, index: number) =>
+      failureOf(m) ? <ErrorCard message={m} index={index} messages={messages.value} /> : null
+    const renderReplyActions = (m: Message) => <ReplyActions text={extractThinking(m.content || '').main} />
     const session = computed(() => ctx.sessions.find(s => sessionIdOf(s) === ctx.sessionId))
     const title = computed(() => (ctx.sessionId ? sessionTitle(session.value) : '新任务'))
     const pending = computed(() => pendingInteraction(messages.value))
@@ -190,6 +202,8 @@ export default defineComponent({
                   onJumpTurn={jumpTo}
                   onScrollEdge={scrollEdge}
                   renderQuestion={renderQuestion}
+                  renderMessage={renderMessage}
+                  renderReplyActions={renderReplyActions}
                 />
               )}
             </div>

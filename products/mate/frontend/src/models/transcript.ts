@@ -2,6 +2,7 @@
 // empty session with a "新会话已就绪" line; the product shows a home screen instead, so that line must not
 // count. The agent's own to-do bookkeeping is shown as a checklist in the details panel, not as a card per call.
 import type { Message } from '@agentgo/stores/useChat'
+import { splitFailure } from './errorModel'
 
 const WELCOME_TEXT = '新会话已就绪'
 
@@ -47,13 +48,15 @@ function shortGoAhead(m: Message): Message {
 
 /**
  * The messages to render: everything except the seeded welcome line, the to-do bookkeeping and the plan hand-over
- * call; the raw approval prompts and the plan carried by the go-ahead message are put in plain words.
+ * call; the raw approval prompts and the plan carried by the go-ahead message are put in plain words, and a reply
+ * that carries a failure is split into its own words and a row for the failure (errorModel.ts).
  */
 export function visibleMessages(messages: Message[]): Message[] {
   return messages
     .filter(m => !isWelcome(m) && !isPlanningCall(m) && !isPlanHandover(m))
     .map(plainApproval)
     .map(shortGoAhead)
+    .flatMap(splitFailure)
 }
 
 /**

@@ -85,6 +85,17 @@ test('an approval whose prompt is only the raw "等待审批: tool" line loses i
   assert.equal(visibleMessages([text])[0], text)
 })
 
+test('a reply that carries a failure is shown as its own words and a failure row; other replies are untouched', () => {
+  const failed = { role: 'assistant', type: 'text', content: '好的，我先看一下\n\n错误: [NodeRunError] error, status code: 429, status: 429 Too Many Requests node path: [node_1, ChatModel]', _key: 'a' }
+  const ok = { role: 'assistant', type: 'text', content: '整理好了' }
+  const shown = visibleMessages([welcome, user, failed, ok])
+  assert.deepEqual(shown.map(m => m.content), ['你好', '好的，我先看一下', '', '整理好了'])
+  assert.equal(shown[2].meta.failure.kind, 'rate')
+  assert.equal(shown[2].status, 'error')
+  // The row that is not a failure is the very object it was, not a copy.
+  assert.equal(shown[3], ok)
+})
+
 test('a conversation exists once anything but the welcome line is there, or while loading', () => {
   assert.equal(hasConversation([], false), false)
   assert.equal(hasConversation([welcome], false), false)

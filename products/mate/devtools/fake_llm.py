@@ -18,6 +18,16 @@ Usage (from the repo root):
     mate-web.exe -no-browser                                     # or the desktop build
 
 Pick the 整理会议纪要 case on the home screen, send it, approve the Word file when asked.
+
+A message containing "预览样例" plays another turn (preview_samples.py): the engine writes a Word, an Excel and a
+PowerPoint file and delivers them with a Markdown and a CSV file; "预览样例二" delivers five more (GBK text, HTML, JSON,
+PNG, PDF) and "预览样例三" three that cannot be previewed (too large, no viewer, a broken Word file). They are for
+trying the right panel's file preview. Prepare that data folder with `--mode open` so the
+writes do not wait for approval.
+
+A message containing "触发错误 401" (also 402, 404, 429, 500, 503, 断流, 乱码; add "仅工具" to let the plain-chat
+fallback succeed, "仅一次" to fail only that turn) makes the model fail like a real gateway would (error_samples.py),
+to see the error card.
 Only the standard library is used.
 """
 import argparse
@@ -28,6 +38,9 @@ import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import error_samples as es
+import preview_samples as pv
 
 PORT = 18089
 LOCK = threading.Lock()
@@ -197,6 +210,15 @@ def plan_next(tools, messages, last_user):
     called, result = run_state(messages, last_user)
     if SUBMIT_PLAN in tool_names(tools):
         return plan_turn(called, result)
+    samples = pv.pick(pv.person_text(messages, last_user))
+    if samples:
+        script, closing = samples
+        if len(called) < len(script):
+            name, args = script[len(called)]
+            if name in tool_names(tools):
+                return one_call(name, args, len(called))
+            log(f"  !! tool {name} not offered at round {len(called)}")
+        return "text", closing
     n_tool = len(called)
     if n_tool < len(SCRIPT):
         name, args = SCRIPT[n_tool]
@@ -259,6 +281,11 @@ class Handler(BaseHTTPRequestHandler):
         log(f"  tail: {tail}")
         if tools and n_tool == 0:
             log_history(messages)
+        # "触发错误 401" and friends: fail this turn on purpose (error_samples.py).
+        fail = es.pick(pv.person_text(messages, last_user), sum(1 for m in messages if is_person(m)), bool(tools))
+        if fail:
+            log(f"  !! failing on purpose: {fail}")
+            return es.respond(self, fail)
         # Requests without tools (titles, background upkeep) get a short plain answer.
         kind, payload = plan_next(tools, messages, last_user) if tools else ("text", "会议纪要整理")
         created = int(time.time())
@@ -295,15 +322,22 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.flush()
 
 
-def prepare(data_dir, port):
-    """config.json pointing at this server + a demo workspace, in a data dir of your choice (not the real one)."""
-    work = os.path.join(data_dir, "workspace")
+def prepare(data_dir, port, mode="balanced"):
+    """config.json pointing at this server + a demo workspace, in a data dir of your choice (not the real one).
+
+    The workspace is a sibling folder of the data dir, not inside it: the engine keeps the data dir closed to the
+    agent (it holds the API key), so deliver_file refuses anything under it, as it should.
+    """
+    data_dir = os.path.abspath(data_dir)
+    work = os.path.join(os.path.dirname(data_dir), os.path.basename(data_dir) + "-workspace")
+    os.makedirs(data_dir, exist_ok=True)
     os.makedirs(work, exist_ok=True)
     with open(os.path.join(work, "会议记录.txt"), "w", encoding="utf-8") as f:
         f.write(NOTES)
+    pv.write_assets(work)
     cfg = {
         "llm": {"api_base": f"http://127.0.0.1:{port}/v1", "api_key": "fake-key", "model": "fake-office"},
-        "governance": {"control_mode": "balanced"},
+        "governance": {"control_mode": mode},
         "workspace": {"root": work},
     }
     with open(os.path.join(data_dir, "config.json"), "w", encoding="utf-8") as f:
@@ -317,9 +351,11 @@ def main():
     ap.add_argument("--port", type=int, default=PORT)
     ap.add_argument("--log", default=LOG, help="where each request is noted (default: system temp dir)")
     ap.add_argument("--prepare", metavar="DATA_DIR", help="write DATA_DIR/config.json and a demo workspace, then exit")
+    ap.add_argument("--mode", default="balanced", choices=["strict", "balanced", "open"],
+                    help="governance mode written by --prepare; open lets the engine write files without asking")
     args = ap.parse_args()
     if args.prepare:
-        return prepare(args.prepare, args.port)
+        return prepare(args.prepare, args.port, args.mode)
     LOG = args.log
     open(LOG, "w", encoding="utf-8").close()
     print(f"scripted model on http://127.0.0.1:{args.port}/v1 (log: {LOG})", flush=True)
