@@ -162,6 +162,128 @@
 }
 
 /*
+ * The "harbor" palette (product.json brand.palette, the default): cool paper and ink-blue. The surfaces carry a
+ * faint blue-grey tint so nothing is pure white or pure black, and the main action is a deep, quiet blue.
+ * Dark needs the longer selector so it beats the light block, and so every name the light block sets is set
+ * again there (a name missed there would leak the light value into dark mode).
+ */
+:root[data-palette='harbor'] {
+  --bg: #f4f7fd;
+  --main-bg: #f7f9fe;
+  --editor-bg: #f7f9fe;
+  --sidebar: #ecf1fa;
+  --surface: #ffffff;
+  --surface-1: #f2f5fc;
+  --surface-2: #e6ecf8;
+  --surface-hover: rgba(25, 42, 84, 0.055);
+  --hover-bg: rgba(25, 42, 84, 0.075);
+  --topbar-bg: rgba(247, 249, 254, 0.88);
+  --input-bg: #ffffff;
+
+  --border: rgba(25, 42, 84, 0.1);
+  --border2: rgba(25, 42, 84, 0.18);
+  --border-subtle: rgba(25, 42, 84, 0.06);
+  --border-muted: rgba(25, 42, 84, 0.1);
+  --border-strong: rgba(25, 42, 84, 0.28);
+
+  --text: #1b2233;
+  --text-2: #4c566e;
+  --text-3: #8a93a7;
+  --text-dim: #6c768d;
+  --text-strong: #0e1420;
+
+  --accent: #2f53a8;
+  --accent-hover: #27468f;
+  --accent-soft: rgba(47, 83, 168, 0.14);
+  --accent-bg: rgba(47, 83, 168, 0.08);
+  --accent-bg-strong: rgba(47, 83, 168, 0.16);
+  --accent-text: #2b4d9e;
+  --link: #2a56c6;
+  --focus-ring: rgba(47, 83, 168, 0.3);
+
+  --code-bg: #f2f5fb;
+  --code-text: #33405a;
+  --user-bubble-bg: #eaf0fb;
+  --user-bubble-text: #1b2233;
+
+  --error: #cf3b45;
+  --success: #178a5a;
+  --warning: #b8730a;
+  --info: #2f6fd0;
+
+  --shadow-sm: 0 1px 2px rgba(20, 32, 66, 0.06);
+  --shadow-md: 0 4px 14px rgba(20, 32, 66, 0.08);
+  --shadow-lg: 0 10px 30px rgba(20, 32, 66, 0.1);
+  --shadow-xl: 0 18px 48px rgba(20, 32, 66, 0.16);
+
+  --mt-primary: #2f53a8;
+  --mt-primary-hover: #27468f;
+  --mt-primary-fg: #ffffff;
+  --mt-card: #ffffff;
+  --mt-card-hover: #f7fafe;
+  --mt-chip: rgba(25, 42, 84, 0.065);
+  --mt-select: #dde7fb;
+}
+
+:root.dark[data-palette='harbor'] {
+  --bg: #0e131d;
+  --main-bg: #111724;
+  --editor-bg: #111724;
+  --sidebar: #121927;
+  --surface: #17202f;
+  --surface-1: #1b2534;
+  --surface-2: #232e41;
+  --surface-hover: rgba(190, 214, 255, 0.06);
+  --hover-bg: rgba(190, 214, 255, 0.095);
+  --topbar-bg: rgba(17, 23, 36, 0.88);
+  --input-bg: #17202f;
+
+  --border: rgba(206, 222, 255, 0.11);
+  --border2: rgba(206, 222, 255, 0.2);
+  --border-subtle: rgba(206, 222, 255, 0.06);
+  --border-muted: rgba(206, 222, 255, 0.11);
+  --border-strong: rgba(206, 222, 255, 0.3);
+
+  --text: #e6eaf3;
+  --text-2: #aeb7ca;
+  --text-3: #7d8699;
+  --text-dim: #949db1;
+  --text-strong: #f7f9fd;
+
+  --accent: #8fb0f0;
+  --accent-hover: #a8c3f7;
+  --accent-soft: rgba(143, 176, 240, 0.22);
+  --accent-bg: rgba(143, 176, 240, 0.13);
+  --accent-bg-strong: rgba(143, 176, 240, 0.22);
+  --accent-text: #a6c1f5;
+  --link: #93b4f7;
+  --focus-ring: rgba(143, 176, 240, 0.4);
+
+  --code-bg: #1b2230;
+  --code-text: #d2daeb;
+  --user-bubble-bg: #232b3a;
+  --user-bubble-text: #e6eaf3;
+
+  --error: #f2727a;
+  --success: #43c98a;
+  --warning: #eaa93f;
+  --info: #8fb3ea;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.42);
+  --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.5);
+  --shadow-xl: 0 18px 48px rgba(0, 0, 0, 0.58);
+
+  --mt-primary: #3a68c9;
+  --mt-primary-hover: #345fbe;
+  --mt-primary-fg: #ffffff;
+  --mt-card: #17202f;
+  --mt-card-hover: #1c2635;
+  --mt-chip: rgba(190, 214, 255, 0.09);
+  --mt-select: #25334c;
+}
+
+/*
  * The "sage" palette (product.json brand.palette): a calm green-grey, the main action in green. It only
  * overrides the colours above; the neutral set stays as the fallback. The <html> attribute is set by
  * useMate().applyTheme(). Dark needs the longer selector so it beats the light block, and so every name

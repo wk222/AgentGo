@@ -4,7 +4,7 @@
   "tagline": "你的办公搭档",
   "dataFolderName": "mate",
   "window": { "title": "Mate", "width": 1360, "height": 880, "minWidth": 980, "minHeight": 640 },
-  "brand": { "accent": "#18181b", "mark": "M", "palette": "neutral" },
+  "brand": { "accent": "#2f53a8", "mark": "M", "palette": "harbor" },
   "home": {
     "greeting": "今天想让我做点什么？",
     "placeholder": "描述你的任务，或把文件拖进来……",
