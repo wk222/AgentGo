@@ -1,15 +1,25 @@
-// Left column: where to go (new task, scheduled tasks, experts and skills), the task list grouped by
-// recency with a short date on each row, and settings / theme at the foot.
-import { computed, defineComponent, nextTick, watch } from 'vue'
-import { CalendarClock, LoaderCircle, Moon, PanelLeftClose, Pencil, Search, Settings, Sparkles, SquarePen, Sun, Trash2 } from 'lucide-vue-next'
+// Left column: where to go (new task, scheduled tasks, experts and skills), the task list (pinned ones on top, then
+// grouped by recency with a short date on each row, put-away ones behind a fold at the end), and settings / theme at
+// the foot. Every task has a menu: the "⋯" on its row, or a right-click.
+import { computed, defineComponent, nextTick, ref, watch } from 'vue'
+import {
+  Archive, ArchiveRestore, CalendarClock, ChevronRight, Ellipsis, LoaderCircle, Moon, PanelLeftClose, Pencil, Pin, PinOff, Search, Settings,
+  Sparkles, SquarePen, Sun, Trash2,
+} from 'lucide-vue-next'
 import { sessionIdOf, sessionTitle, type Session } from '@agentgo/stores/useChat'
 import { mergeBadges } from '@agentgo/stores/runningWorkModel'
 import { useRunningWork } from '@agentgo/stores/useRunningWork'
 import { featureOn, product } from '../product'
-import { filterSessions, groupSessions, sessionTime, whenLabel } from '../models/sessionGroups'
+import { filterSessions, sessionTime, whenLabel } from '../models/sessionGroups'
+import { arrangeTasks } from '../models/taskList'
 import { hasConversation } from '../models/transcript'
 import { useMate } from '../state/useMate'
 import { useMateChat, useTaskActions } from '../state/mateChat'
+import { useTaskMeta } from '../state/useTaskMeta'
+import TaskMenu, { type TaskMenuEntry } from './TaskMenu'
+
+/** The width the task menu is laid out at: a menu opened from a row's button hangs from the button's right edge. */
+const MENU_WIDTH = 184
 
 export default defineComponent({
   name: 'MateSidebar',
@@ -18,6 +28,7 @@ export default defineComponent({
     const mate = useMate()
     const running = useRunningWork()
     const actions = useTaskActions(chat)
+    const taskMeta = useTaskMeta()
     const { ui } = mate
 
     const badges = computed(() => mergeBadges(chat.runBadges.value, running.badges.value))
@@ -28,7 +39,16 @@ export default defineComponent({
       return Number(s.message_count ?? s.messageCount ?? 1) > 0
     }))
     const shown = computed(() => filterSessions(tasks.value, ui.search, sessionTitle))
-    const groups = computed(() => groupSessions(shown.value))
+    const arranged = computed(() => arrangeTasks(shown.value, taskMeta.meta, sessionIdOf))
+
+    // The fold of put-away tasks: shut unless opened, and open for as long as the person is searching (a search that
+    // skipped them would say "not found" about tasks that exist).
+    const foldOpen = ref(false)
+    const archivedShown = computed(() => foldOpen.value || ui.search.trim() !== '')
+    const empty = computed(() => {
+      const a = arranged.value
+      return a.pinned.length === 0 && a.groups.length === 0 && a.archived.length === 0
+    })
 
     // "New task" is the current place whenever the home screen is what the middle column shows.
     const onHome = computed(() => ui.page === 'main' && !hasConversation(chat.messages.value, chat.sessionLoading.value))
@@ -48,6 +68,33 @@ export default defineComponent({
       ui.renamingId = ''
       const current = tasks.value.find(s => sessionIdOf(s) === id)
       if (value.trim() && current && value.trim() !== sessionTitle(current)) await actions.rename(id, value)
+    }
+
+    // The task whose menu is open, and where.
+    const menu = ref<null | { id: string; x: number; y: number }>(null)
+    const openMenuAt = (id: string, x: number, y: number) => { menu.value = { id, x, y } }
+    const openMenuFrom = (id: string, e: Event) => {
+      e.stopPropagation()
+      const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+      openMenuAt(id, box.right - MENU_WIDTH, box.bottom + 4)
+    }
+
+    const menuEntries = (id: string): TaskMenuEntry[] => {
+      const task = tasks.value.find(s => sessionIdOf(s) === id)
+      const title = task ? sessionTitle(task) : '这个任务'
+      const del: TaskMenuEntry = { key: 'delete', label: '删除', Icon: Trash2, danger: true, run: () => { void actions.remove(id, title) } }
+      if (taskMeta.isArchived(id)) {
+        return [{ key: 'restore', label: '取消归档', Icon: ArchiveRestore, run: () => taskMeta.restore(id) }, 'divider', del]
+      }
+      const pinned = taskMeta.isPinned(id)
+      const busy = Boolean(badges.value[id])
+      return [
+        { key: 'pin', label: pinned ? '取消置顶' : '置顶', Icon: pinned ? PinOff : Pin, run: () => (pinned ? taskMeta.unpin(id) : taskMeta.pin(id)) },
+        { key: 'rename', label: '重命名', Icon: Pencil, run: () => mate.startRename(id) },
+        { key: 'archive', label: '归档', Icon: Archive, hint: busy ? '任务进行中，暂时不能归档' : '', disabled: busy, run: () => actions.archive(id, title) },
+        'divider',
+        del,
+      ]
     }
 
     const renderNav = () => {
@@ -74,14 +121,21 @@ export default defineComponent({
       const badge = badges.value[id]
       const renaming = ui.renamingId === id
       const when = whenLabel(sessionTime(s))
+      const away = taskMeta.isArchived(id)
+      const pinned = taskMeta.isPinned(id)
       return (
         <div
           key={id}
-          class={['mt-task', active && 'active']}
+          class={['mt-task', active && 'active', away && 'away', menu.value?.id === id && 'menu-open']}
           role="button"
           tabindex={0}
           aria-current={active ? 'true' : undefined}
           onClick={() => { if (!renaming) void actions.open(id) }}
+          onContextmenu={(e: MouseEvent) => {
+            if (renaming) return
+            e.preventDefault()
+            openMenuAt(id, e.clientX, e.clientY)
+          }}
           onKeydown={(e: KeyboardEvent) => {
             if (renaming || e.target !== e.currentTarget) return
             if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void actions.open(id) }
@@ -109,11 +163,24 @@ export default defineComponent({
           {!renaming && !badge && when && <span class="mt-task-when">{when}</span>}
           {!renaming && (
             <span class="mt-task-actions">
-              <button type="button" title="重命名" aria-label="重命名" onClick={(e: Event) => { e.stopPropagation(); ui.renamingId = id }}>
-                <Pencil size={13} />
-              </button>
-              <button type="button" class="danger" title="删除" aria-label="删除" onClick={(e: Event) => { e.stopPropagation(); void actions.remove(id, title) }}>
-                <Trash2 size={13} />
+              {away ? (
+                <button type="button" title="取消归档" aria-label="取消归档" onClick={(e: Event) => { e.stopPropagation(); taskMeta.restore(id) }}>
+                  <ArchiveRestore size={14} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  class={pinned && 'on'}
+                  title={pinned ? '取消置顶' : '置顶'}
+                  aria-label={pinned ? '取消置顶' : '置顶'}
+                  aria-pressed={pinned}
+                  onClick={(e: Event) => { e.stopPropagation(); if (pinned) taskMeta.unpin(id); else taskMeta.pin(id) }}
+                >
+                  {pinned ? <PinOff size={14} /> : <Pin size={14} />}
+                </button>
+              )}
+              <button type="button" title="更多" aria-label="更多操作" aria-haspopup="menu" aria-expanded={menu.value?.id === id} onClick={(e: Event) => openMenuFrom(id, e)}>
+                <Ellipsis size={15} />
               </button>
             </span>
           )}
@@ -146,13 +213,29 @@ export default defineComponent({
         </label>
 
         <div class="mt-tasks" role="navigation" aria-label="最近的任务">
-          {groups.value.map(g => (
+          {arranged.value.pinned.length > 0 && (
+            <section class="mt-group pinned">
+              <h2>置顶</h2>
+              {arranged.value.pinned.map(renderTask)}
+            </section>
+          )}
+          {arranged.value.groups.map(g => (
             <section key={g.key} class="mt-group">
               <h2>{g.label}</h2>
               {g.items.map(renderTask)}
             </section>
           ))}
-          {groups.value.length === 0 && ui.booted && (
+          {arranged.value.archived.length > 0 && (
+            <section class="mt-group archived">
+              <button type="button" class="mt-fold" aria-expanded={archivedShown.value} onClick={() => { foldOpen.value = !foldOpen.value }}>
+                <ChevronRight size={13} />
+                <span>已归档</span>
+                <em>{arranged.value.archived.length}</em>
+              </button>
+              {archivedShown.value && arranged.value.archived.map(renderTask)}
+            </section>
+          )}
+          {empty.value && ui.booted && (
             <p class="mt-side-empty">{ui.search.trim() ? '没有找到相关任务' : '还没有任务。发出第一条消息后，它会出现在这里。'}</p>
           )}
         </div>
@@ -174,6 +257,10 @@ export default defineComponent({
             {ui.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
           </button>
         </div>
+
+        {menu.value && (
+          <TaskMenu x={menu.value.x} y={menu.value.y} items={menuEntries(menu.value.id)} onClose={() => { menu.value = null }} />
+        )}
       </aside>
     )
   },

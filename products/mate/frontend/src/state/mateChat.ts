@@ -5,6 +5,7 @@ import type { useChat } from '@agentgo/stores/useChat'
 import { confirmDialog, notify } from '@agentgo/shared/ui/notify'
 import { useComposer } from './useComposer'
 import { useMate } from './useMate'
+import { useTaskMeta } from './useTaskMeta'
 
 export type Chat = ReturnType<typeof useChat>
 
@@ -24,6 +25,7 @@ export function useMateChat(): Chat {
 export function useTaskActions(chat: Chat) {
   const mate = useMate()
   const composer = useComposer()
+  const taskMeta = useTaskMeta()
 
   /** Back to the home screen. No session is created: that happens with the first message. */
   const startNew = () => {
@@ -48,13 +50,14 @@ export function useTaskActions(chat: Chat) {
     composer.restore(id)
   }
 
-  const remove = async (id: string, title: string) => {
+  /** Delete a task after asking. True when it was deleted. */
+  const remove = async (id: string, title: string): Promise<boolean> => {
     const ok = await confirmDialog(`删除任务「${title}」？它的对话记录会被删除且无法恢复，电脑上的文件不受影响。`, {
       title: '删除任务',
       okText: '删除',
       danger: true,
     })
-    if (!ok) return
+    if (!ok) return false
     // Leave first when it is the open one: deleting the open session would otherwise create an
     // empty replacement, and an empty task would sit in the list.
     composer.drop(id)
@@ -64,6 +67,8 @@ export function useTaskActions(chat: Chat) {
       composer.restore('')
     }
     await chat.deleteSession(id)
+    taskMeta.forget(id)
+    return true
   }
 
   const rename = async (id: string, title: string): Promise<boolean> => {
@@ -78,7 +83,14 @@ export function useTaskActions(chat: Chat) {
     }
   }
 
+  /** Put a task away: out of the list, into the fold at its end. When it is the open one, leave it first. */
+  const archive = (id: string, title: string) => {
+    taskMeta.archive(id)
+    if (id === chat.sessionId.value && mate.ui.page === 'main') startNew()
+    notify.success(`已归档「${title}」，在列表底部的「已归档」里可以找回`)
+  }
+
   const fork = () => { void chat.forkSession() }
 
-  return { startNew, open, remove, rename, fork }
+  return { startNew, open, remove, rename, archive, fork }
 }
