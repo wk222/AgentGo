@@ -65,6 +65,11 @@ func AutoLoadMCPServers(ctx context.Context, r *Registry, workspaceRoot string) 
 		filepath.Join(workspaceRoot, "agentgo_open_ipa_mcp.json"),
 	}
 
+	// The user-level file, when the host gave the registry a place for it (the app's data folder).
+	if p := r.MCPConfigPath(); p != "" {
+		candidates = append(candidates, p)
+	}
+
 	// Also check home / appdata
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		candidates = append(candidates, filepath.Join(home, ".agentgo", "mcp_servers.json"))

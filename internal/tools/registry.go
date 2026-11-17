@@ -35,6 +35,7 @@ type Registry struct {
 	mcpLoads                  map[string]*mcpLoad
 	mcpRisks                  map[string]int
 	mcpState                  *mcpRiskStore
+	mcpConfigDir              string // holds the user-level mcp_servers.json (see SetMCPConfigDir)
 	mcpClosed                 bool
 	mcpStarted                bool
 	documentChunker           DocumentChunker
