@@ -187,6 +187,7 @@ func (rt *Runtime) dataPlugins() []plugin.Plugin {
 				return err
 			}
 			c.Effect("close MCP clients", reg.CloseMCPServers)
+			reg.SetMCPConfigDir(rt.dataDir) // connectors added in the settings page live here
 			if err := tools.Bootstrap(context.Background(), reg, rt.workspace); err != nil {
 				return err
 			}
