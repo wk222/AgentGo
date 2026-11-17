@@ -3,8 +3,8 @@
 // the foot. Every task has a menu: the "⋯" on its row, or a right-click.
 import { computed, defineComponent, nextTick, ref, watch } from 'vue'
 import {
-  Archive, ArchiveRestore, CalendarClock, ChevronRight, Ellipsis, LoaderCircle, Moon, PanelLeftClose, Pencil, Pin, PinOff, Search, Settings,
-  Sparkles, SquarePen, Sun, Trash2,
+  Archive, ArchiveRestore, CalendarClock, ChevronRight, Ellipsis, LoaderCircle, MessagesSquare, Moon, PanelLeftClose, Pencil, Pin, PinOff,
+  Search, Settings, Sparkles, SquarePen, Sun, Trash2,
 } from 'lucide-vue-next'
 import { sessionIdOf, sessionTitle, type Session } from '@agentgo/stores/useChat'
 import { mergeBadges } from '@agentgo/stores/runningWorkModel'
@@ -101,6 +101,7 @@ export default defineComponent({
       const items = [{ id: 'new', label: '新建任务', Icon: SquarePen, active: onHome.value, hint: 'Ctrl N', run: actions.startNew }]
       if (featureOn('schedule')) items.push({ id: 'schedule', label: '定时任务', Icon: CalendarClock, active: ui.page === 'schedule', hint: '', run: () => mate.openPage('schedule') })
       if (featureOn('experts')) items.push({ id: 'experts', label: '专家与技能', Icon: Sparkles, active: ui.page === 'experts', hint: '', run: () => mate.openPage('experts') })
+      if (featureOn('channels')) items.push({ id: 'channels', label: '聊天软件', Icon: MessagesSquare, active: ui.page === 'channels', hint: '', run: () => mate.openPage('channels') })
       return (
         <nav class="mt-nav" aria-label="导航">
           {items.map(({ id, label, Icon, active, hint, run }) => (

@@ -23,6 +23,7 @@ import { provideChat, useTaskActions } from './state/mateChat'
 import { panelTabs, useMate } from './state/useMate'
 import { useFileDrop } from './state/useFileDrop'
 import { usePermission } from './state/usePermission'
+import ChannelsPage from './components/ChannelsPage'
 import ExpertsPage from './components/ExpertsPage'
 import HomeView from './components/HomeView'
 import RightPanel from './components/RightPanel'
@@ -179,10 +180,11 @@ export default defineComponent({
     const isHome = computed(() => !hasConversation(chat.messages.value, chat.sessionLoading.value))
     const showPanel = computed(() => ui.panelOpen && ui.page === 'main' && !isHome.value && panelTabs.length > 0)
 
-    // What the middle column shows: a page (scheduled tasks, experts and skills) or the task screens.
+    // What the middle column shows: a page (scheduled tasks, experts and skills, chat apps) or the task screens.
     const body = () => {
       if (ui.page === 'schedule') return <SchedulePage />
       if (ui.page === 'experts') return <ExpertsPage />
+      if (ui.page === 'channels') return <ChannelsPage />
       return isHome.value ? <HomeView /> : <TaskView />
     }
 
