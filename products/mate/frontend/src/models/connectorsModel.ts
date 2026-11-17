@@ -8,14 +8,14 @@ export type Tone = 'ok' | 'warn' | 'bad' | 'off'
 
 export const KIND_LABEL: Record<Kind, string> = { remote: '网址', local: '本机程序' }
 
-export const BANNER_NOTE = '连接器提供的操作里，没有标明“只读”的会被当作有风险的操作，是否先问你，取决于“设置 → 安全中心”里选的确认方式。只添加你信任的来源。'
+export const BANNER_NOTE = '应用提供的操作里，没有标明“只读”的会被当作有风险的操作，是否先问你，取决于“设置 → 安全中心”里选的确认方式。只添加你信任的来源。'
 
 export const KIND_NOTE: Record<Kind, string> = {
   remote: '连接后，对方会收到我发给它的内容（比如要查的关键词）。目前支持不需要登录的服务，或用访问口令（Token）的服务；只能靠网页授权登录（OAuth）的暂时连不上。',
   local: '本机程序会用你的账号在这台电脑上运行，能读写你能读写的文件。只添加你信任的来源。',
 }
 
-export const OTHER_SOURCE_NOTE = '这个连接器不是在这里添加的（来自工作区的配置文件，或是我自己加的），这里只能查看。'
+export const OTHER_SOURCE_NOTE = '这个应用不是在这里添加的（来自工作区的配置文件，或是我自己加的），这里只能查看。'
 
 const NOT_STARTED_HINT = '可能是对方没有启动、网络不通，或地址、口令有变了。处理后点“重新连接”，会告诉你具体原因。'
 
@@ -179,7 +179,7 @@ export function nameProblem(name: string, taken: string[]): string {
   const n = name.trim()
   if (!n) return '请给它起个名字'
   if (!NAME_RE.test(n)) return '名字只能用英文字母、数字、下划线和短横线，最长 40 个字符（它会成为工具名的一部分）'
-  if (taken.includes(n)) return '已经有同名的连接器了，换个名字'
+  if (taken.includes(n)) return '已经有同名的应用了，换个名字'
   return ''
 }
 

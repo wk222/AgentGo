@@ -231,13 +231,17 @@ test('a trial reports how many tools it found, or why it did not work', () => {
   assert.equal(testText({ ok: false, error: '', transport: '', tools: [] }, 'remote').text, '没有连上。')
 })
 
+test('the wording says 应用, the way the tab and the page call it', () => {
+  assert.match(OTHER_SOURCE_NOTE, /^这个应用/)
+  assert.match(BANNER_NOTE, /^应用提供的操作/)
+  assert.equal(nameProblem('notes', ['notes']), '已经有同名的应用了，换个名字')
+})
+
 test('words for the page: kinds, and the notes about trust', () => {
   assert.equal(KIND_LABEL.remote, '网址')
   assert.equal(KIND_LABEL.local, '本机程序')
   assert.match(KIND_NOTE.remote, /OAuth/)
   assert.match(KIND_NOTE.local, /信任/)
-  assert.match(BANNER_NOTE, /安全中心/)
-  assert.match(OTHER_SOURCE_NOTE, /只能查看/)
   assert.equal(errorText(new Error(' 不行 ')), '不行')
   assert.equal(errorText({}), '操作没有成功，请稍后再试。')
 })

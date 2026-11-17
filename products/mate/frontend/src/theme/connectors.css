@@ -1,7 +1,12 @@
-/* The connectors page. The cards, banners, state lines and the dialog frame reuse the chat-apps page's rules
-   (.mt-chan*, .mt-check, .mt-field-sub in channels.css), so the two pages look like one family; this adds what is only here. */
+/* The connectors tab (inside 专家与技能). The cards, banners, state lines and the dialog frame reuse the chat-apps
+   page's rules (.mt-chan*, .mt-check, .mt-field-sub in channels.css), so the two look like one family; this adds what
+   is only here. */
 
-.mt-conn-search { width: min(320px, 100%); margin: 0 0 14px; }
+/* search, how many are connected, and the add button: the tab's own tools, so they sit under its banners */
+.mt-conn-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.mt-conn-search { width: min(280px, 100%); margin: 0; }
+.mt-conn-tally { color: var(--text-dim); font-size: 12.5px; }
+.mt-conn-bar .mt-btn.lg { margin-left: auto; }
 
 .mt-conn .mt-chan-foot { align-items: center; gap: 8px; }
 .mt-conn .mt-chan-state { min-height: 0; }
@@ -22,7 +27,7 @@
 .mt-conn-tools .more { padding: 2px 4px; color: var(--text-dim); font-size: 12px; }
 
 .mt-conn-ro { margin-right: auto; color: var(--text-dim); font-size: 12px; line-height: 1.55; }
-.mt-conn-path { margin-top: 22px; }
+.mt-conn-path { margin: 22px 0 4px; }
 
 /* the dialog */
 .mt-conn-dlg .mt-dlg-body { gap: 14px; }

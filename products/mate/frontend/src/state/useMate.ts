@@ -8,7 +8,7 @@ import { featureOn, product } from '../product'
 export type Theme = 'light' | 'dark'
 export type PanelTab = 'artifacts' | 'progress' | 'overview'
 /** What fills the middle column. Settings is not a page: it opens over whichever page is showing. */
-export type Page = 'main' | 'schedule' | 'experts' | 'channels' | 'connectors'
+export type Page = 'main' | 'schedule' | 'experts' | 'channels'
 
 const THEME_KEY = 'mate-theme'
 const UI_KEY = 'mate-ui.v1'
