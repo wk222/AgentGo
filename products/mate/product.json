@@ -21,7 +21,7 @@
     { "id": "open", "label": "不再询问", "hint": "不再逐次确认，请只在可信环境使用" }
   ],
   "defaults": { "mode": "standard", "permission": "balanced", "scene": "office" },
-  "features": { "artifacts": true, "progress": true, "overview": true, "settings": true, "schedule": true, "experts": true, "channels": true },
+  "features": { "artifacts": true, "progress": true, "overview": true, "settings": true, "schedule": true, "experts": true, "channels": true, "connectors": true },
   "skills": {
     "hide": ["office", "agentgo-doctor", "mcp-connect", "skill-writer"],
     "labels": [

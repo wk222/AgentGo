@@ -4,7 +4,7 @@
 import { computed, defineComponent, nextTick, ref, watch } from 'vue'
 import {
   Archive, ArchiveRestore, CalendarClock, ChevronRight, Ellipsis, LoaderCircle, MessagesSquare, Moon, PanelLeftClose, Pencil, Pin, PinOff,
-  Search, Settings, Sparkles, SquarePen, Sun, Trash2,
+  Plug, Search, Settings, Sparkles, SquarePen, Sun, Trash2,
 } from 'lucide-vue-next'
 import { sessionIdOf, sessionTitle, type Session } from '@agentgo/stores/useChat'
 import { mergeBadges } from '@agentgo/stores/runningWorkModel'
@@ -102,6 +102,7 @@ export default defineComponent({
       if (featureOn('schedule')) items.push({ id: 'schedule', label: '定时任务', Icon: CalendarClock, active: ui.page === 'schedule', hint: '', run: () => mate.openPage('schedule') })
       if (featureOn('experts')) items.push({ id: 'experts', label: '专家与技能', Icon: Sparkles, active: ui.page === 'experts', hint: '', run: () => mate.openPage('experts') })
       if (featureOn('channels')) items.push({ id: 'channels', label: '聊天软件', Icon: MessagesSquare, active: ui.page === 'channels', hint: '', run: () => mate.openPage('channels') })
+      if (featureOn('connectors')) items.push({ id: 'connectors', label: '连接器', Icon: Plug, active: ui.page === 'connectors', hint: '', run: () => mate.openPage('connectors') })
       return (
         <nav class="mt-nav" aria-label="导航">
           {items.map(({ id, label, Icon, active, hint, run }) => (

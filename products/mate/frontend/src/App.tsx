@@ -24,6 +24,7 @@ import { panelTabs, useMate } from './state/useMate'
 import { useFileDrop } from './state/useFileDrop'
 import { usePermission } from './state/usePermission'
 import ChannelsPage from './components/ChannelsPage'
+import ConnectorsPage from './components/ConnectorsPage'
 import ExpertsPage from './components/ExpertsPage'
 import HomeView from './components/HomeView'
 import RightPanel from './components/RightPanel'
@@ -185,6 +186,7 @@ export default defineComponent({
       if (ui.page === 'schedule') return <SchedulePage />
       if (ui.page === 'experts') return <ExpertsPage />
       if (ui.page === 'channels') return <ChannelsPage />
+      if (ui.page === 'connectors') return <ConnectorsPage />
       return isHome.value ? <HomeView /> : <TaskView />
     }
 
