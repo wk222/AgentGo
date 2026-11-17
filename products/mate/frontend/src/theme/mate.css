@@ -56,8 +56,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
   height: 15px;
   padding: 0 4px;
   border-radius: 8px;
-  background: var(--accent);
-  color: #fff;
+  background: var(--mt-primary);
+  color: var(--mt-primary-fg);
   font-size: 10px;
   font-weight: 600;
   line-height: 15px;
@@ -128,7 +128,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgba(12, 22, 16, 0.42);
+  background: rgba(9, 9, 11, 0.45);
   backdrop-filter: blur(2px);
   animation: mt-fade 0.12s ease-out;
 }
@@ -170,3 +170,6 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .mt-settings .settings-quiet { display: none; }
 /* The page hard-codes its dark-mode primary button in teal. */
 .mt-settings .settings-is-dark .settings-primary { border-color: var(--accent); background: var(--accent); color: #0b1020; }
+
+/* The shared CSS writes white text on --accent. Ink is light in dark mode, so those fills take the primary pair. */
+:root.dark :is(.ui-btn--primary, .aui-action-btn.primary, .settings-btn.primary, .composer-send, .chat-approval-band-badge, .creation-submit, .mtree-tag.seen) { color: var(--mt-primary-fg); }

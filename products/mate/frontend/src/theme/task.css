@@ -51,9 +51,9 @@
   gap: 8px;
   margin-bottom: 8px;
   padding: 8px 12px;
-  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+  border: 1px solid var(--border);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--warning) 12%, var(--surface));
+  background: var(--surface-1);
   color: var(--text);
   font-size: 13px;
 }
