@@ -89,7 +89,16 @@
 .mt-model.warn { color: var(--warning); font-weight: 600; }
 /* Until the first load finishes the chips would show defaults, not the user's folder and model: keep their place, fade in when real. */
 .mt-pill, .mt-model { transition: opacity 0.15s ease, background 0.12s ease, color 0.12s ease; }
-.mt-composer.booting .mt-pill, .mt-composer.booting .mt-model { opacity: 0; pointer-events: none; }
+.mt-composer-wrap.booting .mt-pill, .mt-composer-wrap.booting .mt-model { opacity: 0; pointer-events: none; }
+
+/* the row under the card: working folder and how often to ask */
+.mt-options { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 4px 0; }
+.mt-options .mt-pill { height: 30px; padding: 0 11px; }
+.mt-pill.expert { background: var(--accent-bg); color: var(--accent-text); padding-right: 5px; }
+.mt-pill-x { display: grid; flex: none; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 50%; background: transparent; color: inherit; }
+.mt-pill-x:hover { background: var(--accent-soft); }
+.mt-pill.risky { background: color-mix(in srgb, var(--error) 11%, transparent); color: var(--error); }
+.mt-pill.risky:hover:not(:disabled), .mt-pill.risky[aria-expanded='true'] { background: color-mix(in srgb, var(--error) 18%, transparent); color: var(--error); }
 
 .mt-send { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--mt-primary); color: var(--mt-primary-fg); transition: background 0.12s; }
 .mt-send:hover:not(:disabled) { background: var(--mt-primary-hover); }

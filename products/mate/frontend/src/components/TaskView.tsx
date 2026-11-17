@@ -1,7 +1,8 @@
 // The task page: a header with the task's name and state, the conversation (the shared transcript:
 // messages, tool cards, approvals, questions), and the composer docked at the bottom.
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ArrowDown, CircleAlert, Ellipsis, GitFork, LoaderCircle, PanelLeft, PanelRight, PanelRightClose, Pencil, Trash2 } from 'lucide-vue-next'
+import { ArrowDown, CircleAlert, Ellipsis, GitFork, LoaderCircle, PanelLeft, PanelRight, PanelRightClose, Pencil, Sparkles, Trash2 } from 'lucide-vue-next'
+import { wailsCall } from '@agentgo/shared/wails'
 import FlowChatTranscript from '@agentgo/features/chat/FlowChatTranscript'
 import { useChatContext } from '@agentgo/features/chat/chatContext'
 import { parseArtifact } from '@agentgo/features/chat/artifactModel'
@@ -31,6 +32,19 @@ export default defineComponent({
     const content = ref<HTMLElement>()
     const follow = ref(true)
     const menuOpen = ref(false)
+
+    // The expert this task works with, shown next to its name. A task just started with one knows it from the
+    // binding step; an older task is asked.
+    const fetchedExpert = ref('')
+    watch(() => ctx.sessionId, async id => {
+      fetchedExpert.value = ''
+      if (!id) return
+      try {
+        const r = await wailsCall('GetSessionExpert', id)
+        if (id === ctx.sessionId) fetchedExpert.value = r?.expert?.name ? String(r.expert.name) : ''
+      } catch { /* no expert is shown */ }
+    }, { immediate: true })
+    const expertName = computed(() => (mate.ui.boundExpert?.sessionId === ctx.sessionId ? mate.ui.boundExpert.name : fetchedExpert.value))
 
     const messages = computed(() => visibleMessages(ctx.messages))
     const session = computed(() => ctx.sessions.find(s => sessionIdOf(s) === ctx.sessionId))
@@ -110,6 +124,7 @@ export default defineComponent({
             )}
             <div class="mt-task-titlebox">
               <h1 class="mt-task-name" title={title.value}>{title.value}</h1>
+              {expertName.value && <span class="mt-state expert" title="这个任务按这位专家的工作方式来做"><Sparkles size={13} />{expertName.value}</span>}
               {renderState()}
             </div>
             <div class="mt-task-tools">

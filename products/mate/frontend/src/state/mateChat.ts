@@ -27,7 +27,8 @@ export function useTaskActions(chat: Chat) {
 
   /** Back to the home screen. No session is created: that happens with the first message. */
   const startNew = () => {
-    mate.closeSettings()
+    mate.openPage('main')
+    mate.ui.expert = null // a plain new task; the experts page sets its pick after calling this
     const from = chat.sessionId.value
     if (from) {
       composer.park(from)
@@ -38,7 +39,8 @@ export function useTaskActions(chat: Chat) {
   }
 
   const open = async (id: string) => {
-    mate.closeSettings()
+    mate.openPage('main')
+    mate.ui.expert = null // the pick was for a new task, not for this one
     const from = chat.sessionId.value
     if (id === from) return
     composer.park(from) // '' while on the home screen

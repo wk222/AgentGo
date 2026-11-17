@@ -55,9 +55,13 @@ type Window struct {
 	MinHeight int    `json:"minHeight"`
 }
 
+// Brand is how the product looks. Palette picks one of the colour sets in the
+// UI's tokens.css ("sage" or "neutral"); Accent is only the colour a custom
+// theme would start from.
 type Brand struct {
-	Accent string `json:"accent"`
-	Mark   string `json:"mark"`
+	Accent  string `json:"accent"`
+	Mark    string `json:"mark"`
+	Palette string `json:"palette"`
 }
 
 type Home struct {
@@ -112,6 +116,7 @@ type Case struct {
 var (
 	codeNameRE   = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 	controlModes = map[string]bool{"strict": true, "balanced": true, "open": true}
+	palettes     = map[string]bool{"sage": true, "neutral": true}
 )
 
 // Load parses and validates the embedded product.json.
@@ -144,6 +149,9 @@ func (c Config) Validate() error {
 	}
 	if c.Window.Width <= 0 || c.Window.Height <= 0 {
 		return fmt.Errorf("window size must be positive")
+	}
+	if !palettes[c.Brand.Palette] {
+		return fmt.Errorf("brand.palette %q must be sage or neutral", c.Brand.Palette)
 	}
 	if len(c.Modes) == 0 || len(c.Permissions) == 0 || len(c.Scenes) == 0 {
 		return fmt.Errorf("modes, permissions and scenes must not be empty")

@@ -55,6 +55,16 @@ export function groupSessions<T extends SessionLike>(sessions: T[], now: number 
   return ORDER.filter(k => buckets[k].length > 0).map(k => ({ key: k, label: LABELS[k], items: buckets[k] }))
 }
 
+/** The short date at the right of a task row: the time today, 昨天, then 月日, and the year only when it is not this one. */
+export function whenLabel(ms: number, now: number = Date.now()): string {
+  if (!ms || ms <= 0) return ''
+  const d = new Date(ms)
+  if (ms >= dayStart(now, 0)) return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  if (ms >= dayStart(now, 1)) return '昨天'
+  if (d.getFullYear() === new Date(now).getFullYear()) return `${d.getMonth() + 1}月${d.getDate()}日`
+  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`
+}
+
 export function filterSessions<T>(sessions: T[], query: string, titleOf: (s: T) => string): T[] {
   const q = query.trim().toLowerCase()
   if (!q) return sessions

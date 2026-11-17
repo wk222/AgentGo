@@ -94,6 +94,13 @@ function fillCase(c: StarterCase) {
   draft.focusTick++
 }
 
+/** Put some words in the box for the person to finish (an expert's example, "use this skill"). */
+function fillText(text: string) {
+  draft.text = text
+  draft.need = ''
+  draft.focusTick++
+}
+
 function clear() {
   draft.text = ''
   draft.files = []
@@ -146,6 +153,7 @@ export function useComposer() {
     attachFile,
     addNative,
     fillCase,
+    fillText,
     clear,
     park,
     restore,

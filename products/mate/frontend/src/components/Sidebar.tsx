@@ -1,11 +1,13 @@
-// Left column: new task, search, the task list grouped by recency, and settings / theme at the foot.
+// Left column: where to go (new task, scheduled tasks, experts and skills), the task list grouped by
+// recency with a short date on each row, and settings / theme at the foot.
 import { computed, defineComponent, nextTick, watch } from 'vue'
-import { LoaderCircle, Moon, PanelLeftClose, Pencil, Plus, Search, Settings, Sun, Trash2 } from 'lucide-vue-next'
+import { CalendarClock, LoaderCircle, Moon, PanelLeftClose, Pencil, Search, Settings, Sparkles, SquarePen, Sun, Trash2 } from 'lucide-vue-next'
 import { sessionIdOf, sessionTitle, type Session } from '@agentgo/stores/useChat'
 import { mergeBadges } from '@agentgo/stores/runningWorkModel'
 import { useRunningWork } from '@agentgo/stores/useRunningWork'
 import { featureOn, product } from '../product'
-import { filterSessions, groupSessions } from '../models/sessionGroups'
+import { filterSessions, groupSessions, sessionTime, whenLabel } from '../models/sessionGroups'
+import { hasConversation } from '../models/transcript'
 import { useMate } from '../state/useMate'
 import { useMateChat, useTaskActions } from '../state/mateChat'
 
@@ -28,6 +30,9 @@ export default defineComponent({
     const shown = computed(() => filterSessions(tasks.value, ui.search, sessionTitle))
     const groups = computed(() => groupSessions(shown.value))
 
+    // "New task" is the current place whenever the home screen is what the middle column shows.
+    const onHome = computed(() => ui.page === 'main' && !hasConversation(chat.messages.value, chat.sessionLoading.value))
+
     // The title input only exists while renaming: put the cursor in it with the old name selected.
     watch(() => ui.renamingId, id => {
       if (!id) return
@@ -45,12 +50,30 @@ export default defineComponent({
       if (value.trim() && current && value.trim() !== sessionTitle(current)) await actions.rename(id, value)
     }
 
+    const renderNav = () => {
+      const items = [{ id: 'new', label: '新建任务', Icon: SquarePen, active: onHome.value, hint: 'Ctrl N', run: actions.startNew }]
+      if (featureOn('schedule')) items.push({ id: 'schedule', label: '定时任务', Icon: CalendarClock, active: ui.page === 'schedule', hint: '', run: () => mate.openPage('schedule') })
+      if (featureOn('experts')) items.push({ id: 'experts', label: '专家与技能', Icon: Sparkles, active: ui.page === 'experts', hint: '', run: () => mate.openPage('experts') })
+      return (
+        <nav class="mt-nav" aria-label="导航">
+          {items.map(({ id, label, Icon, active, hint, run }) => (
+            <button key={id} type="button" class={['mt-nav-item', active && 'active']} aria-current={active ? 'page' : undefined} onClick={run}>
+              <Icon size={17} strokeWidth={1.8} />
+              <span>{label}</span>
+              {hint && <kbd>{hint}</kbd>}
+            </button>
+          ))}
+        </nav>
+      )
+    }
+
     const renderTask = (s: Session) => {
       const id = sessionIdOf(s)
       const title = sessionTitle(s)
       const active = id === chat.sessionId.value && ui.page === 'main'
       const badge = badges.value[id]
       const renaming = ui.renamingId === id
+      const when = whenLabel(sessionTime(s))
       return (
         <div
           key={id}
@@ -83,6 +106,7 @@ export default defineComponent({
           )}
           {!renaming && badge === 'running' && <LoaderCircle class="mt-task-state mt-spin" size={14} aria-label="进行中" />}
           {!renaming && badge === 'awaiting' && <span class="mt-task-state mt-dot" title="等你确认" />}
+          {!renaming && !badge && when && <span class="mt-task-when">{when}</span>}
           {!renaming && (
             <span class="mt-task-actions">
               <button type="button" title="重命名" aria-label="重命名" onClick={(e: Event) => { e.stopPropagation(); ui.renamingId = id }}>
@@ -109,11 +133,7 @@ export default defineComponent({
           </button>
         </div>
 
-        <button type="button" class="mt-new" onClick={actions.startNew}>
-          <Plus size={16} />
-          <span>新建任务</span>
-          <kbd>Ctrl N</kbd>
-        </button>
+        {renderNav()}
 
         <label class="mt-search">
           <Search size={14} />
@@ -125,7 +145,7 @@ export default defineComponent({
           />
         </label>
 
-        <nav class="mt-tasks">
+        <div class="mt-tasks" role="navigation" aria-label="最近的任务">
           {groups.value.map(g => (
             <section key={g.key} class="mt-group">
               <h2>{g.label}</h2>
@@ -135,11 +155,11 @@ export default defineComponent({
           {groups.value.length === 0 && ui.booted && (
             <p class="mt-side-empty">{ui.search.trim() ? '没有找到相关任务' : '还没有任务。发出第一条消息后，它会出现在这里。'}</p>
           )}
-        </nav>
+        </div>
 
         <div class="mt-side-foot">
           {featureOn('settings') && (
-            <button type="button" class={['mt-foot-btn', ui.page === 'settings' && 'active']} onClick={mate.openSettings}>
+            <button type="button" class={['mt-foot-btn', ui.settingsOpen && 'active']} onClick={mate.openSettings}>
               <Settings size={16} />
               <span>设置</span>
             </button>

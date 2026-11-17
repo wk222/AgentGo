@@ -18,6 +18,7 @@
 
 .mt-state { display: inline-flex; flex: none; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 11px; font-size: 12px; font-weight: 500; }
 .mt-state.run { background: var(--accent-bg); color: var(--accent-text); }
+.mt-state.expert { background: var(--mt-chip); color: var(--text-2); }
 .mt-state.warn { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); }
 
 .mt-thread { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }

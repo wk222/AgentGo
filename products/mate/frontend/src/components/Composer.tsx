@@ -1,8 +1,9 @@
-// The input: used big on the home screen and compact on the task page. Besides the text it carries
-// the things an office task needs up front: attached files, the working folder, how hard to try
-// (mode) and how often to ask before acting (permission).
+// The input: used big on the home screen and compact on the task page. The card holds the text, the
+// attachments, "+" and the send button; how hard to try (mode) sits next to send. The two choices that
+// change what the agent may touch, the working folder and how often to ask, sit in a row under the card
+// where they are always in view.
 import { computed, defineComponent, nextTick, onMounted, ref, watch, type PropType } from 'vue'
-import { ArrowUp, ChevronDown, FileText, Folder, FolderOpen, Gauge, LoaderCircle, Plus, ShieldCheck, Square, X } from 'lucide-vue-next'
+import { ArrowUp, ChevronDown, FileText, Folder, FolderOpen, Gauge, LoaderCircle, Plus, ShieldCheck, Sparkles, Square, X } from 'lucide-vue-next'
 import { useChatContext } from '@agentgo/features/chat/chatContext'
 import { mentionTag } from '@agentgo/features/chat/droppedFiles'
 import { useWorkspace } from '@agentgo/stores/useWorkspace'
@@ -141,177 +142,193 @@ export default defineComponent({
       const folderName = ws.info.value?.name || '选择文件夹'
       const noModel = llm.status.value.ok === false
       const hint = needHint.value
+      // The row sits under the card: on the home screen its menus open downwards, on the task page (the card is
+      // at the bottom of the window) upwards.
+      const below = home ? 'bottom' : 'top'
       const placeholder = home
         ? product.home.placeholder
         : ctx.sending ? '任务进行中，补充的话会作为新的指示发给它' : '继续说你的要求，Enter 发送，Shift+Enter 换行'
 
       return (
-        <div class={['mt-composer', home ? 'home' : 'task', !mate.ui.booted && 'booting']}>
-          {hint && (
-            <div class="mt-need">
-              <span>{hint.text}</span>
-              <button type="button" onClick={hint.run}>{hint.action}</button>
-            </div>
-          )}
+        <div class={['mt-composer-wrap', home ? 'home' : 'task', !mate.ui.booted && 'booting']}>
+          <div class={['mt-composer', home ? 'home' : 'task']}>
+            {hint && (
+              <div class="mt-need">
+                <span>{hint.text}</span>
+                <button type="button" onClick={hint.run}>{hint.action}</button>
+              </div>
+            )}
 
-          {(draft.files.length > 0 || draft.images.length > 0 || draft.busy > 0) && (
-            <div class="mt-attach">
-              {draft.files.map(f => (
-                <span key={f.path} class="mt-file" title={f.path}>
-                  {f.isDir ? <Folder size={14} /> : <FileText size={14} />}
-                  <span class="mt-file-name">{f.name}</span>
-                  <button type="button" class="mt-file-x" aria-label={`移除 ${f.name}`} onClick={() => composer.removeFile(f.path)}>
-                    <X size={12} />
-                  </button>
-                </span>
-              ))}
-              {draft.images.map(url => (
-                <span key={url} class="mt-thumb">
-                  <img src={url} alt="已添加的图片" />
-                  <button type="button" class="mt-thumb-x" aria-label="移除图片" onClick={() => composer.removeImage(url)}>
-                    <X size={12} />
-                  </button>
-                </span>
-              ))}
-              {draft.busy > 0 && (
-                <span class="mt-file busy">
-                  <LoaderCircle class="mt-spin" size={14} />
-                  <span>正在添加…</span>
-                </span>
-              )}
-            </div>
-          )}
-
-          <textarea
-            ref={textarea}
-            class="mt-input"
-            rows={home ? 2 : 1}
-            value={draft.text}
-            placeholder={placeholder}
-            aria-label="任务描述"
-            onInput={onInput}
-            onKeydown={onKeydown}
-            onPaste={onPaste}
-          />
-
-          <div class="mt-bar">
-            <div class="mt-bar-left">
-              <Popover open={menu.value === 'plus'} width={230} onClose={() => close('plus')}>
-                {{
-                  trigger: () => (
-                    <button type="button" class="mt-tool" title="添加" aria-label="添加文件或选择文件夹" aria-expanded={menu.value === 'plus'} onClick={() => toggle('plus')}>
-                      <Plus size={18} />
+            {(draft.files.length > 0 || draft.images.length > 0 || draft.busy > 0) && (
+              <div class="mt-attach">
+                {draft.files.map(f => (
+                  <span key={f.path} class="mt-file" title={f.path}>
+                    {f.isDir ? <Folder size={14} /> : <FileText size={14} />}
+                    <span class="mt-file-name">{f.name}</span>
+                    <button type="button" class="mt-file-x" aria-label={`移除 ${f.name}`} onClick={() => composer.removeFile(f.path)}>
+                      <X size={12} />
                     </button>
-                  ),
-                  default: () => (
-                    <>
-                      <MenuItem label="添加文件或图片" hint="也可以直接拖进窗口" onSelect={chooseFiles}>
-                        {{ icon: () => <FileText size={16} /> }}
-                      </MenuItem>
-                      <MenuItem label="选择工作文件夹" hint="任务读写文件的位置" disabled={ctx.sending} onSelect={() => { void chooseFolder() }}>
-                        {{ icon: () => <FolderOpen size={16} /> }}
-                      </MenuItem>
-                    </>
-                  ),
-                }}
-              </Popover>
-
-              <Popover open={menu.value === 'mode'} width={290} onClose={() => close('mode')}>
-                {{
-                  trigger: () => (
-                    <button type="button" class="mt-pill" title="任务模式：决定它想多久、做多细" aria-expanded={menu.value === 'mode'} onClick={() => toggle('mode')}>
-                      <Gauge size={14} />
-                      <span>{mode?.label ?? '自定义'}</span>
-                      <ChevronDown size={13} />
+                  </span>
+                ))}
+                {draft.images.map(url => (
+                  <span key={url} class="mt-thumb">
+                    <img src={url} alt="已添加的图片" />
+                    <button type="button" class="mt-thumb-x" aria-label="移除图片" onClick={() => composer.removeImage(url)}>
+                      <X size={12} />
                     </button>
-                  ),
-                  default: () => (
-                    <>
-                      <MenuLabel>任务模式</MenuLabel>
-                      {product.modes.map(m => (
-                        <MenuItem key={m.id} label={m.label} hint={m.hint} selected={mode?.id === m.id} onSelect={() => pickMode(m)} />
-                      ))}
-                    </>
-                  ),
-                }}
-              </Popover>
+                  </span>
+                ))}
+                {draft.busy > 0 && (
+                  <span class="mt-file busy">
+                    <LoaderCircle class="mt-spin" size={14} />
+                    <span>正在添加…</span>
+                  </span>
+                )}
+              </div>
+            )}
 
-              <Popover open={menu.value === 'perm'} width={310} onClose={() => close('perm')}>
-                {{
-                  trigger: () => (
-                    <button type="button" class="mt-pill" title="操作前要不要先问你" aria-expanded={menu.value === 'perm'} onClick={() => toggle('perm')}>
-                      <ShieldCheck size={14} />
-                      <span>{p.label}</span>
-                      <ChevronDown size={13} />
-                    </button>
-                  ),
-                  default: () => (
-                    <>
-                      <MenuLabel>改文件、执行命令前</MenuLabel>
-                      {product.permissions.map(item => (
-                        <MenuItem key={item.id} label={item.label} hint={item.hint} selected={perm.control.value === item.id} onSelect={() => pickPermission(item)} />
-                      ))}
-                    </>
-                  ),
-                }}
-              </Popover>
+            <textarea
+              ref={textarea}
+              class="mt-input"
+              rows={home ? 2 : 1}
+              value={draft.text}
+              placeholder={placeholder}
+              aria-label="任务描述"
+              onInput={onInput}
+              onKeydown={onKeydown}
+              onPaste={onPaste}
+            />
 
-              <Popover open={menu.value === 'folder'} width={300} onClose={() => close('folder')}>
-                {{
-                  trigger: () => (
-                    <button
-                      type="button"
-                      class="mt-pill folder"
-                      title={ctx.sending ? '任务进行中，暂不能更换文件夹' : (ws.info.value?.root || '选择工作文件夹')}
-                      aria-expanded={menu.value === 'folder'}
-                      disabled={ctx.sending}
-                      onClick={() => toggle('folder')}
-                    >
-                      <Folder size={14} />
-                      <span class="mt-pill-text">{folderName}</span>
-                      <ChevronDown size={13} />
-                    </button>
-                  ),
-                  default: () => (
-                    <>
-                      <MenuLabel>工作文件夹</MenuLabel>
-                      {ws.info.value && <MenuItem label={ws.info.value.name} hint={ws.info.value.root} selected onSelect={() => { menu.value = '' }} />}
-                      {recent.value.map(path => (
-                        <MenuItem key={path} label={ws.nameOf(path)} hint={path} onSelect={() => { void openRecent(path) }} />
-                      ))}
-                      <MenuDivider />
-                      <MenuItem label="选择其他文件夹…" onSelect={() => { void chooseFolder() }}>
-                        {{ icon: () => <FolderOpen size={16} /> }}
-                      </MenuItem>
-                    </>
-                  ),
-                }}
-              </Popover>
+            <div class="mt-bar">
+              <div class="mt-bar-left">
+                <Popover open={menu.value === 'plus'} width={230} onClose={() => close('plus')}>
+                  {{
+                    trigger: () => (
+                      <button type="button" class="mt-tool" title="添加" aria-label="添加文件或选择文件夹" aria-expanded={menu.value === 'plus'} onClick={() => toggle('plus')}>
+                        <Plus size={18} />
+                      </button>
+                    ),
+                    default: () => (
+                      <>
+                        <MenuItem label="添加文件或图片" hint="也可以直接拖进窗口" onSelect={chooseFiles}>
+                          {{ icon: () => <FileText size={16} /> }}
+                        </MenuItem>
+                        <MenuItem label="选择工作文件夹" hint="任务读写文件的位置" disabled={ctx.sending} onSelect={() => { void chooseFolder() }}>
+                          {{ icon: () => <FolderOpen size={16} /> }}
+                        </MenuItem>
+                      </>
+                    ),
+                  }}
+                </Popover>
+              </div>
+
+              <div class="mt-bar-right">
+                <Popover open={menu.value === 'mode'} width={290} align="end" onClose={() => close('mode')}>
+                  {{
+                    trigger: () => (
+                      <button type="button" class="mt-pill" title="任务模式：决定它想多久、做多细" aria-expanded={menu.value === 'mode'} onClick={() => toggle('mode')}>
+                        <Gauge size={14} />
+                        <span>{mode?.label ?? '自定义'}</span>
+                        <ChevronDown size={13} />
+                      </button>
+                    ),
+                    default: () => (
+                      <>
+                        <MenuLabel>任务模式</MenuLabel>
+                        {product.modes.map(m => (
+                          <MenuItem key={m.id} label={m.label} hint={m.hint} selected={mode?.id === m.id} onSelect={() => pickMode(m)} />
+                        ))}
+                      </>
+                    ),
+                  }}
+                </Popover>
+                <button
+                  type="button"
+                  class={['mt-model', noModel && 'warn']}
+                  title={noModel ? '还没有配置模型，点这里去设置' : '当前模型，点击打开设置'}
+                  onClick={mate.openSettings}
+                >
+                  {noModel ? '未配置模型' : llm.form.value.model}
+                </button>
+                <button
+                  type="button"
+                  class={['mt-send', showStop.value && 'stop']}
+                  disabled={!showStop.value && !canSend.value}
+                  title={showStop.value ? '停止' : ctx.sending ? '发送（作为补充指示）' : '发送'}
+                  aria-label={showStop.value ? '停止' : '发送'}
+                  onClick={() => { if (showStop.value) ctx.stop(); else void submit() }}
+                >
+                  {showStop.value ? <Square size={13} fill="currentColor" /> : <ArrowUp size={18} strokeWidth={2.4} />}
+                </button>
+              </div>
             </div>
 
-            <div class="mt-bar-right">
-              <button
-                type="button"
-                class={['mt-model', noModel && 'warn']}
-                title={noModel ? '还没有配置模型，点这里去设置' : '当前模型，点击打开设置'}
-                onClick={mate.openSettings}
-              >
-                {noModel ? '未配置模型' : llm.form.value.model}
-              </button>
-              <button
-                type="button"
-                class={['mt-send', showStop.value && 'stop']}
-                disabled={!showStop.value && !canSend.value}
-                title={showStop.value ? '停止' : ctx.sending ? '发送（作为补充指示）' : '发送'}
-                aria-label={showStop.value ? '停止' : '发送'}
-                onClick={() => { if (showStop.value) ctx.stop(); else void submit() }}
-              >
-                {showStop.value ? <Square size={13} fill="currentColor" /> : <ArrowUp size={18} strokeWidth={2.4} />}
-              </button>
-            </div>
+            <input ref={fileInput} type="file" multiple hidden onChange={onPickFiles} />
           </div>
 
-          <input ref={fileInput} type="file" multiple hidden onChange={onPickFiles} />
+          <div class="mt-options">
+            {home && mate.ui.expert && (
+              <span class="mt-pill expert" title="这个任务会按这位专家的工作方式来做">
+                <Sparkles size={14} />
+                <span class="mt-pill-text">专家：{mate.ui.expert.name}</span>
+                <button type="button" class="mt-pill-x" title="不用专家" aria-label="不用专家" onClick={() => { mate.ui.expert = null }}>
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+
+            <Popover open={menu.value === 'folder'} width={300} placement={below} onClose={() => close('folder')}>
+              {{
+                trigger: () => (
+                  <button
+                    type="button"
+                    class="mt-pill folder"
+                    title={ctx.sending ? '任务进行中，暂不能更换文件夹' : (ws.info.value?.root || '选择工作文件夹')}
+                    aria-expanded={menu.value === 'folder'}
+                    disabled={ctx.sending}
+                    onClick={() => toggle('folder')}
+                  >
+                    <Folder size={14} />
+                    <span class="mt-pill-text">{folderName}</span>
+                    <ChevronDown size={13} />
+                  </button>
+                ),
+                default: () => (
+                  <>
+                    <MenuLabel>工作文件夹</MenuLabel>
+                    {ws.info.value && <MenuItem label={ws.info.value.name} hint={ws.info.value.root} selected onSelect={() => { menu.value = '' }} />}
+                    {recent.value.map(path => (
+                      <MenuItem key={path} label={ws.nameOf(path)} hint={path} onSelect={() => { void openRecent(path) }} />
+                    ))}
+                    <MenuDivider />
+                    <MenuItem label="选择其他文件夹…" onSelect={() => { void chooseFolder() }}>
+                      {{ icon: () => <FolderOpen size={16} /> }}
+                    </MenuItem>
+                  </>
+                ),
+              }}
+            </Popover>
+
+            <Popover open={menu.value === 'perm'} width={310} placement={below} onClose={() => close('perm')}>
+              {{
+                trigger: () => (
+                  <button type="button" class={['mt-pill', 'perm', p.id === 'open' && 'risky']} title="操作前要不要先问你" aria-expanded={menu.value === 'perm'} onClick={() => toggle('perm')}>
+                    <ShieldCheck size={14} />
+                    <span>{p.label}</span>
+                    <ChevronDown size={13} />
+                  </button>
+                ),
+                default: () => (
+                  <>
+                    <MenuLabel>改文件、执行命令前</MenuLabel>
+                    {product.permissions.map(item => (
+                      <MenuItem key={item.id} label={item.label} hint={item.hint} selected={perm.control.value === item.id} onSelect={() => pickPermission(item)} />
+                    ))}
+                  </>
+                ),
+              }}
+            </Popover>
+          </div>
         </div>
       )
     }
