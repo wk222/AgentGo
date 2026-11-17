@@ -1,7 +1,7 @@
 // A small anchored menu: the trigger slot is always shown, the panel opens above or below it and
 // closes on an outside press or Escape. The parent owns the open state.
 import { defineComponent, onBeforeUnmount, ref, watch, type PropType } from 'vue'
-import { Check } from 'lucide-vue-next'
+import { Check, ChevronRight } from 'lucide-vue-next'
 
 export const Popover = defineComponent({
   name: 'MtPopover',
@@ -51,7 +51,7 @@ export const Popover = defineComponent({
   },
 })
 
-/** One row of a menu: optional icon, a label with an optional hint under it, a tick when selected. */
+/** One row of a menu: optional icon, a label with an optional hint under it, a tick when selected, an arrow when it opens a list of its own. */
 export const MenuItem = defineComponent({
   name: 'MtMenuItem',
   props: {
@@ -60,6 +60,9 @@ export const MenuItem = defineComponent({
     selected: { type: Boolean, default: false },
     danger: { type: Boolean, default: false },
     disabled: { type: Boolean, default: false },
+    more: { type: Boolean, default: false },
+    /** A tooltip, for what the row has no room to say (a full path). */
+    title: { type: String, default: '' },
   },
   emits: ['select'],
   setup(props, { slots, emit }) {
@@ -69,6 +72,7 @@ export const MenuItem = defineComponent({
         role="menuitem"
         class={['mt-menu-item', props.selected && 'selected', props.danger && 'danger']}
         disabled={props.disabled}
+        title={props.title || undefined}
         onClick={() => emit('select')}
       >
         {slots.icon && <span class="mt-menu-icon">{slots.icon()}</span>}
@@ -77,6 +81,7 @@ export const MenuItem = defineComponent({
           {props.hint && <span class="mt-menu-hint">{props.hint}</span>}
         </span>
         {props.selected && <Check class="mt-menu-check" size={15} />}
+        {props.more && <ChevronRight class="mt-menu-more" size={15} />}
       </button>
     )
   },

@@ -17,6 +17,8 @@ import { useMate } from '../state/useMate'
 import { usePermission } from '../state/usePermission'
 import { pickWorkspaceFolder, switchWorkspace } from '../state/workspaceActions'
 import { MenuDivider, MenuItem, MenuLabel, Popover } from './Popover'
+import PlusMenu from './PlusMenu'
+import RiskDialog from './RiskDialog'
 
 type MenuName = '' | 'plus' | 'mode' | 'perm' | 'folder'
 
@@ -139,7 +141,14 @@ export default defineComponent({
       if (await switchWorkspace(path)) draft.need = draft.need === 'folder' ? '' : draft.need
     }
     const pickMode = (m: Mode) => { menu.value = ''; ctx.changeMode(m.profile, m.canvas) }
-    const pickPermission = (p: Permission) => { menu.value = ''; void perm.change(p.id) }
+    // "Don't ask any more" takes a second look (RiskDialog); the other two take effect at once.
+    const riskOpen = ref(false)
+    const pickPermission = (p: Permission) => {
+      menu.value = ''
+      if (p.id === 'open' && perm.control.value !== 'open') riskOpen.value = true
+      else void perm.change(p.id)
+    }
+    const allowOpen = () => { riskOpen.value = false; void perm.change('open') }
 
     const needHint = computed(() => {
       if (draft.need === 'file' && draft.files.length === 0) {
@@ -221,22 +230,21 @@ export default defineComponent({
 
             <div class="mt-bar">
               <div class="mt-bar-left">
-                <Popover open={menu.value === 'plus'} width={230} onClose={() => close('plus')}>
+                <Popover open={menu.value === 'plus'} width={290} onClose={() => close('plus')}>
                   {{
                     trigger: () => (
-                      <button type="button" class="mt-tool" title="添加" aria-label="添加文件或选择文件夹" aria-expanded={menu.value === 'plus'} onClick={() => toggle('plus')}>
+                      <button type="button" class="mt-tool" title="添加" aria-label="添加文件、技能或专家" aria-expanded={menu.value === 'plus'} onClick={() => toggle('plus')}>
                         <Plus size={18} />
                       </button>
                     ),
                     default: () => (
-                      <>
-                        <MenuItem label="添加文件或图片" hint="也可以直接拖进窗口" onSelect={chooseFiles}>
-                          {{ icon: () => <FileText size={16} /> }}
-                        </MenuItem>
-                        <MenuItem label="选择工作文件夹" hint="任务读写文件的位置" disabled={ctx.sending} onSelect={() => { void chooseFolder() }}>
-                          {{ icon: () => <FolderOpen size={16} /> }}
-                        </MenuItem>
-                      </>
+                      <PlusMenu
+                        variant={props.variant}
+                        folderLocked={ctx.sending}
+                        onClose={() => close('plus')}
+                        onPickFiles={chooseFiles}
+                        onPickFolder={() => { void chooseFolder() }}
+                      />
                     ),
                   }}
                 </Popover>
@@ -355,6 +363,8 @@ export default defineComponent({
               }}
             </Popover>
           </div>
+
+          <RiskDialog open={riskOpen.value} onConfirm={allowOpen} onCancel={() => { riskOpen.value = false }} />
         </div>
       )
     }
