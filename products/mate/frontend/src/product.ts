@@ -14,6 +14,8 @@ export interface StarterCase {
   prompt: string
 }
 export interface Scene { id: string; label: string; title: string; subtitle: string; cases: StarterCase[] }
+/** Which of the engine's skills (or experts) this product leaves out, and a readable name and line for the skills it keeps (see Catalog in mate.go). */
+export interface Catalog { hide: string[]; labels?: { id: string; name: string; summary: string }[] }
 
 export interface Product {
   codeName: string
@@ -26,6 +28,8 @@ export interface Product {
   permissions: Permission[]
   defaults: { mode: string; permission: string; scene: string }
   features: Record<string, boolean>
+  skills: Catalog
+  experts: Catalog
   scenes: Scene[]
 }
 

@@ -4,6 +4,7 @@
 import { computed, defineComponent, onMounted, ref } from 'vue'
 import { Search, Sparkles, UserRound, Wand2 } from 'lucide-vue-next'
 import { categoriesOf, filterExperts, filterSkills, type ExpertCard, type SkillCard } from '../models/expertsModel'
+import { skillAsk } from '../models/plusModel'
 import { useExperts } from '../state/useExperts'
 import { useComposer } from '../state/useComposer'
 import { useMate } from '../state/useMate'
@@ -38,7 +39,7 @@ export default defineComponent({
     }
     const useSkill = (s: SkillCard) => {
       actions.startNew()
-      composer.fillText(`请使用「${s.name}」技能：`)
+      composer.fillText(skillAsk(s.ref, s.name))
     }
 
     const renderExpert = (e: ExpertCard) => (
