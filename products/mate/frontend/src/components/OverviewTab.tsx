@@ -65,7 +65,7 @@ export default defineComponent({
           </dl>
           <div class="mt-overview-actions">
             <button type="button" class="mt-btn" disabled={ctx.sending} title={ctx.sending ? '任务进行中，暂不能更换' : ''} onClick={() => { void pickWorkspaceFolder() }}>更换文件夹</button>
-            <button type="button" class="mt-btn" onClick={mate.openSettings}>打开设置</button>
+            <button type="button" class="mt-btn" onClick={() => mate.openSettings('model')}>打开设置</button>
           </div>
         </div>
       )

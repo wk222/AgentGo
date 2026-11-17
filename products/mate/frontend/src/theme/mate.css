@@ -161,15 +161,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 }
 .mt-modal-close:hover { background: var(--hover-bg); color: var(--text-strong); }
 .mt-modal-loading { display: flex; flex: 1; align-items: center; justify-content: center; gap: 8px; color: var(--text-dim); font-size: 13px; }
+.mt-modal.sm .mt-modal-loading { padding: 36px 40px; }
 @keyframes mt-fade { from { opacity: 0; } }
 @keyframes mt-rise { from { opacity: 0; transform: translateY(8px) scale(0.99); } }
-
-/* The shared settings page, wearing Mate's accent instead of its own teal. Its own "back to workspace" button
-   is replaced by the dialog's close button. */
-.mt-settings .settings-page { --settings-accent: var(--accent); --settings-soft: var(--accent-bg); flex: 1; height: auto; min-height: 0; }
-.mt-settings .settings-quiet { display: none; }
-/* The page hard-codes its dark-mode primary button in teal. */
-.mt-settings .settings-is-dark .settings-primary { border-color: var(--accent); background: var(--accent); color: #0b1020; }
 
 /* The shared CSS writes white text on --accent. Ink is light in dark mode, so those fills take the primary pair. */
 :root.dark :is(.ui-btn--primary, .aui-action-btn.primary, .settings-btn.primary, .composer-send, .chat-approval-band-badge, .creation-submit, .mtree-tag.seen) { color: var(--mt-primary-fg); }

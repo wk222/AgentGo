@@ -67,7 +67,7 @@ export default defineComponent({
                   </button>
                 )}
                 {f.fix === 'settings' && (
-                  <button type="button" class="mt-btn primary" onClick={mate.openSettings}>
+                  <button type="button" class="mt-btn primary" onClick={() => mate.openSettings('model')}>
                     <Settings2 size={14} />检查模型设置
                   </button>
                 )}
@@ -77,7 +77,7 @@ export default defineComponent({
                   </button>
                 )}
                 {f.fix === 'retry' && !silent && (
-                  <button type="button" class="mt-btn" onClick={mate.openSettings}>
+                  <button type="button" class="mt-btn" onClick={() => mate.openSettings('model')}>
                     <Settings2 size={14} />模型设置
                   </button>
                 )}
