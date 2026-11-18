@@ -2,7 +2,6 @@ package tools
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -11,7 +10,6 @@ import (
 	"time"
 
 	"github.com/cloudwego/eino/components/tool/utils"
-	"github.com/cloudwego/eino/schema"
 
 	"agentgo/internal/computeruse"
 	"agentgo/internal/config"
@@ -27,6 +25,7 @@ import (
 // audit.
 
 const computerUseDescription = `See and control the user's Windows desktop: take a screenshot, then click, type and press keys, like a person at the keyboard.
+This tool is in your tool list: call it directly. Do not call tool_search for it, and never claim you cannot see the screen without having called action=screenshot first.
 
 Loop: 1) action=screenshot  2) decide from the image  3) one action (click/type/key/scroll/drag)  4) every action returns a fresh screenshot - look at it before the next step.
 
@@ -124,11 +123,16 @@ func RegisterComputerUseTool(r *Registry) error {
 		Source: "computeruse", Risk: governance.RiskHigh,
 	})
 	backend := sharedComputerUseBackend()
-	t, err := utils.InferEnhancedTool("computer_use", computerUseDescription,
-		func(ctx context.Context, in computeruse.Request) (*schema.ToolResult, error) {
+	// A plain text result, deliberately not an "enhanced" one. Eino builds the tool message for an enhanced tool as
+	// schema.ToolMessage("", callID) and puts the parts in UserInputMultiContent; the OpenAI Chat Completions adapter in
+	// this build then sends {"role":"tool","content":""}, so the model saw an empty result and answered from
+	// imagination (measured 2026-11-18: two runs in a row claimed the screenshot was empty while it was on disk).
+	// Text only is what actually reaches it; the screenshot is still saved and named in the text.
+	t, err := utils.InferTool("computer_use", computerUseDescription,
+		func(ctx context.Context, in computeruse.Request) (string, error) {
 			ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 			defer cancel()
-			return computerUseToolResult(backend.Do(ctx, in)), nil
+			return computerUseText(backend.Do(ctx, in)), nil
 		})
 	if err != nil {
 		return err
@@ -143,33 +147,23 @@ func RegisterComputerUseTool(r *Registry) error {
 	return nil
 }
 
-// computerUseToolResult turns an action outcome into a tool result. Failures
-// are returned as data, not as a Go error: the model has to read the
-// escalation, and a tool error would abort the run instead.
-func computerUseToolResult(res *computeruse.Result, err error) *schema.ToolResult {
+// computerUseText turns an action outcome into the text the model reads. Failures are returned as data, not as a Go
+// error: the model has to read the escalation, and a tool error would abort the run instead.
+//
+// The screenshot is saved and its path named; the pixels themselves are not sent. See the comment in
+// RegisterComputerUseTool for why an image in the result never reached the model.
+func computerUseText(res *computeruse.Result, err error) string {
 	if err != nil {
 		b, _ := json.Marshal(map[string]any{"error": computeruse.AsError(err)})
-		return &schema.ToolResult{Parts: []schema.ToolOutputPart{{Type: schema.ToolPartTypeText, Text: string(b)}}}
+		return string(b)
 	}
 	text := res.Text
 	if len(res.PNG) > 0 {
-		// Not every provider accepts images inside a tool result. The file lets
-		// the model fall back to the vision_advisor tool instead of going blind.
 		if p := saveScreenshot(res.PNG); p != "" {
 			text += "\nScreenshot file: " + p
 		}
 	}
-	parts := []schema.ToolOutputPart{{Type: schema.ToolPartTypeText, Text: text}}
-	if len(res.PNG) > 0 {
-		b64 := base64.StdEncoding.EncodeToString(res.PNG)
-		parts = append(parts, schema.ToolOutputPart{
-			Type: schema.ToolPartTypeImage,
-			Image: &schema.ToolOutputImage{MessagePartCommon: schema.MessagePartCommon{
-				Base64Data: &b64, MIMEType: "image/png",
-			}},
-		})
-	}
-	return &schema.ToolResult{Parts: parts}
+	return text
 }
 
 var (

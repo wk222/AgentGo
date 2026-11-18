@@ -160,6 +160,8 @@ var (
 		"register the computer_use tool: the model sees the screen and drives the mouse and keyboard (Windows; Ctrl+Alt+Esc stops it)")
 	ComputerUseDir = newStr("AGENTGO_COMPUTER_USE_DIR", "", GroupPlugins,
 		"folder for the last few computer_use screenshots (default: a folder under the system temp dir)")
+	ComputerUseImage = newBool("AGENTGO_COMPUTER_USE_IMAGE", false, GroupPlugins,
+		"put the screenshot itself into the tool result so the model sees it directly (only when the model endpoint accepts images inside a tool message; the OpenAI Chat Completions adapter in this build sends an empty tool message for such results, so the default is text with the file path)")
 	ComputerUseSidecar = newStr("AGENTGO_COMPUTER_USE_SIDECAR", "", GroupPlugins,
 		"path to agentgo-cua.exe: run computer use in that process over a named pipe (e.g. started elevated) instead of in-process")
 
