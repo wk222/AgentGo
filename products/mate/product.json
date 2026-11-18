@@ -38,7 +38,8 @@
       { "id": "writing-email", "name": "邮件与通知", "summary": "写邮件、回邮件、通知、催办、请假、拒绝、请求审批：结论先行，要对方做什么写清楚" },
       { "id": "writing-plain", "name": "去 AI 味", "summary": "把一段像机器写的文字改得像人写的：删空话、换掉万能形容词、补上具体的人和数字" },
       { "id": "resume-tailor", "name": "简历定制", "summary": "按招聘要求改简历、做中英双版、诊断问题；只写有出处的内容，不编数字" },
-      { "id": "webpage-builder", "name": "一页网页", "summary": "把材料做成一页能发出去的 HTML：汇报、复盘、数据看板、活动页，不依赖外网" }
+      { "id": "webpage-builder", "name": "一页网页", "summary": "把材料做成一页能发出去的 HTML：汇报、复盘、数据看板、活动页，不依赖外网" },
+      { "id": "browser-capture", "name": "网页流程存为技能", "summary": "把刚在浏览器里做成功的操作（如内网 OA、工单）存成技能：按控件名记步骤，不记密码，提交前先问你" }
     ]
   },
   "experts": { "hide": ["agentgo-guide", "skill-author", "connector-engineer", "software-engineer", "code-reviewer", "bug-hunter"] },

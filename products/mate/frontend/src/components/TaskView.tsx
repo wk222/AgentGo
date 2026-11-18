@@ -1,7 +1,7 @@
 // The task page: a header with the task's name and state, the conversation (the shared transcript:
 // messages, tool cards, approvals, questions), and the composer docked at the bottom.
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ArrowDown, CircleAlert, Ellipsis, GitFork, LoaderCircle, PanelLeft, PanelRight, PanelRightClose, Pencil, Sparkles, Trash2 } from 'lucide-vue-next'
+import { ArrowDown, BookmarkPlus, CircleAlert, Ellipsis, GitFork, LoaderCircle, PanelLeft, PanelRight, PanelRightClose, Pencil, Sparkles, Trash2 } from 'lucide-vue-next'
 import { wailsCall } from '@agentgo/shared/wails'
 import FlowChatTranscript, { extractThinking } from '@agentgo/features/chat/FlowChatTranscript'
 import { useChatContext } from '@agentgo/features/chat/chatContext'
@@ -121,6 +121,16 @@ export default defineComponent({
       seenCount = n
     })
 
+    // "存为技能" asks the agent, in this same task, to turn what was just done into a skill. The agent has the whole
+    // run in front of it (every step, page and result), so no recording is needed; the browser-capture skill says
+    // how to write it so it can be replayed: controls by name, no passwords, a question before anything is submitted.
+    const busy = computed(() => ctx.sending || ctx.sessionLoading || ctx.awaitingInteract)
+    const saveAsSkill = () => {
+      menuOpen.value = false
+      if (busy.value) return
+      void ctx.send('把这次任务存成技能：先加载 browser-capture 和 skill-writer 两个技能，按里面的要求整理步骤（不要记密码和个人数据，提交类操作前要先问我），存好后告诉我技能名、存放位置和什么时候会被触发。')
+    }
+
     const renderState = () => {
       if (ctx.awaitingInteract) return <span class="mt-state warn"><CircleAlert size={13} />等你确认</span>
       if (ctx.sending) return <span class="mt-state run"><LoaderCircle class="mt-spin" size={13} />进行中</span>
@@ -160,6 +170,9 @@ export default defineComponent({
                       </MenuItem>
                       <MenuItem label="分叉成新任务" hint="复制整段对话，各走各的" onSelect={() => { menuOpen.value = false; actions.fork() }}>
                         {{ icon: () => <GitFork size={15} /> }}
+                      </MenuItem>
+                      <MenuItem label="存为技能" hint="把这次做成功的流程固定下来" disabled={busy.value || messages.value.length === 0} onSelect={saveAsSkill}>
+                        {{ icon: () => <BookmarkPlus size={15} /> }}
                       </MenuItem>
                       <MenuDivider />
                       <MenuItem label="删除任务" danger onSelect={() => { menuOpen.value = false; void actions.remove(ctx.sessionId, title.value) }}>
