@@ -22,6 +22,26 @@ export function activePanelTab<T extends string>(tabs: readonly T[], wanted: T):
   return tabs.includes(wanted) ? wanted : tabs[0]
 }
 
+export interface Viewport { width: number; height: number }
+
+const clampPx = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? Math.round(v) : lo))
+
+/**
+ * The size the browser should lay the page out at, so the picture fills the room the column has: as wide as the
+ * picture is drawn (shown 1:1 and readable), and tall enough to reach the bottom of the column. A column narrower
+ * than 480 is still given a 480-wide page, shrunk — so the page is made taller by the same factor to still fill it.
+ */
+export function viewportFor(boxWidth: number, boxHeight: number): Viewport {
+  const width = clampPx(boxWidth, 480, 2400)
+  const scale = Math.min(1, Math.max(0.1, boxWidth / width)) || 1
+  return { width, height: clampPx((Number.isFinite(boxHeight) ? boxHeight : 0) / scale, 420, 1600) }
+}
+
+/** Whether the size moved enough to be worth re-laying the page out (dragging the edge gives many tiny changes). */
+export function viewportMoved(prev: Viewport | null, next: Viewport): boolean {
+  return !prev || Math.abs(prev.width - next.width) >= 24 || Math.abs(prev.height - next.height) >= 40
+}
+
 export interface FrameReply {
   success?: boolean
   error?: string

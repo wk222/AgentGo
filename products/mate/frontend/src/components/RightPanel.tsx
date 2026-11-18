@@ -3,7 +3,7 @@
 // A delivered file opened from "产物" (or from its card in the conversation) takes the column over as a preview,
 // which can be dragged wider or expanded.
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { PanelRightClose } from 'lucide-vue-next'
+import { Maximize2, Minimize2, PanelRightClose } from 'lucide-vue-next'
 import { activePanelTab, panelTabsFor } from '../models/browserPanel'
 import { buildSteps } from '../models/progressModel'
 import { previewBounds, previewWidth } from '../models/previewModel'
@@ -115,15 +115,16 @@ export default defineComponent({
       // A web page needs room as much as a preview does: the column widens (and can be dragged) on that tab too.
       const onBrowser = tab === 'browser'
       const wide = previewing || onBrowser
+      const maxed = onBrowser && ui.browserMax
       const width = columnWidth()
       const bounds = previewBounds(viewport.value, sidebarWidth())
       return (
         <aside
-          class={['mt-panel', wide && 'previewing', resizing.value && 'resizing']}
+          class={['mt-panel', wide && 'previewing', maxed && 'maximized', resizing.value && 'resizing']}
           style={wide ? { width: `${width}px` } : undefined}
           aria-label="任务详情"
         >
-          {wide && (
+          {wide && !maxed && (
             <div
               class="mt-resizer"
               role="separator"
@@ -155,9 +156,21 @@ export default defineComponent({
                 </button>
               ))}
             </div>
-            <button type="button" class="mt-icon-btn" title="收起面板" aria-label="收起面板" onClick={mate.togglePanel}>
-              <PanelRightClose size={17} />
-            </button>
+            <div class="mt-panel-actions">
+              {onBrowser && (
+                <button
+                  type="button" class="mt-icon-btn" aria-pressed={maxed}
+                  title={maxed ? '还原（回到任务旁边）' : '放大到整个窗口，页面更大更清楚'}
+                  aria-label={maxed ? '还原浏览器大小' : '放大浏览器'}
+                  onClick={() => { ui.browserMax = !ui.browserMax }}
+                >
+                  {maxed ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                </button>
+              )}
+              <button type="button" class="mt-icon-btn" title="收起面板" aria-label="收起面板" onClick={mate.togglePanel}>
+                <PanelRightClose size={17} />
+              </button>
+            </div>
           </div>
           <div class={['mt-panel-body', previewing && 'flush']} role="tabpanel">
             {tab === 'artifacts' && (ui.preview ? <PreviewPane record={ui.preview} /> : <ArtifactsTab outputs={outputs} />)}

@@ -53,6 +53,24 @@ func (s *AppService) SendBrowserInput(kind string, x, y, deltaY float64, text st
 	return map[string]any{"success": true}
 }
 
+// SetBrowserViewport tells the browser how large the "浏览器" tab's picture is (CSS pixels), so the page is laid
+// out at that size and shown 1:1 instead of a wider page shrunk into the column. Ignored when the browser has a
+// window of its own.
+func (s *AppService) SetBrowserViewport(width, height int) map[string]any {
+	liveBrowser.Lock()
+	c := liveBrowser.c
+	liveBrowser.Unlock()
+	if c == nil {
+		return map[string]any{"success": true}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	if err := c.SetViewport(ctx, width, height); err != nil {
+		return map[string]any{"success": false, "error": err.Error()}
+	}
+	return map[string]any{"success": true}
+}
+
 // OpenBrowserPage opens an address the person typed in the "浏览器" tab, so they can open a page themselves and then
 // ask the agent about it (the agent works on the page that is open). Typing the address is their own consent: a
 // private-network host is remembered like one they approved on the agent's request. Anything else the policy

@@ -781,6 +781,8 @@ export async function mockCall(method: string, ...params: any[]): Promise<any> {
         { id: 'preview', channel: 'Vite Preview', kind: 'browser', state: 'active' },
       ]
 
+    case 'SetBrowserViewport':
+      return { success: true }
     case 'OpenBrowserPage':
       return { success: false, error: '预览里没有真浏览器' }
     case 'SendBrowserInput':

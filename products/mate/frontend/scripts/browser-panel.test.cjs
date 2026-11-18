@@ -2,7 +2,23 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const { loadTs } = require('./load-ts.cjs')
 
-const { isBrowserTool, browserStepCount, applyFrame, emptyFrame, nextDelay, pageName, pointOnPicture, pageKey, wheelPixels, panelTabsFor, activePanelTab } = loadTs('src/models/browserPanel.ts')
+const { isBrowserTool, browserStepCount, applyFrame, emptyFrame, nextDelay, pageName, pointOnPicture, pageKey, wheelPixels, panelTabsFor, activePanelTab, viewportFor, viewportMoved } = loadTs('src/models/browserPanel.ts')
+
+test('the page is laid out as wide as the picture is drawn, within limits', () => {
+  assert.deepEqual(viewportFor(900, 600), { width: 900, height: 600 })
+  assert.deepEqual(viewportFor(240, 300), { width: 480, height: 600 }, 'a narrow column gets a 480 page, shrunk by half, so it is made twice as tall to fill the column')
+  assert.deepEqual(viewportFor(5000, 3000), { width: 2400, height: 1600 })
+  assert.deepEqual(viewportFor(900, 100), { width: 900, height: 420 })
+  assert.deepEqual(viewportFor(NaN, NaN), { width: 480, height: 420 })
+})
+
+test('a small drag of the column edge does not re-lay the page out', () => {
+  const a = { width: 900, height: 780 }
+  assert.equal(viewportMoved(null, a), true)
+  assert.equal(viewportMoved(a, { width: 910, height: 790 }), false)
+  assert.equal(viewportMoved(a, { width: 930, height: 780 }), true)
+  assert.equal(viewportMoved(a, { width: 900, height: 830 }), true)
+})
 
 test('the home screen offers the browser tab only, a task offers all of them', () => {
   const all = ['artifacts', 'progress', 'browser', 'overview']

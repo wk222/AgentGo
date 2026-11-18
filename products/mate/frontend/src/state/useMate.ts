@@ -57,6 +57,8 @@ const ui = reactive({
   /** The preview column's width when the person dragged it (0 = the usual width), and whether it is expanded. */
   previewWidth: typeof saved.previewWidth === 'number' && saved.previewWidth > 0 ? saved.previewWidth : 0,
   previewWide: false,
+  /** The browser tab fills the whole window (for a page that is too small to read in the column). Not saved. */
+  browserMax: false,
   scene: product.scenes.some(s => s.id === saved.scene) ? String(saved.scene) : product.defaults.scene,
   theme: initialTheme(),
   search: '',

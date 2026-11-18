@@ -73,6 +73,8 @@ export interface IpcContract {
   GetBrowserFrame: M<[lastKey: string], BrowserFrameReply>
   // 同事在“浏览器”页签的地址栏里自己打开网页（没写 http/https 时自动补）；内网主机视为他同意并记住
   OpenBrowserPage: M<[address: string], Reply<{ url?: string; title?: string }>>
+  // “浏览器”页签画面的大小（CSS 像素）：网页按这个大小排版，1:1 显示而不是缩小一个更宽的页面
+  SetBrowserViewport: M<[width: number, height: number], Reply>
   SendBrowserInput: M<[kind: string, x: number, y: number, deltaY: number, text: string], Reply>
   SetBrowserWindow: M<[mode: string], BrowserSettingsReply>
   GetBrowserSettings: M<[], BrowserSettingsReply>
