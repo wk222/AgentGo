@@ -41,7 +41,7 @@ func TestTheToolSetIsCompleteAndActingToolsAreTheOnesThatChangeThings(t *testing
 		}
 	}
 	sort.Strings(names)
-	want := []string{ToolBack, ToolClick, ToolClose, ToolFill, ToolOpen, ToolPress, ToolScreenshot, ToolScroll, ToolSnapshot}
+	want := []string{ToolBack, ToolClick, ToolClose, ToolFill, ToolInspect, ToolNetwork, ToolOpen, ToolPress, ToolScreenshot, ToolScroll, ToolSnapshot}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Fatalf("tools: %v", names)
 	}

@@ -82,10 +82,11 @@ type tab struct {
 	status   int
 	notes    []string
 	gone     bool
+	net      *netLog // what the page sent and received (browser_network)
 }
 
 func newTab(session, target string) *tab {
-	return &tab{session: session, target: target, ready: make(chan struct{}), inflight: map[string]time.Time{}, activity: time.Now()}
+	return &tab{session: session, target: target, ready: make(chan struct{}), inflight: map[string]time.Time{}, activity: time.Now(), net: newNetLog()}
 }
 
 func (t *tab) touch() {
@@ -336,6 +337,9 @@ type targetInfo struct {
 }
 
 func (c *Controller) onEvent(ev cdpEvent) {
+	if strings.HasPrefix(ev.Method, "Network.") {
+		c.recordNetwork(ev)
+	}
 	switch ev.Method {
 	case "Target.attachedToTarget":
 		var p struct {

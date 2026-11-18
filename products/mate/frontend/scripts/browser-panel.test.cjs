@@ -5,7 +5,7 @@ const { loadTs } = require('./load-ts.cjs')
 const { isBrowserTool, browserStepCount, applyFrame, emptyFrame, nextDelay, pageName, pointOnPicture, pageKey, wheelPixels } = loadTs('src/models/browserPanel.ts')
 
 test('only tools that look at or act on a page count as browser work', () => {
-  for (const t of ['browser_open', 'browser_snapshot', 'browser_click', 'browser_fill', 'browser_press', 'browser_scroll', 'browser_back', 'browser_screenshot']) {
+  for (const t of ['browser_open', 'browser_snapshot', 'browser_click', 'browser_fill', 'browser_press', 'browser_scroll', 'browser_back', 'browser_screenshot', 'browser_network', 'browser_inspect']) {
     assert.equal(isBrowserTool(t), true, t)
   }
   for (const t of ['browser_close', 'browser_open2', 'web_fetch', 'read_file', '', undefined, null]) assert.equal(isBrowserTool(t), false, String(t))
