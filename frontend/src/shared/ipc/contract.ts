@@ -71,6 +71,8 @@ export interface IpcContract {
   ListGovernanceAudit: M<[limit: number, sinceUnix: number], GovernanceAuditReply>
   // 浏览器设置：浏览器程序路径（非 Chrome/Edge 时，如奇安信）+ 允许打开的内网主机；保存后立即生效，不用重启
   GetBrowserFrame: M<[lastKey: string], BrowserFrameReply>
+  // 同事在“浏览器”页签的地址栏里自己打开网页（没写 http/https 时自动补）；内网主机视为他同意并记住
+  OpenBrowserPage: M<[address: string], Reply<{ url?: string; title?: string }>>
   SendBrowserInput: M<[kind: string, x: number, y: number, deltaY: number, text: string], Reply>
   SetBrowserWindow: M<[mode: string], BrowserSettingsReply>
   GetBrowserSettings: M<[], BrowserSettingsReply>

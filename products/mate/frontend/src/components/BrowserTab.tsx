@@ -1,9 +1,10 @@
 // Right panel, "浏览器": the page the agent is working on, shown as a picture that refreshes about once a second.
 // The person can work in it too: clicks, typing, paste and the wheel go to the page (SendBrowserInput), which is how
-// they sign in to a system the agent then uses. Looking never starts a browser (GetBrowserFrame).
+// they sign in to a system the agent then uses. The address bar (OpenBrowserPage) lets them open a page themselves and
+// then ask the agent about it. Looking never starts a browser (GetBrowserFrame).
 // It asks only while this tab is on screen and the window is visible.
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Globe, TriangleAlert } from 'lucide-vue-next'
+import { ArrowRight, Globe, TriangleAlert } from 'lucide-vue-next'
 import { wailsCall } from '@agentgo/shared/wails'
 import { applyFrame, emptyFrame, nextDelay, pageKey, pageName, pointOnPicture, wheelPixels, type FrameState } from '../models/browserPanel'
 
@@ -118,6 +119,45 @@ export default defineComponent({
 
     const name = computed(() => pageName(state.value))
 
+    // The address bar: shows the page's address until the person types their own.
+    const typed = ref<string | null>(null)
+    const opening = ref(false)
+    const address = computed(() => typed.value ?? state.value.url)
+    const openTyped = async () => {
+      const text = (typed.value ?? '').trim()
+      if (!text || opening.value) return
+      opening.value = true
+      try {
+        const r = await wailsCall('OpenBrowserPage', text)
+        if (r?.success === false) state.value = { ...state.value, problem: String(r.error || '打不开这个网址') }
+        else {
+          typed.value = null
+          if (state.value.problem) state.value = { ...state.value, problem: '' }
+        }
+      } catch (e) {
+        state.value = { ...state.value, problem: String((e as Error)?.message || e) }
+      }
+      opening.value = false
+      boostUntil = Date.now() + BOOST_MS
+      unchanged = 0
+      schedule(100)
+    }
+    const addressBar = () => (
+      <form class="mt-browser-address" onSubmit={(e: Event) => { e.preventDefault(); void openTyped() }}>
+        <input
+          class="mt-browser-input" type="text" value={address.value} placeholder="输入网址，例如 oa.company.com 或 192.168.1.8:8080"
+          aria-label="网址" spellcheck={false} autocomplete="off" disabled={opening.value}
+          onInput={(e: Event) => { typed.value = (e.target as HTMLInputElement).value }}
+          onFocus={(e: Event) => (e.target as HTMLInputElement).select()}
+          onBlur={() => { if (!(typed.value ?? '').trim()) typed.value = null }}
+        />
+        <button class="mt-browser-go" type="submit" disabled={opening.value || !(typed.value ?? '').trim()} title="打开" aria-label="打开">
+          <ArrowRight size={15} />
+        </button>
+      </form>
+    )
+    const warning = (text: string) => <p class="mt-browser-warn"><TriangleAlert size={13} />{text}</p>
+
     return () => {
       const s = state.value
       if (s.kind === 'none') {
@@ -131,20 +171,25 @@ export default defineComponent({
       }
       if (s.kind === 'closed') {
         return (
-          <div class="mt-empty">
-            <Globe size={28} />
-            <p>{asked.value ? 'AI 还没有打开网页' : '正在读取…'}</p>
-            <span>让 AI 去网页上办事（查信息、填表、点按钮）时，它操作的页面会显示在这里，你可以看着它做，也可以自己点击和输入。</span>
+          <div class="mt-browser">
+            {addressBar()}
+            {opening.value && <div class="mt-browser-wait">正在打开…</div>}
+            {s.problem && warning(s.problem)}
+            <div class="mt-empty">
+              <Globe size={28} />
+              <p>{asked.value ? '还没有打开网页' : '正在读取…'}</p>
+              <span>在上面输入网址自己打开，再让 AI 看着这页帮你办事；也可以让 AI 去网页上办事，它操作的页面会显示在这里。你随时可以自己点击和输入。</span>
+            </div>
           </div>
         )
       }
       return (
         <div class="mt-browser">
+          {addressBar()}
           <div class="mt-browser-bar" title={s.url}>
             <Globe size={14} />
             <span class="mt-browser-title">{name.value}</span>
           </div>
-          {s.url && <div class="mt-browser-url" title={s.url}>{s.url}</div>}
           {s.image
             ? (
               <div class="mt-browser-stage">
@@ -159,8 +204,8 @@ export default defineComponent({
               </div>
             )
             : <div class="mt-browser-wait">页面正在加载…</div>}
-          {s.problem && <p class="mt-browser-warn"><TriangleAlert size={13} />{s.problem}</p>}
-          <p class="mt-browser-note">在画面上点击后就可以输入文字、滚动，和平时用浏览器一样；需要登录时直接在这里登录，登录状态会保存下来。</p>
+          {s.problem && warning(s.problem)}
+          <p class="mt-browser-note">在画面上点击后就可以输入文字、滚动，和平时用浏览器一样；需要登录时直接在这里登录，登录状态会保存下来。打开页面后，直接对 AI 说“看一下当前这个网页”就行。</p>
         </div>
       )
     }
