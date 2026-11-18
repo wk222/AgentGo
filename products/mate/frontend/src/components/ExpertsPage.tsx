@@ -1,33 +1,27 @@
-// 专家与技能: three tabs. An expert is a way of working (rules plus skills) a task can start with; picking one opens
+// 专家与技能: two tabs. An expert is a way of working (rules plus skills) a task can start with; picking one opens
 // the home screen with it chosen, and the first message binds it to the new task. A skill card only starts a sentence
-// in the input: skills are used by the agent when a task calls for them. 应用 (connectors, MCP servers) is the third
-// tab: they have their own cards and dialog, and no separate page of their own, so everything an assistant can be
-// given lives in one place.
+// in the input: skills are used by the agent when a task calls for them. What connects the assistant to other software
+// (MCP servers, chat apps) lives on the 连接器 page instead.
 import { computed, defineComponent, onMounted, ref } from 'vue'
-import { Plug, Search, Sparkles, UserRound, Wand2 } from 'lucide-vue-next'
+import { Search, Sparkles, UserRound, Wand2 } from 'lucide-vue-next'
 import { categoriesOf, filterExperts, filterSkills, type ExpertCard, type SkillCard } from '../models/expertsModel'
 import { skillAsk } from '../models/plusModel'
-import { featureOn } from '../product'
-import { useConnectors } from '../state/useConnectors'
 import { useExperts } from '../state/useExperts'
 import { useComposer } from '../state/useComposer'
 import { useMate } from '../state/useMate'
 import { useMateChat, useTaskActions } from '../state/mateChat'
-import ConnectorsPanel from './ConnectorsPanel'
 import PageTop from './PageTop'
 
-type Tab = 'experts' | 'skills' | 'apps'
+type Tab = 'experts' | 'skills'
 
 const TABS: Array<{ id: Tab; label: string; Icon: typeof Sparkles }> = [
   { id: 'experts', label: '专家', Icon: Sparkles },
   { id: 'skills', label: '技能', Icon: Wand2 },
-  { id: 'apps', label: '应用', Icon: Plug },
 ]
 
 const BLURB: Record<Tab, string> = {
-  experts: '专家是一种固定的工作方式，技能是一份写好的做法，应用是别的软件和服务的功能。选一个，让任务从一个更好的起点开始。',
+  experts: '专家是一种固定的工作方式，技能是一份写好的做法。选一个，让任务从一个更好的起点开始。',
   skills: '技能是一份写好的做法：任务需要的时候，我会自己按它来做。点一个，可以把它指定给下一个任务。',
-  apps: '接上别的软件或服务（笔记、日程、数据库……），我在任务里就能用上它的功能。',
 }
 
 export default defineComponent({
@@ -38,23 +32,17 @@ export default defineComponent({
     const composer = useComposer()
     const actions = useTaskActions(chat)
     const data = useExperts()
-    const connectors = useConnectors()
 
     const tab = ref<Tab>('experts')
     const category = ref('')
     const query = ref('')
 
-    onMounted(() => {
-      void data.load()
-      // The tab shows how many are connected, so the list is fetched even while another tab is open.
-      if (featureOn('connectors')) void connectors.load()
-    })
+    onMounted(() => { void data.load() })
 
-    const tabs = computed(() => TABS.filter(t => t.id !== 'apps' || featureOn('connectors')))
+    const tabs = computed(() => TABS)
     const counts = computed<Record<Tab, number>>(() => ({
       experts: data.state.experts.length,
       skills: data.state.skills.length,
-      apps: connectors.state.list?.connectors.length ?? 0,
     }))
 
     const chips = computed(() => categoriesOf(data.state.experts))
@@ -102,7 +90,6 @@ export default defineComponent({
     )
 
     const renderBody = () => {
-      if (tab.value === 'apps') return <ConnectorsPanel />
       if (!data.state.loaded) return null
       if (data.state.failed) return <div class="mt-empty wide"><p>没能读取</p><span>专家和技能列表暂时读不出来，稍后再打开这个页面试试。</span></div>
       if (tab.value === 'experts') {
@@ -129,7 +116,7 @@ export default defineComponent({
         : <div class="mt-cards">{skills.value.map(renderSkill)}</div>
     }
 
-    const searchHint = computed(() => (tab.value === 'experts' ? '搜索专家' : tab.value === 'skills' ? '搜索技能' : '搜索应用'))
+    const searchHint = computed(() => (tab.value === 'experts' ? '搜索专家' : '搜索技能'))
 
     return () => (
       <section class="mt-page">
@@ -151,14 +138,11 @@ export default defineComponent({
                   </button>
                 ))}
               </div>
-              {/* 应用 has its own search and its own 添加 button under the banner: the list, its counts and the switch
-                  all come from the connectors store, so its search lives with them instead of up here. */}
-              {tab.value !== 'apps' && (
-                <label class="mt-page-search">
-                  <Search size={14} />
-                  <input value={query.value} placeholder={searchHint.value} aria-label="搜索" onInput={(e: Event) => { query.value = (e.target as HTMLInputElement).value }} />
-                </label>
-              )}
+              {/* The connectors panel has its own bar with a count and an add button, so no search sits up here. */}
+              <label class="mt-page-search">
+                <Search size={14} />
+                <input value={query.value} placeholder={searchHint.value} aria-label="搜索" onInput={(e: Event) => { query.value = (e.target as HTMLInputElement).value }} />
+              </label>
             </div>
 
             {renderBody()}
