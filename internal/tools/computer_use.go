@@ -133,6 +133,12 @@ func RegisterComputerUseTool(r *Registry) error {
 	if err != nil {
 		return err
 	}
+	// Static: this tool is the only way to touch the desktop, and behind tool_search the model has to search for it and
+	// then call it in the same turn. Measured with moma/qwen3.7-max and moma/auto (2026-11-18): both called
+	// tool_search("select:computer_use"), got the schema, and then answered "the tool is not authorised" / invented a
+	// window title without ever calling it. It is only registered when the user turned it on, so it is not paying for
+	// its schema on the machines that do not want it. High risk stays: every call is audited.
+	Declare(Spec{Name: "computer_use", Source: "computeruse", Static: true, Mutating: true, Risk: governance.RiskHigh})
 	r.AddTool(t)
 	return nil
 }

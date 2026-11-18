@@ -30,10 +30,15 @@ function roleOf(el) {
     if (t === 'radio') return 'radio';
     if (t === 'file') return 'file';
     if (t === 'range') return 'slider';
+    if (t === 'search') return 'searchbox';
+    if (t === 'number') return 'spinbutton';
     return 'textbox';
   }
   if (r) return r;
   if (el.isContentEditable) return 'textbox';
+  // Anything else that ended up in the list is clickable but the page did not say what it is; "gridcell" and
+  // "treeitem" read better to the model than a generic word when the page does name them (handled above by r).
+  if (el.hasAttribute('onclick')) return 'button';
   return 'clickable';
 }
 function nameOf(el) {
@@ -70,8 +75,22 @@ function visible(el) {
   if (!win) return false;
   var r = el.getBoundingClientRect();
   if (r.width <= 0 || r.height <= 0) return false;
-  var cs = win.getComputedStyle(el);
-  return cs.visibility !== 'hidden' && cs.display !== 'none' && parseFloat(cs.opacity) !== 0;
+  // checkVisibility covers display/visibility/opacity/content-visibility in one call and is what the browser itself
+  // uses for hit-testing. Older engines lack it; the manual check below is the fallback.
+  if (typeof el.checkVisibility === 'function') {
+    try {
+      if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, contentVisibilityAuto: true })) return false;
+    } catch (e) {
+      if (!el.checkVisibility()) return false;
+    }
+  } else {
+    var cs = win.getComputedStyle(el);
+    if (cs.visibility === 'hidden' || cs.display === 'none' || parseFloat(cs.opacity) === 0) return false;
+  }
+  // A subtree that is aria-hidden or inert is on screen but not for a person using the page; clicking it usually
+  // does nothing or hits a copy behind a modal.
+  if (el.closest('[aria-hidden="true"],[inert]')) return false;
+  return true;
 }
 function topRect(el) {
   var r = el.getBoundingClientRect(), x = r.left, y = r.top;
@@ -111,7 +130,7 @@ function refEl(ref) {
 // Arguments: max elements, max text characters.
 func snapshotScript(maxElements, maxText int) string {
 	return fmt.Sprintf(`(function(MAX, TEXT){`+jsHelpers+`
-var SEL = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=option],[role=switch],[role=combobox],[role=textbox],[role=searchbox],[contenteditable=""],[contenteditable="true"],[onclick],[tabindex]:not([tabindex="-1"])';
+var SEL = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=option],[role=switch],[role=combobox],[role=textbox],[role=searchbox],[role=spinbutton],[role=gridcell],[role=treeitem],[contenteditable=""],[contenteditable="true"],[onclick],[tabindex]:not([tabindex="-1"])';
 var found = [], frames = 0, order = 0;
 function collect(root, doc) {
   var list;
@@ -119,6 +138,10 @@ function collect(root, doc) {
   for (var i = 0; i < list.length; i++) {
     var el = list[i];
     if (!visible(el)) continue;
+    // Disabled controls are shown but cannot be operated; listing them makes the model click and see nothing happen.
+    if (el.matches(':disabled') || el.closest('[aria-disabled="true"]')) continue;
+    // A grid cell that contains its own button is a wrapper; the button is the thing to press.
+    if ((el.getAttribute('role') || '') === 'gridcell' && el.querySelector('button,[role="button"]')) continue;
     var rc = topRect(el);
     var inView = rc.y + rc.h > 0 && rc.y < window.innerHeight && rc.x + rc.w > 0 && rc.x < window.innerWidth;
     found.push({ el: el, order: order++, inView: inView });
