@@ -55,16 +55,17 @@ func TestComputerUseToolSchema(t *testing.T) {
 	}
 }
 
-func TestComputerUseResultCarriesTextAndErrorsAsData(t *testing.T) {
-	// Text only, with the file named: an image in the result never reached the model through this build's Chat
-	// Completions adapter (the tool message went out as {"role":"tool","content":""}).
-	text := computerUseText(&computeruse.Result{Text: "hi", PNG: []byte("\x89PNG\r\n\x1a\nxx")}, nil)
-	if !strings.Contains(text, "hi") || !strings.Contains(text, "Screenshot file: ") {
-		t.Errorf("the text must describe the action and name the saved screenshot: %q", text)
+func TestComputerUseResultCarriesImageAndErrorsAsData(t *testing.T) {
+	ok := computerUseToolResult(&computeruse.Result{Text: "hi", PNG: []byte("\x89PNG\r\n\x1a\nxx")}, nil)
+	if len(ok.Parts) != 2 || ok.Parts[1].Image == nil || ok.Parts[1].Image.Base64Data == nil || ok.Parts[1].Image.MIMEType != "image/png" {
+		t.Fatalf("a screenshot result must carry an image part: %#v", ok.Parts)
 	}
-	bad := computerUseText(nil, computeruse.NewError(computeruse.CodeUserAborted, "stopped"))
-	if !strings.Contains(bad, `"escalation":"stop"`) {
-		t.Errorf("errors must reach the model as data with their escalation: %q", bad)
+	if !strings.Contains(ok.Parts[0].Text, "Screenshot file: ") {
+		t.Errorf("the text part must name the saved file too: %q", ok.Parts[0].Text)
+	}
+	bad := computerUseToolResult(nil, computeruse.NewError(computeruse.CodeUserAborted, "stopped"))
+	if len(bad.Parts) != 1 || !strings.Contains(bad.Parts[0].Text, `"escalation":"stop"`) {
+		t.Fatalf("errors must reach the model as data with their escalation: %#v", bad.Parts)
 	}
 }
 

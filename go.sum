@@ -608,8 +608,8 @@ github.com/wailsapp/wails/v3 v3.0.0-alpha.97 h1:TmTLdo0o8S1ycdwPGLuH75HH9iSns85B
 github.com/wailsapp/wails/v3 v3.0.0-alpha.97/go.mod h1:tU0bXIe/Jxd4NOkgI/8MZ49oBO26X2jAFmnjXyqscBo=
 github.com/wailsapp/wails/webview2 v1.0.24 h1:uULnjCSaRfMlU84mS3kjLgPsRosEOIusVK1nFOHZHzs=
 github.com/wailsapp/wails/webview2 v1.0.24/go.mod h1:sdf+s0nAdxlzVWf9SCxC15XaxnQPJeY+uU1Ucn3jHQM=
-github.com/wk222/eino v0.10.0-alpha.35.0.20261022210058-a21954c09a22 h1:pR7GRBAW4lDVff+BFdFNhqiLS0IuXi8KrFg7huNHqeo=
-github.com/wk222/eino v0.10.0-alpha.35.0.20261022210058-a21954c09a22/go.mod h1:OBD1mrkfkt/pJa4rkg1P0VnaMeOVl7l8IAdEqY//3IQ=
+github.com/wk222/eino v0.10.0-alpha.35.0.20261118024735-f64056c6d518 h1:YUDeTU2j0xyzjDUlmQcyRvGcSO8DayZ/yFNy0r1+EKc=
+github.com/wk222/eino v0.10.0-alpha.35.0.20261118024735-f64056c6d518/go.mod h1:OBD1mrkfkt/pJa4rkg1P0VnaMeOVl7l8IAdEqY//3IQ=
 github.com/wk8/go-ordered-map/v2 v2.1.8 h1:5h/BUHu93oj4gIdvHHHGsScSTMijfx5PeYkE/fJgbpc=
 github.com/wk8/go-ordered-map/v2 v2.1.8/go.mod h1:5nJHM5DyteebpVlHnWMV0rPz6Zp7+xBAnxjb1X5vnTw=
 github.com/x-cray/logrus-prefixed-formatter v0.5.2 h1:00txxvfBM9muc0jiLIEAkAcIMJzfthRT6usrui8uGmg=
