@@ -44,6 +44,8 @@ type Controller struct {
 	byTarget  map[string]*tab
 	active    *tab
 	downloads map[string]string // download guid -> file name, until it is cancelled
+	viewW     int               // the size pages lay out at (SetViewport); 0 until one is chosen
+	viewH     int
 }
 
 // Outcome is what an operation reports back to the agent.
@@ -503,6 +505,7 @@ func (c *Controller) attached(session string, info targetInfo, waiting bool) {
 			c.dropSession(session)
 			return
 		}
+		_ = c.applyViewport(ctx, conn, session) // a size the person's column asked for; the page works without it
 		close(t.ready)
 		c.mu.Lock()
 		switch {

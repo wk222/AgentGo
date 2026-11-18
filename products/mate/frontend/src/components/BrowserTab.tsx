@@ -6,7 +6,7 @@
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ArrowRight, Globe, TriangleAlert } from 'lucide-vue-next'
 import { wailsCall } from '@agentgo/shared/wails'
-import { applyFrame, emptyFrame, nextDelay, pageKey, pageName, pointOnPicture, wheelPixels, type FrameState } from '../models/browserPanel'
+import { applyFrame, emptyFrame, nextDelay, pageKey, pageName, pointOnPicture, viewportFor, viewportMoved, wheelPixels, type FrameState, type Viewport } from '../models/browserPanel'
 
 /** After the person did something the page is looked at often for a few seconds, so it answers quickly. */
 const BOOST_MS = 4000
@@ -45,14 +45,50 @@ export default defineComponent({
     const wake = () => {
       if (!document.hidden && alive && !timer) void look()
     }
+    // The browser lays the page out as wide as this column draws it, so it is shown 1:1 and readable (a wider page
+    // shrunk into the column is not). Sent when the column's size settles; the browser keeps the last size.
+    const root = ref<HTMLElement>()
+    let sentView: Viewport | null = null
+    let viewTimer = 0
+    let observer: ResizeObserver | undefined
+    const sendViewport = async () => {
+      viewTimer = 0
+      const box = root.value?.clientWidth || 0
+      if (!alive || box <= 0) return
+      // Room for the picture: down to the bottom of the window, less the address bar, title and the note under it.
+      const top = root.value?.getBoundingClientRect().top || 0
+      const next = viewportFor(box, window.innerHeight - top - 190)
+      if (!viewportMoved(sentView, next)) return
+      sentView = next
+      try {
+        await wailsCall('SetBrowserViewport', next.width, next.height)
+        boostUntil = Date.now() + BOOST_MS
+        unchanged = 0
+        schedule(150)
+      } catch { /* the picture is still shown, just at the old size */ }
+    }
+    const sizeChanged = () => {
+      if (viewTimer) window.clearTimeout(viewTimer)
+      viewTimer = window.setTimeout(() => void sendViewport(), 300)
+    }
     onMounted(() => {
       void look()
       document.addEventListener('visibilitychange', wake)
+      window.addEventListener('resize', sizeChanged)
+      if (typeof ResizeObserver === 'function' && root.value) {
+        observer = new ResizeObserver(sizeChanged)
+        observer.observe(root.value)
+      } else {
+        sizeChanged()
+      }
     })
     onBeforeUnmount(() => {
       alive = false
       if (timer) window.clearTimeout(timer)
+      if (viewTimer) window.clearTimeout(viewTimer)
+      observer?.disconnect()
       document.removeEventListener('visibilitychange', wake)
+      window.removeEventListener('resize', sizeChanged)
     })
 
     // What the person did goes to the page in order; the picture is refreshed soon after.
@@ -158,7 +194,7 @@ export default defineComponent({
     )
     const warning = (text: string) => <p class="mt-browser-warn"><TriangleAlert size={13} />{text}</p>
 
-    return () => {
+    const view = () => {
       const s = state.value
       if (s.kind === 'none') {
         return (
@@ -209,5 +245,8 @@ export default defineComponent({
         </div>
       )
     }
+
+    // The wrapper is what is measured: it is as wide as the picture is drawn.
+    return () => <div class="mt-browser-root" ref={root}>{view()}</div>
   },
 })
