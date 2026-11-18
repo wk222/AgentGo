@@ -99,7 +99,7 @@ func Tools(c *Controller) ([]tool.BaseTool, error) {
 		"Open an http(s) page in a real browser window that the user can see and share. Use it for pages that need JavaScript, a login the user already did in that window, or clicking through; "+
 			"use web_fetch for plain public pages. Returns the page's title, the numbered elements you can click or fill, and its text. "+
 			"The browser keeps its own sign-in sessions between runs; if a page needs a login or password, ask the user to type it in the window themselves. "+
-			"Private-network addresses open only when the operator allowed that exact host. "+pageNotice,
+			"A private-network (intranet) address is opened only after the user has allowed that exact host: the first browser_open to it is held for their approval and an approved host is remembered, so just call browser_open with the address you were given. "+pageNotice,
 		func(ctx context.Context, in openInput) (PageResult, error) {
 			o, err := c.Open(ctx, in.URL)
 			if err != nil {

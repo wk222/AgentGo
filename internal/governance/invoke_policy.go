@@ -98,9 +98,9 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 		return "", fmt.Errorf("governance: approval queue unavailable")
 	}
 	// The user already said "allow this" for the rest of the conversation.
-	// CRITICAL calls and calls that open folders outside the workspace always
-	// ask again.
-	if !wasInterrupted && risk != RiskCritical && len(pipeDecision.GrantDirs) == 0 &&
+	// CRITICAL calls, calls that open folders outside the workspace and calls that
+	// need a private-network host allowed always ask again.
+	if !wasInterrupted && risk != RiskCritical && len(pipeDecision.GrantDirs) == 0 && len(pipeDecision.GrantHosts) == 0 &&
 		IsRemembered(SessionIDFromContext(ctx), toolName, argumentsInJSON) {
 		out, err := m.execute(ctx, toolName, argumentsInJSON, risk, endpoint, "", payloadHash, false)
 		resStr := "success"
@@ -203,6 +203,7 @@ func (m *GovernanceMiddleware) execute(ctx context.Context, name, args string, r
 		entered = true
 		if grant {
 			GrantOutsideDirs(m.policy.WorkspaceRoot, args)
+			GrantApprovedHosts(name, args)
 		}
 		return endpoint(ctx, args)
 	}, func(ctx context.Context, _ string) error {

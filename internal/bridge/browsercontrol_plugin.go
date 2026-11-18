@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"context"
+	"errors"
 	"log"
 	"path/filepath"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"agentgo/internal/browsercontrol"
 	"agentgo/internal/config"
 	"agentgo/internal/governance"
+	"agentgo/internal/hostgrant"
 	"agentgo/internal/plugin"
 	"agentgo/internal/tools"
 )
@@ -40,14 +42,14 @@ func (s *AppService) browserEnv() browserEnv {
 //
 //	AGENTGO_BROWSER_CONTROL=0           disable the plugin
 //	AGENTGO_BROWSER_PATH=<exe>          Chrome/Edge to use instead of the installed one
-//	AGENTGO_BROWSER_PRIVATE_HOSTS=a,b   intranet hosts the browser may open (exact names or IPs)
+//	AGENTGO_BROWSER_PRIVATE_HOSTS=a,b   intranet hosts always allowed (exact names or IPs); any other private host is
+//	                                    asked about on first use and remembered (package hostgrant)
 //	AGENTGO_BROWSER_HEADLESS=1          no visible window
 func browsercontrolPlugin(env browserEnv) (plugin.Plugin, bool) {
 	if env.DataDir == "" || !config.BrowserControl.On() {
 		return plugin.Plugin{}, false
 	}
-	exe, found := browsercontrol.FindBrowser(config.BrowserPath.Get())
-	if !found {
+	if _, found := browsercontrol.FindBrowser(config.BrowserPath.Get()); !found {
 		log.Printf("[browsercontrol] no Chrome or Edge found; browser tools are not offered")
 		return plugin.Plugin{}, false
 	}
@@ -59,13 +61,29 @@ func browsercontrolPlugin(env browserEnv) (plugin.Plugin, bool) {
 			if err != nil {
 				return err
 			}
+			// Looked up again on every start, not once at registration: saving a new browser path in settings reloads
+			// this plugin (browser_settings.go) and the reload must see it.
+			exe, found := browsercontrol.FindBrowser(config.BrowserPath.Get())
+			if !found {
+				return errors.New("no Chrome or Edge was found at the configured path")
+			}
+			// Hosts come from two places: the operator's AGENTGO_BROWSER_PRIVATE_HOSTS, fixed for the process, and the
+			// ones the person allowed (hostgrant), which change while the app runs.
+			policy := &browsercontrol.Policy{
+				PrivateHosts: browsercontrol.ParsePrivateHosts(config.BrowserPrivateHosts.Get()),
+				Granted:      hostgrant.Default.Allowed,
+			}
 			ctrl := browsercontrol.New(browsercontrol.Config{
 				BrowserPath: exe,
 				ProfileDir:  filepath.Join(env.DataDir, "browser", "profile"),
 				ShotDir:     filepath.Join(env.DataDir, "browser", "screenshots"),
 				Headless:    config.BrowserHeadless.On(),
-				Policy:      &browsercontrol.Policy{PrivateHosts: browsercontrol.ParsePrivateHosts(config.BrowserPrivateHosts.Get())},
+				Policy:      policy,
 			})
+			// Governance asks the person before the first visit to a private host (HostPolicyStage); it needs this
+			// to know which addresses that applies to.
+			hostgrant.Default.SetClassifier(policy.NeedsGrant)
+			c.Effect("host classifier", func() { hostgrant.Default.SetClassifier(nil) })
 			c.Effect("close browser", func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 				defer cancel()

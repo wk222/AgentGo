@@ -403,6 +403,27 @@ export interface GovernanceAuditEntry {
 /** Go: bridge.ListGovernanceAudit。entries 新的在前；truncated 为真表示更早的记录因条数上限没有返回。 */
 export type GovernanceAuditReply = Reply<{ entries?: GovernanceAuditEntry[]; truncated?: boolean }>
 
+/** Go: bridge.GetBrowserSettings / SetBrowserSettings。浏览器工具用哪个浏览器、允许打开哪些内网主机。 */
+export type BrowserSettingsReply = Reply<{
+  /** 已保存的浏览器程序路径；空表示自动找 Chrome / Edge。 */
+  path?: string
+  /** 允许打开的内网主机，规范化后逗号分隔。 */
+  private_hosts?: string
+  /** 管理员用环境变量固定放行的主机（只读）。 */
+  fixed_hosts?: string
+  /** 自动检测到的浏览器（路径为空时用它）。 */
+  detected?: { path: string; found: boolean }
+  /** 现在实际会用的浏览器：填了路径用路径，否则用自动检测的。 */
+  effective?: { path: string; found: boolean }
+  enabled?: boolean
+  /** 浏览器工具是否已经在运行。 */
+  ready?: boolean
+  state?: string
+  detail?: string
+  /** 保存失败时，是哪一项有问题：path 或 private_hosts。 */
+  field?: 'path' | 'private_hosts'
+}>
+
 export interface ConfigEntry {
   name: string
   kind: string
