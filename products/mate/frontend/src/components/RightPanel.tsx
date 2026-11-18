@@ -10,11 +10,12 @@ import { panelTabs, useMate, type PanelTab } from '../state/useMate'
 import { useChatContext } from '@agentgo/features/chat/chatContext'
 import { useOutputs } from '../state/useOutputs'
 import ArtifactsTab from './ArtifactsTab'
+import BrowserTab from './BrowserTab'
 import OverviewTab from './OverviewTab'
 import PreviewPane from './PreviewPane'
 import ProgressTab from './ProgressTab'
 
-const LABELS: Record<PanelTab, string> = { artifacts: '产物', progress: '进度', overview: '概览' }
+const LABELS: Record<PanelTab, string> = { artifacts: '产物', progress: '进度', browser: '浏览器', overview: '概览' }
 /** The sidebar's width (tokens.css --sb-width) and the window width below which it floats over the page instead (shell.css). */
 const SIDEBAR = 264
 const NARROW = 860
@@ -46,6 +47,10 @@ export default defineComponent({
     })
 
     const sidebarWidth = () => (mate.ui.sidebarOpen && viewport.value > NARROW ? SIDEBAR : 0)
+    // A page is drawn small in a narrow column, so on the browser tab the column starts as wide as it goes; dragging its
+    // edge sets another width, and going back to the usual one (double-click, Enter) means the widest again.
+    const columnWide = () => mate.ui.previewWide || (mate.ui.panelTab === 'browser' && mate.ui.previewWidth <= 0)
+    const columnWidth = () => previewWidth(mate.ui.previewWidth, columnWide(), viewport.value, sidebarWidth())
 
     // Dragging the left edge sets the width; double-click puts it back to the usual one.
     const resizing = ref(false)
@@ -54,7 +59,7 @@ export default defineComponent({
       const handle = e.currentTarget as HTMLElement
       const bounds = previewBounds(viewport.value, sidebarWidth())
       const startX = e.clientX
-      const startW = previewWidth(ui.previewWidth, ui.previewWide, viewport.value, sidebarWidth())
+      const startW = columnWidth()
       handle.setPointerCapture(e.pointerId)
       resizing.value = true
       const move = (ev: PointerEvent) => {
@@ -87,7 +92,7 @@ export default defineComponent({
         return
       }
       const bounds = previewBounds(viewport.value, sidebarWidth())
-      const now = previewWidth(ui.previewWidth, ui.previewWide, viewport.value, sidebarWidth())
+      const now = columnWidth()
       const step = e.shiftKey ? 96 : 24
       const next = e.key === 'ArrowLeft' ? now + step : e.key === 'ArrowRight' ? now - step : e.key === 'Home' ? bounds.max : e.key === 'End' ? bounds.min : null
       if (next === null) return
@@ -99,15 +104,18 @@ export default defineComponent({
     return () => {
       const { ui } = mate
       const previewing = ui.preview !== null && ui.panelTab === 'artifacts'
-      const width = previewWidth(ui.previewWidth, ui.previewWide, viewport.value, sidebarWidth())
+      // A web page needs room as much as a preview does: the column widens (and can be dragged) on that tab too.
+      const onBrowser = ui.panelTab === 'browser'
+      const wide = previewing || onBrowser
+      const width = columnWidth()
       const bounds = previewBounds(viewport.value, sidebarWidth())
       return (
         <aside
-          class={['mt-panel', previewing && 'previewing', resizing.value && 'resizing']}
-          style={previewing ? { width: `${width}px` } : undefined}
+          class={['mt-panel', wide && 'previewing', resizing.value && 'resizing']}
+          style={wide ? { width: `${width}px` } : undefined}
           aria-label="任务详情"
         >
-          {previewing && (
+          {wide && (
             <div
               class="mt-resizer"
               role="separator"
@@ -116,7 +124,7 @@ export default defineComponent({
               aria-valuemin={bounds.min}
               aria-valuemax={bounds.max}
               aria-valuenow={width}
-              aria-label="调整预览宽度"
+              aria-label="调整面板宽度"
               title="拖动调整宽度，双击还原"
               onPointerdown={startDrag}
               onDblclick={resetWidth}
@@ -146,6 +154,7 @@ export default defineComponent({
           <div class={['mt-panel-body', previewing && 'flush']} role="tabpanel">
             {ui.panelTab === 'artifacts' && (ui.preview ? <PreviewPane record={ui.preview} /> : <ArtifactsTab outputs={outputs} />)}
             {ui.panelTab === 'progress' && <ProgressTab />}
+            {ui.panelTab === 'browser' && <BrowserTab />}
             {ui.panelTab === 'overview' && <OverviewTab />}
           </div>
         </aside>

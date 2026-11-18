@@ -2,6 +2,7 @@ package browsercontrol
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -166,6 +167,98 @@ func TestOpenReadsThePageLikeAPersonWould(t *testing.T) {
 	} {
 		if !strings.Contains(out.Snapshot, want) {
 			t.Errorf("snapshot lacks %q:\n%s", want, out.Snapshot)
+		}
+	}
+}
+
+// The person watching gets a picture of the page without the agent being involved, and watching never starts a browser.
+func TestFrameShowsTheOpenPageAndNeverStartsABrowser(t *testing.T) {
+	c := newTestController(t)
+	srv, _ := demoServer(t)
+	ctx := opCtx(t)
+
+	if f, err := c.Frame(ctx); err != nil || f.Running || len(f.JPEG) != 0 {
+		t.Fatalf("nothing is open, yet: %+v %v", f, err)
+	}
+	if c.running() {
+		t.Fatal("looking started a browser")
+	}
+	if _, err := c.Open(ctx, srv.URL+"/"); err != nil {
+		t.Fatal(err)
+	}
+	f, err := c.Frame(ctx)
+	if err != nil || !f.Running {
+		t.Fatalf("%+v %v", f, err)
+	}
+	if len(f.JPEG) < 3 || f.JPEG[0] != 0xFF || f.JPEG[1] != 0xD8 {
+		t.Fatalf("not a JPEG (%d bytes)", len(f.JPEG))
+	}
+	if f.Title != "Demo 页面" || !strings.HasPrefix(f.URL, srv.URL) {
+		t.Errorf("%+v", f)
+	}
+	if err := c.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if f, _ := c.Frame(ctx); f.Running {
+		t.Error("a closed browser still shows as running")
+	}
+}
+
+// The person works in the picture: a click puts the cursor in a field, typed text lands in it, a key acts on it, and
+// a click on a button runs the page's own code.
+func TestThePersonCanClickAndTypeOnThePicture(t *testing.T) {
+	c := newTestController(t)
+	srv, _ := demoServer(t)
+	ctx := opCtx(t)
+	if err := c.Interact(ctx, Input{Kind: "click", X: .5, Y: .5}); err == nil {
+		t.Fatal("input with no page open succeeded")
+	}
+	if _, err := c.Open(ctx, srv.URL+"/"); err != nil {
+		t.Fatal(err)
+	}
+	c.mu.Lock()
+	tb := c.active
+	c.mu.Unlock()
+	centre := func(id string) (x, y float64) {
+		raw, err := c.evalString(ctx, tb, `(() => { const r = document.getElementById('`+id+`').getBoundingClientRect(); return JSON.stringify({x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight}) })()`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var p struct{ X, Y float64 }
+		if err := json.Unmarshal([]byte(raw), &p); err != nil {
+			t.Fatal(err)
+		}
+		return p.X, p.Y
+	}
+	value := func() string {
+		v, err := c.evalString(ctx, tb, `document.getElementById('user').value`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	x, y := centre("user")
+	for _, in := range []Input{{Kind: "click", X: x, Y: y}, {Kind: "text", Text: "张三 ab"}, {Kind: "key", Text: "Backspace"}} {
+		if err := c.Interact(ctx, in); err != nil {
+			t.Fatalf("%+v: %v", in, err)
+		}
+	}
+	if got := value(); got != "张三 a" {
+		t.Fatalf("the field holds %q", got)
+	}
+	gx, gy := centre("greet")
+	if err := c.Interact(ctx, Input{Kind: "click", X: gx, Y: gy}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := c.evalString(ctx, tb, `document.getElementById('out').textContent`); err != nil || out != "Hello 张三 a" {
+		t.Fatalf("the button was not pressed: %q %v", out, err)
+	}
+	if err := c.Interact(ctx, Input{Kind: "wheel", X: .5, Y: .5, DeltaY: 400}); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []Input{{Kind: "nope"}, {Kind: "text"}, {Kind: "key", Text: "NoSuchKey"}} {
+		if err := c.Interact(ctx, bad); err == nil {
+			t.Errorf("%+v was accepted", bad)
 		}
 	}
 }

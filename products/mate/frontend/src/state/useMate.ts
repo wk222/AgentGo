@@ -6,7 +6,7 @@ import { isSectionId, type SectionId } from '../models/settingsModel'
 import { featureOn, product } from '../product'
 
 export type Theme = 'light' | 'dark'
-export type PanelTab = 'artifacts' | 'progress' | 'overview'
+export type PanelTab = 'artifacts' | 'progress' | 'browser' | 'overview'
 /** What fills the middle column. Settings is not a page: it opens over whichever page is showing. */
 export type Page = 'main' | 'schedule' | 'experts' | 'connectors'
 
@@ -25,7 +25,7 @@ function readSaved(): Saved {
 }
 
 /** The right-panel tabs this product turns on (product.json "features"). */
-export const panelTabs: PanelTab[] = (['artifacts', 'progress', 'overview'] as const).filter(t => featureOn(t))
+export const panelTabs: PanelTab[] = (['artifacts', 'progress', 'browser', 'overview'] as const).filter(t => featureOn(t))
 
 const saved = readSaved()
 

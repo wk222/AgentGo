@@ -63,3 +63,19 @@
 .mt-kv-value { color: var(--text-strong); font-weight: 500; }
 .mt-kv-sub { overflow: hidden; color: var(--text-dim); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .mt-overview-actions { display: flex; gap: 8px; margin-top: 10px; }
+
+/* browser: the page the agent is working on */
+.mt-browser { display: flex; flex-direction: column; gap: 8px; }
+.mt-browser-bar { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--text-strong); font-size: 13px; font-weight: 600; }
+.mt-browser-bar svg { flex: none; color: var(--text-dim); }
+.mt-browser-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-browser-url { overflow: hidden; color: var(--text-dim); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.mt-browser-stage { position: relative; }
+.mt-browser-shot { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 10px; background: #fff; cursor: pointer; user-select: none; }
+.mt-browser-shot:hover { border-color: var(--border-strong); }
+.mt-browser-stage:focus-within .mt-browser-shot { border-color: var(--mt-primary); box-shadow: 0 0 0 3px var(--focus-ring); }
+/* receives the keyboard after a click on the picture; invisible, but a real text box so input methods work */
+.mt-browser-sink { position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; pointer-events: none; }
+.mt-browser-wait { display: grid; place-items: center; min-height: 160px; border: 1px dashed var(--border); border-radius: 10px; color: var(--text-dim); font-size: 12.5px; }
+.mt-browser-warn { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--warn, var(--text-dim)); font-size: 12.5px; }
+.mt-browser-note { margin: 6px 0 0; color: var(--text-dim); font-size: 12px; line-height: 1.6; }

@@ -11,7 +11,8 @@ import { sessionIdOf, sessionTitle, type Message } from '@agentgo/stores/useChat
 import { product } from '../product'
 import { collectArtifacts } from '../models/artifactsModel'
 import { failureOf, unansweredRow } from '../models/errorModel'
-import { pendingInteraction, planLine } from '../models/progressModel'
+import { browserStepCount } from '../models/browserPanel'
+import { buildSteps, pendingInteraction, planLine } from '../models/progressModel'
 import { planOf } from '../models/planModel'
 import { visibleMessages } from '../models/transcript'
 import { useMateChat, useTaskActions } from '../state/mateChat'
@@ -119,6 +120,17 @@ export default defineComponent({
       if (id !== seenId) { seenId = id; seenCount = n; return }
       if (seenCount === 0 && n > 0 && panelTabs.includes('artifacts')) mate.showPanel('artifacts')
       seenCount = n
+    })
+
+    // The first browser step of a running task opens the panel on "浏览器", so the person sees the page being worked on.
+    // Only while the agent is working: reopening an old task that used the browser must not pop the panel open.
+    const browserCount = computed(() => browserStepCount(buildSteps(messages.value)))
+    let seenBrowser = browserCount.value
+    let seenBrowserId = ctx.sessionId
+    watch([() => ctx.sessionId, browserCount] as const, ([id, n]) => {
+      if (id !== seenBrowserId) { seenBrowserId = id; seenBrowser = n; return }
+      if (seenBrowser === 0 && n > 0 && ctx.sending && panelTabs.includes('browser')) mate.showPanel('browser')
+      seenBrowser = n
     })
 
     // "存为技能" asks the agent, in this same task, to turn what was just done into a skill. The agent has the whole

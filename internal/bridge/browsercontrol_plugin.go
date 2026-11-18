@@ -77,13 +77,17 @@ func browsercontrolPlugin(env browserEnv) (plugin.Plugin, bool) {
 				BrowserPath: exe,
 				ProfileDir:  filepath.Join(env.DataDir, "browser", "profile"),
 				ShotDir:     filepath.Join(env.DataDir, "browser", "screenshots"),
-				Headless:    config.BrowserHeadless.On(),
-				Policy:      policy,
+				// Shown in the task page's tab by default, so the browser needs no window of its own.
+				Headless: config.BrowserHeadless.On() || browserWindow() == browserInPanel,
+				Policy:   policy,
 			})
 			// Governance asks the person before the first visit to a private host (HostPolicyStage); it needs this
 			// to know which addresses that applies to.
 			hostgrant.Default.SetClassifier(policy.NeedsGrant)
 			c.Effect("host classifier", func() { hostgrant.Default.SetClassifier(nil) })
+			// The task page's "浏览器" tab looks at this browser (GetBrowserFrame).
+			setLiveBrowser(ctrl)
+			c.Effect("live browser", func() { clearLiveBrowser(ctrl) })
 			c.Effect("close browser", func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 				defer cancel()
