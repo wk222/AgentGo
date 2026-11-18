@@ -11,12 +11,12 @@ import (
 
 // officeSkills follow the office switch; the router comes first and names the rest.
 var officeSkills = []string{
-	"office", "office-dashboard", "office-docx", "office-financial-model", "office-paper",
+	"office", "office-dashboard", "office-docx", "office-financial-model", "office-minutes", "office-paper",
 	"office-pitch-deck", "office-pptx", "office-report", "office-xlsx",
 }
 
 // otherBuiltins are the built-in skills that do not belong to the office group.
-var otherBuiltins = []string{"agentgo-doctor", "document-qa", "mcp-connect", "skill-writer"}
+var otherBuiltins = []string{"agentgo-doctor", "document-qa", "mcp-connect", "resume-tailor", "skill-writer", "webpage-builder", "writing-email", "writing-plain"}
 
 func allBuiltins() []string {
 	return append(append([]string{}, officeSkills...), otherBuiltins...)
@@ -70,9 +70,10 @@ func TestBuiltinSkillsComeWithTheProgram(t *testing.T) {
 func TestDetailedOfficeSkillsPointToTheirScenarioSkills(t *testing.T) {
 	got := byID(NewLoader(t.TempDir()).Reload())
 	for from, to := range map[string][]string{
-		"office-docx": {"office-paper"},
-		"office-pptx": {"office-pitch-deck"},
-		"office-xlsx": {"office-dashboard", "office-financial-model"},
+		"office-docx":   {"office-paper"},
+		"office-pptx":   {"office-pitch-deck"},
+		"office-xlsx":   {"office-dashboard", "office-financial-model"},
+		"office-report": {"office-minutes"},
 	} {
 		for _, name := range to {
 			if !strings.Contains(got["skill:"+from].Content, "skill:"+name) {
