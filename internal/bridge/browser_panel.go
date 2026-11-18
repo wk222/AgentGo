@@ -5,10 +5,13 @@ import (
 	"crypto/sha1"
 	"encoding/base64"
 	"encoding/hex"
+	"net"
+	"strings"
 	"sync"
 	"time"
 
 	"agentgo/internal/browsercontrol"
+	"agentgo/internal/hostgrant"
 )
 
 // The browser the agent is driving, for the panel that lets the person watch it. Set by the plugin while it runs.
@@ -48,6 +51,61 @@ func (s *AppService) SendBrowserInput(kind string, x, y, deltaY float64, text st
 		return map[string]any{"success": false, "error": err.Error()}
 	}
 	return map[string]any{"success": true}
+}
+
+// OpenBrowserPage opens an address the person typed in the "浏览器" tab, so they can open a page themselves and then
+// ask the agent about it (the agent works on the page that is open). Typing the address is their own consent: a
+// private-network host is remembered like one they approved on the agent's request. Anything else the policy
+// refuses (file:, embedded credentials, an unresolvable name) stays refused and the reason is returned.
+func (s *AppService) OpenBrowserPage(address string) map[string]any {
+	liveBrowser.Lock()
+	c := liveBrowser.c
+	liveBrowser.Unlock()
+	if c == nil {
+		return map[string]any{"success": false, "error": "没有可用的浏览器"}
+	}
+	candidates := addressCandidates(address)
+	if len(candidates) == 0 {
+		return map[string]any{"success": false, "error": "请输入网址"}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	var lastErr error
+	for _, raw := range candidates {
+		if host, needs := hostgrant.Default.NeedsGrant(ctx, raw); needs {
+			hostgrant.Default.Grant(host)
+		}
+		out, err := c.Open(ctx, raw)
+		if err == nil {
+			return map[string]any{"success": true, "url": out.URL, "title": out.Title}
+		}
+		lastErr = err
+	}
+	return map[string]any{"success": false, "error": lastErr.Error()}
+}
+
+// addressCandidates turns what the person typed into the addresses to try, in order. With a scheme it is used as it
+// is. Without one, an IP address, a host with a port or a single-word name is most likely on the company network and
+// tries http first; a name with dots tries https first. The first one that loads wins.
+func addressCandidates(typed string) []string {
+	t := strings.TrimSpace(typed)
+	if t == "" || strings.ContainsAny(t, " \t\r\n") {
+		return nil
+	}
+	if strings.Contains(t, "://") {
+		return []string{t}
+	}
+	hostPart := t
+	if i := strings.IndexAny(hostPart, "/?#"); i >= 0 {
+		hostPart = hostPart[:i]
+	}
+	_, _, hasPort := strings.Cut(hostPart, ":")
+	name := strings.TrimSuffix(strings.ToLower(hostPart), ".")
+	plain := hasPort || !strings.Contains(name, ".") || net.ParseIP(name) != nil
+	if plain {
+		return []string{"http://" + t, "https://" + t}
+	}
+	return []string{"https://" + t, "http://" + t}
 }
 
 // GetBrowserFrame returns a picture of the page the agent has open, for the task page's "浏览器" tab. The tab asks

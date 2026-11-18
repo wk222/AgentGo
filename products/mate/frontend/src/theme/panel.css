@@ -69,7 +69,11 @@
 .mt-browser-bar { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--text-strong); font-size: 13px; font-weight: 600; }
 .mt-browser-bar svg { flex: none; color: var(--text-dim); }
 .mt-browser-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mt-browser-url { overflow: hidden; color: var(--text-dim); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.mt-browser-address { display: flex; gap: 6px; }
+.mt-browser-input { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--text-strong); font-size: 12.5px; }
+.mt-browser-input:focus { outline: none; border-color: var(--mt-primary); box-shadow: 0 0 0 3px var(--focus-ring); }
+.mt-browser-go { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border: 0; border-radius: 8px; background: var(--mt-primary); color: #fff; cursor: pointer; }
+.mt-browser-go:disabled { opacity: .4; cursor: default; }
 .mt-browser-stage { position: relative; }
 .mt-browser-shot { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 10px; background: #fff; cursor: pointer; user-select: none; }
 .mt-browser-shot:hover { border-color: var(--border-strong); }
