@@ -411,6 +411,8 @@ export type BrowserSettingsReply = Reply<{
   private_hosts?: string
   /** 管理员用环境变量固定放行的主机（只读）。 */
   fixed_hosts?: string
+  /** 网页显示在哪：panel = 任务页右栏的“浏览器”页签（浏览器没有自己的窗口）；window = 浏览器自己的窗口。 */
+  window?: 'panel' | 'window'
   /** 自动检测到的浏览器（路径为空时用它）。 */
   detected?: { path: string; found: boolean }
   /** 现在实际会用的浏览器：填了路径用路径，否则用自动检测的。 */
@@ -422,6 +424,21 @@ export type BrowserSettingsReply = Reply<{
   detail?: string
   /** 保存失败时，是哪一项有问题：path 或 private_hosts。 */
   field?: 'path' | 'private_hosts'
+}>
+
+/** Go: bridge.GetBrowserFrame。任务页“浏览器”页签用它看 AI 正在操作的网页；页面没变时不带 image。 */
+export type BrowserFrameReply = Reply<{
+  /** 这个版本是否带浏览器工具。 */
+  available?: boolean
+  /** 浏览器现在是否开着。 */
+  running?: boolean
+  url?: string
+  title?: string
+  /** 画面的标识；下次请求带上它，页面没变就不再传图。 */
+  key?: string
+  unchanged?: boolean
+  /** data:image/jpeg;base64,… */
+  image?: string
 }>
 
 export interface ConfigEntry {

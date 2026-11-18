@@ -25,11 +25,11 @@ let mockControlMode: 'strict' | 'balanced' | 'open' = 'balanced'
 const mockRollbackBusy = () => (previewRuns.size ? `${previewRuns.size} run(s) in progress; stop them first` : '')
 
 // 预览模式下浏览器设置的内存副本：没填路径时"自动检测到 Edge"，保存后立即读得回来。
-const browserMock = { path: '', hosts: 'oa.example.corp' }
+const browserMock = { path: '', hosts: 'oa.example.corp', window: 'panel' }
 const mockBrowserSettings = () => {
   const detected = { path: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', found: true }
   const effective = browserMock.path ? { path: browserMock.path, found: true } : detected
-  return { success: true, path: browserMock.path, private_hosts: browserMock.hosts, detected, effective, enabled: true, ready: true, state: 'running', detail: '' }
+  return { success: true, path: browserMock.path, private_hosts: browserMock.hosts, window: browserMock.window, detected, effective, enabled: true, ready: true, state: 'running', detail: '' }
 }
 
 export async function mockCall(method: string, ...params: any[]): Promise<any> {
@@ -781,6 +781,15 @@ export async function mockCall(method: string, ...params: any[]): Promise<any> {
         { id: 'preview', channel: 'Vite Preview', kind: 'browser', state: 'active' },
       ]
 
+    case 'SendBrowserInput':
+      return { success: false, error: '预览里没有真浏览器' }
+    case 'SetBrowserWindow': {
+      browserMock.window = params[0] === 'window' ? 'window' : 'panel'
+      return mockBrowserSettings()
+    }
+    case 'GetBrowserFrame':
+      // 预览里没有真浏览器：报告"没开"，页签显示空状态。
+      return { success: true, available: true, running: false }
     case 'GetBrowserSettings':
       return mockBrowserSettings()
     case 'SetBrowserSettings': {

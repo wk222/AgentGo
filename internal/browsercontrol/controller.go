@@ -1029,6 +1029,143 @@ func (c *Controller) Screenshot(ctx context.Context) (string, *Outcome, error) {
 	return path, out, err
 }
 
+// Frame is a picture of the page in front, for the person watching the agent work.
+type Frame struct {
+	Running bool // a browser is open; false means nothing to show
+	URL     string
+	Title   string
+	JPEG    []byte // empty while the page is not ready or too busy to draw
+}
+
+// Input is something the person did on the picture of the page: a click or wheel turn at a spot (X and Y are
+// fractions of the picture, 0..1, so the picture may be shown at any size), typed text, or a key.
+type Input struct {
+	Kind   string // click, dblclick, wheel, text, key
+	X, Y   float64
+	DeltaY float64 // wheel: pixels, positive scrolls down
+	Text   string  // text: what was typed or pasted; key: "Enter", "Backspace", "Control+A" ...
+}
+
+const maxInputText = 4000
+
+// Interact passes the person's input to the active page. Like Frame it does not take the operation lock: the person
+// is the one in charge of their own window, and waiting behind a long agent step would make typing feel broken.
+// The address policy still holds, because it works on every request the page makes.
+func (c *Controller) Interact(ctx context.Context, in Input) error {
+	if !c.running() {
+		return errors.New("no page is open")
+	}
+	c.mu.Lock()
+	t, conn := c.active, c.conn
+	c.mu.Unlock()
+	if t == nil || conn == nil {
+		return errors.New("no page is open")
+	}
+	select {
+	case <-t.ready:
+	default:
+		return errors.New("the page is not ready yet")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	t.touch()
+	point := func() (float64, float64, error) {
+		raw, err := c.evalString(ctx, t, viewportScript)
+		if err != nil {
+			return 0, 0, err
+		}
+		var vp struct{ W, H float64 }
+		if json.Unmarshal([]byte(raw), &vp) != nil || vp.W <= 0 || vp.H <= 0 {
+			return 0, 0, errors.New("could not read the page size")
+		}
+		clamp := func(v float64) float64 { return min(max(v, 0), 1) }
+		return clamp(in.X) * vp.W, clamp(in.Y) * vp.H, nil
+	}
+	mouse := func(x, y float64, clicks int) error {
+		for _, ev := range []map[string]any{
+			{"type": "mouseMoved", "x": x, "y": y},
+			{"type": "mousePressed", "x": x, "y": y, "button": "left", "buttons": 1, "clickCount": clicks},
+			{"type": "mouseReleased", "x": x, "y": y, "button": "left", "buttons": 0, "clickCount": clicks},
+		} {
+			if err := conn.call(ctx, t.session, "Input.dispatchMouseEvent", ev, nil); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	var err error
+	switch in.Kind {
+	case "click", "dblclick":
+		var x, y float64
+		if x, y, err = point(); err == nil {
+			if err = mouse(x, y, 1); err == nil && in.Kind == "dblclick" {
+				err = mouse(x, y, 2)
+			}
+		}
+	case "wheel":
+		var x, y float64
+		if x, y, err = point(); err == nil {
+			err = conn.call(ctx, t.session, "Input.dispatchMouseEvent", map[string]any{"type": "mouseWheel", "x": x, "y": y, "deltaX": 0, "deltaY": min(max(in.DeltaY, -2000), 2000)}, nil)
+		}
+	case "text":
+		if in.Text == "" || len([]rune(in.Text)) > maxInputText {
+			return errors.New("no text, or too much of it")
+		}
+		err = conn.call(ctx, t.session, "Input.insertText", map[string]any{"text": in.Text}, nil)
+	case "key":
+		err = c.sendKey(ctx, t, in.Text)
+	default:
+		return fmt.Errorf("unknown input %q", in.Kind)
+	}
+	if err != nil && errors.Is(err, errConnClosed) {
+		c.reset()
+		return errors.New("the browser window was closed")
+	}
+	return err
+}
+
+// Frame takes a small picture of the active page. It only looks: it never starts a browser, never takes the
+// operation lock (so watching never makes the agent wait, nor the other way round) and a page that is busy simply
+// gives no picture this time.
+func (c *Controller) Frame(ctx context.Context) (Frame, error) {
+	if !c.running() {
+		return Frame{}, nil
+	}
+	c.mu.Lock()
+	t, conn := c.active, c.conn
+	c.mu.Unlock()
+	f := Frame{Running: true}
+	if t == nil || conn == nil {
+		return f, nil
+	}
+	select {
+	case <-t.ready:
+	default:
+		return f, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var res struct {
+		Data string `json:"data"`
+	}
+	if err := conn.call(ctx, t.session, "Page.captureScreenshot", map[string]any{"format": "jpeg", "quality": 75}, &res); err != nil {
+		if errors.Is(err, errConnClosed) {
+			return Frame{}, nil
+		}
+		return f, nil
+	}
+	if jpg, err := base64.StdEncoding.DecodeString(res.Data); err == nil {
+		f.JPEG = jpg
+	}
+	if raw, err := c.evalString(ctx, t, pageInfoScript); err == nil {
+		var pi struct{ URL, Title string }
+		if json.Unmarshal([]byte(raw), &pi) == nil {
+			f.URL, f.Title = pi.URL, pi.Title
+		}
+	}
+	return f, nil
+}
+
 func pruneShots(dir string, keep int) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {

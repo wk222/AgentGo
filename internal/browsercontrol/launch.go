@@ -80,7 +80,7 @@ func launchArgs(profile string, headless bool, extra []string) []string {
 		"--disable-features=Translate,OptimizationHints,MediaRouter",
 	}
 	if headless {
-		args = append(args, "--headless", "--hide-scrollbars", "--mute-audio", "--window-size=1366,900")
+		args = append(args, "--headless", "--hide-scrollbars", "--mute-audio", "--window-size=1024,720")
 	}
 	args = append(args, extra...)
 	return append(args, "about:blank")

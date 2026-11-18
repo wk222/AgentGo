@@ -27,12 +27,40 @@ import (
 type BrowserSettings struct {
 	Path         string `json:"path"`
 	PrivateHosts string `json:"private_hosts"` // normalised, comma separated
+	// Window is where the person sees the page: "panel" (or empty) shows it in the task page's "浏览器" tab and the
+	// browser runs without a window of its own; "window" opens the browser as a window of its own.
+	Window string `json:"window,omitempty"`
 }
 
-const browserSettingsFile = "browser-settings.json"
+const (
+	browserSettingsFile = "browser-settings.json"
+	browserInPanel      = "panel"
+	browserInWindow     = "window"
+)
+
+// browserWindowMode is the saved choice, read by the plugin each time it starts.
+var browserWindowMode struct {
+	sync.Mutex
+	mode string
+}
+
+func browserWindow() string {
+	browserWindowMode.Lock()
+	defer browserWindowMode.Unlock()
+	if browserWindowMode.mode == browserInWindow {
+		return browserInWindow
+	}
+	return browserInPanel
+}
+
+func setBrowserWindow(mode string) {
+	browserWindowMode.Lock()
+	browserWindowMode.mode = mode
+	browserWindowMode.Unlock()
+}
 
 func currentBrowserSettings() BrowserSettings {
-	return BrowserSettings{Path: config.BrowserPath.Get(), PrivateHosts: strings.Join(hostgrant.Default.List(), ",")}
+	return BrowserSettings{Path: config.BrowserPath.Get(), PrivateHosts: strings.Join(hostgrant.Default.List(), ","), Window: browserWindow()}
 }
 
 var hostName = regexp.MustCompile(`^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$`)
@@ -142,6 +170,7 @@ func loadBrowserSettings(dataDir string) error {
 		config.BrowserPath.SetDefault(c.Path)
 	}
 	hostgrant.Default.Replace(splitHosts(c.PrivateHosts))
+	setBrowserWindow(c.Window)
 	return nil
 }
 
@@ -208,6 +237,7 @@ func (s *AppService) GetBrowserSettings() map[string]any {
 		"private_hosts": cur.PrivateHosts,
 		// Hosts the operator fixed through the environment: always allowed, shown but not editable here.
 		"fixed_hosts": config.BrowserPrivateHosts.Get(),
+		"window":      browserWindow(),
 		"detected":    map[string]any{"path": detected, "found": detectedOK},
 		"effective":   map[string]any{"path": effective, "found": effectiveOK},
 		"enabled":     config.BrowserControl.On(),
@@ -231,7 +261,9 @@ func (s *AppService) SetBrowserSettings(path, privateHosts string) map[string]an
 		return map[string]any{"success": false, "error": "runtime unavailable"}
 	}
 	browserFileMu.Lock()
-	err = saveBrowserSettings(s.rt.dataDir, BrowserSettings{Path: p, PrivateHosts: hosts})
+	saved, _ := readBrowserSettings(s.rt.dataDir) // keeps the other saved choices (where the page is shown)
+	saved.Path, saved.PrivateHosts = p, hosts
+	err = saveBrowserSettings(s.rt.dataDir, saved)
 	browserFileMu.Unlock()
 	if err != nil {
 		return map[string]any{"success": false, "error": err.Error()}
@@ -243,5 +275,31 @@ func (s *AppService) SetBrowserSettings(path, privateHosts string) map[string]an
 		config.BrowserPath.Set(p)
 		s.reapplyBrowserTools()
 	}
+	return s.GetBrowserSettings()
+}
+
+// SetBrowserWindow chooses where the page is shown: "panel" (in the task page, no window of its own) or "window"
+// (the browser opens as its own window). The browser is started again so the choice applies at once; the sign-in
+// sessions are kept in the profile.
+func (s *AppService) SetBrowserWindow(mode string) map[string]any {
+	if mode != browserInPanel && mode != browserInWindow {
+		return map[string]any{"success": false, "error": "mode must be panel or window"}
+	}
+	if s == nil || s.rt == nil {
+		return map[string]any{"success": false, "error": "runtime unavailable"}
+	}
+	if mode == browserWindow() {
+		return s.GetBrowserSettings()
+	}
+	browserFileMu.Lock()
+	saved, _ := readBrowserSettings(s.rt.dataDir)
+	saved.Window = mode
+	err := saveBrowserSettings(s.rt.dataDir, saved)
+	browserFileMu.Unlock()
+	if err != nil {
+		return map[string]any{"success": false, "error": err.Error()}
+	}
+	setBrowserWindow(mode)
+	s.reapplyBrowserTools()
 	return s.GetBrowserSettings()
 }

@@ -129,3 +129,37 @@ func TestSetBrowserSettingsRefusesBadInputWithoutSaving(t *testing.T) {
 		t.Fatal("a rejected save still wrote the file")
 	}
 }
+
+// Where the page is shown is saved with the other browser choices, survives saving the path and hosts, and is read
+// back after a restart; the default is the task page's tab.
+func TestWhereThePageIsShownIsSavedAndKeptWhenOtherSettingsChange(t *testing.T) {
+	dir := t.TempDir()
+	s := &AppService{rt: &Runtime{dataDir: dir}}
+	defer hostgrant.Default.Replace(nil)
+	defer hostgrant.Default.OnChange(nil)
+	defer setBrowserWindow("")
+	setBrowserWindow("")
+	if browserWindow() != browserInPanel {
+		t.Fatal("the default must be the panel")
+	}
+	if r := s.SetBrowserWindow("tab"); r["success"] != false {
+		t.Fatalf("an unknown place was accepted: %v", r)
+	}
+	if r := s.SetBrowserWindow(browserInWindow); r["success"] != true || r["window"] != browserInWindow {
+		t.Fatalf("%v", r)
+	}
+	if r := s.SetBrowserSettings("", "oa.corp"); r["success"] != true || r["window"] != browserInWindow {
+		t.Fatalf("saving the hosts lost the window choice: %v", r)
+	}
+	saved, err := readBrowserSettings(dir)
+	if err != nil || saved.Window != browserInWindow || saved.PrivateHosts != "oa.corp" {
+		t.Fatalf("%+v %v", saved, err)
+	}
+	setBrowserWindow("")
+	if err := loadBrowserSettings(dir); err != nil {
+		t.Fatal(err)
+	}
+	if browserWindow() != browserInWindow {
+		t.Fatal("the choice was not read back")
+	}
+}
