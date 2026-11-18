@@ -4,6 +4,7 @@
 // which can be dragged wider or expanded.
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { PanelRightClose } from 'lucide-vue-next'
+import { activePanelTab, panelTabsFor } from '../models/browserPanel'
 import { buildSteps } from '../models/progressModel'
 import { previewBounds, previewWidth } from '../models/previewModel'
 import { panelTabs, useMate, type PanelTab } from '../state/useMate'
@@ -22,7 +23,11 @@ const NARROW = 860
 
 export default defineComponent({
   name: 'MatePanel',
-  setup() {
+  props: {
+    /** On the home screen there is no task: the column offers the browser only. */
+    browserOnly: { type: Boolean, default: false },
+  },
+  setup(props) {
     const mate = useMate()
     const ctx = useChatContext()
     const outputs = useOutputs()
@@ -49,7 +54,9 @@ export default defineComponent({
     const sidebarWidth = () => (mate.ui.sidebarOpen && viewport.value > NARROW ? SIDEBAR : 0)
     // A page is drawn small in a narrow column, so on the browser tab the column starts as wide as it goes; dragging its
     // edge sets another width, and going back to the usual one (double-click, Enter) means the widest again.
-    const columnWide = () => mate.ui.previewWide || (mate.ui.panelTab === 'browser' && mate.ui.previewWidth <= 0)
+    const tabs = () => panelTabsFor(panelTabs, props.browserOnly)
+    const currentTab = () => activePanelTab(tabs(), mate.ui.panelTab)
+    const columnWide = () => mate.ui.previewWide || (currentTab() === 'browser' && mate.ui.previewWidth <= 0)
     const columnWidth = () => previewWidth(mate.ui.previewWidth, columnWide(), viewport.value, sidebarWidth())
 
     // Dragging the left edge sets the width; double-click puts it back to the usual one.
@@ -103,9 +110,10 @@ export default defineComponent({
 
     return () => {
       const { ui } = mate
-      const previewing = ui.preview !== null && ui.panelTab === 'artifacts'
+      const tab = currentTab()
+      const previewing = ui.preview !== null && tab === 'artifacts'
       // A web page needs room as much as a preview does: the column widens (and can be dragged) on that tab too.
-      const onBrowser = ui.panelTab === 'browser'
+      const onBrowser = tab === 'browser'
       const wide = previewing || onBrowser
       const width = columnWidth()
       const bounds = previewBounds(viewport.value, sidebarWidth())
@@ -133,17 +141,17 @@ export default defineComponent({
           )}
           <div class="mt-panel-head">
             <div class="mt-tabs" role="tablist">
-              {panelTabs.map(tab => (
+              {tabs().map(t => (
                 <button
-                  key={tab}
+                  key={t}
                   type="button"
                   role="tab"
-                  aria-selected={ui.panelTab === tab}
-                  class={['mt-tab', ui.panelTab === tab && 'active']}
-                  onClick={() => { ui.panelTab = tab }}
+                  aria-selected={tab === t}
+                  class={['mt-tab', tab === t && 'active']}
+                  onClick={() => { ui.panelTab = t }}
                 >
-                  {LABELS[tab]}
-                  {count(tab) > 0 && <span class="mt-tab-count">{count(tab)}</span>}
+                  {LABELS[t]}
+                  {count(t) > 0 && <span class="mt-tab-count">{count(t)}</span>}
                 </button>
               ))}
             </div>
@@ -152,10 +160,10 @@ export default defineComponent({
             </button>
           </div>
           <div class={['mt-panel-body', previewing && 'flush']} role="tabpanel">
-            {ui.panelTab === 'artifacts' && (ui.preview ? <PreviewPane record={ui.preview} /> : <ArtifactsTab outputs={outputs} />)}
-            {ui.panelTab === 'progress' && <ProgressTab />}
-            {ui.panelTab === 'browser' && <BrowserTab />}
-            {ui.panelTab === 'overview' && <OverviewTab />}
+            {tab === 'artifacts' && (ui.preview ? <PreviewPane record={ui.preview} /> : <ArtifactsTab outputs={outputs} />)}
+            {tab === 'progress' && <ProgressTab />}
+            {tab === 'browser' && <BrowserTab />}
+            {tab === 'overview' && <OverviewTab />}
           </div>
         </aside>
       )
