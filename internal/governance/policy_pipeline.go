@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"agentgo/internal/hostgrant"
 	"agentgo/internal/pathgrant"
 )
 
@@ -39,7 +41,7 @@ func (p *ToolPolicyPipeline) Evaluate(ctx ToolPolicyContext) ToolControlDecision
 	if p == nil || len(p.stages) == 0 {
 		return ctx.Control.EvaluateToolCall(ctx.ToolName, ctx.IsDynamic)
 	}
-	var tags, grantDirs []string
+	var tags, grantDirs, grantHosts []string
 	risk := RiskLow
 	approvalRequired := false
 	var approvalReason string
@@ -55,6 +57,7 @@ func (p *ToolPolicyPipeline) Evaluate(ctx ToolPolicyContext) ToolControlDecision
 		risk = maxRisk(risk, dec.Risk)
 		tags = append(tags, dec.ControlTags...)
 		grantDirs = append(grantDirs, dec.GrantDirs...)
+		grantHosts = append(grantHosts, dec.GrantHosts...)
 		if !dec.Allowed {
 			dec.ControlTags = dedupeTags(append(tags, dec.ControlTags...))
 			dec.Risk = risk
@@ -85,6 +88,7 @@ func (p *ToolPolicyPipeline) Evaluate(ctx ToolPolicyContext) ToolControlDecision
 		Reason:           approvalReason,
 		ControlTags:      tags,
 		GrantDirs:        dedupeTags(grantDirs),
+		GrantHosts:       dedupeTags(grantHosts),
 	}
 }
 
@@ -195,6 +199,64 @@ func GrantOutsideDirs(workspaceRoot, arguments string) {
 	}
 }
 
+// browserOpenTool is the browser plugin's navigation tool. It is named here, not imported, so governance does not
+// depend on the browser package.
+const browserOpenTool = "browser_open"
+
+// HostPolicyStage holds a browser_open call to a private-network host that nobody has allowed yet for the person's
+// decision. The browser itself refuses such hosts (a web page must not be able to send the agent to other systems
+// inside the company), so without this the only way in would be a setting nobody knows about. Approving the call
+// allows that host from then on, saved (see GrantApprovedHosts and package hostgrant). Strict mode never asks: it
+// refuses. Auto-approval and "always allow in this conversation" do not cover it (see invoke_policy.go): allowing a
+// host is not the same decision as opening one page.
+type HostPolicyStage struct{}
+
+func (HostPolicyStage) Name() string { return "host_policy" }
+
+func (HostPolicyStage) Evaluate(ctx ToolPolicyContext) *ToolControlDecision {
+	if ctx.ToolName != browserOpenTool {
+		return nil
+	}
+	raw, _ := parseToolArgsJSON(ctx.Arguments)["url"].(string)
+	if raw == "" {
+		return nil
+	}
+	probe, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	host, needs := hostgrant.Default.NeedsGrant(probe, raw)
+	if !needs {
+		return nil
+	}
+	if ctx.Control.Mode == ControlStrict {
+		return &ToolControlDecision{
+			Allowed: false, Risk: RiskHigh,
+			Reason:      "严格模式下不能访问还没有放行的内网地址: " + host,
+			ControlTags: []string{"host-policy", "private-host-refused"},
+		}
+	}
+	return &ToolControlDecision{
+		Allowed: true, Risk: RiskHigh, RequiresApproval: true,
+		Reason: "首次访问内网地址 " + host + "。这是公司内网里的系统，AI 默认不能打开。" +
+			"同意后会记住这个地址，以后访问它不再询问（可以在“设置 → 浏览器”里撤销）。",
+		ControlTags: []string{"host-policy", "private-host", "needs-host-grant"},
+		GrantHosts:  []string{host},
+	}
+}
+
+// GrantApprovedHosts allows the private-network host that an approved browser_open call names. Like
+// GrantOutsideDirs it runs only once the call has been approved.
+func GrantApprovedHosts(toolName, arguments string) {
+	if toolName != browserOpenTool {
+		return
+	}
+	raw, _ := parseToolArgsJSON(arguments)["url"].(string)
+	probe, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if host, needs := hostgrant.Default.NeedsGrant(probe, raw); needs {
+		hostgrant.Default.Grant(host)
+	}
+}
+
 // RateLimitStage enforces per-session per-tool call caps.
 type RateLimitStage struct{}
 
@@ -287,6 +349,7 @@ func (BashPatternStage) Evaluate(ctx ToolPolicyContext) *ToolControlDecision {
 func BuildDefaultToolPolicyPipeline() *ToolPolicyPipeline {
 	return NewToolPolicyPipeline(
 		PathPolicyStage{},
+		HostPolicyStage{},
 		BashPatternStage{},
 		ElevatedStage{},
 		RateLimitStage{},

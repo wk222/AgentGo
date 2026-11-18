@@ -116,6 +116,16 @@
 .mt-field-hint { margin-left: 8px; color: var(--text-dim); font-size: 12px; font-style: normal; font-weight: 400; }
 .mt-secret { display: flex; align-items: center; gap: 6px; }
 .mt-secret input { flex: 1; min-width: 0; }
+.mt-hosts { display: flex; flex-direction: column; margin: 0; padding: 0; border: 1px solid var(--border2); border-radius: 10px; list-style: none; }
+.mt-host { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 8px 7px 12px; }
+.mt-host + .mt-host { border-top: 1px solid var(--border2); }
+.mt-host-name { overflow: hidden; color: var(--text-strong); font-size: 13.5px; text-overflow: ellipsis; white-space: nowrap; }
+.mt-host-add { display: flex; align-items: center; gap: 8px; }
+.mt-host-add input {
+  flex: 1; min-width: 0; padding: 7px 12px; border: 1px solid var(--border2); border-radius: 10px; outline: 0;
+  background: var(--surface); color: var(--text-strong); font-size: 13.5px;
+}
+.mt-host-add input:focus { border-color: color-mix(in srgb, var(--accent) 55%, var(--border2)); box-shadow: 0 0 0 3px var(--focus-ring); }
 
 /* 用量 */
 .mt-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; }

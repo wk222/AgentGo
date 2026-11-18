@@ -24,6 +24,14 @@ let mockControlMode: 'strict' | 'balanced' | 'open' = 'balanced'
 // 与后端一致：有运行在进行（或停在审批上）时不给回退
 const mockRollbackBusy = () => (previewRuns.size ? `${previewRuns.size} run(s) in progress; stop them first` : '')
 
+// 预览模式下浏览器设置的内存副本：没填路径时"自动检测到 Edge"，保存后立即读得回来。
+const browserMock = { path: '', hosts: 'oa.example.corp' }
+const mockBrowserSettings = () => {
+  const detected = { path: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', found: true }
+  const effective = browserMock.path ? { path: browserMock.path, found: true } : detected
+  return { success: true, path: browserMock.path, private_hosts: browserMock.hosts, detected, effective, enabled: true, ready: true, state: 'running', detail: '' }
+}
+
 export async function mockCall(method: string, ...params: any[]): Promise<any> {
   logPreviewOnce()
   switch (method) {
@@ -773,6 +781,16 @@ export async function mockCall(method: string, ...params: any[]): Promise<any> {
         { id: 'preview', channel: 'Vite Preview', kind: 'browser', state: 'active' },
       ]
 
+    case 'GetBrowserSettings':
+      return mockBrowserSettings()
+    case 'SetBrowserSettings': {
+      const path = String(params[0] || '').trim()
+      const hosts = String(params[1] || '')
+      if (hosts.includes('*')) return { success: false, error: '「' + hosts.trim() + '」含有通配符：这里只能写具体的主机名或 IP，不支持 *', field: 'private_hosts' }
+      browserMock.path = path
+      browserMock.hosts = hosts.split(/[,;，；、\s]+/).map(h => h.replace(/^https?:\/\//, '').replace(/[/:].*$/, '').toLowerCase()).filter(Boolean).filter((h, i, a) => a.indexOf(h) === i).join(',')
+      return mockBrowserSettings()
+    }
     case 'GetMemorySettings':
       return { total_tokens: 4000, automatic_tokens: 1000, hierarchy: true }
     case 'SetMemorySettings':

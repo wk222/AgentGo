@@ -72,6 +72,9 @@ func NewRuntime() (*Runtime, error) {
 	if err := loadMemorySettings(dataDir); err != nil {
 		log.Printf("[memory] saved settings ignored: %v", err)
 	}
+	if err := loadBrowserSettings(dataDir); err != nil {
+		log.Printf("[browser] saved settings ignored: %v", err)
+	}
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return nil, err
 	}

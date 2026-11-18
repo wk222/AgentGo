@@ -40,6 +40,9 @@ type ToolControlDecision struct {
 	// user approves the call they are granted for the rest of the run
 	// (pathgrant), so the tools' path jails accept them.
 	GrantDirs []string
+	// GrantHosts are the private-network hosts this call needs the person to allow (HostPolicyStage); once the
+	// call is approved they join the allowed list (hostgrant) for good.
+	GrantHosts []string
 }
 
 var (

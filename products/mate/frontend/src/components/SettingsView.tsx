@@ -1,20 +1,21 @@
 // Settings, as a dialog over whichever page is showing: a list of sections on the left, the chosen one on the right.
 // Each section is its own component under settings/. The dialog itself loads on first use (SettingsLazy.tsx).
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Activity, Cpu, Info, ShieldCheck, SlidersHorizontal, UserRound, X } from 'lucide-vue-next'
+import { Activity, Cpu, Globe, Info, ShieldCheck, SlidersHorizontal, UserRound, X } from 'lucide-vue-next'
 import { PrivateAccountCard } from '@agentgo/features/settings/privateExtensions'
 import { resolveSection, visibleSections, type SectionId } from '../models/settingsModel'
 import { useMate } from '../state/useMate'
 import '../theme/settings.css'
 import AboutSection from './settings/AboutSection'
 import AccountSection from './settings/AccountSection'
+import BrowserSection from './settings/BrowserSection'
 import GeneralSection from './settings/GeneralSection'
 import ModelSection from './settings/ModelSection'
 import SecuritySection from './settings/SecuritySection'
 import UsageSection from './settings/UsageSection'
 
 const ICONS = {
-  general: SlidersHorizontal, account: UserRound, model: Cpu, security: ShieldCheck, usage: Activity, about: Info,
+  general: SlidersHorizontal, account: UserRound, model: Cpu, security: ShieldCheck, browser: Globe, usage: Activity, about: Info,
 } as const
 
 export default defineComponent({
@@ -54,6 +55,7 @@ export default defineComponent({
         case 'account': return <AccountSection go={go} />
         case 'model': return <ModelSection go={go} />
         case 'security': return <SecuritySection />
+        case 'browser': return <BrowserSection />
         case 'usage': return <UsageSection />
         case 'about': return <AboutSection go={go} />
         default: return <GeneralSection />

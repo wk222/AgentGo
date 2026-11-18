@@ -27,6 +27,9 @@ type Policy struct {
 	PrivateHosts map[string]bool
 	// AllowLoopback opens 127.0.0.0/8 and ::1. Only tests set it.
 	AllowLoopback bool
+	// Granted reports hosts the person allowed while the app runs (package hostgrant); it is asked on every check, so
+	// an allowance takes effect without restarting the browser. nil: none.
+	Granted func(host string) bool
 	// Lookup resolves a hostname; nil uses the system resolver.
 	Lookup func(ctx context.Context, host string) ([]netip.Addr, error)
 
@@ -100,7 +103,7 @@ func (p *Policy) checkHTTP(ctx context.Context, u *url.URL) error {
 	if u.User != nil {
 		return errors.New("URLs with embedded credentials are not allowed")
 	}
-	if p.PrivateHosts[host] {
+	if p.allowed(host) {
 		return nil
 	}
 	ips, err := p.resolve(ctx, host)
@@ -112,10 +115,41 @@ func (p *Policy) checkHTTP(ctx context.Context, u *url.URL) error {
 			continue
 		}
 		if !publicAddress(ip) {
-			return fmt.Errorf("host %q is on a private or special-use network; the operator must list it in AGENTGO_BROWSER_PRIVATE_HOSTS first", host)
+			return fmt.Errorf("host %q is on a private or special-use network and has not been allowed. Open it with browser_open: the user is asked once, and a host they agree to is remembered. (An operator can also list it in AGENTGO_BROWSER_PRIVATE_HOSTS.)", host)
 		}
 	}
 	return nil
+}
+
+func (p *Policy) allowed(host string) bool {
+	return p.PrivateHosts[host] || (p.Granted != nil && p.Granted(host))
+}
+
+// NeedsGrant reports whether opening raw would be refused only because its host is on a private network that nobody
+// has allowed: the case where asking the person is the way forward. Anything else (a bad URL, a name that does not
+// resolve, a public host, an allowed one) is not a question for them, and the normal checks report it.
+func (p *Policy) NeedsGrant(ctx context.Context, raw string) (host string, needs bool) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u == nil || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
+		return "", false
+	}
+	host = strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if host == "" || p.allowed(host) {
+		return "", false
+	}
+	ips, err := p.resolve(ctx, host)
+	if err != nil {
+		return "", false
+	}
+	for _, ip := range ips {
+		if p.AllowLoopback && ip.IsLoopback() {
+			continue
+		}
+		if !publicAddress(ip) {
+			return host, true
+		}
+	}
+	return "", false
 }
 
 func (p *Policy) resolve(ctx context.Context, host string) ([]netip.Addr, error) {
