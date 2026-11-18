@@ -2,7 +2,7 @@
 // look at the page, and what to show for each answer. The tab itself (components/BrowserTab.tsx) only draws this.
 
 /** The browser tools that look at or act on a page. browser_close is not one: closing is the end of the work. */
-export const isBrowserTool = (tool: unknown): boolean => /^browser_(open|snapshot|click|fill|press|scroll|back|screenshot)$/.test(String(tool || ''))
+export const isBrowserTool = (tool: unknown): boolean => /^browser_(open|snapshot|click|fill|press|scroll|back|screenshot|network|inspect)$/.test(String(tool || ''))
 
 /** How many of a task's steps are browser work; the panel opens itself when this goes from none to some. */
 export function browserStepCount(steps: ReadonlyArray<{ tool: string }>): number {

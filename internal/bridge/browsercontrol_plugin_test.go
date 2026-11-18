@@ -15,7 +15,7 @@ import (
 // browserTools: what the plugin offers, and whether each acts on the other side.
 var browserTools = map[string]bool{
 	"browser_open": true, "browser_click": true, "browser_fill": true, "browser_press": true,
-	"browser_snapshot": false, "browser_scroll": false, "browser_back": false, "browser_screenshot": false, "browser_close": false,
+	"browser_snapshot": false, "browser_scroll": false, "browser_back": false, "browser_screenshot": false, "browser_network": false, "browser_inspect": false, "browser_close": false,
 }
 
 // anyExecutable names a file that exists, so the plugin sees "a browser".

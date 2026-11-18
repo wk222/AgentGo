@@ -126,7 +126,7 @@ func runtimeVocabulary(t *testing.T) map[string]bool {
 		// Only registered when a browser is installed, so absent on a machine without one.
 		browsercontrol.ToolOpen, browsercontrol.ToolSnapshot, browsercontrol.ToolClick, browsercontrol.ToolFill,
 		browsercontrol.ToolPress, browsercontrol.ToolScroll, browsercontrol.ToolBack, browsercontrol.ToolScreenshot,
-		browsercontrol.ToolClose,
+		browsercontrol.ToolNetwork, browsercontrol.ToolInspect, browsercontrol.ToolClose,
 	} {
 		words[w] = true
 	}
