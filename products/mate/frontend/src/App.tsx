@@ -16,6 +16,7 @@ import { useRunningWork } from '@agentgo/stores/useRunningWork'
 import { useSessionMode } from '@agentgo/stores/useSessionMode'
 import { useWorkspace } from '@agentgo/stores/useWorkspace'
 import { collectArtifacts } from './models/artifactsModel'
+import { panelTabsFor } from './models/browserPanel'
 import { previewKind } from './models/previewModel'
 import { toolLabel } from './models/progressModel'
 import { hasConversation } from './models/transcript'
@@ -144,7 +145,7 @@ export default defineComponent({
       const k = e.key.toLowerCase()
       if (k === 'n') { e.preventDefault(); actions.startNew() }
       else if (k === 'b') { e.preventDefault(); mate.toggleSidebar() }
-      else if (k === 'j') { e.preventDefault(); mate.togglePanel() }
+      else if (k === 'j') { e.preventDefault(); toggleRightColumn() }
       else if (k === ',') { e.preventDefault(); mate.openSettings() }
       else if (k === 'k') {
         e.preventDefault()
@@ -178,7 +179,13 @@ export default defineComponent({
 
     // The home screen stands in for an empty conversation.
     const isHome = computed(() => !hasConversation(chat.messages.value, chat.sessionLoading.value))
-    const showPanel = computed(() => ui.panelOpen && ui.page === 'main' && !isHome.value && panelTabs.length > 0)
+    // Ctrl+J: fold the right column away or bring it out; from the home screen it comes out on the browser.
+    const toggleRightColumn = () => {
+      if (isHome.value && !ui.panelOpen) mate.showPanel('browser')
+      else mate.togglePanel()
+    }
+    // The right column is on the home screen too, but only with the browser (no task yet, so no files or progress).
+    const showPanel = computed(() => ui.panelOpen && ui.page === 'main' && panelTabsFor(panelTabs, isHome.value).length > 0)
 
     // What the middle column shows: a page (scheduled tasks, experts and skills, chat apps) or the task screens.
     const body = () => {
@@ -201,7 +208,7 @@ export default defineComponent({
             </div>
           )}
         </main>
-        {showPanel.value && <RightPanel />}
+        {showPanel.value && <RightPanel browserOnly={isHome.value} />}
         {ui.settingsOpen && <SettingsView />}
       </div>
     )

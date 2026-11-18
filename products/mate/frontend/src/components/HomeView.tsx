@@ -2,10 +2,11 @@
 // starter tasks underneath. A starter does not send anything: it fills the input (and says what the task
 // needs) so the person can adjust the wording and add their file first.
 import { computed, defineComponent } from 'vue'
-import { ArrowUpRight, PanelLeft } from 'lucide-vue-next'
+import { ArrowUpRight, PanelLeft, PanelRight, PanelRightClose } from 'lucide-vue-next'
+import { panelTabsFor } from '../models/browserPanel'
 import { product, sceneById } from '../product'
 import { useComposer } from '../state/useComposer'
-import { useMate } from '../state/useMate'
+import { panelTabs, useMate } from '../state/useMate'
 import Composer from './Composer'
 
 export default defineComponent({
@@ -32,6 +33,18 @@ export default defineComponent({
             {!mate.ui.sidebarOpen && (
               <button type="button" class="mt-icon-btn" title="展开侧栏 (Ctrl+B)" aria-label="展开侧栏" onClick={mate.toggleSidebar}>
                 <PanelLeft size={17} />
+              </button>
+            )}
+            {panelTabsFor(panelTabs, true).length > 0 && (
+              <button
+                type="button"
+                class={['mt-icon-btn', 'mt-home-panel-btn', mate.ui.panelOpen && 'on']}
+                title="网页浏览器 (Ctrl+J)"
+                aria-label="网页浏览器"
+                aria-pressed={mate.ui.panelOpen}
+                onClick={() => (mate.ui.panelOpen ? mate.togglePanel() : mate.showPanel('browser'))}
+              >
+                {mate.ui.panelOpen ? <PanelRightClose size={17} /> : <PanelRight size={17} />}
               </button>
             )}
           </div>

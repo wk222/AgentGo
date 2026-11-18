@@ -2,7 +2,16 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const { loadTs } = require('./load-ts.cjs')
 
-const { isBrowserTool, browserStepCount, applyFrame, emptyFrame, nextDelay, pageName, pointOnPicture, pageKey, wheelPixels } = loadTs('src/models/browserPanel.ts')
+const { isBrowserTool, browserStepCount, applyFrame, emptyFrame, nextDelay, pageName, pointOnPicture, pageKey, wheelPixels, panelTabsFor, activePanelTab } = loadTs('src/models/browserPanel.ts')
+
+test('the home screen offers the browser tab only, a task offers all of them', () => {
+  const all = ['artifacts', 'progress', 'browser', 'overview']
+  assert.deepEqual(panelTabsFor(all, true), ['browser'])
+  assert.deepEqual(panelTabsFor(all, false), all)
+  assert.deepEqual(panelTabsFor(['artifacts', 'progress'], true), [], 'a product without the browser has nothing to show on home')
+  assert.equal(activePanelTab(['browser'], 'progress'), 'browser', 'a saved tab that is not on offer gives way')
+  assert.equal(activePanelTab(all, 'progress'), 'progress')
+})
 
 test('only tools that look at or act on a page count as browser work', () => {
   for (const t of ['browser_open', 'browser_snapshot', 'browser_click', 'browser_fill', 'browser_press', 'browser_scroll', 'browser_back', 'browser_screenshot', 'browser_network', 'browser_inspect']) {

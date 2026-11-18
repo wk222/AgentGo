@@ -9,6 +9,19 @@ export function browserStepCount(steps: ReadonlyArray<{ tool: string }>): number
   return steps.filter(s => isBrowserTool(s.tool)).length
 }
 
+/**
+ * The right panel's tabs. On the home screen there is no task yet, so only the browser (which belongs to no task and
+ * can be opened with an address) makes sense; the task's files, progress and overview wait for a task.
+ */
+export function panelTabsFor<T extends string>(tabs: readonly T[], home: boolean): T[] {
+  return home ? tabs.filter(t => t === 'browser') : [...tabs]
+}
+
+/** The tab to show: the one asked for when it is among the tabs, else the first. */
+export function activePanelTab<T extends string>(tabs: readonly T[], wanted: T): T {
+  return tabs.includes(wanted) ? wanted : tabs[0]
+}
+
 export interface FrameReply {
   success?: boolean
   error?: string
