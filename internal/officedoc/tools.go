@@ -42,6 +42,12 @@ type Env struct {
 	// current workspace, rejecting absolute paths and escapes. It is called on
 	// every use, so a workspace switch needs no rebinding.
 	Resolve func(rel string) (string, error)
+	// Deliver, when set, is called with the absolute path of every file a writing
+	// tool just produced, so it appears in the conversation as a finished file.
+	// It is a hook rather than a direct call because the record belongs to a
+	// session, which only the application knows. A failure to deliver must not
+	// fail the tool: the file exists either way.
+	Deliver func(ctx context.Context, absPath, relPath string)
 }
 
 type createDocxInput struct {
@@ -78,8 +84,8 @@ func Tools(env Env) ([]tool.BaseTool, error) {
 		"Create a Word (.docx) document in the workspace from Markdown: reports, memos, meeting minutes, proposals. "+
 			"Writes a real Word file (headings, lists, tables, bold/italic, code, page breaks) that opens in Word and WPS. "+
 			"Fails if the file exists unless overwrite is true.",
-		func(_ context.Context, in createDocxInput) (createOutput, error) {
-			return createDocx(env, in)
+		func(ctx context.Context, in createDocxInput) (createOutput, error) {
+			return createDocx(ctx, env, in)
 		})
 	if err != nil {
 		return nil, err
@@ -88,8 +94,8 @@ func Tools(env Env) ([]tool.BaseTool, error) {
 		"Create an Excel (.xlsx) workbook in the workspace: tables, budgets, schedules, data exports. "+
 			"Numbers stay numeric, strings starting with = become formulas, and the first row is styled and frozen as a header. "+
 			"Fails if the file exists unless overwrite is true.",
-		func(_ context.Context, in createXlsxInput) (createOutput, error) {
-			return createXlsx(env, in)
+		func(ctx context.Context, in createXlsxInput) (createOutput, error) {
+			return createXlsx(ctx, env, in)
 		})
 	if err != nil {
 		return nil, err
@@ -160,7 +166,7 @@ func Tools(env Env) ([]tool.BaseTool, error) {
 	return []tool.BaseTool{docx, xlsx, readX, analyzeX, editX, pptx, inspect}, nil
 }
 
-func createDocx(env Env, in createDocxInput) (createOutput, error) {
+func createDocx(ctx context.Context, env Env, in createDocxInput) (createOutput, error) {
 	if strings.TrimSpace(in.Markdown) == "" {
 		return createOutput{}, errors.New("markdown is required")
 	}
@@ -184,10 +190,11 @@ func createDocx(env Env, in createDocxInput) (createOutput, error) {
 	if err := writeNew(abs, buf.Bytes(), in.Overwrite); err != nil {
 		return createOutput{}, err
 	}
+	env.deliver(ctx, abs, rel)
 	return createOutput{Path: filepath.ToSlash(rel), Bytes: buf.Len(), Detail: fmt.Sprintf("%d blocks", d.Blocks())}, nil
 }
 
-func createXlsx(env Env, in createXlsxInput) (createOutput, error) {
+func createXlsx(ctx context.Context, env Env, in createXlsxInput) (createOutput, error) {
 	if len(in.Sheets) == 0 {
 		return createOutput{}, errors.New("sheets is required")
 	}
@@ -210,7 +217,17 @@ func createXlsx(env Env, in createXlsxInput) (createOutput, error) {
 	if err := writeNew(abs, buf.Bytes(), in.Overwrite); err != nil {
 		return createOutput{}, err
 	}
+	env.deliver(ctx, abs, rel)
 	return createOutput{Path: filepath.ToSlash(rel), Bytes: buf.Len(), Detail: fmt.Sprintf("%d sheets, %d rows", len(sheets), rows)}, nil
+}
+
+// deliver hands a just-written file to the application's delivery hook, if one is set. It is best effort: the document
+// exists and the tool reports it either way.
+func (e Env) deliver(ctx context.Context, abs, rel string) {
+	if e.Deliver == nil {
+		return
+	}
+	e.Deliver(ctx, abs, rel)
 }
 
 func withExt(p, ext string) string {

@@ -6,6 +6,7 @@ import (
 	"log"
 	"strings"
 
+	"agentgo/internal/artifact"
 	"agentgo/internal/config"
 	"agentgo/internal/governance"
 	"agentgo/internal/officedoc"
@@ -56,7 +57,16 @@ func officedocPlugin(env officedocEnv) (plugin.Plugin, bool) {
 				}
 				return tools.ResolveWorkspaceFile(root, rel)
 			}
-			ts, err := officedoc.Tools(officedoc.Env{Resolve: resolve})
+			// Writing a document hands it over on its own. The office tools are always visible, but delivering a finished file
+			// used to be a separate tool (deliver_file) the model had to remember to call after create_docx: measured with
+			// qwen3.7-max it wrote the .docx, said "文件路径为 …" and stopped, so the 产物 panel stayed empty. The title is
+			// the same one deliver_file would use: the file's own name.
+			deliver := func(ctx context.Context, abs, rel string) {
+				if _, err := artifact.Deliver(ctx, abs, ""); err != nil {
+					log.Printf("[officedoc] %s was written but not recorded as a deliverable: %v", rel, err)
+				}
+			}
+			ts, err := officedoc.Tools(officedoc.Env{Resolve: resolve, Deliver: deliver})
 			if err != nil {
 				return err
 			}

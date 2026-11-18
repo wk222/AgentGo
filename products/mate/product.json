@@ -1,10 +1,10 @@
 {
   "codeName": "mate",
-  "productName": "Mate",
+  "productName": "Work Partner",
   "tagline": "你的办公搭档",
   "dataFolderName": "mate",
-  "window": { "title": "Mate", "width": 1360, "height": 880, "minWidth": 980, "minHeight": 640 },
-  "brand": { "accent": "#2f53a8", "mark": "M", "palette": "harbor" },
+  "window": { "title": "Work Partner", "width": 1360, "height": 880, "minWidth": 980, "minHeight": 640 },
+  "brand": { "accent": "#2f53a8", "mark": "W", "palette": "harbor" },
   "home": {
     "greeting": "今天想让我做点什么？",
     "placeholder": "描述你的任务，或把文件拖进来……",
