@@ -33,7 +33,12 @@
       { "id": "office-financial-model", "name": "财务测算", "summary": "预算、投资回报、盈亏平衡、人力成本、报价测算：改一个假设，整张表跟着变" },
       { "id": "office-paper", "name": "长文与研究报告", "summary": "论文、研究报告、技术报告、可行性分析、白皮书：先定大纲、读材料，再成稿" },
       { "id": "office-pitch-deck", "name": "路演与答辩稿", "summary": "路演、融资 BP、产品发布、项目评审答辩、年度述职这类要说服人的 PPT" },
-      { "id": "document-qa", "name": "文档问答", "summary": "读文档回答问题、总结、对比、找依据，每个事实都带出处，找不到就如实说" }
+      { "id": "office-minutes", "name": "会议纪要", "summary": "把会议记录、录音转写整理成纪要：结论、议题、待办（人、事、时间）、待定与风险" },
+      { "id": "document-qa", "name": "文档问答", "summary": "读文档回答问题、总结、对比、找依据，每个事实都带出处，找不到就如实说" },
+      { "id": "writing-email", "name": "邮件与通知", "summary": "写邮件、回邮件、通知、催办、请假、拒绝、请求审批：结论先行，要对方做什么写清楚" },
+      { "id": "writing-plain", "name": "去 AI 味", "summary": "把一段像机器写的文字改得像人写的：删空话、换掉万能形容词、补上具体的人和数字" },
+      { "id": "resume-tailor", "name": "简历定制", "summary": "按招聘要求改简历、做中英双版、诊断问题；只写有出处的内容，不编数字" },
+      { "id": "webpage-builder", "name": "一页网页", "summary": "把材料做成一页能发出去的 HTML：汇报、复盘、数据看板、活动页，不依赖外网" }
     ]
   },
   "experts": { "hide": ["agentgo-guide", "skill-author", "connector-engineer", "software-engineer", "code-reviewer", "bug-hunter"] },
