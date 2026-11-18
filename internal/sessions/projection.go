@@ -131,7 +131,16 @@ func (p *ProjectedRuntimeView) Render(ctx context.Context) ([]*schema.Message, e
 			}
 			msgs = append(msgs, schema.AssistantMessage(m.Content, tcs))
 		case role == string(schema.Tool) || role == "tool":
-			msgs = append(msgs, schema.ToolMessage(m.Content, m.ToolCallID))
+			tm := schema.ToolMessage(m.Content, m.ToolCallID)
+			// A multimodal tool result (computer_use screenshot) keeps its parts here and below; without them the
+			// provider adapter sends {"role":"tool","content":""} and the model answers from imagination.
+			if len(m.UserInputMultiContent) > 0 {
+				tm.UserInputMultiContent = append([]schema.MessageInputPart(nil), m.UserInputMultiContent...)
+			}
+			if m.Source != nil {
+				tm.ToolName = m.Source.ToolName
+			}
+			msgs = append(msgs, tm)
 		default:
 			msgs = append(msgs, schema.UserMessage(m.Content))
 		}

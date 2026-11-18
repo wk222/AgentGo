@@ -72,6 +72,22 @@ func TestDynamicContextDoesNotRewriteSystemOrHistoryPrefix(t *testing.T) {
 	}
 }
 
+func TestMultimodalToolResultKeepsPartsThroughProjection(t *testing.T) {
+	tool := schema.ToolMessage("", "shot", schema.WithToolName("computer_use"))
+	tool.UserInputMultiContent = []schema.MessageInputPart{{Type: schema.ChatMessagePartTypeImageURL}}
+	in := []*schema.Message{schema.UserMessage("look"), schema.AssistantMessage("", []schema.ToolCall{{ID: "shot", Function: schema.FunctionCall{Name: "computer_use"}}}), tool}
+	out, _ := CompileProjectedView(in, CompileOptions{PreserveLatestUser: true}).Render(context.Background())
+	var got *schema.Message
+	for _, m := range out {
+		if m.Role == schema.Tool {
+			got = m
+		}
+	}
+	if got == nil || len(got.UserInputMultiContent) != 1 || got.ToolName != "computer_use" {
+		t.Fatalf("tool message lost its parts or name: %+v", got)
+	}
+}
+
 func TestEmptyToolResultIsNotReplacedByUnknownOutcome(t *testing.T) {
 	v := CompileProjectedView([]*schema.Message{schema.AssistantMessage("", []schema.ToolCall{{ID: "empty", Function: schema.FunctionCall{Name: "tool"}}}), schema.ToolMessage("", "empty")}, CompileOptions{})
 	if len(v.ActiveTurn) != 2 || v.ActiveTurn[1].Content != "" {
