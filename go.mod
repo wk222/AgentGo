@@ -234,4 +234,4 @@ require (
 replace go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc => go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.59.0
 
 // Runtime backports pending upstream PR #1401. Pin the reviewed fork commit.
-replace github.com/cloudwego/eino => github.com/wk222/eino v0.10.0-alpha.35.0.20261022210058-a21954c09a22
+replace github.com/cloudwego/eino => github.com/wk222/eino v0.10.0-alpha.35.0.20261118024735-f64056c6d518

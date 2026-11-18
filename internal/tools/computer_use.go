@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cloudwego/eino/components/tool/utils"
+	"github.com/cloudwego/eino/schema"
 
 	"agentgo/internal/computeruse"
 	"agentgo/internal/config"
@@ -123,16 +125,16 @@ func RegisterComputerUseTool(r *Registry) error {
 		Source: "computeruse", Risk: governance.RiskHigh,
 	})
 	backend := sharedComputerUseBackend()
-	// A plain text result, deliberately not an "enhanced" one. Eino builds the tool message for an enhanced tool as
-	// schema.ToolMessage("", callID) and puts the parts in UserInputMultiContent; the OpenAI Chat Completions adapter in
-	// this build then sends {"role":"tool","content":""}, so the model saw an empty result and answered from
-	// imagination (measured 2026-11-18: two runs in a row claimed the screenshot was empty while it was on disk).
-	// Text only is what actually reaches it; the screenshot is still saved and named in the text.
-	t, err := utils.InferTool("computer_use", computerUseDescription,
-		func(ctx context.Context, in computeruse.Request) (string, error) {
+	// Enhanced, so the screenshot itself can reach the model. That needs the fork of Eino in eino-runtime: upstream
+	// built the tool message as ToolMessage("", callID) with the parts only in UserInputMultiContent, and a text-only
+	// result therefore went out as {"role":"tool","content":""} (measured 2026-11-18: the model claimed the screenshot
+	// was empty while the file sat on disk). The fork puts a text-only result into Content as well, and keeps Content
+	// empty when an image is present so go-openai does not refuse the message.
+	t, err := utils.InferEnhancedTool("computer_use", computerUseDescription,
+		func(ctx context.Context, in computeruse.Request) (*schema.ToolResult, error) {
 			ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 			defer cancel()
-			return computerUseText(backend.Do(ctx, in)), nil
+			return computerUseToolResult(backend.Do(ctx, in)), nil
 		})
 	if err != nil {
 		return err
@@ -147,23 +149,35 @@ func RegisterComputerUseTool(r *Registry) error {
 	return nil
 }
 
-// computerUseText turns an action outcome into the text the model reads. Failures are returned as data, not as a Go
-// error: the model has to read the escalation, and a tool error would abort the run instead.
+// computerUseToolResult turns an action outcome into a tool result. Failures are returned as data, not as a Go error:
+// the model has to read the escalation, and a tool error would abort the run instead.
 //
-// The screenshot is saved and its path named; the pixels themselves are not sent. See the comment in
-// RegisterComputerUseTool for why an image in the result never reached the model.
-func computerUseText(res *computeruse.Result, err error) string {
+// The screenshot rides along as an image part so the model can look at it, and its path is named in the text as well
+// (some models answer better from the file, and vision_advisor can read it). This reaches the wire only with the Eino
+// fork in eino-runtime; the reason is in the comment on RegisterComputerUseTool.
+func computerUseToolResult(res *computeruse.Result, err error) *schema.ToolResult {
 	if err != nil {
 		b, _ := json.Marshal(map[string]any{"error": computeruse.AsError(err)})
-		return string(b)
+		return &schema.ToolResult{Parts: []schema.ToolOutputPart{{Type: schema.ToolPartTypeText, Text: string(b)}}}
 	}
 	text := res.Text
+	var b64 string
 	if len(res.PNG) > 0 {
 		if p := saveScreenshot(res.PNG); p != "" {
 			text += "\nScreenshot file: " + p
 		}
+		b64 = base64.StdEncoding.EncodeToString(res.PNG)
 	}
-	return text
+	parts := []schema.ToolOutputPart{{Type: schema.ToolPartTypeText, Text: text}}
+	if b64 != "" {
+		parts = append(parts, schema.ToolOutputPart{
+			Type: schema.ToolPartTypeImage,
+			Image: &schema.ToolOutputImage{MessagePartCommon: schema.MessagePartCommon{
+				Base64Data: &b64, MIMEType: "image/png",
+			}},
+		})
+	}
+	return &schema.ToolResult{Parts: parts}
 }
 
 var (
