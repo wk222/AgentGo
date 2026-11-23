@@ -28,6 +28,7 @@ func defaultRiskTable() map[string]RiskLevel {
 	return map[string]RiskLevel{
 		"execute_bash":              RiskCritical,
 		"manage_python_env":         RiskCritical,
+		"manage_code_env":           RiskCritical,
 		"run_uv_skill":              RiskCritical,
 		"run_batch_script":          RiskCritical,
 		ElevatedTool:                RiskCritical,

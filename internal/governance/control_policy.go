@@ -54,9 +54,9 @@ var (
 	workspaceMutationTools = []string{"replace_workspace_text", "create_workspace_file"}
 	// external_agent hands the work to a program outside AgentGo's own governance (another vendor's
 	// agent with its own tools), so it counts as host execution and as delegation.
-	hostExecutionTools = []string{"execute_bash", "run_uv_skill", "run_batch_script", ElevatedTool, "external_agent", "manage_python_env"}
+	hostExecutionTools = []string{"execute_bash", "run_uv_skill", "run_batch_script", ElevatedTool, "external_agent", "manage_python_env", "manage_code_env"}
 	delegationTools    = []string{"invoke_subagent", "external_agent"}
-	alwaysApproveTools = []string{"execute_bash", "run_uv_skill", "run_batch_script", ElevatedTool, "manage_python_env"}
+	alwaysApproveTools = []string{"execute_bash", "run_uv_skill", "run_batch_script", ElevatedTool, "manage_python_env", "manage_code_env"}
 )
 
 // ControlPolicyFromMode returns a preset aligned with PyBot agent_control.py.
