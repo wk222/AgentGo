@@ -79,6 +79,8 @@ func (m SessionMode) StaticToolAllowlist() map[string]bool {
 			"create_tool":                   true,
 			"create_tool_from_template":     true,
 			"list_dynamic_tools":            true,
+			"manage_python_env":             true,
+			"run_uv_skill":                  true,
 			"echo_message":                  true,
 		}
 		allowWorkspaceReadTools(allow)
@@ -101,6 +103,7 @@ func (m SessionMode) StaticToolAllowlist() map[string]bool {
 		allowWorkspaceReadTools(allow)
 		if c != CanvasFocused {
 			allowWorkspaceActionTools(allow)
+			allowSelfExtendTools(allow)
 			allow["activate_skill"] = true
 		}
 		if c == CanvasDeep {
@@ -123,6 +126,7 @@ func (m SessionMode) StaticToolAllowlist() map[string]bool {
 		allowWorkspaceReadTools(allow)
 		if c != CanvasFocused {
 			allowWorkspaceActionTools(allow)
+			allowSelfExtendTools(allow)
 			allow["activate_skill"] = true
 		}
 		if offersPlanMode(p, c) {
@@ -183,6 +187,22 @@ func allowWorkspaceReadTools(allow map[string]bool) {
 		"search_workspace",
 		"get_workspace_changes",
 		"parse_file",
+	} {
+		allow[name] = true
+	}
+}
+
+// allowSelfExtendTools opens the make-your-own-tools loop outside the read-only canvas: the agent may create a
+// Python tool, provision the managed Python environment it runs in, and list what it has made. Every one of these
+// is approval-gated by governance (create_tool is high risk, manage_python_env always asks), and the strict
+// control preset blocks tool mutation outright.
+func allowSelfExtendTools(allow map[string]bool) {
+	for _, name := range []string{
+		"create_tool",
+		"create_tool_from_template",
+		"list_dynamic_tools",
+		"manage_python_env",
+		"run_uv_skill",
 	} {
 		allow[name] = true
 	}
