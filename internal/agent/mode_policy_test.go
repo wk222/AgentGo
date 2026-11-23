@@ -30,7 +30,7 @@ func TestAssistantBalancedHasCodingLoopTools(t *testing.T) {
 }
 
 func TestAssistantSelfExtendToolsFollowTheCanvas(t *testing.T) {
-	names := []string{"create_tool", "create_tool_from_template", "list_dynamic_tools", "manage_python_env", "run_uv_skill"}
+	names := []string{"create_tool", "create_tool_from_template", "list_dynamic_tools", "manage_python_env", "manage_code_env", "run_uv_skill"}
 	for _, canvas := range []ExecutionCanvas{CanvasBalanced, CanvasDeep} {
 		allow := (SessionMode{Profile: ModeAssistant, Canvas: canvas}).StaticToolAllowlist()
 		for _, name := range names {

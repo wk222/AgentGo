@@ -80,6 +80,7 @@ func (m SessionMode) StaticToolAllowlist() map[string]bool {
 			"create_tool_from_template":     true,
 			"list_dynamic_tools":            true,
 			"manage_python_env":             true,
+			"manage_code_env":               true,
 			"run_uv_skill":                  true,
 			"echo_message":                  true,
 		}
@@ -202,6 +203,7 @@ func allowSelfExtendTools(allow map[string]bool) {
 		"create_tool_from_template",
 		"list_dynamic_tools",
 		"manage_python_env",
+		"manage_code_env",
 		"run_uv_skill",
 	} {
 		allow[name] = true

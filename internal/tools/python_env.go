@@ -109,6 +109,7 @@ func ValidPackageSpec(spec string) bool {
 
 type pythonEnvInput struct {
 	Action     string   `json:"action" jsonschema:"description=status, setup, install or run"`
+	Language   string   `json:"language,omitempty" jsonschema:"description=For manage_code_env: python, javascript, go, java, ruby, php, r or powershell"`
 	Packages   []string `json:"packages,omitempty" jsonschema:"description=For install: package names with optional version pins, e.g. openpyxl or requests==2.32.0"`
 	Code       string   `json:"code,omitempty" jsonschema:"description=For run: the Python code to execute in the managed environment"`
 	Args       []string `json:"args,omitempty" jsonschema:"description=For run: arguments passed to the script"`

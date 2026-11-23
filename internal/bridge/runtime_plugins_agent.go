@@ -228,6 +228,7 @@ func (rt *Runtime) registerBuiltinTools(c *plugin.Context, reg *tools.Registry, 
 		bus.Register(kind, name, scope, nil)
 	}, onCompiled, onApp, wfSave))
 	noteReg("RegisterPythonEnvTools", tools.RegisterPythonEnvTools(reg, rt.dataDir))
+	noteReg("RegisterCodeEnvTools", tools.RegisterCodeEnvTools(reg, rt.dataDir))
 	noteReg("SyncDynamicFromStore", reg.SyncDynamicFromStore(rt.dynStore))
 	if config.LegacyDynExec.On() {
 		noteReg("RegisterDynamicPythonExec", tools.RegisterDynamicPythonExec(reg, rt.dynStore, sandboxDir))
