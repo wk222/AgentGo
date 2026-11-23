@@ -227,6 +227,7 @@ func (rt *Runtime) registerBuiltinTools(c *plugin.Context, reg *tools.Registry, 
 	noteReg("RegisterPyBotModeTools", tools.RegisterPyBotModeTools(reg, rt.dynStore, wsRoot, rt.dataDir, func(kind, name, scope string) {
 		bus.Register(kind, name, scope, nil)
 	}, onCompiled, onApp, wfSave))
+	noteReg("RegisterPythonEnvTools", tools.RegisterPythonEnvTools(reg, rt.dataDir))
 	noteReg("SyncDynamicFromStore", reg.SyncDynamicFromStore(rt.dynStore))
 	if config.LegacyDynExec.On() {
 		noteReg("RegisterDynamicPythonExec", tools.RegisterDynamicPythonExec(reg, rt.dynStore, sandboxDir))

@@ -29,6 +29,24 @@ func TestAssistantBalancedHasCodingLoopTools(t *testing.T) {
 	}
 }
 
+func TestAssistantSelfExtendToolsFollowTheCanvas(t *testing.T) {
+	names := []string{"create_tool", "create_tool_from_template", "list_dynamic_tools", "manage_python_env", "run_uv_skill"}
+	for _, canvas := range []ExecutionCanvas{CanvasBalanced, CanvasDeep} {
+		allow := (SessionMode{Profile: ModeAssistant, Canvas: canvas}).StaticToolAllowlist()
+		for _, name := range names {
+			if !allow[name] {
+				t.Fatalf("%s assistant should allow %s", canvas, name)
+			}
+		}
+	}
+	focused := (SessionMode{Profile: ModeAssistant, Canvas: CanvasFocused}).StaticToolAllowlist()
+	for _, name := range names {
+		if focused[name] {
+			t.Fatalf("focused (plan) assistant must stay read-only, but allows %s", name)
+		}
+	}
+}
+
 func TestAssistantFocusedIsReadOnlyWorkspaceMode(t *testing.T) {
 	allow := (SessionMode{Profile: ModeAssistant, Canvas: CanvasFocused}).StaticToolAllowlist()
 	for _, name := range []string{"list_workspace_dir", "read_workspace_file", "search_workspace", "get_workspace_changes"} {

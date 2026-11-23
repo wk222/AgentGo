@@ -60,8 +60,12 @@ func NewPythonDynamicTool(def DynamicToolDef, sandboxDir string) (einotool.BaseT
 	return t, nil
 }
 
-// pythonInterpreter locates the interpreter dynamic Python tools run under.
+// pythonInterpreter locates the interpreter dynamic Python tools run under: the managed environment
+// (manage_python_env) once it exists, so a created tool sees the packages installed for it, else the system one.
 func pythonInterpreter() (string, error) {
+	if p := managedPythonInterpreter(); p != "" {
+		return p, nil
+	}
 	names := []string{"python3", "python"}
 	if runtime.GOOS == "windows" {
 		names = []string{"python", "python3"}

@@ -27,6 +27,7 @@ func BuildPolicy(mode string, workspaceRoot string) Policy {
 func defaultRiskTable() map[string]RiskLevel {
 	return map[string]RiskLevel{
 		"execute_bash":              RiskCritical,
+		"manage_python_env":         RiskCritical,
 		"run_uv_skill":              RiskCritical,
 		"run_batch_script":          RiskCritical,
 		ElevatedTool:                RiskCritical,
