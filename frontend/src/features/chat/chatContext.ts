@@ -32,7 +32,7 @@ export interface ChatContext {
   forkChat: () => void
   selectSession: (id: string) => void
   deleteSession: (id: string) => void
-  approve: (id: string, note?: string, overrideArgs?: string, remember?: '' | 'call' | 'tool') => void
+  approve: (id: string, note?: string, overrideArgs?: string, remember?: '' | 'call' | 'tool' | 'pattern') => void
   reject: (id: string, note?: string) => void
   steer: (instruction: string) => Promise<boolean>
   submitAUI: (msg: Message, val: string, idx: number) => void

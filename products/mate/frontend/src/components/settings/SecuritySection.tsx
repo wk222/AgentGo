@@ -5,6 +5,7 @@ import { permissionById, product, type Permission } from '../../product'
 import { usePermission } from '../../state/usePermission'
 import RiskDialog from '../RiskDialog'
 import AuditList from './AuditList'
+import PatternRules from './PatternRules'
 import { SetCard, SetNote } from './atoms'
 
 // Each line says what the code does (governance/invoke_policy.go), nothing more.
@@ -53,6 +54,8 @@ export default defineComponent({
         <SetCard title="始终有效的保护">
           <ul class="mt-set-list">{ALWAYS.map(t => <li key={t}>{t}</li>)}</ul>
         </SetCard>
+
+        <PatternRules />
 
         <AuditList />
 

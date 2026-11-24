@@ -78,6 +78,7 @@ const KNOWN_REASON = new Map<string, string>([
   ['executed bypass (policy does not require approval)', '按当前的确认方式无需询问，直接执行'],
   ['executed pre-approved unconsumed request', '使用你之前批准的授权执行'],
   ['executed under an earlier approval remembered for this session', '你在这次对话里点过“本会话总是允许”，沿用了那次允许'],
+  ['executed under a saved rule that allows this kind of command', '你保存过“同类命令自动放行”规则，沿用了它'],
   ['resume executed after user approval', '你批准后继续执行'],
   ['rejected by user', '你拒绝了这次操作，没有执行'],
   ['tamper detected: payload hash mismatch after approval', '批准之后操作内容被改动，已拦下，没有执行'],

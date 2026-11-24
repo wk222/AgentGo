@@ -6,6 +6,7 @@ import { notify, confirmDialog } from '../../shared/ui/notify'
 import { useChatContext } from './chatContext'
 import { useTurnRollback } from './useTurnRollback'
 import { useToolNamer } from './toolDisplay'
+import { patternFromApproval } from './approvalPattern'
 import ReasoningBubble from './ReasoningBubble'
 import ToolCallBubble from './ToolCallBubble'
 import AUICard from './AUICard'
@@ -236,7 +237,7 @@ export default defineComponent({
   props: {
     messages: { type: Array as PropType<Message[]>, required: true },
     formInputs: { type: Object as PropType<Record<string, Record<string, any>>>, required: true },
-    onApprove: { type: Function as PropType<(id: string, note?: string, overrideArgs?: string, remember?: '' | 'call' | 'tool') => void>, required: true },
+    onApprove: { type: Function as PropType<(id: string, note?: string, overrideArgs?: string, remember?: '' | 'call' | 'tool' | 'pattern') => void>, required: true },
     onReject: { type: Function as PropType<(id: string, note?: string) => void>, required: true },
     onSubmitAUI: { type: Function as PropType<(msg: Message, val: string, idx: number) => void>, required: true },
     onSubmitAUIAction: { type: Function as PropType<(msg: Message, val: string, idx: number) => void>, required: true },
@@ -470,6 +471,17 @@ export default defineComponent({
                         >
                           {isArmor ? '⚡ 开始越狱' : argsVal !== undefined && argsVal !== msg.arguments ? '✓ 改参并批准' : '✓ 批准执行'}
                         </button>
+                        {!isArmor && patternFromApproval(msg.toolName, msg.arguments) && (
+                          <button
+                            type="button"
+                            class="msg-approve-btn ghost"
+                            title={`以后在这个工作区里，以「${patternFromApproval(msg.toolName, msg.arguments)}」开头的普通命令不再询问（带 ; & | > $ 等的组合命令仍会问）；重启后依然有效`}
+                            onMousedown={(e: MouseEvent) => e.preventDefault()}
+                            onClick={() => props.onApprove(msg.approval_id || '', noteVal.trim(), '', 'pattern')}
+                          >
+                            {`✓ 批准并允许「${patternFromApproval(msg.toolName, msg.arguments)} …」`}
+                          </button>
+                        )}
                         {!isArmor && (
                           <button
                             type="button"

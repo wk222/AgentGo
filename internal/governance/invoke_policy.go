@@ -28,6 +28,11 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 		return endpoint(ctx, argumentsInJSON)
 	}
 	wasInterrupted, hasState, st := tool.GetInterruptState[ToolApprovalPause](ctx)
+	if noPrompt(ctx) {
+		// A call made from inside a script run: the interrupt state in ctx belongs to the script's own approval,
+		// not to this call, so it must not be mistaken for a resume of it.
+		wasInterrupted, hasState = false, false
+	}
 	ctx = withToolDefinition(ctx, toolName)
 	if wasInterrupted && hasState {
 		if st.DefinitionID != ToolDefinitionFromContext(ctx) {
@@ -109,6 +114,22 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 		}
 		m.recordAudit(ctx, "approval_remembered", toolName, argumentsInJSON, resStr, string(risk), "Executed under an earlier approval remembered for this session")
 		return out, err
+	}
+	// A saved "this kind of command" rule. Unlike the session memory above it also covers CRITICAL shell calls,
+	// because the rule only ever matches plain commands of a short list of ordinary programs (see pattern_rules.go).
+	if !wasInterrupted && len(pipeDecision.GrantDirs) == 0 && len(pipeDecision.GrantHosts) == 0 &&
+		MatchesPatternRule(toolName, m.policy.WorkspaceRoot, argumentsInJSON) {
+		out, err := m.execute(ctx, toolName, argumentsInJSON, risk, endpoint, "", payloadHash, false)
+		resStr := "success"
+		if err != nil {
+			resStr = "error: " + err.Error()
+		}
+		m.recordAudit(ctx, "approval_remembered", toolName, argumentsInJSON, resStr, string(risk), "Executed under a saved rule that allows this kind of command")
+		return out, err
+	}
+	if noPrompt(ctx) {
+		m.recordAudit(ctx, "policy_deny", toolName, argumentsInJSON, "denied", string(risk), "Needs approval; refused inside a script run (execute_code)")
+		return "", ErrNeedsApproval
 	}
 	if wasInterrupted && hasState {
 		isResume, hasData, data := resumePayloadFrom(ctx)

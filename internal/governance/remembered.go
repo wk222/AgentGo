@@ -33,6 +33,8 @@ const (
 // neverRememberToolWide lists tools whose approval must stay per call.
 var neverRememberToolWide = map[string]bool{
 	"execute_bash": true,
+	"shell_start":  true,
+	"execute_code": true,
 	"run_elevated": true,
 	"computer_use": true,
 }

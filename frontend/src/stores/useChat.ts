@@ -695,7 +695,7 @@ export function useChat() {
     }
   }
 
-  const handleApprove = async (approvalId: string, note = '', overrideArgs = '', remember: '' | 'call' | 'tool' = '') => {
+  const handleApprove = async (approvalId: string, note = '', overrideArgs = '', remember: '' | 'call' | 'tool' | 'pattern' = '') => {
     const st = cur.value
     const seq = st.sendSeq
     st.awaiting = false
@@ -728,6 +728,10 @@ export function useChat() {
           handleError(st, errMsg || '批准失败')
         }
       } else {
+        if (remember === 'pattern') {
+          if (r?.pattern) notify.info(`已保存规则：以后「${r.pattern} …」这类命令在本工作区不再询问`)
+          else if (r?.remember_note) notify.info(String(r.remember_note))
+        }
         void settleAfterResume(st, r, seq)
       }
     } catch (e: any) {

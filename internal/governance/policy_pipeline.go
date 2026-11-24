@@ -305,7 +305,7 @@ type BashPatternStage struct{}
 func (BashPatternStage) Name() string { return "bash_pattern" }
 
 func (BashPatternStage) Evaluate(ctx ToolPolicyContext) *ToolControlDecision {
-	if ctx.ToolName != "execute_bash" {
+	if ctx.ToolName != "execute_bash" && ctx.ToolName != "shell_start" {
 		return nil
 	}
 	lower := strings.ToLower(ctx.Arguments)
