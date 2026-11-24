@@ -230,6 +230,7 @@ func (rt *Runtime) registerBuiltinTools(c *plugin.Context, reg *tools.Registry, 
 	noteReg("RegisterPythonEnvTools", tools.RegisterPythonEnvTools(reg, rt.dataDir))
 	noteReg("RegisterCodeEnvTools", tools.RegisterCodeEnvTools(reg, rt.dataDir))
 	noteReg("RegisterShellSessionTools", tools.RegisterShellSessionTools(reg, rt.WorkspaceRoot))
+	noteReg("RegisterNotifyPrefsTool", tools.RegisterNotifyPrefsTool(reg, rt.notifyPrefsStore()))
 	noteReg("SyncDynamicFromStore", reg.SyncDynamicFromStore(rt.dynStore))
 	if config.LegacyDynExec.On() {
 		noteReg("RegisterDynamicPythonExec", tools.RegisterDynamicPythonExec(reg, rt.dynStore, sandboxDir))
@@ -277,7 +278,7 @@ func (rt *Runtime) registerBuiltinTools(c *plugin.Context, reg *tools.Registry, 
 	if err := agentpack.RegisterEvolutionTools(reg, agentPackEngine); err != nil {
 		return err
 	}
-	if err := tools.RegisterSkillEvolveTool(reg, wsRoot); err != nil {
+	if err := tools.RegisterSkillEvolveTool(reg, wsRoot, tools.WithSkillUsageFile(filepath.Join(rt.dataDir, skillUsageFile))); err != nil {
 		return err
 	}
 	for _, declaration := range []struct {

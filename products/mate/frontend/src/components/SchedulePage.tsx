@@ -3,7 +3,7 @@
 import { computed, defineComponent, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { CalendarClock, Clock, Play, Plus, Trash2, X } from 'lucide-vue-next'
 import {
-  EXAMPLES, PRESETS, describeSpec, filterJobs, jobProblem, lastText, nextText, tabCounts,
+  EXAMPLES, PRESETS, describeSpec, filterJobs, jobProblem, lastDetail, lastText, nextText, tabCounts,
   type Job, type JobTab,
 } from '../models/scheduleModel'
 import { useSchedule } from '../state/useSchedule'
@@ -77,7 +77,7 @@ export default defineComponent({
         </div>
         <div class="mt-job-row">
           <p class="mt-job-spec"><Clock size={13} />{describeSpec(job.spec) || '未设置时间'}</p>
-          <span class="mt-job-last">{lastText(job)}</span>
+          <span class="mt-job-last" title={lastDetail(job) || undefined}>{lastText(job)}</span>
         </div>
         <p class="mt-job-prompt" title={job.prompt}>{job.prompt}</p>
         <footer class="mt-job-foot">

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"agentgo/internal/skills"
 
@@ -13,28 +14,72 @@ import (
 )
 
 type skillEvolveInput struct {
-	Action      string `json:"action" jsonschema:"description=Evolve action: 'generate' | 'evaluate' | 'guide' | 'save' (persist SKILL.md to workspace/skills/<skill_name>/SKILL.md) | 'list' (list all workspace skills)"`
+	Action      string `json:"action" jsonschema:"description=Evolve action: 'generate' | 'evaluate' | 'guide' | 'save' (persist SKILL.md to workspace/skills/<skill_name>/SKILL.md) | 'list' (list all workspace skills) | 'review' (which workspace skills nobody has used for a long time) | 'retire' (move a skill to workspace/skills/.retired\\, nothing is deleted) | 'restore' (bring a retired skill back)"`
+	IdleDays    int    `json:"idle_days,omitempty" jsonschema:"description=For 'review': how many days without use makes a skill dormant (default 60)"`
 	SkillName   string `json:"skill_name,omitempty" jsonschema:"description=The identifier/name of the skill or tool (e.g. 'self-evolution' or 'weather_lookup')"`
 	Description string `json:"description,omitempty" jsonschema:"description=Detailed intent or capability requirements of the skill"`
 	CodeSnippet string `json:"code_snippet,omitempty" jsonschema:"description=Existing/proposed tool implementation for 'evaluate', or full SKILL.md markdown body for 'save'"`
 }
 
 type skillEvolveOutput struct {
-	Success      bool           `json:"success"`
-	Action       string         `json:"action"`
-	SkillName    string         `json:"skill_name,omitempty"`
-	SavedPath    string         `json:"saved_path,omitempty"`
-	Score        int            `json:"score,omitempty"` // 0-100 evaluation score
-	SafetyPassed bool           `json:"safety_passed"`
-	Checklist    []string       `json:"checklist,omitempty"`
-	Skills       []skills.Skill `json:"skills,omitempty"`
-	Output       string         `json:"output"`
-	Error        string         `json:"error,omitempty"`
+	Success      bool            `json:"success"`
+	Action       string          `json:"action"`
+	SkillName    string          `json:"skill_name,omitempty"`
+	SavedPath    string          `json:"saved_path,omitempty"`
+	Score        int             `json:"score,omitempty"` // 0-100 evaluation score
+	SafetyPassed bool            `json:"safety_passed"`
+	Checklist    []string        `json:"checklist,omitempty"`
+	Skills       []skills.Skill  `json:"skills,omitempty"`
+	Reviews      []skills.Review `json:"reviews,omitempty"`
+	Retired      []string        `json:"retired,omitempty"`
+	Output       string          `json:"output"`
+	Error        string          `json:"error,omitempty"`
+}
+
+// reviewSummary says in a few lines which skills have gone unused. It never retires anything itself:
+// the person decides, and a retired skill can be restored.
+func reviewSummary(reviews []skills.Review, idleDays int, counting bool) string {
+	if idleDays <= 0 {
+		idleDays = skills.DefaultIdleDays
+	}
+	if len(reviews) == 0 {
+		return "工作区里还没有自己保存的技能，没有可清理的。"
+	}
+	var dormant []string
+	for _, r := range reviews {
+		if r.Dormant {
+			dormant = append(dormant, fmt.Sprintf("`%s`（%d 天没用，共用过 %d 次）", r.Name, r.IdleDays, r.Uses))
+		}
+	}
+	head := fmt.Sprintf("工作区共 %d 个自己保存的技能", len(reviews))
+	if !counting {
+		head += "（这次没有使用记录，闲置天数按文件最后修改时间算）"
+	}
+	if len(dormant) == 0 {
+		return head + fmt.Sprintf("，没有超过 %d 天没用的。", idleDays)
+	}
+	return head + fmt.Sprintf("，其中 %d 个超过 %d 天没用：%s。先把清单告诉用户，由用户决定；确认后用 retire 逐个收起（只是移走，不删除，可用 restore 取回）。",
+		len(dormant), idleDays, strings.Join(dormant, "、"))
+}
+
+// SkillEvolveOption tunes RegisterSkillEvolveTool.
+type SkillEvolveOption func(*skillEvolveConfig)
+
+type skillEvolveConfig struct{ usageFile string }
+
+// WithSkillUsageFile names the file the skill activation counts are kept in, which 'review' reads.
+// It must be the file the running loader writes (see skills.Loader.SetUsageFile).
+func WithSkillUsageFile(path string) SkillEvolveOption {
+	return func(c *skillEvolveConfig) { c.usageFile = path }
 }
 
 // RegisterSkillEvolveTool registers the `evolve_skill` tool in registry,
 // ported and enhanced from PurrCat's evolve/skill subsystem (factory, evaluator, guide_generator, and SKILL.md persistence).
-func RegisterSkillEvolveTool(r *Registry, workspaceRoot string) error {
+func RegisterSkillEvolveTool(r *Registry, workspaceRoot string, opts ...SkillEvolveOption) error {
+	var cfg skillEvolveConfig
+	for _, o := range opts {
+		o(&cfg)
+	}
 	ws := strings.TrimSpace(workspaceRoot)
 	if ws == "" {
 		ws = "."
@@ -44,7 +89,7 @@ func RegisterSkillEvolveTool(r *Registry, workspaceRoot string) error {
 		func(ctx context.Context, in skillEvolveInput) (skillEvolveOutput, error) {
 			action := strings.ToLower(strings.TrimSpace(in.Action))
 			name := strings.TrimSpace(in.SkillName)
-			if action != "list" && name == "" {
+			if action != "list" && action != "review" && name == "" {
 				return skillEvolveOutput{Success: false, Error: "skill_name is required"}, nil
 			}
 
@@ -217,11 +262,56 @@ func Register%sTool(r *Registry) error {
 					Output:       fmt.Sprintf("当前工作区共加载 %d 个技能", len(items)),
 				}, nil
 
+			case "review":
+				loader := skills.NewLoader(ws)
+				loader.SetUsageFile(cfg.usageFile)
+				loader.Reload()
+				reviews := loader.Review(time.Now(), in.IdleDays)
+				return skillEvolveOutput{
+					Success:      true,
+					Action:       "review",
+					SafetyPassed: true,
+					Reviews:      reviews,
+					Retired:      loader.Retired(),
+					Output:       reviewSummary(reviews, in.IdleDays, cfg.usageFile != ""),
+				}, nil
+
+			case "retire":
+				loader := skills.NewLoader(ws)
+				loader.Reload()
+				to, err := loader.Retire(name, time.Now())
+				if err != nil {
+					return skillEvolveOutput{Success: false, Action: "retire", SkillName: name, Error: err.Error()}, nil
+				}
+				return skillEvolveOutput{
+					Success:      true,
+					Action:       "retire",
+					SkillName:    name,
+					SavedPath:    to,
+					SafetyPassed: true,
+					Output:       fmt.Sprintf("技能 `%s` 已收起，放在 %s；没有删除，需要时用 restore 取回", name, to),
+				}, nil
+
+			case "restore":
+				loader := skills.NewLoader(ws)
+				to, err := loader.Restore(name)
+				if err != nil {
+					return skillEvolveOutput{Success: false, Action: "restore", SkillName: name, Error: err.Error(), Retired: loader.Retired()}, nil
+				}
+				return skillEvolveOutput{
+					Success:      true,
+					Action:       "restore",
+					SkillName:    name,
+					SavedPath:    to,
+					SafetyPassed: true,
+					Output:       fmt.Sprintf("技能 `%s` 已取回到 %s", name, to),
+				}, nil
+
 			default:
 				return skillEvolveOutput{
 					Success: false,
 					Action:  in.Action,
-					Error:   fmt.Sprintf("未知操作 `%s`，有效操作为: generate, evaluate, guide, save, list", in.Action),
+					Error:   fmt.Sprintf("未知操作 `%s`，有效操作为: generate, evaluate, guide, save, list, review, retire, restore", in.Action),
 				}, nil
 			}
 		},

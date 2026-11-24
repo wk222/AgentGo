@@ -18,7 +18,7 @@
 
 需要某类文件的细则时，用 `activate_skill` 加载对应技能：`skill:office-xlsx`、`skill:office-pptx`、`skill:office-docx`；数据分析和通报用 `skill:office-report`。
 
-按场景还有五份：会议记录、录音转写、聊天记录整理成纪要（结论、待办、待定）用 `skill:office-minutes`；看板、仪表盘、经营驾驶舱用 `skill:office-dashboard`；预算、测算、投资回报、盈亏平衡用 `skill:office-financial-model`；路演、融资、发布会、立项答辩、述职的 PPT 用 `skill:office-pitch-deck`；论文、研究报告、技术报告、可行性分析用 `skill:office-paper`。要读大量文档再写文章时，同时看 `skill:document-qa`（它不在可用列表里就跳过）。
+按场景还有五份：会议记录、录音转写、聊天记录整理成纪要（结论、待办、待定）用 `skill:office-minutes`；看板、仪表盘、经营驾驶舱用 `skill:office-dashboard`；预算、测算、投资回报、盈亏平衡用 `skill:office-financial-model`；路演、融资、发布会、立项答辩、述职的 PPT 用 `skill:office-pitch-deck`；论文、研究报告、技术报告、可行性分析用 `skill:office-paper`。要读大量文档再写文章时，同时看 `skill:document-qa`（它不在可用列表里就跳过）。对一批文件或一大批行做同一件事（逐份提取字段、批量核对、名单清洗）时，先看 `skill:batch-work`：数清总数、统一字段、失败只重试一次、最后报覆盖率。
 
 ## 通用流程
 

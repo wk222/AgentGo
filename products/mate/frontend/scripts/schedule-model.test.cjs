@@ -61,6 +61,39 @@ test('nextText and lastText say what the card needs', () => {
   assert.equal(m.lastText(job({ lastRunAt: sec(2026, 11, 17, 9, 0) }), NOW), '上次 今天 09:00')
 })
 
+test('the card says how the last run went, and that quiet hours postponed the next one', () => {
+  const ran = { lastRunAt: sec(2026, 11, 17, 9, 0) }
+  assert.equal(m.lastText(job({ ...ran, lastStatus: 'completed' }), NOW), '上次 今天 09:00 · 已完成')
+  assert.equal(m.lastText(job({ ...ran, lastStatus: 'running' }), NOW), '上次 今天 09:00 · 运行中')
+  assert.equal(m.lastText(job({ ...ran, lastStatus: 'interrupted' }), NOW), '上次 今天 09:00 · 中途中断')
+  assert.equal(m.lastText(job({ ...ran, lastStatus: 'failed', lastError: '模型接口超时' }), NOW), '上次 今天 09:00 · 失败：模型接口超时')
+  assert.equal(m.lastText(job({ ...ran, lastStatus: 'failed' }), NOW), '上次 今天 09:00 · 失败')
+  // A status we do not know is not shown rather than shown raw.
+  assert.equal(m.lastText(job({ ...ran, lastStatus: 'queued' }), NOW), '上次 今天 09:00')
+  // Nothing to say about the outcome of a run that never happened.
+  assert.equal(m.lastText(job({ lastStatus: 'completed' }), NOW), '还没运行过')
+  const long = '错误'.repeat(40)
+  assert.ok(m.lastText(job({ ...ran, lastStatus: 'failed', lastError: long }), NOW).endsWith('…'))
+  assert.equal(m.lastDetail(job({ lastStatus: 'failed', lastError: long })), long)
+  assert.equal(m.lastDetail(job({ lastStatus: 'completed', lastError: 'x' })), '')
+
+  const next = sec(2026, 11, 18, 7, 0)
+  assert.equal(m.nextText(job({ nextRunAt: next, heldUntil: next }), NOW), '免打扰，已推迟到 明天 07:00')
+  assert.equal(m.nextText(job({ nextRunAt: next, heldUntil: 0 }), NOW), '下次 明天 07:00')
+  // A stale hold (the next run is no longer the held one) is not shown as one.
+  assert.equal(m.nextText(job({ nextRunAt: sec(2026, 11, 19, 9, 0), heldUntil: next }), NOW), '下次 11月19日 09:00')
+  assert.equal(m.nextText(job({ enabled: false, nextRunAt: next, heldUntil: next }), NOW), '已暂停')
+})
+
+test('normalizeJobs reads the hold and the outcome the engine reports', () => {
+  const [j] = m.normalizeJobs([{ id: 'a', title: 'T', prompt: 'p', enabled: true, held_until: 1800000000, last_status: ' failed ', last_error: ' 超时 ' }])
+  assert.equal(j.heldUntil, 1800000000)
+  assert.equal(j.lastStatus, 'failed')
+  assert.equal(j.lastError, '超时')
+  const [k] = m.normalizeJobs([{ id: 'b', enabled: true }])
+  assert.deepEqual([k.heldUntil, k.lastStatus, k.lastError], [0, '', ''])
+})
+
 test('normalizeJobs keeps usable rows, fills gaps, and orders running jobs by next run', () => {
   const rows = [
     { id: 'paused', title: '暂停的', spec: '每天9:00', prompt: 'p', enabled: false, next_run_at: 100 },

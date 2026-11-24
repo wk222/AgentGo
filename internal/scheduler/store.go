@@ -31,6 +31,12 @@ type Job struct {
 	FireCount   int   `json:"fire_count"`
 	CreatedAt   int64 `json:"created_at"`
 
+	// HeldUntil is set while a run that came due is being held back (quiet hours): next_run_at is
+	// then that moment, and the job shows as postponed rather than as simply scheduled.
+	HeldUntil int64 `json:"held_until,omitempty"`
+	// LastTaskID is the background task the latest run started; its status is the outcome of the run.
+	LastTaskID string `json:"last_task_id,omitempty"`
+
 	// Set only on the copy Claim hands out: when the run was due, and whether it is being
 	// caught up after downtime.
 	ScheduledFor int64 `json:"scheduled_for,omitempty"`
@@ -47,7 +53,7 @@ type Store struct {
 	now func() time.Time
 }
 
-const jobCols = `id, title, spec, tz, kind, prompt, session_id, origin, next_run_at, interval_sec, enabled, last_run_at, fire_count, created_at`
+const jobCols = `id, title, spec, tz, kind, prompt, session_id, origin, next_run_at, interval_sec, enabled, last_run_at, fire_count, created_at, held_until, last_task_id`
 
 func NewStore(db *sql.DB) (*Store, error) {
 	s := &Store{db: db, now: time.Now}
@@ -72,6 +78,8 @@ CREATE TABLE IF NOT EXISTS scheduled_jobs (
 		{"kind", `ALTER TABLE scheduled_jobs ADD COLUMN kind TEXT NOT NULL DEFAULT ''`},
 		{"fire_count", `ALTER TABLE scheduled_jobs ADD COLUMN fire_count INTEGER NOT NULL DEFAULT 0`},
 		{"origin", `ALTER TABLE scheduled_jobs ADD COLUMN origin TEXT NOT NULL DEFAULT ''`},
+		{"held_until", `ALTER TABLE scheduled_jobs ADD COLUMN held_until INTEGER NOT NULL DEFAULT 0`},
+		{"last_task_id", `ALTER TABLE scheduled_jobs ADD COLUMN last_task_id TEXT NOT NULL DEFAULT ''`},
 	} {
 		has, err := s.hasColumn(c.name)
 		if err != nil {
@@ -165,7 +173,7 @@ func scanJob(r rowScanner) (Job, error) {
 	var j Job
 	var en int
 	var title, sid sql.NullString
-	err := r.Scan(&j.ID, &title, &j.Spec, &j.TZ, &j.Kind, &j.Prompt, &sid, &j.Origin, &j.NextRunAt, &j.IntervalSec, &en, &j.LastRunAt, &j.FireCount, &j.CreatedAt)
+	err := r.Scan(&j.ID, &title, &j.Spec, &j.TZ, &j.Kind, &j.Prompt, &sid, &j.Origin, &j.NextRunAt, &j.IntervalSec, &en, &j.LastRunAt, &j.FireCount, &j.CreatedAt, &j.HeldUntil, &j.LastTaskID)
 	j.Title, j.SessionID, j.Enabled = title.String, sid.String, en == 1
 	if j.Kind == "" { // a job made before the column existed
 		if sch, perr := ParseSchedule(j.Spec, j.TZ, time.Now()); perr == nil {
@@ -212,7 +220,7 @@ func (s *Store) Claim(j Job) (Job, bool, error) {
 	if enabled {
 		en = 1
 	}
-	res, err := s.db.Exec(`UPDATE scheduled_jobs SET last_run_at=?, next_run_at=?, enabled=?, fire_count=fire_count+1 WHERE id=? AND enabled=1 AND next_run_at=?`,
+	res, err := s.db.Exec(`UPDATE scheduled_jobs SET last_run_at=?, next_run_at=?, enabled=?, fire_count=fire_count+1, held_until=0 WHERE id=? AND enabled=1 AND next_run_at=?`,
 		now.Unix(), next, en, j.ID, j.NextRunAt)
 	if err != nil {
 		return j, false, err
@@ -224,6 +232,29 @@ func (s *Store) Claim(j Job) (Job, bool, error) {
 	j.Late = now.Unix()-j.NextRunAt > int64(LateAfter/time.Second)
 	j.LastRunAt, j.NextRunAt, j.Enabled, j.FireCount = now.Unix(), next, enabled, j.FireCount+1
 	return j, true, nil
+}
+
+// Hold puts back a due job that must not fire yet (quiet hours): the run waits for `until` and
+// nothing is counted as run. The cadence is untouched, because the next Claim works out the
+// following run from the moment the job really fires. It reports whether this caller changed the
+// job; a job that was claimed, paused or moved by someone else in the meantime is left alone.
+func (s *Store) Hold(j Job, until time.Time) (bool, error) {
+	if until.Unix() <= j.NextRunAt {
+		return false, nil
+	}
+	res, err := s.db.Exec(`UPDATE scheduled_jobs SET next_run_at=?, held_until=? WHERE id=? AND enabled=1 AND next_run_at=?`,
+		until.Unix(), until.Unix(), j.ID, j.NextRunAt)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
+
+// NoteTask remembers the background task a run started, so the list can say how the run went.
+func (s *Store) NoteTask(id, taskID string) error {
+	_, err := s.db.Exec(`UPDATE scheduled_jobs SET last_task_id=? WHERE id=?`, taskID, id)
+	return err
 }
 
 // MarkRan records a run the user started by hand. The cadence stays where the schedule puts it.
@@ -238,14 +269,14 @@ func (s *Store) MarkRan(id string) error {
 	if enabled {
 		en = 1
 	}
-	_, err = s.db.Exec(`UPDATE scheduled_jobs SET last_run_at=?, next_run_at=?, enabled=?, fire_count=fire_count+1 WHERE id=?`,
+	_, err = s.db.Exec(`UPDATE scheduled_jobs SET last_run_at=?, next_run_at=?, enabled=?, fire_count=fire_count+1, held_until=0 WHERE id=?`,
 		now.Unix(), next, en, id)
 	return err
 }
 
 func (s *Store) SetEnabled(id string, enabled bool) error {
 	if !enabled {
-		_, err := s.db.Exec(`UPDATE scheduled_jobs SET enabled=0 WHERE id=?`, id)
+		_, err := s.db.Exec(`UPDATE scheduled_jobs SET enabled=0, held_until=0 WHERE id=?`, id)
 		return err
 	}
 	// Re-enabling must not fire a backlog: aim at the next run after now.
@@ -261,7 +292,7 @@ func (s *Store) SetEnabled(id string, enabled bool) error {
 	if !ok {
 		return fmt.Errorf("这个任务的时间已经过去了，不能再启用")
 	}
-	_, err = s.db.Exec(`UPDATE scheduled_jobs SET enabled=1, next_run_at=? WHERE id=?`, next.Unix(), id)
+	_, err = s.db.Exec(`UPDATE scheduled_jobs SET enabled=1, next_run_at=?, held_until=0 WHERE id=?`, next.Unix(), id)
 	return err
 }
 

@@ -120,7 +120,7 @@ func readSkillFile(path, scope string) (Skill, bool) {
 }
 
 // skipDir names folders no skill lives in.
-func skipDir(name string) bool { return name == "node_modules" || name == ".git" }
+func skipDir(name string) bool { return name == "node_modules" || name == ".git" || name == retiredDir }
 
 // scanDeep reads every SKILL.md below dir: the workspace's own folders, which the
 // user fills by hand. Of two files naming the same skill the later one in walk

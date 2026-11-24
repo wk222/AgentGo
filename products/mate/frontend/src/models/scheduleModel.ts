@@ -14,6 +14,11 @@ export interface Job {
   lastRunAt: number
   enabled: boolean
   fireCount: number
+  /** Unix seconds; set while a run that came due is held back by quiet hours (it then runs at this time). */
+  heldUntil: number
+  /** How the latest run went: '' (never ran / unknown), running, completed, failed, cancelled, interrupted. */
+  lastStatus: string
+  lastError: string
 }
 
 export type JobTab = 'all' | 'on' | 'off'
@@ -56,6 +61,9 @@ export function normalizeJobs(raw: unknown): Job[] {
       lastRunAt: num(o.last_run_at),
       enabled: o.enabled === true,
       fireCount: num(o.fire_count),
+      heldUntil: num(o.held_until),
+      lastStatus: String(o.last_status ?? '').trim(),
+      lastError: String(o.last_error ?? '').trim(),
     })
   }
   return sortJobs(out)
@@ -141,11 +149,33 @@ export function whenText(unixSec: number, now: number = Date.now()): string {
 export function nextText(job: Job, now: number = Date.now()): string {
   if (!job.enabled) return '已暂停'
   if (!job.nextRunAt) return '没有下一次'
+  if (job.heldUntil && job.heldUntil === job.nextRunAt) return `免打扰，已推迟到 ${whenText(job.nextRunAt, now)}`
   return `下次 ${whenText(job.nextRunAt, now)}`
 }
 
+const OUTCOME: Record<string, string> = {
+  running: '运行中',
+  completed: '已完成',
+  failed: '失败',
+  cancelled: '已取消',
+  interrupted: '中途中断',
+}
+
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s)
+
+/** When the job last ran and how it went. The run's outcome is not whether a phone received anything. */
 export function lastText(job: Job, now: number = Date.now()): string {
-  return job.lastRunAt ? `上次 ${whenText(job.lastRunAt, now)}` : '还没运行过'
+  if (!job.lastRunAt) return '还没运行过'
+  const base = `上次 ${whenText(job.lastRunAt, now)}`
+  const outcome = OUTCOME[job.lastStatus]
+  if (!outcome) return base
+  if (job.lastStatus === 'failed' && job.lastError) return `${base} · 失败：${clip(job.lastError, 24)}`
+  return `${base} · ${outcome}`
+}
+
+/** The full failure, for a tooltip; '' when the last run did not fail. */
+export function lastDetail(job: Job): string {
+  return job.lastStatus === 'failed' ? job.lastError : ''
 }
 
 /** The reason a new job cannot be created yet, or '' when it can. The engine checks the schedule itself. */

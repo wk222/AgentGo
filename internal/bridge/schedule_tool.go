@@ -21,7 +21,10 @@ func (r *Runtime) fireScheduled(_ context.Context, j scheduler.Job) {
 	if r.taskHub == nil {
 		return
 	}
-	_, _ = r.taskHub.Start("cron", j.SessionID, scheduledInput(j))
+	input := withPushPreference(scheduledInput(j), r.notifyPrefsStore().Get().Note)
+	if t, err := r.taskHub.Start("cron", j.SessionID, input); err == nil && r.sched != nil {
+		_ = r.sched.NoteTask(j.ID, t.ID)
+	}
 }
 
 // scheduledInput is the prompt of a run; one that is being caught up after downtime says so.
@@ -158,5 +161,6 @@ func (r *Runtime) RunScheduleNow(_ context.Context, sessionID, id string) (any, 
 		return nil, err
 	}
 	_ = st.MarkRan(j.ID)
+	_ = st.NoteTask(j.ID, t.ID)
 	return map[string]any{"task_id": t.ID}, nil
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/cloudwego/eino/components/tool/utils"
 
@@ -136,6 +137,7 @@ func registerActivateSkill(r *Registry, loader *skills.Loader) error {
 			if !ok {
 				return activateSkillOutput{Message: "skill not found: " + id, Available: skillIDs(loader)}, nil
 			}
+			loader.RecordUse(sk.ID, time.Now()) // counted so a later review can tell a used skill from a dormant one
 			content := skills.ClipUTF8(sk.Content, skills.MaxContextBytes)
 			if len(content) < len(sk.Content) {
 				content += "\n…(truncated)"

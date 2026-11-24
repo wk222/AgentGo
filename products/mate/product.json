@@ -23,7 +23,7 @@
   "defaults": { "mode": "standard", "permission": "balanced", "scene": "office" },
   "features": { "artifacts": true, "progress": true, "browser": true, "overview": true, "settings": true, "schedule": true, "experts": true, "channels": true, "connectors": true },
   "skills": {
-    "hide": ["office", "agentgo-doctor", "mcp-connect", "skill-writer"],
+    "hide": ["office", "agentgo-doctor", "mcp-connect", "skill-writer", "self-extend"],
     "labels": [
       { "id": "office-docx", "name": "Word 文档", "summary": "把内容写成真正的 Word 文档：工作报告、周报月报、会议纪要、方案、通知" },
       { "id": "office-xlsx", "name": "Excel 表格", "summary": "新建、读取、修改 Excel：台账、预算、统计表，带公式和图表的报表" },
@@ -35,6 +35,7 @@
       { "id": "office-pitch-deck", "name": "路演与答辩稿", "summary": "路演、融资 BP、产品发布、项目评审答辩、年度述职这类要说服人的 PPT" },
       { "id": "office-minutes", "name": "会议纪要", "summary": "把会议记录、录音转写整理成纪要：结论、议题、待办（人、事、时间）、待定与风险" },
       { "id": "document-qa", "name": "文档问答", "summary": "读文档回答问题、总结、对比、找依据，每个事实都带出处，找不到就如实说" },
+      { "id": "batch-work", "name": "批量处理", "summary": "一批文件或一份名单做同一件事：先数清总数、统一字段，失败只重试一次，最后告诉你做完多少、缺哪些" },
       { "id": "writing-email", "name": "邮件与通知", "summary": "写邮件、回邮件、通知、催办、请假、拒绝、请求审批：结论先行，要对方做什么写清楚" },
       { "id": "writing-plain", "name": "去 AI 味", "summary": "把一段像机器写的文字改得像人写的：删空话、换掉万能形容词、补上具体的人和数字" },
       { "id": "resume-tailor", "name": "简历定制", "summary": "按招聘要求改简历、做中英双版、诊断问题；只写有出处的内容，不编数字" },
