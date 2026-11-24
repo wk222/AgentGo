@@ -31,6 +31,9 @@ type Loader struct {
 
 	credFile string   // see SetCredentialFile
 	sources  []Source // see SetSources
+
+	usageFile string     // see SetUsageFile
+	useMu     sync.Mutex // serialises writes of the usage file
 }
 
 func NewLoader(workspaceRoot string) *Loader {

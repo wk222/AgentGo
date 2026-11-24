@@ -2,6 +2,7 @@
 // empty session with a "新会话已就绪" line; the product shows a home screen instead, so that line must not
 // count. The agent's own to-do bookkeeping is shown as a checklist in the details panel, not as a card per call.
 import type { Message } from '@agentgo/stores/useChat'
+import { approvalPhrase } from './approvalPhrase'
 import { splitFailure } from './errorModel'
 
 const WELCOME_TEXT = '新会话已就绪'
@@ -23,10 +24,18 @@ export function isPlanningCall(m: Message): boolean {
 // raw line goes: a pending card falls back to its own plain wording, an answered one says what was decided.
 const RAW_APPROVAL_PROMPT = /^等待审批[:：]\s*[\w.-]+\s*$/
 
+// The engine's English default ("[HIGH RISK] Tool call detected: execute_bash with arguments {...}. Review required.")
+// is raw too. Where the call is one approvalPhrase.ts can put in words, the card says that sentence instead.
+const RAW_ENGLISH_PROMPT = /^\[\w+ RISK\] Tool call detected:/i
+
 function plainApproval(m: Message): Message {
-  if (m.type !== 'approval' || !RAW_APPROVAL_PROMPT.test(String(m.content || ''))) return m
-  const content = m.status === 'rejected' ? '这一步没有执行' : m.status === 'approved' ? '已获批准' : ''
-  return { ...m, content }
+  if (m.type !== 'approval') return m
+  const said = String(m.content || '')
+  if (!RAW_APPROVAL_PROMPT.test(said) && !RAW_ENGLISH_PROMPT.test(said)) return m
+  if (m.status === 'rejected') return { ...m, content: '这一步没有执行' }
+  const phrase = approvalPhrase(m.toolName, m.arguments)
+  if (phrase) return { ...m, content: phrase }
+  return { ...m, content: m.status === 'approved' ? '已获批准' : '' }
 }
 
 // The call that hands a plan over: the plan card is what it leaves in the conversation (see planModel.ts).

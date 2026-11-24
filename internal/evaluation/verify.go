@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -56,6 +57,14 @@ func (s EvalSet) Validate() error {
 		}
 		if len(c.Setup) > 0 && c.Scratch == "" {
 			return fmt.Errorf("case %s: setup files need a scratch directory", c.ID)
+		}
+		for _, t := range c.turns() {
+			if t.ForbiddenText == "" {
+				continue
+			}
+			if _, err := regexp.Compile(t.ForbiddenText); err != nil {
+				return fmt.Errorf("case %s: forbidden_text %q is not a valid regexp: %v", c.ID, t.ForbiddenText, err)
+			}
 		}
 		for _, check := range c.Verify {
 			if !check.Unchanged {

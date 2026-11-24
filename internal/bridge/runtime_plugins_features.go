@@ -134,6 +134,7 @@ func (rt *Runtime) featurePlugins() []plugin.Plugin {
 			}
 			rt.sched = store
 			runner := scheduler.NewRunner(store, rt.fireScheduled)
+			runner.SetHold(rt.holdScheduled) // quiet hours: runs bound for a phone chat wait for the morning
 			rt.schedRunner = runner
 			tools.SetScheduleHandler(rt) // the agent's schedule_task tool sets up timed work through this
 			c.Effect("unset schedule handler", func() { tools.SetScheduleHandler(nil) })

@@ -22,6 +22,9 @@ const userHooksFile = "hooks.json"
 // skillCredentialsFile 放技能脚本要用的密钥（{"名称":"值"}），在数据目录里。技能只写名称，值在脚本运行时才取。
 const skillCredentialsFile = "skill-credentials.json"
 
+// skillUsageFile 记录工作区技能被调用的次数和最近一次时间，供“技能清理”判断哪些技能已经没人用。
+const skillUsageFile = "skill-usage.json"
+
 // claudeToolAliases lets a hook written for Claude Code or Codex name our tools
 // the way those products do: a matcher "Bash" selects execute_bash, "Edit"
 // selects code_edit, and so on. Our own names keep working.

@@ -134,6 +134,7 @@ func (r *Runtime) SetWorkspaceRoot(path string) (WorkspaceInfo, error) {
 func newSkillLoader(workspaceRoot, dataDir string) *skills.Loader {
 	l := skills.NewLoader(workspaceRoot)
 	l.SetCredentialFile(filepath.Join(dataDir, skillCredentialsFile))
+	l.SetUsageFile(filepath.Join(dataDir, skillUsageFile))
 	l.SetSources(skills.DefaultSources(dataDir))
 	l.Reload()
 	return l

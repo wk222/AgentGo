@@ -21,6 +21,7 @@ import (
 	"agentgo/internal/ideruntime"
 	"agentgo/internal/kanban"
 	"agentgo/internal/memory"
+	"agentgo/internal/notifyprefs"
 	"agentgo/internal/plugin"
 	"agentgo/internal/scheduler"
 	"agentgo/internal/sessions"
@@ -56,6 +57,8 @@ type Runtime struct {
 	relay            core.ApprovalRelay // decisions on approvals, for surfaces waiting on another surface
 	taskHub          *taskhub.Hub
 	sched            *scheduler.Store
+	notifyPrefs      *notifyprefs.Store // when not to disturb the person, and which pushes they want
+	notifyPrefsOnce  sync.Once
 	schedRunner      *scheduler.Runner
 	triggers         *trigger.Engine
 	threads          *threadsub.Store                 // external thread keys → the session that follows them

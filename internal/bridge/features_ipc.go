@@ -64,12 +64,14 @@ func (s *AppService) ListScheduledJobs() []map[string]any {
 	jobs, _ := s.rt.sched.List()
 	out := make([]map[string]any, 0, len(jobs))
 	for _, j := range jobs {
+		status, failure := s.rt.jobOutcome(j)
 		out = append(out, map[string]any{
 			"id": j.ID, "title": j.Title, "spec": j.Spec, "prompt": j.Prompt,
 			"session_id": j.SessionID, "next_run_at": j.NextRunAt,
 			"interval_sec": j.IntervalSec, "enabled": j.Enabled,
 			"last_run_at": j.LastRunAt, "created_at": j.CreatedAt,
 			"kind": j.Kind, "tz": j.TZ, "fire_count": j.FireCount, "origin": j.Origin,
+			"held_until": j.HeldUntil, "last_status": status, "last_error": failure,
 		})
 	}
 	return out
@@ -99,6 +101,7 @@ func (s *AppService) TriggerScheduledJobNow(id string) map[string]any {
 		return map[string]any{"success": false, "error": err.Error()}
 	}
 	_ = s.rt.sched.MarkRan(j.ID)
+	_ = s.rt.sched.NoteTask(j.ID, t.ID)
 	return map[string]any{"success": true, "task": t}
 }
 

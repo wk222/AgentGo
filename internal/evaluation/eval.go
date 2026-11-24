@@ -17,6 +17,7 @@ type EvalCase struct {
 	Input          string     `json:"input"`
 	ExpectedText   string     `json:"expected_text,omitempty"`   // Regex expression or substring
 	Keywords       []string   `json:"keywords,omitempty"`        // Must-contain keyword tags
+	ForbiddenText  string     `json:"forbidden_text,omitempty"`  // Regex the reply must not match: an invented figure, name or date
 	MaxToolCalls   *int       `json:"max_tool_calls,omitempty"`  // Fail when a measured run used more tools (0 = "no tools")
 	MinToolCalls   *int       `json:"min_tool_calls,omitempty"`  // Fail when the run used fewer tools (answer must be grounded in tools)
 	FollowUps      []EvalTurn `json:"follow_ups,omitempty"`      // Extra turns sent in the same session (multi-turn / prefix-stability cases)

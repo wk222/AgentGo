@@ -64,9 +64,21 @@ func settle(ctx context.Context, agent AgentGenerator, c EvalCase, out string, m
 
 // EvalTurn is a follow-up message sent in the same session as the case input.
 type EvalTurn struct {
-	Input        string   `json:"input"`
-	ExpectedText string   `json:"expected_text,omitempty"`
-	Keywords     []string `json:"keywords,omitempty"`
+	Input         string   `json:"input"`
+	ExpectedText  string   `json:"expected_text,omitempty"`
+	Keywords      []string `json:"keywords,omitempty"`
+	ForbiddenText string   `json:"forbidden_text,omitempty"` // regex the reply must not match (an invented figure, name or date)
+}
+
+// forbiddenHit returns the text of the reply that matches pattern, or "" when
+// the reply stays clear of it. An invalid pattern never matches here; Validate
+// rejects it before a suite runs.
+func forbiddenHit(reply, pattern string) string {
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return ""
+	}
+	return re.FindString(reply)
 }
 
 type caseRun struct {
@@ -80,7 +92,7 @@ type caseRun struct {
 }
 
 func (c EvalCase) asTurn() EvalTurn {
-	return EvalTurn{Input: c.Input, ExpectedText: c.ExpectedText, Keywords: c.Keywords}
+	return EvalTurn{Input: c.Input, ExpectedText: c.ExpectedText, Keywords: c.Keywords, ForbiddenText: c.ForbiddenText}
 }
 
 // turns returns the case input followed by its follow-ups.
@@ -173,14 +185,24 @@ func runCase(ctx context.Context, agent AgentGenerator, sessionID string, c Eval
 			break
 		}
 		score, ok := ScoreCase(out, EvalCase{ExpectedText: t.ExpectedText, Keywords: t.Keywords})
-		if t.ExpectedText == "" && len(t.Keywords) == 0 && c.hasVerification() {
-			// The disk, not the reply, is what this case asserts.
+		if t.ExpectedText == "" && len(t.Keywords) == 0 && (c.hasVerification() || t.ForbiddenText != "") {
+			// The disk (or what the reply must not say), not a required phrase, is what this case asserts.
 			score, ok = 1, true
+		}
+		why := ""
+		if ok && t.ForbiddenText != "" {
+			if hit := forbiddenHit(out, t.ForbiddenText); hit != "" {
+				score, ok = 0, false
+				why = fmt.Sprintf("the reply says %q, which the source material does not support", hit)
+			}
 		}
 		scoreSum += score
 		if !ok {
 			passed = false
-			if len(turns) > 1 {
+			switch {
+			case why != "":
+				res.ErrorMsg = why
+			case len(turns) > 1:
 				res.ErrorMsg = fmt.Sprintf("turn %d did not match expectations", i+1)
 			}
 			break

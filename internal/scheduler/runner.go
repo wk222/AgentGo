@@ -13,6 +13,23 @@ type Runner struct {
 	stop   chan struct{}
 	once   sync.Once
 	tick   time.Duration
+
+	mu   sync.Mutex
+	hold func(job Job, now time.Time) (until time.Time, held bool)
+}
+
+// SetHold installs a check that runs before a due job fires: when it reports held, the job waits
+// until the given time instead (quiet hours). Nothing is lost; the run happens when the hold ends.
+func (r *Runner) SetHold(fn func(job Job, now time.Time) (until time.Time, held bool)) {
+	r.mu.Lock()
+	r.hold = fn
+	r.mu.Unlock()
+}
+
+func (r *Runner) holdFn() func(Job, time.Time) (time.Time, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.hold
 }
 
 func NewRunner(store *Store, onFire func(ctx context.Context, job Job)) *Runner {
@@ -48,7 +65,17 @@ func (r *Runner) fireDue() {
 	if err != nil {
 		return
 	}
+	hold := r.holdFn()
 	for _, j := range jobs {
+		if hold != nil {
+			now := r.store.now()
+			if until, held := hold(j, now); held {
+				// Postponed, or already moved by another process: either way this job does not fire now,
+				// and a failed write is retried on the next tick rather than breaking the quiet hours.
+				_, _ = r.store.Hold(j, until)
+				continue
+			}
+		}
 		claimed, ok, err := r.store.Claim(j)
 		if err != nil || !ok {
 			continue
