@@ -51,7 +51,10 @@ export interface IpcContract {
 
   // 审批 / 交互
   ResolveApproval: M<[approvalID: string, approved: boolean, note: string, overrideArgs?: string], Reply>
-  ApproveAndRemember: M<[approvalID: string, scope: 'call' | 'tool', note: string], Reply>
+  // pattern：存成「同类命令」规则（工具 + 命令前缀，限当前工作区，重启后仍在）；不适合做规则的命令只批准本次（remembered 为空）
+  ApproveAndRemember: M<[approvalID: string, scope: 'call' | 'tool' | 'pattern', note: string], Reply<{ remembered?: string; pattern?: string; remember_note?: string }>>
+  ListPatternRules: M<[], Array<{ tool: string; prefix: string; workspace: string; created_at: string }>>
+  RemovePatternRule: M<[tool: string, prefix: string], Reply>
   AnswerQuestion: M<[interruptID: string, answerJSON: string], Reply>
   ResolveA2UIInteraction: M<[interactID: string, action: string, dataJSON: string], Reply>
   CancelA2UIInteraction: M<[interactID: string], Reply>

@@ -215,6 +215,11 @@ func allowWorkspaceActionTools(allow map[string]bool) {
 		"replace_workspace_text",
 		"create_workspace_file",
 		"execute_bash",
+		"execute_code",
+		"shell_start",
+		"shell_input",
+		"shell_read",
+		"shell_stop",
 		"run_batch_script",
 		"run_elevated",
 		"computer_use", // only registered when AGENTGO_COMPUTER_USE is on

@@ -229,6 +229,7 @@ func (rt *Runtime) registerBuiltinTools(c *plugin.Context, reg *tools.Registry, 
 	}, onCompiled, onApp, wfSave))
 	noteReg("RegisterPythonEnvTools", tools.RegisterPythonEnvTools(reg, rt.dataDir))
 	noteReg("RegisterCodeEnvTools", tools.RegisterCodeEnvTools(reg, rt.dataDir))
+	noteReg("RegisterShellSessionTools", tools.RegisterShellSessionTools(reg, rt.WorkspaceRoot))
 	noteReg("SyncDynamicFromStore", reg.SyncDynamicFromStore(rt.dynStore))
 	if config.LegacyDynExec.On() {
 		noteReg("RegisterDynamicPythonExec", tools.RegisterDynamicPythonExec(reg, rt.dynStore, sandboxDir))
@@ -314,6 +315,7 @@ func (rt *Runtime) registerBuiltinTools(c *plugin.Context, reg *tools.Registry, 
 	}))
 	noteReg("RegisterA2UITool", tools.RegisterA2UITool(reg, rt.interactStore, rt.renderA2UI))
 	noteReg("RegisterSubagentTool", agent.RegisterSubagentTool(reg, runner, llm, agent.SessionIDFromContext))
+	noteReg("RegisterCodeModeTool", agent.RegisterCodeModeTool(reg, runner, rt.WorkspaceRoot))
 	noteReg("registerActivateSkillOnRegistry", registerActivateSkillOnRegistry(reg, rt.skillLoader))
 	if len(regErrs) > 0 {
 		applog.Warn("tool registration: %d registration(s) failed at startup: %v", len(regErrs), regErrs)

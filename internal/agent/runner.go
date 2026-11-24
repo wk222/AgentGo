@@ -144,6 +144,14 @@ func NewRunner(mem memory.Engine, ws *workspace.ContextMiddleware, queue *govern
 
 	r.bgWake = newBGWake(func(id string) bool { return !r.runControl.IsRunning(id) })
 	r.wireBackgroundBash()
+	// An interactive command (shell_start) that ends while the model is not waiting on it reaches the conversation
+	// the same way a finished background command does.
+	r.toolReg.SetShellSessionDone(func(d tools.ShellSessionDone) {
+		r.bgWake.done(BackgroundDone{
+			SessionID: d.SessionID, Kind: "shell", ID: d.ID, Title: d.Command,
+			Status: d.Status, ExitCode: d.ExitCode, Output: d.Output,
+		})
+	})
 
 	tools.SetJobWakeupHandler(func(job *tools.MonitoredJob) {
 		r.bgWake.done(BackgroundDone{

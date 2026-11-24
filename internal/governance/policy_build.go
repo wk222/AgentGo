@@ -27,6 +27,9 @@ func BuildPolicy(mode string, workspaceRoot string) Policy {
 func defaultRiskTable() map[string]RiskLevel {
 	return map[string]RiskLevel{
 		"execute_bash":              RiskCritical,
+		"shell_start":               RiskCritical,
+		"execute_code":              RiskCritical, // a Python script that also calls other tools; the person sees the script
+		"shell_input":               RiskMedium,   // answers a program the user already approved; it cannot start anything
 		"manage_python_env":         RiskCritical,
 		"manage_code_env":           RiskCritical,
 		"run_uv_skill":              RiskCritical,

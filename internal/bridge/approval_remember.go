@@ -15,9 +15,13 @@ import (
 func (s *AppService) ApproveAndRemember(approvalID, scope, note string) map[string]any {
 	fail := func(msg string) map[string]any { return map[string]any{"success": false, "error": msg} }
 
-	sc, err := governance.ParseRememberScope(scope)
-	if err != nil {
-		return fail(err.Error())
+	pattern := strings.EqualFold(strings.TrimSpace(scope), "pattern")
+	var sc governance.RememberScope
+	if !pattern {
+		var err error
+		if sc, err = governance.ParseRememberScope(scope); err != nil {
+			return fail(err.Error())
+		}
 	}
 	q := s.rt.Approvals()
 	if q == nil {
@@ -35,6 +39,22 @@ func (s *AppService) ApproveAndRemember(approvalID, scope, note string) map[stri
 	if strings.TrimSpace(toolName) == "" {
 		return fail("this approval is not a tool call, so there is nothing to remember")
 	}
+	if pattern {
+		// A saved rule when the command may be covered by one; otherwise this call is approved once and nothing is saved.
+		workspace, _ := meta["workspace"].(string)
+		rule, err := governance.AddPatternRule(toolName, workspace, args)
+		out := s.resolveApproval(ctx, approvalID, true, note, "desktop_user", "")
+		if out != nil {
+			if err != nil {
+				out["remembered"] = ""
+				out["remember_note"] = "这条命令不适合记成规则，已只批准本次"
+			} else {
+				out["remembered"] = "pattern"
+				out["pattern"] = rule.Prefix
+			}
+		}
+		return out
+	}
 	if err := governance.RememberApproval(sessionID, toolName, args, sc); err != nil {
 		return fail(err.Error())
 	}
@@ -43,6 +63,19 @@ func (s *AppService) ApproveAndRemember(approvalID, scope, note string) map[stri
 		out["remembered"] = string(sc)
 	}
 	return out
+}
+
+// ListPatternRules lists the saved "allow this kind of command" rules of the current workspace.
+func (s *AppService) ListPatternRules() []governance.PatternRule {
+	return governance.ListPatternRules(s.rt.WorkspaceRoot())
+}
+
+// RemovePatternRule deletes one saved rule of the current workspace.
+func (s *AppService) RemovePatternRule(tool, prefix string) map[string]any {
+	if !governance.RemovePatternRule(tool, s.rt.WorkspaceRoot(), prefix) {
+		return map[string]any{"success": false, "error": "rule not found"}
+	}
+	return map[string]any{"success": true}
 }
 
 // ForgetRememberedApprovals drops every remembered approval of a session.

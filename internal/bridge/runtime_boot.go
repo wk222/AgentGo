@@ -16,6 +16,7 @@ import (
 	"agentgo/internal/capability"
 	"agentgo/internal/config"
 	"agentgo/internal/engine"
+	"agentgo/internal/governance"
 	"agentgo/internal/pathgrant"
 	"agentgo/internal/plugin"
 	"agentgo/internal/tools"
@@ -126,6 +127,7 @@ func newRuntimeAt(dataDir string) (*Runtime, error) {
 // first: swap an implementation, add a probe. Production passes nil.
 func newRuntimeWith(dataDir string, adjust func([]plugin.Plugin) []plugin.Plugin) (*Runtime, error) {
 	pathgrant.Default.Protect(dataDir) // holds the API key: never offered for the agent to open
+	governance.SetPatternRulesFile(filepath.Join(dataDir, "permission_rules.json"))
 	cfg, govCfg, wsCfg := loadAppConfig(dataDir)
 	log.Printf("[agentgo] data_dir=%s db=%s governance=%s", dataDir, filepath.Join(dataDir, "agentgo.db"), govCfg.ControlMode)
 
