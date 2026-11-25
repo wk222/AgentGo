@@ -71,10 +71,12 @@ func (q *ApprovalQueue) admitExecution(ctx context.Context, root, name string, r
 	}
 	ctrl := p.NormalizeControl()
 	if ctrl.MaxCallsPerTool > 0 && n >= ctrl.MaxCallsPerTool {
-		return "", fmt.Errorf("governance: tool call rate limit reached")
+		return "", refuse([]Hint{HintReduceWork, HintStopRetrying},
+			"governance: tool call rate limit reached (%d calls of %s in this run)", n, name)
 	}
 	if ctrl.StuckLoopKillThreshold > 0 && n >= ctrl.StuckLoopKillThreshold {
-		return "", fmt.Errorf("governance: stuck tool loop blocked")
+		return "", refuse([]Hint{HintStopRetrying, HintUseAnotherTool},
+			"governance: stuck tool loop blocked (%d calls of %s)", n, name)
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE governance_daily_budget SET units=units+? WHERE day=? AND units<=?-?`, units, day, maxUnits, units)
 	if err != nil {
