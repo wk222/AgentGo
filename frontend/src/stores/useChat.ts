@@ -681,7 +681,17 @@ export function useChat() {
     await new Promise(res => setTimeout(res, RESUME_SETTLE_MS))
     // 等待期间用户又发了新消息 / 点了停止：现在的运行不是这次续跑，不能替它收尾。
     if (!st.sending || st.sendSeq !== seq) return
+    // The resumed run reports itself through chat:done (resume=true), which already
+    // appended its messages and closed the turn. This is only the fallback for a
+    // backend that answered with messages inline (the synchronous path, and older
+    // hosts): with nothing inline there is nothing to add.
     const msgs: any[] = Array.isArray(result?.messages) ? result.messages : []
+    if (msgs.length === 0) {
+      // No inline result: the run is either still streaming (events will finish it)
+      // or it ended without events. Trust the stream rather than closing the turn
+      // on a timer, which would cut a long resumed turn short.
+      return
+    }
     const streamed = st.msgs.slice(st.segStart).some(m => m.role === 'assistant' && m.type === 'text' && m.content)
     const rows = msgs.filter(m => {
       if (m.type === 'approval' || m.type === 'question') return !st.msgs.some(x => x.approval_id === m.approval_id)
@@ -716,7 +726,7 @@ export function useChat() {
     try {
       const r = remember && !overrideArgs
         ? await wailsCall('ApproveAndRemember', approvalId, remember, note)
-        : await wailsCall('ResolveApproval', approvalId, true, note, overrideArgs)
+        : await wailsCall('ResolveApprovalAsync', approvalId, true, note, overrideArgs)
       if (!r?.success || r?.resume_error) {
         st.sending = false
         st.awaiting = false
@@ -732,6 +742,9 @@ export function useChat() {
           if (r?.pattern) notify.info(`已保存规则：以后「${r.pattern} …」这类命令在本工作区不再询问`)
           else if (r?.remember_note) notify.info(String(r.remember_note))
         }
+        // The decision is recorded; the resumed run reports itself through the
+        // engine events it emits (deltas, tool calls, and a final chat:done with
+        // resume=true). Nothing here waits for it.
         void settleAfterResume(st, r, seq)
       }
     } catch (e: any) {

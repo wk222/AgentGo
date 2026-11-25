@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"agentgo/internal/applog"
 	"agentgo/internal/coderuntime"
 	"agentgo/internal/config"
 	"agentgo/internal/engine"
@@ -283,6 +284,59 @@ func (s *AppService) ResolveApproval(approvalID string, approved bool, note stri
 		finalArgs = overrideArgs[0]
 	}
 	return s.resolveApproval(context.Background(), approvalID, approved, note, "desktop_user", finalArgs)
+}
+
+// ResolveApprovalAsync records the decision and returns as soon as it is
+// recorded, without waiting for the resumed run.
+//
+// Why: approving used to block the binding for as long as the resumed turn ran,
+// so the desktop held a call open with a 16-minute timeout and the UI could not
+// tell "approved, working" from "still deciding". The decision and the work are
+// two different things, and only the first one needs the caller to wait.
+//
+// The caller gets success + accepted, and follows the work through the same
+// engine events a fresh turn emits (tool calls, deltas, and a final chat:done).
+// A resumed run that fails reports that through those events; it cannot be
+// reported in this reply because the reply has already gone.
+func (s *AppService) ResolveApprovalAsync(approvalID string, approved bool, note string, overrideArgs ...string) map[string]any {
+	var finalArgs string
+	if len(overrideArgs) > 0 {
+		finalArgs = overrideArgs[0]
+	}
+	id := strings.TrimSpace(approvalID)
+	if id == "" {
+		return map[string]any{"success": false, "error": "approval id is required"}
+	}
+
+	// Take the decision synchronously, so a double click cannot start two resumes
+	// and the pending store no longer holds a request this call has settled. The
+	// flow claims the run atomically (ApprovalFlow.Decide); only the continuation
+	// moves to the background.
+	decided, cont := s.decideApproval(context.Background(), id, approved, note, "desktop_user", finalArgs)
+	if decided["success"] == false || cont == nil {
+		if cont != nil {
+			cont.cleanup()
+		}
+		return decided
+	}
+	decided["accepted"] = true
+
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				applog.Warn("resume panic for approval %s: %v", id, r)
+				if s.eventsOn() {
+					s.emit("chat:error", map[string]any{
+						"approval_id": id,
+						"error":       fmt.Sprintf("resume failed: %v", r),
+					})
+				}
+			}
+		}()
+		s.continueResume(id, decided, cont)
+	}()
+
+	return decided
 }
 
 // SendMessage runs workspace + memory + ReAct/LLM.

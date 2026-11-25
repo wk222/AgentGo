@@ -156,20 +156,49 @@ func (rt *Runtime) resumeAgent(ctx context.Context, pr core.PendingRun, resume *
 // could not be resumed or failed), messages (what the resumed run produced,
 // including a further pending approval) and workflow_output.
 func (s *AppService) resolveApproval(ctx context.Context, approvalID string, approved bool, note, resolvedBy, finalArgs string) map[string]any {
+	decided, cont := s.decideApproval(ctx, approvalID, approved, note, resolvedBy, finalArgs)
+	if cont == nil {
+		return decided
+	}
+	defer cont.cleanup()
+	return s.runResume(ctx, decided, cont)
+}
+
+// resumeContinuation is what is left to do after a decision: the values
+// runResume needs plus the cleanup that releases the decision's claims.
+type resumeContinuation struct {
+	approvalID string
+	resume     *governance.ResumePayload
+	pr         core.PendingRun
+	found      bool
+	approve    bool
+	cleanup    func()
+}
+
+// decideApproval records the decision and reports what the continuation should
+// do. cont is nil when there is nothing to continue (a refusal, an unknown
+// approval, a workflow that already finished).
+//
+// Splitting this out is what lets the desktop answer the click immediately while
+// the continuation runs in the background: the decision must be taken and claimed
+// synchronously (a second click must not start a second resume), but the work it
+// unblocks does not have to be done inside the caller's call.
+func (s *AppService) decideApproval(ctx context.Context, approvalID string, approved bool, note, resolvedBy, finalArgs string) (map[string]any, *resumeContinuation) {
+	// Held from before the pending entry is consumed until the resumed run has
+	// registered its own cancel handle, so GetRunningWork never finds the
+	// conversation in neither place.
+	endResuming := func() {}
 	if approved {
-		// A conversation that is about to carry on is at work before it leaves the
-		// pending store, and until the resumed run registers its cancel handle: the
-		// two overlap, so a reader of GetRunningWork never finds it in neither place.
 		if p, ok := s.rt.pending.Get(approvalID); ok && p.ResumeKind != "workflow" && p.ResumeKind != "matrix" {
-			defer s.rt.resuming.begin(p.SessionID)()
+			endResuming = s.rt.resuming.begin(p.SessionID)
 		}
 	}
 	flow := core.ApprovalFlow{Approvals: s.rt.Approvals(), Pending: s.rt.pending, Relay: &s.rt.relay}
 	dec, out, complete, ok := flow.Decide(ctx, approvalID, approved, note, resolvedBy, finalArgs)
 	if !ok {
-		return out
+		endResuming()
+		return out, nil
 	}
-	defer complete()
 	resume, pr := dec.Resume, dec.Run
 	if s.eventsOn() {
 		s.emit("approval:resolved", map[string]any{
@@ -178,10 +207,41 @@ func (s *AppService) resolveApproval(ctx context.Context, approvalID string, app
 			"arguments":   finalArgs,
 		})
 	}
-
 	if !dec.Found {
-		return out
+		complete()
+		endResuming()
+		return out, nil
 	}
+	cont := &resumeContinuation{
+		approvalID: approvalID,
+		resume:     resume, pr: pr, found: true, approve: approved,
+		cleanup: func() {
+			complete()
+			endResuming()
+		},
+	}
+	return out, cont
+}
+
+// continueResume runs a decided approval's continuation in the background. The
+// decision is already recorded; this only does the work and reports it the way a
+// fresh turn reports itself, through the engine events the desktop already
+// listens to.
+func (s *AppService) continueResume(approvalID string, decided map[string]any, cont *resumeContinuation) {
+	defer cont.cleanup()
+	ctx, cancel := context.WithTimeout(context.Background(), engineRunTimeout)
+	defer cancel()
+	out := s.runResume(ctx, decided, cont)
+	// A failure cannot be returned to a caller that has already gone, so it goes
+	// out on the event channel the UI is watching.
+	if e, _ := out["resume_error"].(string); e != "" && s.eventsOn() {
+		s.emit("chat:error", map[string]any{"approval_id": approvalID, "error": e})
+	}
+}
+
+// runResume performs the continuation of a decided approval.
+func (s *AppService) runResume(ctx context.Context, out map[string]any, cont *resumeContinuation) map[string]any {
+	resume, pr, approved, approvalID := cont.resume, cont.pr, cont.approve, cont.approvalID
 
 	if pr.ResumeKind == "workflow" {
 		wfOut, err := s.rt.resumeWorkflowAfterApproval(ctx, pr, resume)

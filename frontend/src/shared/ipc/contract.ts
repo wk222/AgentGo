@@ -51,6 +51,9 @@ export interface IpcContract {
 
   // 审批 / 交互
   ResolveApproval: M<[approvalID: string, approved: boolean, note: string, overrideArgs?: string], Reply>
+  // 记录决定后立即返回，续跑在后台进行并通过 engine:event / chat:done(resume=true) 报告。
+  // 桌面端用这个：批准不再阻塞一次调用，界面也不必等 16 分钟超时才知道结果。
+  ResolveApprovalAsync: M<[approvalID: string, approved: boolean, note: string, overrideArgs?: string], Reply<{ accepted?: boolean }>>
   // pattern：存成「同类命令」规则（工具 + 命令前缀，限当前工作区，重启后仍在）；不适合做规则的命令只批准本次（remembered 为空）
   ApproveAndRemember: M<[approvalID: string, scope: 'call' | 'tool' | 'pattern', note: string], Reply<{ remembered?: string; pattern?: string; remember_note?: string }>>
   ListPatternRules: M<[], Array<{ tool: string; prefix: string; workspace: string; created_at: string }>>

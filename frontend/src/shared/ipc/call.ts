@@ -9,7 +9,7 @@ export function resetIpcQueue() { ipcQueues.clear() }
 
 function normalize(method: string, params: unknown[]): unknown[] {
  const out = [...params]
- if (method === 'ResolveApproval' && out.length === 3) out.push('')
+ if ((method === 'ResolveApproval' || method === 'ResolveApprovalAsync') && out.length === 3) out.push('')
  return out
 }
 
@@ -68,6 +68,9 @@ const DIRECT_UI_METHODS = new Set<string>([
   'SetSessionMode',
   'SetSessionModeForSession',
   'ResolveApproval',
+  // Records the decision and returns at once; the run continues in the background,
+  // so it needs neither the queue nor a long timeout.
+  'ResolveApprovalAsync',
   'ApproveAndRemember',
   'AnswerQuestion',
   'ResolveA2UIInteraction',
@@ -94,6 +97,9 @@ export function extensionCall<T = unknown>(method: string, timeoutMs: number, ..
 // 批准审批 / 回答提问会在调用里把暂停的运行续跑到结束才返回（服务端上限 15 分钟，
 // 进度和结果都走 engine:event）。用普通的 15 秒超时会把一次正常的续跑误报成失败，
 // 还会取消这次调用，所以给它们比服务端上限更长的期限。
+//
+// ResolveApprovalAsync 不在其列：它记录完决定就返回，续跑在后台通过事件报告，
+// 给它一个长超时只会让“点不动”的症状重新出现。
 const RESUME_TIMEOUT_MS = 16 * 60 * 1000
 
 function defaultTimeout(method: string): number {
