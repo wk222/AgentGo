@@ -78,6 +78,34 @@ cd frontend && npx tsc --noEmit && npm test
 3. **它的前置条件在别的机器上也成立吗？** 环境依赖（语言、本地化、
    路径大小写、有没有某个可执行程序）会让测试在别处恒真或恒假。
 
+**判据 2 要真的做一次**，不是心里过一遍。`TestEveryCommandInTheUsageIsDispatched`
+就是这么验的：把 `friction` 从子命令白名单删掉，测试报
+`"friction" is listed in the usage but was sent to the model as a task`，再改回来。
+没跑过这一步的测试，你只知道它现在是绿的，不知道它会不会红。
+
+### Windows 上不要把 `go test` 接进 PowerShell 管道
+
+`go test ... | Select-Object -Last 20` 会得到假的 `FAIL`：
+
+```
+FAIL	agentgo/internal/bridge	19.973s
+```
+
+原因是 `Select-Object -Last` 提前关掉管道，go 进程写 stdout 时吃到 broken
+pipe，整个包判失败——但每个测试都 PASS，`-json` 输出里也找不到任何
+`"Action":"fail"`。**同样的命令重定向到文件就 `ok`。**
+
+一律这样跑，再读文件：
+
+```powershell
+go test ./internal/bridge/ -count=1 > E:\gosdk\tmp\out.txt 2>&1
+"exit=$LASTEXITCODE"
+Select-String -Path E:\gosdk\tmp\out.txt -Pattern '^(ok|FAIL|---)'
+```
+
+反过来，`go test` 的输出被截断时也可能丢掉真正的失败行。看到 `FAIL` 却
+找不到失败测试名，先怀疑管道，再怀疑代码。
+
 ## 治理改动的额外检查
 
 改 `governance/` 时，除了跑测试，还要确认这四条：
