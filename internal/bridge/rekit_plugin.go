@@ -15,13 +15,19 @@ import (
 // rekitEnv is what the reverse-engineering plugin needs from the runtime.
 type rekitEnv struct {
 	WorkspaceRoot func() string // current workspace, read on every call
+	// Settings is this plugin's entry from the manifest. It is read once, when the plugin is built, so
+	// a change needs a reload rather than a restart of the whole app.
+	Settings *plugin.Settings
 }
 
 func (s *AppService) rekitEnv() rekitEnv {
 	if s.rt == nil {
-		return rekitEnv{}
+		return rekitEnv{Settings: plugin.NewSettings(nil)}
 	}
-	return rekitEnv{WorkspaceRoot: s.rt.WorkspaceRoot}
+	return rekitEnv{
+		WorkspaceRoot: s.rt.WorkspaceRoot,
+		Settings:      plugin.NewSettings(s.pluginSettings("rekit")),
+	}
 }
 
 // rekitPlugin contributes the native reverse-engineering toolkit (re_env,
@@ -41,6 +47,14 @@ func rekitPlugin(env rekitEnv) (plugin.Plugin, bool) {
 	if env.WorkspaceRoot == nil || !config.ReKit.On() {
 		return plugin.Plugin{}, false
 	}
+	// Two settings, both mirroring an environment variable. The environment wins when set: it is the
+	// narrower, more temporary override, and someone who exports AGENTGO_RE_HOME for one run should not
+	// be silently beaten by a file they edited weeks ago.
+	settingsHome := env.Settings.String("re_home", "")
+	settingsAllowDynamic := env.Settings.Bool("allow_dynamic", false)
+	if w := env.Settings.Warn(); w != "" {
+		log.Printf("[rekit] settings: %s", w)
+	}
 	return plugin.Plugin{
 		Name:   "rekit",
 		Inject: []string{svcTools},
@@ -53,12 +67,16 @@ func rekitPlugin(env rekitEnv) (plugin.Plugin, bool) {
 				if v := strings.TrimSpace(config.ReHome.Get()); v != "" {
 					return v
 				}
+				if settingsHome != "" {
+					return settingsHome
+				}
 				if root := strings.TrimSpace(env.WorkspaceRoot()); root != "" {
 					return filepath.Join(root, ".agentgo-re")
 				}
 				return rekit.Home("")
 			}
-			ts, closeFn, err := rekit.ToolsWithHome(context.Background(), homeFn, config.ReAllowDynamic.On())
+			allowDynamic := config.ReAllowDynamic.On() || settingsAllowDynamic
+			ts, closeFn, err := rekit.ToolsWithHome(context.Background(), homeFn, allowDynamic)
 			if err != nil {
 				return err
 			}

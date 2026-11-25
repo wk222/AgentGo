@@ -3,6 +3,7 @@ package bridge
 import (
 	"os"
 	"sort"
+	"strings"
 	"testing"
 
 	"agentgo/internal/plugin"
@@ -223,6 +224,88 @@ func TestTheRegeneratedManifestIsStable(t *testing.T) {
 
 func contains(s, sub string) bool {
 	return len(sub) == 0 || (len(s) >= len(sub) && indexOf(s, sub) >= 0)
+}
+
+// A plugin's settings reach it through the manifest, and the misspelling complaint reaches the log.
+// This is the whole chain in one test: file on disk, read once, one plugin's entry handed to its
+// builder, and the plugin able to say which keys it did not understand.
+func TestPluginSettingsReachThePluginAndReportMisspellings(t *testing.T) {
+	resetPluginSettingsCache()
+	t.Cleanup(resetPluginSettingsCache)
+
+	s := NewAppService(nil)
+	defer s.Close()
+	dir := t.TempDir()
+	s.rt.dataDir = dir
+
+	m := plugin.Manifest{Version: 1, Plugins: []plugin.ManifestEntry{
+		{Name: "rekit", Settings: map[string]any{"re_home": "D:/cases", "typo_key": true}},
+	}}
+	if err := m.Save(plugin.ManifestPath(dir)); err != nil {
+		t.Fatal(err)
+	}
+	resetPluginSettingsCache()
+
+	env := s.rekitEnv()
+	if env.Settings == nil {
+		t.Fatal("the plugin got no settings")
+	}
+	if got := env.Settings.String("re_home", ""); got != "D:/cases" {
+		t.Fatalf("re_home = %q, want the manifest value", got)
+	}
+	// The plugin reads its two keys, so the third one is unknown and has to be named: a misspelled
+	// key that nothing reports is the most common way a settings file silently does nothing.
+	warn := env.Settings.Warn()
+	if !strings.Contains(warn, "typo_key") {
+		t.Fatalf("the misspelling was not reported: %q", warn)
+	}
+}
+
+// The manifest is read once per process. A reload must not depend on the file's current contents in a
+// way the status view cannot explain, so a second read returns what the process started with.
+func TestTheManifestIsReadOncePerProcess(t *testing.T) {
+	resetPluginSettingsCache()
+	t.Cleanup(resetPluginSettingsCache)
+
+	dir := t.TempDir()
+	first := plugin.Manifest{Plugins: []plugin.ManifestEntry{{Name: "a"}}}
+	if err := first.Save(plugin.ManifestPath(dir)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := loadPluginManifest(dir); err != nil || len(got.Plugins) != 1 {
+		t.Fatalf("first read: %+v, %v", got, err)
+	}
+	second := plugin.Manifest{Plugins: []plugin.ManifestEntry{{Name: "a"}, {Name: "b"}}}
+	if err := second.Save(plugin.ManifestPath(dir)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := loadPluginManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Plugins) != 1 {
+		t.Fatalf("the manifest was re-read mid-process: %+v", got.Plugins)
+	}
+}
+
+// A plugin with no entry, an unreadable manifest and a plugin with no settings all read as "no
+// settings", so every accessor takes its default instead of failing.
+func TestPluginSettingsAreEmptyRatherThanFailing(t *testing.T) {
+	resetPluginSettingsCache()
+	t.Cleanup(resetPluginSettingsCache)
+
+	s := NewAppService(nil)
+	defer s.Close()
+	s.rt.dataDir = t.TempDir()
+
+	if got := s.pluginSettings("nothing-here"); got != nil {
+		t.Fatalf("got %v, want nil", got)
+	}
+	// A runtime with no data dir is the same case.
+	s.rt.dataDir = ""
+	if got := s.pluginSettings("x"); got != nil {
+		t.Fatalf("got %v, want nil", got)
+	}
 }
 
 func indexOf(s, sub string) int {
