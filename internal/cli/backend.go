@@ -48,6 +48,15 @@ type Forker interface {
 	Fork(sessionID string) (string, error)
 }
 
+// Inventoryer is implemented by backends that can describe everything the runtime
+// can do. It is separate from Backend so a test backend that only needs the chat
+// loop does not have to answer it; `agentgo-cli capabilities` says so when the
+// backend does not implement it.
+type Inventoryer interface {
+	// Inventory renders the capability document. format is "json" or "text".
+	Inventory(format string) (string, error)
+}
+
 // SessionInfo is one saved conversation.
 type SessionInfo struct {
 	ID        string
