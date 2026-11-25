@@ -147,6 +147,10 @@ func newRuntimeWith(dataDir string, adjust func([]plugin.Plugin) []plugin.Plugin
 	if _, err := rt.host.Provide(svcEngines, rt.engineRouter); err != nil {
 		return nil, err
 	}
+	// Kinds this runtime can resume. Registered before the plugins start so a plugin may
+	// contribute its own kind on top; armor-break is the first one that is not a paused
+	// tool call. See core.Resumer.
+	registerContributedResumers(rt)
 
 	plugins := rt.runtimePlugins()
 	if adjust != nil {

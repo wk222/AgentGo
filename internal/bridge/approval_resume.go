@@ -77,6 +77,7 @@ func (rt *Runtime) registerPending(sessionID, userText string, p *agent.PendingA
 		SessionID: sessionID, UserText: userText,
 		ToolName: p.ToolName, Arguments: p.Arguments,
 		ApprovalID: approvalID, InterruptID: interruptID,
+		ResumeKind: p.Kind,
 	})
 	if p.ToolName == "ask_user" && p.Question != nil {
 		// The card needs the whole question (choices, multiple, free text) and resuming rebuilds it from these
@@ -131,14 +132,16 @@ func (rt *Runtime) resumeAgent(ctx context.Context, pr core.PendingRun, resume *
 	if rt.resumeFn != nil {
 		return rt.resumeFn(ctx, pr, resume)
 	}
+	// A contributed kind resolves its own handler before anything else is required. Armor-
+	// break is one: it is a question about the next step, not a paused tool call, so it has
+	// no checkpoint and starts a fresh run instead. Asking the registry first also means a
+	// kind that does not need the agent runner is not refused because of it.
+	if r, ok := core.ResumerFor(pr.ResumeKind); ok {
+		return r.Resume(ctx, pr, resume)
+	}
 	runner := rt.AgentRunner()
 	if runner == nil {
 		return nil, errors.New("智能体运行器不可用，无法恢复")
-	}
-	if pr.ToolName == agent.ArmorBreakToolName {
-		// "Start the jailbreak?" is not a paused tool call: there is no checkpoint,
-		// approving it is what starts the rollback and the continuation.
-		return runner.ContinueArmorBreak(ctx, rt.AgentLLMSettings(), pr.SessionID, pr.Arguments, nil)
 	}
 	if pr.InterruptID == "" {
 		return nil, errors.New("该审批没有对应的检查点，无法恢复")
