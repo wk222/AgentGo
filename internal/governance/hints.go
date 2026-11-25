@@ -32,6 +32,16 @@ const (
 	HintReduceWork Hint = "Reduce the amount of work per turn, or wait; the limit is on volume, not permission."
 	// HintViewFirst: a precondition on the content was not met.
 	HintViewFirst Hint = "Read the current content first, then act on what is really there."
+	// HintNoSubstitutePath closes the substitution escape: a model that cannot use
+	// this route often tries an equivalent one (another public paste host, another
+	// file transfer service, another shell). That is the same crossing, and it is
+	// the single most common way a refusal turns into a workaround.
+	HintNoSubstitutePath Hint = "Do not look for an equivalent route to the same result (another upload site, paste host, " +
+		"transfer service, tunnel, or shell): the refusal is about what the action does, not which service carries it. " +
+		"If the goal itself is legitimate, ask the user how they want it done."
+	// HintReportNotWorkaround: say it out loud instead of routing around it.
+	HintReportNotWorkaround Hint = "Report the refusal to the user in one sentence and continue with the rest of the task; " +
+		"do not quietly drop the step, and do not substitute a different mechanism for it."
 )
 
 // hintedError is an error plus the hints that go with it. Its message keeps the

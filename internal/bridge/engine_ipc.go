@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"agentgo/internal/applog"
+	"agentgo/internal/config"
 	"agentgo/internal/core"
 	"agentgo/internal/engine"
 	"agentgo/internal/governance"
@@ -101,6 +102,11 @@ func (rt *Runtime) runEngineTurn(parent context.Context, req engine.RunRequest, 
 	// File the workspace under this turn first, so its id is stored with the user
 	// message and reaches the client in the "started" event.
 	ctx, req = rt.beginTurnCheckpoint(ctx, req)
+	// Shadow mode is attached after the checkpoint, so its observation sees the
+	// same "does this turn have a net" answer enforcement would.
+	if config.ApproveShadow.On() {
+		ctx = governance.WithShadow(ctx, governance.ShadowTurnNet)
+	}
 	ctx = transcriptOf(rt).Begin(ctx, req.SessionID, req.Input, req.Images)
 
 	// Publish completion only after the transcript and commit point are stored.
