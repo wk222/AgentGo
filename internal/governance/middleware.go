@@ -31,6 +31,18 @@ type Policy struct {
 	// SessionAutoApprove skips human approval for the current run (local red-team
 	// harness). Blocked tools stay blocked.
 	SessionAutoApprove bool
+	// Intent is the preset's declaration frozen at BuildPolicy time. AttestPolicy
+	// compares the live enforcement against THIS, not against Control: reading the
+	// declaration back out of the same value that enforcement mutates would make
+	// every comparison pass by construction.
+	Intent *PolicyIntent
+}
+
+// PolicyIntent is the preset's declaration as it stood when the policy was built.
+type PolicyIntent struct {
+	Mode           string
+	ApprovalTools  []string
+	BlockedTools   []string
 }
 
 // requiresApproval is true for HIGH/CRITICAL tools (ADK + Compose middleware share this).
@@ -88,6 +100,26 @@ func (m *GovernanceMiddleware) PolicySnapshot() map[string]any {
 	if m.pipeline != nil {
 		out["pipeline_stages"] = m.pipeline.Describe()
 	}
+	return out
+}
+
+// Attestation reports how far this run's enforcement sits from the preset it was
+// built from. Exposed for the diagnostics UI and recorded with every audit entry.
+func (m *GovernanceMiddleware) Attestation() PolicyAttestation {
+	if m == nil {
+		return PolicyAttestation{}
+	}
+	return AttestPolicy(m.policy)
+}
+
+// policySnapshotWithAttestation is PolicySnapshot plus the attestation, for callers
+// that record the whole picture (the audit path).
+func (m *GovernanceMiddleware) policySnapshotWithAttestation() map[string]any {
+	out := m.PolicySnapshot()
+	if out == nil {
+		return nil
+	}
+	out["attestation"] = m.Attestation()
 	return out
 }
 

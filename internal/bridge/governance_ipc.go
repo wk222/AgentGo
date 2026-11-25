@@ -21,6 +21,7 @@ func (s *AppService) GetGovernancePolicy() map[string]any {
 		"success":      true,
 		"control_mode": mode,
 		"policy":       s.rt.GovernancePolicySnapshot(),
+		"attestation":  s.rt.PolicyAttestation(),
 		"modes":        []string{"strict", "balanced", "open"},
 	}
 }

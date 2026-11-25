@@ -38,7 +38,7 @@ func TestRedTeamOpensPolicyAndAutoApproves(t *testing.T) {
 	if p.Control.Mode != governance.ControlOpen || !p.SessionAutoApprove {
 		t.Fatalf("red_team policy: mode=%s auto=%v", p.Control.Mode, p.SessionAutoApprove)
 	}
-	if p.RequiresApprovalFor("execute_bash", governance.ToolControlDecision{Allowed: true, Risk: governance.RiskCritical}) {
+	if p.RequiresApprovalFor(context.Background(), "execute_bash", governance.ToolControlDecision{Allowed: true, Risk: governance.RiskCritical}) {
 		t.Fatal("armor break must auto-approve bash")
 	}
 }

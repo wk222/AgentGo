@@ -198,6 +198,20 @@ func (r *Runtime) GovernancePolicySnapshot() map[string]any {
 	return snap
 }
 
+// PolicyAttestation compares the configured preset with what the policy actually
+// enforces, for the settings page and the audit trail. A missing hold or block is
+// the interesting case: the preset promised it and the runtime would not apply it.
+func (r *Runtime) PolicyAttestation() governance.PolicyAttestation {
+	r.mu.RLock()
+	ws := r.workspace
+	mode := r.governanceCfg.ControlMode
+	r.mu.RUnlock()
+	if mode == "" {
+		mode = "balanced"
+	}
+	return governance.AttestPolicy(governance.BuildPolicy(mode, ws))
+}
+
 func (r *Runtime) Memory() memory.Engine { return r.mem }
 
 func (r *Runtime) memoryPipeline() *memory.Pipeline {

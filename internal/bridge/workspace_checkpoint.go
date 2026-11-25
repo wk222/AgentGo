@@ -9,6 +9,7 @@ import (
 	"agentgo/internal/config"
 	"agentgo/internal/core"
 	"agentgo/internal/engine"
+	"agentgo/internal/governance"
 	"agentgo/internal/workspace"
 )
 
@@ -59,6 +60,10 @@ func (rt *Runtime) beginTurnCheckpoint(ctx context.Context, req engine.RunReques
 		return ctx, req
 	}
 	extra[startedCheckpoint] = info.ID
+	// The checkpoint is what lets a plain workspace edit skip the per-call
+	// prompt for this turn (governance.turn_net.go). It is set here, after the
+	// snapshot actually exists, so a failed checkpoint keeps the prompts.
+	ctx = governance.WithTurnNet(ctx, true)
 	return core.WithTurnMeta(ctx, map[string]any{metaCheckpoint: info.ID}), req
 }
 

@@ -1,6 +1,9 @@
 package governance
 
-import "strings"
+import (
+	"context"
+	"strings"
+)
 
 // NormalizeControl fills zero-value Control with balanced preset (legacy tests / bare Policy{}).
 func (p Policy) NormalizeControl() ControlPolicy {
@@ -21,6 +24,14 @@ func BuildPolicy(mode string, workspaceRoot string) Policy {
 		ToolRiskLevels: defaultRiskTable(),
 	}
 	applyControlToRiskLevels(&p, ctrl)
+	// Freeze the intent AFTER the preset has been fully applied: strict adds its
+	// blocks inside applyControlToRiskLevels, so freezing earlier would record an
+	// empty block list and "the block disappeared" could never be detected.
+	p.Intent = &PolicyIntent{
+		Mode:          string(ctrl.Mode),
+		ApprovalTools: intentApprovalSet(ctrl),
+		BlockedTools:  dedupeSorted(p.BlockedTools),
+	}
 	return p
 }
 
@@ -115,7 +126,9 @@ func applyControlToRiskLevels(p *Policy, ctrl ControlPolicy) {
 }
 
 // RequiresApprovalFor decides HITL after pipeline + static policy.
-func (p Policy) RequiresApprovalFor(toolName string, pipeline ToolControlDecision) bool {
+// A plain workspace edit may skip the prompt when the current turn has a
+// checkpoint that can put the files back (see turn_net.go).
+func (p Policy) RequiresApprovalFor(ctx context.Context, toolName string, pipeline ToolControlDecision) bool {
 	// A session that waives approval (local red-team runs) still asks before
 	// anything gets administrator rights.
 	if p.SessionAutoApprove && toolName != ElevatedTool {
@@ -127,10 +140,10 @@ func (p Policy) RequiresApprovalFor(toolName string, pipeline ToolControlDecisio
 	if contains(alwaysApproveTools, toolName) {
 		return true
 	}
-	if p.mutationNeedsApproval(toolName) {
+	if p.mutationNeedsApproval(toolName) && !p.editCoveredByTurnNet(ctx, toolName) {
 		return true
 	}
-	if pipeline.RequiresApproval {
+	if pipeline.RequiresApproval && !p.editCoveredByTurnNet(ctx, toolName) {
 		return true
 	}
 	return p.requiresApproval(toolName)

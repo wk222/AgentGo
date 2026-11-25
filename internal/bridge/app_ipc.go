@@ -3,6 +3,7 @@ package bridge
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -277,7 +278,21 @@ func (s *AppService) WorkspaceFileDiff(relPath string) map[string]any {
 func (s *AppService) SetWorkspaceRoot(path string) map[string]any {
 	info, err := s.rt.SetWorkspaceRoot(path)
 	if err != nil {
-		return map[string]any{"success": false, "error": err.Error()}
+		out := map[string]any{"success": false, "error": err.Error()}
+		// A refused switch names who is holding the workspace, so the UI can offer a
+		// jump to that conversation instead of only printing "2 runs in progress".
+		if errors.Is(err, ErrWorkspaceBusy) {
+			holders := s.rt.WorkspaceBusyHolders()
+			out["busy"] = true
+			out["running"] = holders.Running
+			out["waiting"] = holders.Waiting
+			// Titles make the message readable; the ids stay for the jump.
+			if named := s.holderTitles(holders); len(named) > 0 {
+				out["holders"] = named
+				out["error"] = err.Error() + "（" + strings.Join(named, "、") + "）"
+			}
+		}
+		return out
 	}
 	return map[string]any{
 		"success":             true,
@@ -292,6 +307,39 @@ func (s *AppService) SetWorkspaceRoot(path string) map[string]any {
 		"preview_limit_bytes": info.PreviewLimitBytes,
 		"watch_mode":          info.WatchMode,
 	}
+}
+
+// holderTitles turns busy session ids into "标题" strings for a message a person can
+// read. An id with no title in the list keeps its id, so nothing silently vanishes.
+func (s *AppService) holderTitles(h BusyHolders) []string {
+	ids := append(append([]string{}, h.Running...), h.Waiting...)
+	if len(ids) == 0 || s.rt == nil || s.rt.Sessions() == nil {
+		return nil
+	}
+	list, err := s.rt.Sessions().List(context.Background(), 200)
+	if err != nil {
+		return nil
+	}
+	titles := make(map[string]string, len(list))
+	for _, x := range list {
+		if x.Title != "" {
+			titles[x.ID] = x.Title
+		}
+	}
+	out := make([]string, 0, len(ids))
+	seen := map[string]bool{}
+	for _, id := range ids {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		if t := titles[id]; t != "" {
+			out = append(out, t)
+		} else {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // --- Memory pipeline ---

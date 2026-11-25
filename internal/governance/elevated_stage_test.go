@@ -51,14 +51,14 @@ func TestElevatedStageRefusesCommandsNobodyShouldElevate(t *testing.T) {
 func TestElevationIsNeverWaived(t *testing.T) {
 	for _, mode := range []string{"strict", "balanced", "open"} {
 		p := BuildPolicy(mode, t.TempDir())
-		if !p.RequiresApprovalFor(ElevatedTool, ToolControlDecision{}) {
+		if !p.RequiresApprovalFor(context.Background(), ElevatedTool, ToolControlDecision{}) {
 			t.Errorf("%s: run_elevated must always ask", mode)
 		}
 		p.SessionAutoApprove = true
-		if !p.RequiresApprovalFor(ElevatedTool, ToolControlDecision{}) {
+		if !p.RequiresApprovalFor(context.Background(), ElevatedTool, ToolControlDecision{}) {
 			t.Errorf("%s: an auto-approving session must still ask for run_elevated", mode)
 		}
-		if p.RequiresApprovalFor("execute_bash", ToolControlDecision{}) {
+		if p.RequiresApprovalFor(context.Background(), "execute_bash", ToolControlDecision{}) {
 			t.Errorf("%s: auto-approve is meant to keep working for other tools", mode)
 		}
 		if p.EffectiveRisk(ElevatedTool, ToolControlDecision{}) != RiskCritical {

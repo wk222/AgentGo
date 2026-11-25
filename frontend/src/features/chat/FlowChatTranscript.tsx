@@ -7,6 +7,8 @@ import { useChatContext } from './chatContext'
 import { useTurnRollback } from './useTurnRollback'
 import { useToolNamer } from './toolDisplay'
 import { patternFromApproval } from './approvalPattern'
+import { approvalDisplayText } from './approvalDisplay'
+export { approvalDisplayText } from './approvalDisplay'
 import ReasoningBubble from './ReasoningBubble'
 import ToolCallBubble from './ToolCallBubble'
 import AUICard from './AUICard'
@@ -416,7 +418,7 @@ export default defineComponent({
                         <span class="flowchat-approval-resolved-icon">{refused ? '✕' : '✓'}</span>
                         <span class="flowchat-approval-resolved-label">{isArmor ? '已回答' : refused ? '已拒绝' : '已确认执行'}</span>
                         {msg.toolName && <code class="flowchat-approval-tool" title={msg.toolName}>{nameOf(msg.toolName)}</code>}
-                        <span class="flowchat-approval-resolved-desc">{msg.content || '命令审批已完成'}</span>
+                        <span class="flowchat-approval-resolved-desc">{isArmor ? msg.content : approvalDisplayText(msg.content, msg.toolName, msg.arguments) || '命令审批已完成'}</span>
                       </div>
                     </div>
                   )
@@ -434,7 +436,7 @@ export default defineComponent({
                           <code class="flowchat-approval-tool" title={msg.toolName}>{nameOf(msg.toolName)}</code>
                         )}
                       </div>
-                      <div class="msg-approval-prompt">{msg.content || '需要您的批准才能继续'}</div>
+                      <div class="msg-approval-prompt">{isArmor ? msg.content : approvalDisplayText(msg.content, msg.toolName, msg.arguments) || '需要您的批准才能继续'}</div>
                       {!isArmor && !editOpen && msg.arguments && (
                         <pre class="msg-approval-args-preview">{msg.arguments.length > 220 ? msg.arguments.slice(0, 220) + '…' : msg.arguments}</pre>
                       )}

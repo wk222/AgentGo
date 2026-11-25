@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log"
 	"os"
+	"sort"
 	"sync"
 	"time"
 
@@ -140,6 +141,28 @@ func (s *PendingStore) Len() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.byID)
+}
+
+// SessionIDs lists the sessions with a pending run, without duplicates and in a
+// stable order, so a caller can say which conversations are blocking instead of
+// only how many. Nil-safe like Len.
+func (s *PendingStore) SessionIDs() []string {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	seen := make(map[string]bool, len(s.byID))
+	out := make([]string, 0, len(s.byID))
+	for _, p := range s.byID {
+		if p.SessionID == "" || seen[p.SessionID] {
+			continue
+		}
+		seen[p.SessionID] = true
+		out = append(out, p.SessionID)
+	}
+	s.mu.Unlock()
+	sort.Strings(out)
+	return out
 }
 
 func (s *PendingStore) Delete(approvalID string) {
