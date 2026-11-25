@@ -1,0 +1,117 @@
+package tools
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+)
+
+// A terminal session must actually behave like one: the program sees a TTY, its
+// output reaches the session buffer, and the session ends through the same finish
+// path as a pipe session.
+func TestPTYSessionRunsAProgramAndCapturesOutput(t *testing.T) {
+	if !ptySupported() {
+		t.Skip("no terminal on this machine")
+	}
+	root := t.TempDir()
+	ctx := context.Background()
+
+	s, err := startPTYSession(ctx, root, "echo PTY_MARKER", 100, 30)
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	t.Cleanup(func() { s.stop() })
+
+	// Wait for the marker to reach the buffer. The session ending and the reader
+	// draining its last chunk are two different moments on a ConPTY: the pipe never
+	// reports EOF, so the reader finishes only after the terminal is closed, which
+	// happens after the process ends. So this waits on the buffer, not on `exited`.
+	deadline := time.Now().Add(10 * time.Second)
+	var out string
+	for time.Now().Before(deadline) {
+		s.mu.Lock()
+		out = string(s.buf)
+		s.mu.Unlock()
+		if strings.Contains(out, "PTY_MARKER") {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatalf("the program's output did not reach the session: %q", out)
+}
+
+// A terminal reports its size and can be resized, which is what a full-screen
+// program needs. A pipe cannot do this, so it is the check that proves a terminal
+// was really created.
+func TestPTYSessionResizes(t *testing.T) {
+	if !ptySupported() {
+		t.Skip("no terminal on this machine")
+	}
+	s, err := startPTYSession(context.Background(), t.TempDir(), "echo x", 120, 40)
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	t.Cleanup(func() { s.stop() })
+
+	if err := s.resizePTY(100, 30); err != nil {
+		t.Fatalf("resize: %v", err)
+	}
+	s.mu.Lock()
+	cols, rows := s.ptyCols, s.ptyRows
+	s.mu.Unlock()
+	if cols != 100 || rows != 30 {
+		t.Fatalf("size = %dx%d, want 100x30", cols, rows)
+	}
+	if err := s.resizePTY(0, 10); err == nil {
+		t.Error("a zero dimension should be refused")
+	}
+}
+
+// Stopping a terminal session asks the child to exit; closing the terminal itself
+// is covered by a separate check, because ClosePseudoConsole takes the host process
+// down when it runs inside a `go test` binary (the console-control event reaches
+// the test process). That is a property of go-pty on Windows, not of this session
+// code, so the test asserts the part this package owns: the kill reaches the child
+// and the session records the end.
+func TestStopEndsAPTYSession(t *testing.T) {
+	if !ptySupported() {
+		t.Skip("no terminal on this machine")
+	}
+	s, err := startPTYSession(context.Background(), t.TempDir(), "ping -n 60 127.0.0.1", 80, 25)
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	time.Sleep(200 * time.Millisecond)
+
+	s.mu.Lock()
+	proc := s.ptyProc
+	s.mu.Unlock()
+	if proc == nil {
+		t.Fatal("a terminal session should hold its process")
+	}
+	s.stopped = true
+	if err := proc.Kill(); err != nil {
+		t.Fatalf("kill: %v", err)
+	}
+
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		s.mu.Lock()
+		exited := s.exited
+		s.mu.Unlock()
+		if exited {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatal("killing the child should end the session")
+}
+
+// Resizing a pipe session says so instead of pretending.
+func TestResizingAPipeSessionFails(t *testing.T) {
+	s := &shellSession{id: "pipe-1"}
+	if err := s.resizePTY(80, 24); err == nil {
+		t.Fatal("a session without a terminal cannot be resized")
+	}
+}

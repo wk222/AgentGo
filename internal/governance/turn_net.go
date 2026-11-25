@@ -82,8 +82,9 @@ func (p Policy) editCoveredByTurnNet(ctx context.Context, toolName string) bool 
 	if !TurnNetCovered(ctx) {
 		return false
 	}
-	switch p.NormalizeControl().Mode {
-	case ControlStrict:
+	// The file-edit surface decides this, not the global mode: a person who set
+	// fileEdit to strict wants every edit confirmed even where commands are open.
+	if p.NormalizeControl().ModeFor(SurfaceFileEdit) == ControlStrict {
 		return false // strict asked for every edit; honour it
 	}
 	return true

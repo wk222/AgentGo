@@ -20,9 +20,13 @@ type LLMConfig struct {
 	MaxOutputTokens int    `json:"max_output_tokens,omitempty"`
 }
 
-// GovernanceConfig persists control preset (strict / balanced / open).
+// GovernanceConfig persists control preset (strict / balanced / open) plus the
+// per-surface overrides. An empty Surfaces map (or an absent key) means "same as
+// ControlMode", so an existing config file loads and behaves exactly as before.
 type GovernanceConfig struct {
 	ControlMode string `json:"control_mode"`
+	// Surfaces maps a surface name ("hostShell", "fileEdit", …) to its mode.
+	Surfaces map[string]string `json:"surfaces,omitempty"`
 }
 
 // WorkspaceConfig persists the trusted workspace root used by the desktop IDE.

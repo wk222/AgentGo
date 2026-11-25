@@ -27,6 +27,11 @@ type ControlPolicy struct {
 	MaxCallsPerTool              int         `json:"max_calls_per_tool"`
 	StuckLoopWarningThreshold    int         `json:"stuck_loop_warning_threshold"`
 	StuckLoopKillThreshold       int         `json:"stuck_loop_kill_threshold"`
+	// Surfaces holds per-surface overrides of Mode: "hostShell": "strict" keeps
+	// commands on a short leash while file edits stay relaxed. An absent surface
+	// uses Mode. A surface may change when a call needs a human click; it can never
+	// make a blocked tool runnable (see surface.go).
+	Surfaces map[string]string `json:"surfaces,omitempty"`
 }
 
 // ToolControlDecision is one pipeline stage outcome.
@@ -179,9 +184,17 @@ func (c ControlPolicy) EvaluateToolCall(toolName string, isDynamic bool) ToolCon
 		}
 	}
 	risk := classifyRisk(name, isDynamic)
-	req := c.approvalSet()[name] || (isDynamic && c.ApprovalRequiredDynamicTools)
-	if c.Mode == ControlOpen && !contains(alwaysApproveTools, name) {
+	// The approval gate follows the tool's surface, so the same policy can hold
+	// commands tight while letting workspace edits through (surface.go). A surface
+	// only moves this line; the "not allowed" returns above are unaffected.
+	surface := SurfaceOf(name)
+	effectiveMode := c.ModeFor(surface)
+	req := c.approvalSetFor(surface, name)[name] || (isDynamic && c.ApprovalRequiredDynamicTools)
+	if effectiveMode == ControlOpen && !contains(alwaysApproveTools, name) {
 		req = false
+	}
+	if surface != SurfaceOther {
+		tags = append(tags, "surface:"+string(surface))
 	}
 	return ToolControlDecision{
 		Allowed: true, Risk: risk, RequiresApproval: req, ControlTags: tags,
