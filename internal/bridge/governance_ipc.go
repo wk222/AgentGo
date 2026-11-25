@@ -95,6 +95,37 @@ func (s *AppService) ListGovernanceAudit(limit int, sinceUnix int64) map[string]
 	return map[string]any{"success": true, "entries": auditMaps(entries), "truncated": truncated}
 }
 
+// approvalFrictionResult renders a friction report as it crosses the IPC boundary.
+func approvalFrictionResult(rep governance.FrictionReport) map[string]any {
+	return map[string]any{
+		"success":             true,
+		"report":              rep,
+		"text":                rep.Text(),
+		"prompts":             rep.Prompts,
+		"sessions":            rep.Sessions,
+		"prompts_per_session": rep.PromptsPerSession(),
+		"answered":            rep.AnsweredPrompts,
+		"waited_ms":           rep.WaitedMS,
+		"median_wait_ms":      rep.AnswerMedianWaitMS(),
+	}
+}
+
+// GetApprovalFriction measures how often this runtime asked for approval and how long
+// it waited, so a policy change can be judged by a number instead of a feeling.
+// sinceUnix > 0 limits the window; 0 measures the whole log. Nothing here changes a
+// policy: it reports.
+func (s *AppService) GetApprovalFriction(sinceUnix int64) map[string]any {
+	if s.rt == nil || s.rt.Approvals() == nil {
+		return map[string]any{"success": false, "error": "governance is not available"}
+	}
+	rep, err := s.rt.Approvals().ApprovalFriction(context.Background(),
+		governance.FrictionWindow{Since: sinceUnix})
+	if err != nil {
+		return map[string]any{"success": false, "error": err.Error()}
+	}
+	return approvalFrictionResult(rep)
+}
+
 // auditMaps is the shape audit entries have on the IPC boundary. It is never nil, so the UI always gets a list.
 func auditMaps(entries []governance.AuditEntry) []map[string]any {
 	out := make([]map[string]any, 0, len(entries))
