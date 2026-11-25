@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"strings"
 
 	"agentgo/internal/governance"
 	"agentgo/internal/skills"
@@ -68,14 +69,71 @@ func (r *Runtime) runWorkspaceBinders(root string) error {
 // workspaceBusyReason is empty when the workspace may be switched. Tools bind
 // to the workspace of the run that started them, so a switch is refused while a
 // run is in flight or waiting for an approval it will resume with.
+//
+// It names the holders, not just how many there are: the person reading "2 runs
+// in progress" cannot act on it, while "conversation A, conversation B" is
+// something the UI (and the agent) can jump to. Replit's busy outcome carries a
+// holder id for the same reason.
 func (r *Runtime) workspaceBusyReason() string {
 	if n := r.agentRunner.ActiveRuns(); n > 0 {
-		return fmt.Sprintf("%d run(s) in progress; stop them first", n)
+		return fmt.Sprintf("%d run(s) in progress; stop them first%s", n, holderSuffix(r.busyRunHolders()))
 	}
 	if n := r.pending.Len(); n > 0 {
-		return fmt.Sprintf("%d request(s) waiting for approval; resolve them first", n)
+		return fmt.Sprintf("%d request(s) waiting for approval; resolve them first%s", n, holderSuffix(r.busyPendingHolders()))
 	}
 	return ""
+}
+
+// BusyHolders lists the sessions that block a workspace switch, so a caller can
+// name them instead of guessing from the counts.
+type BusyHolders struct {
+	// Running are the sessions with a run in flight.
+	Running []string `json:"running"`
+	// Waiting are the sessions stopped at an approval or a question.
+	Waiting []string `json:"waiting"`
+}
+
+// WorkspaceBusyHolders reports which sessions hold the workspace right now.
+func (r *Runtime) WorkspaceBusyHolders() BusyHolders {
+	return BusyHolders{Running: r.busyRunHolders(), Waiting: r.busyPendingHolders()}
+}
+
+func (r *Runtime) busyRunHolders() []string {
+	if r.agentRunner == nil {
+		return nil
+	}
+	runs := r.agentRunner.RunningSessions()
+	out := make([]string, 0, len(runs))
+	for _, run := range runs {
+		if run.SessionID != "" {
+			out = append(out, run.SessionID)
+		}
+	}
+	return out
+}
+
+func (r *Runtime) busyPendingHolders() []string {
+	if r.pending == nil {
+		return nil
+	}
+	return r.pending.SessionIDs()
+}
+
+// holderSuffix renders ": a, b" for a non-empty holder list, "" otherwise.
+func holderSuffix(ids []string) string {
+	if len(ids) == 0 {
+		return ""
+	}
+	const max = 3
+	shown := ids
+	if len(shown) > max {
+		shown = shown[:max]
+	}
+	out := strings.Join(shown, ", ")
+	if len(ids) > max {
+		out += fmt.Sprintf(" and %d more", len(ids)-max)
+	}
+	return ": " + out
 }
 
 // sameWorkspacePath says whether two spellings name the same folder. A plain

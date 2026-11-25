@@ -17,8 +17,8 @@
   ],
   "permissions": [
     { "id": "strict", "label": "每次都问我", "hint": "改文件、执行命令前都先问你" },
-    { "id": "balanced", "label": "有风险再问", "hint": "按风险分级：低风险直接做，高风险先问你（默认）" },
-    { "id": "open", "label": "不再询问", "hint": "不再逐次确认，请只在可信环境使用" }
+    { "id": "balanced", "label": "有风险再问", "hint": "改工作区里的文件直接做，改动都会列在待审改动里可以撤回；执行命令、用管理员权限、访问工作区外仍先问你（默认）" },
+    { "id": "open", "label": "不再询问", "hint": "建工具、派子智能体、访问工作区外也不再逐次确认；执行命令和用管理员权限仍会问。只在可信环境使用" }
   ],
   "defaults": { "mode": "standard", "permission": "balanced", "scene": "office" },
   "features": { "artifacts": true, "progress": true, "browser": true, "overview": true, "settings": true, "schedule": true, "experts": true, "channels": true, "connectors": true },

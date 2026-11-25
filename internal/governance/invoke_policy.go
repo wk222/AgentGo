@@ -89,7 +89,7 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 		return out, err
 	}
 
-	if !m.policy.RequiresApprovalFor(toolName, pipeDecision) {
+	if !m.policy.RequiresApprovalFor(ctx, toolName, pipeDecision) {
 		out, err := m.execute(ctx, toolName, argumentsInJSON, risk, endpoint, "", payloadHash, len(pipeDecision.GrantDirs) > 0)
 		resStr := "success"
 		if err != nil {
@@ -253,7 +253,7 @@ func (m *GovernanceMiddleware) recordAudit(ctx context.Context, action, toolName
 	if m == nil || m.queue == nil {
 		return
 	}
-	policySnap := m.PolicySnapshot()
+	policySnap := m.policySnapshotWithAttestation()
 	snapMap := make(map[string]string)
 	snapMap["execution_id"] = executionID(ctx, m.policy.WorkspaceRoot)
 	if definition := ToolDefinitionFromContext(ctx); definition != "" {
@@ -263,6 +263,14 @@ func (m *GovernanceMiddleware) recordAudit(ctx context.Context, action, toolName
 		if ctrl, ok := policySnap["control"].(map[string]any); ok {
 			for k, v := range ctrl {
 				snapMap[k] = fmt.Sprintf("%v", v)
+			}
+		}
+		// Self-attestation: the preset's frozen intent next to what the policy
+		// actually holds. A drift recorded here is what turns "the agent asked for
+		// approvals I never configured" from a hunch into a query.
+		if att, ok := policySnap["attestation"].(PolicyAttestation); ok {
+			for k, v := range att.Snapshot() {
+				snapMap[k] = v
 			}
 		}
 	}

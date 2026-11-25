@@ -371,6 +371,26 @@ export interface SessionExport {
 /** 操作确认方式（Go: governance.ControlMode）：strict 最谨慎，open 改文件不再逐次询问。 */
 export type ControlMode = 'strict' | 'balanced' | 'open'
 
+/** Go: governance.PolicyAttestation：配置档位的“声明”与策略“实际生效”两侧的差集。 */
+export interface PolicyAttestation {
+  mode: string
+  /** 档位声明的需要审批的工具。 */
+  intent_approval: string[]
+  /** 策略实际会拦下审批的工具。 */
+  actual_approval: string[]
+  intent_blocked: string[]
+  actual_blocked: string[]
+  /** 声明要拦、实际没拦 —— 真正危险的方向。 */
+  missing_approval?: string[]
+  /** 实际拦了、档位没声明 —— 通常来自风险表，属正常。 */
+  extra_approval?: string[]
+  missing_block?: string[]
+  extra_block?: string[]
+  /** 没有任何“该有却没有”的差异。 */
+  consistent: boolean
+  notes?: string[]
+}
+
 /** Go: bridge.GetGovernancePolicy / SetGovernanceControlMode 的共同回答。 */
 export interface GovernancePolicyReply {
   success?: boolean
@@ -378,6 +398,7 @@ export interface GovernancePolicyReply {
   control_mode?: ControlMode | string
   modes?: string[]
   policy?: Record<string, unknown>
+  attestation?: PolicyAttestation
 }
 
 /** 一条治理审计记录（Go: governance.AuditEntry，经 bridge.ListGovernanceAudit / QueryGovernanceAudit 返回）。 */
