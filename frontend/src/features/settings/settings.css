@@ -99,5 +99,20 @@
 .policy-attest-note{margin:6px 0 0;font-size:10px;line-height:1.8;color:var(--text-dim)}
 @media(max-width:780px){.policy-attest-row{flex-direction:column;gap:5px}.policy-attest-label{flex:none}}
 
+/* Per-surface policy: one row per surface, an override only when chosen. */
+.surface-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid rgba(41,135,124,.2);background:var(--settings-soft);border-radius:9px;padding:11px 14px;margin-bottom:15px;font-size:12px;color:var(--text-strong)}
+.surface-summary>span{flex:1;min-width:0}
+.surface-list{display:flex;flex-direction:column;gap:8px}
+.surface-row{display:flex;align-items:center;gap:14px;border:1px solid var(--border);border-radius:9px;padding:13px 15px;background:var(--surface)}
+.surface-row.overridden{border-color:var(--settings-accent);background:var(--settings-soft)}
+.surface-row-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.surface-row-text strong{font-size:13px;font-weight:550;color:var(--text-strong)}
+.surface-row-text small{font-size:11px;line-height:1.7;color:var(--text-dim)}
+.surface-row-examples{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.surface-row-examples code{font-family:var(--font-mono,monospace);font-size:10px;padding:2px 6px;border-radius:4px;border:1px solid var(--border);background:var(--bg);color:var(--text-dim)}
+.surface-row-select{flex:0 0 148px;min-height:34px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text-strong);font-size:12px;padding:6px 8px}
+.surface-note{margin:14px 0 0;font-size:11px;line-height:1.8;color:var(--text-dim)}
+@media(max-width:780px){.surface-row{flex-direction:column;align-items:stretch;gap:9px}.surface-row-select{flex:none;width:100%}}
+
 /* Keep everyday controls readable at desktop scale. */
 .settings-page{font-size:13px}.settings-title{font-size:12px}.settings-title>span:first-of-type{font-size:15px}.settings-quiet{font-size:12px}.settings-nav-caption{font-size:10px}.settings-nav-item strong{font-size:13px}.settings-nav-item small{font-size:10px}.settings-nav-footer strong{font-size:11px}.settings-nav-footer small{font-size:9px}.settings-breadcrumb{font-size:11px}.settings-heading h2{font-size:24px}.settings-heading p{font-size:12px}.settings-connection-summary>div>span{font-size:10px}.settings-connection-summary strong{font-size:14px}.settings-health{font-size:10px}.settings-text-action{font-size:12px}.settings-surface-heading h3{font-size:15px}.settings-surface-heading p{font-size:12px}.settings-provider strong{font-size:12px}.settings-provider small{font-size:10px}.settings-provider{min-height:72px}.settings-field>span{font-size:12px}.settings-field>input,.settings-secret-input input{font-size:13px;min-height:43px}.settings-field small{font-size:11px}.settings-field-hint,.settings-optional{font-size:10px}.settings-primary,.settings-secondary{font-size:12px;min-height:36px}.settings-surface-footer>span{font-size:10px}.settings-feedback{font-size:12px}.settings-inline-note,.settings-inline-note button{font-size:11px}.settings-mode strong{font-size:14px}.settings-mode small{font-size:12px}.settings-theme-caption strong{font-size:13px}.settings-config-search input{font-size:12px}.settings-config-filter{font-size:11px}.settings-config-groups button{font-size:11px}.settings-config-count{font-size:10px}.settings-config-name>code,.settings-config-value>code{font-size:12px}.settings-config-name p{font-size:11px}.settings-config-name>div,.settings-config-value small{font-size:10px}.settings-soft-tag{font-size:10px}.settings-is-dark{--settings-accent:#58b5a5;--settings-soft:rgba(88,181,165,.085)}.settings-is-dark .settings-primary{background:#247c72;border-color:#247c72}

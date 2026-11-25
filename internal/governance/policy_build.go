@@ -125,6 +125,13 @@ func applyControlToRiskLevels(p *Policy, ctrl ControlPolicy) {
 	}
 }
 
+// WithSurfaces sets per-surface overrides and returns the policy, so a caller can
+// configure one inline: p := BuildPolicy(...).WithSurfaces(...).
+func (p Policy) WithSurfaces(surfaces map[string]string) Policy {
+	p.Control.Surfaces = surfaces
+	return p
+}
+
 // RequiresApprovalFor decides HITL after pipeline + static policy.
 // A plain workspace edit may skip the prompt when the current turn has a
 // checkpoint that can put the files back (see turn_net.go).

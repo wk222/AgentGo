@@ -3,11 +3,13 @@ package tools
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/aymanbagabas/go-pty"
 	"github.com/cloudwego/eino/components/tool/utils"
 
 	"agentgo/internal/governance"
@@ -87,6 +89,13 @@ type shellSession struct {
 	stdin              interface{ Write([]byte) (int, error) }
 	closeStdin         func() error
 	tree               shellcmd.ProcessTree
+	// pty is set instead of tree when the session runs on a real terminal
+	// (shell_pty.go): the terminal is the process's stdin and stdout, so there is
+	// no process tree wrapper and no separate stdin pipe.
+	pty     pty.Pty
+	ptyProc *os.Process
+	ptyCols int
+	ptyRows int
 
 	mu       sync.Mutex
 	buf      []byte // tail of the output
@@ -165,6 +174,9 @@ func (h *shellHub) get(ctx context.Context, id string) (*shellSession, string) {
 type shellStartInput struct {
 	Command string `json:"command" jsonschema:"required,description=Program and arguments to start, for example 'npm init' or 'winget install foo'. Not a shell or interpreter (cmd powershell bash python node ssh ...): use execute_bash for scripts."`
 	WaitMS  int    `json:"wait_ms,omitempty" jsonschema:"description=How long to wait for the first output in milliseconds (default 3000 max 30000). Returns earlier once the output goes quiet."`
+	PTY     bool   `json:"pty,omitempty" jsonschema:"description=Give the program a real terminal instead of pipes. Needed for full-screen interfaces, raw mode, or a prompt that hides what you type; most programs do not need it."`
+	Cols    int    `json:"cols,omitempty" jsonschema:"description=pty only: terminal width in columns (default 120)"`
+	Rows    int    `json:"rows,omitempty" jsonschema:"description=pty only: terminal height in rows (default 40)"`
 }
 
 type shellInputInput struct {
@@ -327,8 +339,21 @@ func (s *shellSession) stop() {
 	s.mu.Lock()
 	s.stopped = true
 	done := s.exited
+	proc := s.ptyProc
 	s.mu.Unlock()
-	if !done && s.tree != nil {
+	if done {
+		return
+	}
+	// A terminal session has no process tree wrapper, so the process is killed
+	// directly. The terminal itself is NOT closed here: closing a ConPTY while its
+	// program is attached delivers a console-control event that took the whole host
+	// down under `go test`. The wait goroutine closes it once the program is gone,
+	// which is also what releases the blocked reader.
+	if proc != nil {
+		_ = proc.Kill()
+		return
+	}
+	if s.tree != nil {
 		s.tree.Kill()
 	}
 }
@@ -380,7 +405,8 @@ func RegisterShellSessionTools(r *Registry, root func() string) error {
 	start, err := utils.InferTool("shell_start",
 		"Start a command that asks questions while it runs (an installer's [y/N], a wizard, a prompt) and keep it alive so you can answer. "+
 			"Returns its output so far and a session_id; answer with shell_input, look again with shell_read, end it with shell_stop. "+
-			"The program gets a pipe, not a terminal: programs that need a real terminal will not work. "+
+			"A program that needs a real terminal (full-screen interface, raw mode, a password prompt that hides typing) reports weird output or exits early: "+
+			"start it again with pty true to give it a terminal instead of pipes. "+
 			"Shells, interpreters and remote-login programs are refused (use execute_bash for scripts). "+
 			"HIGH RISK — requires user approval, like execute_bash.",
 		func(ctx context.Context, in shellStartInput) (shellSessionOutput, error) {
@@ -391,7 +417,20 @@ func RegisterShellSessionTools(r *Registry, root func() string) error {
 			if w := blockedInteractive(command); w != "" {
 				return shellSessionOutput{}, fmt.Errorf("%q cannot be started as an interactive session because what is typed into it would run unchecked; use execute_bash for scripts", w)
 			}
-			s, err := startShellSession(ctx, root(), command)
+			var (
+				s   *shellSession
+				err error
+			)
+			if in.PTY {
+				// A caller that asked for a terminal must not silently get pipes: a
+				// program misbehaving on a pipe looks like the program's fault.
+				if !ptySupported() {
+					return shellSessionOutput{}, fmt.Errorf("this machine cannot open a terminal (pty is unavailable here); start it without pty and expect a pipe")
+				}
+				s, err = startPTYSession(ctx, root(), command, in.Cols, in.Rows)
+			} else {
+				s, err = startShellSession(ctx, root(), command)
+			}
 			if err != nil {
 				return shellSessionOutput{}, err
 			}

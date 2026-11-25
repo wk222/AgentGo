@@ -171,7 +171,9 @@ func (rt *Runtime) dataPlugins() []plugin.Plugin {
 				return err
 			}
 			rt.workspace = wsRoot
-			rt.policy = governance.BuildPolicy(rt.governanceCfg.ControlMode, wsRoot)
+			// Surfaces included: this is the same policy the rest of the runtime
+			// builds, not a second copy that forgets the per-surface settings.
+			rt.policy = rt.buildGovernancePolicyAtLocked(wsRoot)
 			rt.wsMiddleware = workspace.NewContextMiddleware(wsRoot)
 			rt.skillLoader = newSkillLoader(wsRoot, rt.dataDir)
 			return c.Provide(svcWorkspace, rt.wsMiddleware)

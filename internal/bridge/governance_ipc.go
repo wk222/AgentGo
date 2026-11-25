@@ -23,6 +23,28 @@ func (s *AppService) GetGovernancePolicy() map[string]any {
 		"policy":       s.rt.GovernancePolicySnapshot(),
 		"attestation":  s.rt.PolicyAttestation(),
 		"modes":        []string{"strict", "balanced", "open"},
+		// Per-surface overrides, plus the closed list of surfaces with the tools
+		// each one covers, so the settings page does not have to hard-code either.
+		"surfaces":         gov.Surfaces,
+		"surface_names":    governance.AllSurfaces,
+		"surface_examples": governance.SurfaceExamples(),
+	}
+}
+
+// SetGovernanceSurfaces replaces the per-surface overrides (empty clears them).
+func (s *AppService) SetGovernanceSurfaces(surfaces map[string]string) map[string]any {
+	if s.rt == nil {
+		return map[string]any{"success": false, "error": "runtime unavailable"}
+	}
+	if err := s.rt.SetGovernanceSurfaces(surfaces); err != nil {
+		return map[string]any{"success": false, "error": err.Error()}
+	}
+	gov := s.rt.GovernanceConfig()
+	return map[string]any{
+		"success":      true,
+		"surfaces":     gov.Surfaces,
+		"control_mode": gov.ControlMode,
+		"attestation":  s.rt.PolicyAttestation(),
 	}
 }
 

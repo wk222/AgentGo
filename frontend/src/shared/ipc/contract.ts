@@ -73,6 +73,9 @@ export interface IpcContract {
   // 操作确认方式 strict / balanced / open：改文件、执行命令前要不要逐次询问（设置后立即对新的工具调用生效）
   GetGovernancePolicy: M<[], GovernancePolicyReply>
   SetGovernanceControlMode: M<[mode: string], GovernancePolicyReply>
+  // 按操作面覆盖档位（hostShell / fileEdit / computer / mcp / toolMutation / delegation / other）。
+  // 传空对象表示全部跟随全局档位。未知的操作面或档位会被拒绝，不会被静默忽略。
+  SetGovernanceSurfaces: M<[surfaces: Record<string, string>], GovernancePolicyReply>
   // 所有对话最近的操作记录（新的在前）。limit ≤ 0 取默认条数，sinceUnix > 0 只要这个时间（Unix 秒）之后的
   ListGovernanceAudit: M<[limit: number, sinceUnix: number], GovernanceAuditReply>
   // 浏览器设置：浏览器程序路径（非 Chrome/Edge 时，如奇安信）+ 允许打开的内网主机；保存后立即生效，不用重启

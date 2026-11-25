@@ -176,22 +176,75 @@ func (r *Runtime) SetGovernanceControlMode(mode string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.governanceCfg.ControlMode = mode
-	policy := governance.BuildPolicy(mode, r.workspace)
+	policy := r.buildGovernancePolicyLocked()
 	if r.agentRunner != nil {
 		r.agentRunner.SetPolicy(policy)
 	}
 	return saveAppConfig(r.dataDir, r.llm, r.governanceCfg, WorkspaceConfig{Root: r.workspace})
 }
 
-func (r *Runtime) GovernancePolicySnapshot() map[string]any {
-	r.mu.RLock()
-	ws := r.workspace
-	mode := r.governanceCfg.ControlMode
-	r.mu.RUnlock()
+// SetGovernanceSurfaces replaces the per-surface overrides. An empty map clears
+// them, which restores "every surface follows ControlMode".
+//
+// An unknown surface name or mode is rejected rather than dropped: a typo that
+// silently does nothing looks like the setting was applied.
+func (r *Runtime) SetGovernanceSurfaces(surfaces map[string]string) error {
+	clean := make(map[string]string, len(surfaces))
+	for name, mode := range surfaces {
+		s := governance.Surface(strings.TrimSpace(name))
+		if !governance.ValidSurface(s) {
+			return fmt.Errorf("unknown surface %q", name)
+		}
+		m := strings.TrimSpace(strings.ToLower(mode))
+		if m != "" && m != "strict" && m != "balanced" && m != "open" {
+			return fmt.Errorf("surface %q: unknown mode %q (strict, balanced or open)", name, mode)
+		}
+		if m != "" {
+			clean[string(s)] = m
+		}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(clean) == 0 {
+		r.governanceCfg.Surfaces = nil
+	} else {
+		r.governanceCfg.Surfaces = clean
+	}
+	policy := r.buildGovernancePolicyLocked()
+	if r.agentRunner != nil {
+		r.agentRunner.SetPolicy(policy)
+	}
+	return saveAppConfig(r.dataDir, r.llm, r.governanceCfg, WorkspaceConfig{Root: r.workspace})
+}
+
+// buildGovernancePolicyLocked builds the policy the runtime should use right now,
+// with the surface overrides applied. Every path that builds a policy goes through
+// here, so a surface setting cannot be honoured in one place and forgotten in
+// another. The caller holds r.mu.
+func (r *Runtime) buildGovernancePolicyLocked() governance.Policy {
+	return r.buildGovernancePolicyAtLocked(r.workspace)
+}
+
+// buildGovernancePolicyAtLocked is buildGovernancePolicyLocked for a workspace that
+// is being switched to: applyWorkspaceRoot holds r.mu and has not stored the new
+// root yet, so it passes the root explicitly. The caller holds r.mu.
+func (r *Runtime) buildGovernancePolicyAtLocked(root string) governance.Policy {
+	mode := strings.TrimSpace(r.governanceCfg.ControlMode)
 	if mode == "" {
 		mode = "balanced"
 	}
-	p := governance.BuildPolicy(mode, ws)
+	p := governance.BuildPolicy(mode, root)
+	if len(r.governanceCfg.Surfaces) > 0 {
+		p = p.WithSurfaces(r.governanceCfg.Surfaces)
+	}
+	return p
+}
+
+func (r *Runtime) GovernancePolicySnapshot() map[string]any {
+	r.mu.RLock()
+	ws := r.workspace
+	p := r.buildGovernancePolicyLocked()
+	r.mu.RUnlock()
 	snap := p.Control.ToMap()
 	snap["pipeline_stages"] = governance.BuildDefaultToolPolicyPipeline().Describe()
 	snap["workspace_root"] = ws
@@ -203,13 +256,9 @@ func (r *Runtime) GovernancePolicySnapshot() map[string]any {
 // the interesting case: the preset promised it and the runtime would not apply it.
 func (r *Runtime) PolicyAttestation() governance.PolicyAttestation {
 	r.mu.RLock()
-	ws := r.workspace
-	mode := r.governanceCfg.ControlMode
+	p := r.buildGovernancePolicyLocked()
 	r.mu.RUnlock()
-	if mode == "" {
-		mode = "balanced"
-	}
-	return governance.AttestPolicy(governance.BuildPolicy(mode, ws))
+	return governance.AttestPolicy(p)
 }
 
 func (r *Runtime) Memory() memory.Engine { return r.mem }

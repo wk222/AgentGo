@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"agentgo/internal/governance"
 	"agentgo/internal/skills"
 	"agentgo/internal/tools"
 	"agentgo/internal/workspace"
@@ -211,7 +210,7 @@ func (r *Runtime) applyWorkspaceRoot(abs string) error {
 	if r.agentPack != nil {
 		r.agentPack.Workspace = abs
 	}
-	policy := governance.BuildPolicy(r.governanceCfg.ControlMode, abs)
+	policy := r.buildGovernancePolicyAtLocked(abs)
 	if r.toolReg != nil {
 		if err := tools.RegisterWorkspaceBoundTools(r.toolReg, abs); err != nil {
 			r.mu.Unlock()

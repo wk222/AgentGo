@@ -20,6 +20,15 @@ type DailyModelUsage struct {
 	ReasoningTokens  int     `json:"reasoning_tokens"`
 	TotalTokens      int     `json:"total_tokens"`
 	TotalDurationSec float64 `json:"total_duration_sec"`
+	// UnmeteredCalls counts calls the provider returned no usage for. The tokens
+	// of those calls are missing from the totals above, and this number is what
+	// says so: a page showing "0 tokens" is a lie when 20 calls happened, while
+	// "0 tokens, 20 calls unmetered" tells the person the gateway is not reporting.
+	//
+	// No estimate is invented here. An estimate would have to come from the text of
+	// the call, which the tracer does not see; a made-up number that looks exact is
+	// worse than a visible gap, because someone will budget against it.
+	UnmeteredCalls int `json:"unmetered_calls,omitempty"`
 }
 
 // ModelUsageTracer performs in-memory delta aggregation with periodic atomic flush to disk,
@@ -98,6 +107,12 @@ func (t *ModelUsageTracer) Record(model, apiKey string, promptTokens, cachedToke
 	entry.ReasoningTokens += reasoningTokens
 	entry.TotalTokens += totalTokens
 	entry.TotalDurationSec += durationSec
+	// A call with every counter at zero means the provider reported nothing (many
+	// OpenAI-compatible relays drop `usage` on streamed responses). Count it so the
+	// gap is visible instead of the call silently costing zero.
+	if promptTokens == 0 && completionTokens == 0 && cachedTokens == 0 && reasoningTokens == 0 {
+		entry.UnmeteredCalls++
+	}
 }
 
 // Flush writes all pending in-memory deltas into disk storage with atomic file rename.
@@ -128,6 +143,7 @@ func (t *ModelUsageTracer) Flush() error {
 				curr.ReasoningTokens += delta.ReasoningTokens
 				curr.TotalTokens += delta.TotalTokens
 				curr.TotalDurationSec += delta.TotalDurationSec
+				curr.UnmeteredCalls += delta.UnmeteredCalls
 			} else {
 				existingData[hashKey] = delta
 			}

@@ -399,6 +399,12 @@ export interface GovernancePolicyReply {
   modes?: string[]
   policy?: Record<string, unknown>
   attestation?: PolicyAttestation
+  /** Go: governance.ControlPolicy.Surfaces —— 按操作面的档位覆盖；缺省表示跟随 control_mode。 */
+  surfaces?: Record<string, string>
+  /** Go: governance.AllSurfaces —— 操作面的封闭清单。 */
+  surface_names?: string[]
+  /** Go: governance.SurfaceExamples —— 每个操作面覆盖的典型工具，供界面说明用。 */
+  surface_examples?: Record<string, string[]>
 }
 
 /** 一条治理审计记录（Go: governance.AuditEntry，经 bridge.ListGovernanceAudit / QueryGovernanceAudit 返回）。 */
