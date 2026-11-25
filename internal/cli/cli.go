@@ -62,7 +62,10 @@ Usage:
   agentgo-cli tui [flags]                the full-screen chat explicitly
   agentgo-cli run [flags] "task"         run one task and exit (also: pipe the task on stdin)
   agentgo-cli sessions                   list saved conversations
-  agentgo-cli plugins                    list plugins and their state
+  agentgo-cli plugins [--dump] [--init]
+                                       list plugins and their state; --dump adds needs, the
+                                       manifest in effect, and manifest entries this build lacks;
+                                       --init writes a manifest of this build's plugins to edit
   agentgo-cli tools                      list registered tools
   agentgo-cli capabilities [--json] [--schemas]
                                          everything the runtime can do, as a machine-readable document;
@@ -99,6 +102,8 @@ type options struct {
 	json     bool
 	schemas  bool
 	days     int
+	dump     bool
+	initFile bool
 	thinking bool
 	plain    bool
 }
@@ -115,6 +120,8 @@ func parseFlags(name string, args []string, errW io.Writer) (options, []string, 
 	fs.BoolVar(&o.json, "json", false, "")
 	fs.BoolVar(&o.schemas, "schemas", false, "")
 	fs.IntVar(&o.days, "days", 0, "")
+	fs.BoolVar(&o.dump, "dump", false, "")
+	fs.BoolVar(&o.initFile, "init", false, "")
 	fs.BoolVar(&o.thinking, "thinking", false, "")
 	fs.BoolVar(&o.plain, "plain", false, "")
 	fs.StringVar(&o.cfg.API, "api", "", "")
@@ -209,7 +216,7 @@ func Main(args []string, env IO, open OpenFunc) int {
 	case "sessions":
 		return listSessions(be, env)
 	case "plugins":
-		return listPlugins(be, env)
+		return listPlugins(be, env, o.dump, o.initFile, o.json)
 	case "tools":
 		for _, t := range be.Tools() {
 			fmt.Fprintln(env.Out, t)
@@ -400,13 +407,60 @@ func decide(c *Chat, ids []string, approved bool, env IO) int {
 	return code
 }
 
-func listPlugins(be Backend, env IO) int {
-	for _, p := range be.Plugins() {
-		line := fmt.Sprintf("%-22s %s", p.Name, p.State)
-		if p.Error != "" {
-			line += "  " + oneLine(p.Error, 100)
+// listPlugins prints the plugin list, or with dump the whole tree: what each plugin needs, whether its
+// needs are met now, and which manifest is in effect. The short form is what a person runs to see
+// "is it on"; the dump is what they run when the answer surprises them.
+//
+// init writes a manifest for the plugins this build has, which is how a person gets a file to edit:
+// hand-writing one requires knowing every plugin name, which is the list they are trying to see.
+func listPlugins(be Backend, env IO, dump, initFile, asJSON bool) int {
+	if initFile {
+		writer, ok := be.(PluginManifestWriter)
+		if !ok {
+			fmt.Fprintln(env.Err, "this backend cannot write the plugin manifest")
+			return ExitError
 		}
-		fmt.Fprintln(env.Out, line)
+		path, err := writer.WritePluginManifest()
+		if err != nil {
+			fmt.Fprintln(env.Err, "plugins --init: "+err.Error())
+			return ExitError
+		}
+		fmt.Fprintln(env.Out, path)
+		return ExitOK
+	}
+	if !dump {
+		for _, p := range be.Plugins() {
+			state := p.State
+			// A plugin kept out by configuration has not started and is not pending: saying
+			// "pending" for something that will never start sends a person looking for a bug.
+			if p.Disabled && state != "running" {
+				state = "disabled"
+			}
+			line := fmt.Sprintf("%-22s %s", p.Name, state)
+			if p.Error != "" {
+				line += "  " + oneLine(p.Error, 100)
+			}
+			fmt.Fprintln(env.Out, line)
+		}
+		return ExitOK
+	}
+	dumper, ok := be.(PluginDumper)
+	if !ok {
+		fmt.Fprintln(env.Err, "this backend cannot dump the plugin tree")
+		return ExitError
+	}
+	format := "text"
+	if asJSON {
+		format = "json"
+	}
+	doc, err := dumper.PluginDump(format)
+	if err != nil {
+		fmt.Fprintln(env.Err, "plugins: "+err.Error())
+		return ExitError
+	}
+	fmt.Fprint(env.Out, doc)
+	if !strings.HasSuffix(doc, "\n") {
+		fmt.Fprintln(env.Out)
 	}
 	return ExitOK
 }

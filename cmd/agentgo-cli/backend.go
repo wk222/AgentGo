@@ -166,7 +166,7 @@ func (b *bridgeBackend) Sessions() ([]cli.SessionInfo, error) {
 func (b *bridgeBackend) Plugins() []cli.PluginInfo {
 	var out []cli.PluginInfo
 	for _, p := range b.svc.ListPlugins() {
-		out = append(out, cli.PluginInfo{Name: p.Name, State: string(p.State), Error: p.Error})
+		out = append(out, cli.PluginInfo{Name: p.Name, State: string(p.State), Error: p.Error, Disabled: p.Disabled})
 	}
 	return out
 }
@@ -208,6 +208,31 @@ func (b *bridgeBackend) Inventory(format string, withSchemas bool) (string, erro
 // Friction measures how often the runtime asked for approval and how long it waited
 // (cli.Frictioner). days <= 0 measures the whole log. The report is the product: the
 // text form is what a person reads to decide whether a policy change helped.
+// WritePluginManifest writes the plugin manifest (cli.PluginManifestWriter) and returns its path.
+func (b *bridgeBackend) WritePluginManifest() (string, error) {
+	return b.svc.WritePluginManifest()
+}
+
+// PluginDump describes the plugin tree (cli.PluginDumper): every plugin's state and needs, which
+// manifest is in effect, and which manifest entries name a plugin this build does not have.
+func (b *bridgeBackend) PluginDump(format string) (string, error) {
+	if strings.EqualFold(strings.TrimSpace(format), "json") {
+		out := b.svc.PluginDump()
+		if ok, _ := out["success"].(bool); !ok {
+			if e, _ := out["error"].(string); e != "" {
+				return "", fmt.Errorf("%s", e)
+			}
+			return "", fmt.Errorf("the plugin tree is unavailable")
+		}
+		raw, err := json.MarshalIndent(out, "", "  ")
+		if err != nil {
+			return "", err
+		}
+		return string(raw), nil
+	}
+	return b.svc.PluginDumpText(), nil
+}
+
 func (b *bridgeBackend) Friction(format string, days int) (string, error) {
 	since := int64(0)
 	if days > 0 {

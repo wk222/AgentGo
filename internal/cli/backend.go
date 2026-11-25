@@ -81,6 +81,25 @@ type PluginInfo struct {
 	Name  string
 	State string
 	Error string
+	// Disabled says the plugin is kept out by configuration rather than never having started.
+	Disabled bool
+}
+
+// PluginDumper is implemented by backends that can describe the whole plugin tree, not just the
+// list: what each plugin needs, whether its needs are met, and which manifest is in effect. It is
+// separate from Backend so a test backend does not have to answer it.
+type PluginDumper interface {
+	// PluginDump renders the tree. format is "json" or "text".
+	PluginDump(format string) (string, error)
+}
+
+// PluginManifestWriter is implemented by backends that can write the plugin manifest. Without it a
+// person would have to hand-write the JSON to change the composition, which makes the manifest a
+// documented feature nobody uses.
+type PluginManifestWriter interface {
+	// WritePluginManifest writes the manifest for the plugins this build has, keeping any existing
+	// settings and disabled flags. It returns the path written.
+	WritePluginManifest() (string, error)
 }
 
 // Backend is the brain as the CLI sees it.
