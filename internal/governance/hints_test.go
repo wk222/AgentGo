@@ -64,7 +64,9 @@ func TestHintsFollowTheRefusalReason(t *testing.T) {
 		{"rate", []string{"rate-limit"}, HintReduceWork, HintNarrowTheRequest},
 		{"stuck loop", []string{"stuck-loop", "kill"}, HintStopRetrying, HintNarrowTheRequest},
 		{"blocked", []string{"blocked"}, HintAskUser, HintReduceWork},
-		{"bash pattern", []string{"bash-pattern"}, HintUseAnotherTool, HintReduceWork},
+		// A refused command outcome must not be answered with "use another tool":
+		// that is the substitution the person refused.
+		{"bash pattern", []string{"bash-pattern"}, HintNoSubstitutePath, HintUseAnotherTool},
 		{"unknown", []string{"something-new"}, HintStopRetrying, HintReduceWork},
 	}
 	for _, c := range cases {
@@ -74,6 +76,30 @@ func TestHintsFollowTheRefusalReason(t *testing.T) {
 		}
 		if containsHint(got, c.deny) {
 			t.Errorf("%s: hints = %v, should not include %s", c.name, got, c.deny)
+		}
+	}
+}
+
+// A refusal that can be routed around must say so. This is the one hint the
+// classifier-based products add and a plain "do not retry" misses: the model
+// usually does not repeat the call, it finds an equivalent one.
+func TestRefusalsCloseTheSubstitutionEscape(t *testing.T) {
+	for _, tags := range [][]string{
+		{"path-policy", "path-traversal"},
+		{"blocked"},
+		{"bash-pattern"},
+		{"private-host-refused"},
+	} {
+		hints := hintsForDecision(ToolControlDecision{ControlTags: tags})
+		if !containsHint(hints, HintNoSubstitutePath) {
+			t.Errorf("%v: hints should close the substitution escape, got %v", tags, hints)
+		}
+	}
+	// The text has to name concrete alternatives, or it reads as generic advice.
+	text := string(HintNoSubstitutePath)
+	for _, want := range []string{"upload", "paste", "tunnel", "shell"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("HintNoSubstitutePath should name %q: %s", want, text)
 		}
 	}
 }

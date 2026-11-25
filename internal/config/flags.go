@@ -208,8 +208,7 @@ var (
 		"let write/edit put credential-looking text into files (off: such writes are refused)")
 	OverwriteBackup = newBool("AGENTGO_OVERWRITE_BACKUP", true, GroupSandbox,
 		"copy a file's previous content to <workspace>/.agentgo/overwrite-backups before write/edit replaces it")
-	TurnCheckpoints = newBool("AGENTGO_CHECKPOINTS", true, GroupSandbox,
-		"keep the workspace's files as they were before each turn, in memory (lost on restart), so a turn can be rolled back; files over 8 MB and folders such as .git and node_modules are not covered")
+	TurnCheckpoints = newBool("AGENTGO_CHECKPOINTS", true, GroupSandbox,		"keep the workspace's files as they were before each turn, in memory (lost on restart), so a turn can be rolled back; files over 8 MB and folders such as .git and node_modules are not covered")
 
 	// OS-level confinement of execute_bash (Linux Landlock+seccomp, macOS Seatbelt,
 	// Windows Low-integrity token).
@@ -222,6 +221,12 @@ var (
 		"let OS-sandboxed commands use the network (off by default). Windows cannot block the network, so there this must be on for the sandbox to run at all")
 	SandboxOSReadRoots = newStr("AGENTGO_SANDBOX_OS_READ", "", GroupSandbox,
 		"extra read-only directories for OS-sandboxed commands (toolchains such as ~/go); separated like PATH; ignored on Windows, where reads are not confined")
+
+	// Shadow mode: observe what a relaxed approval policy would do without applying it.
+	ApproveShadow = newBool("AGENTGO_APPROVE_SHADOW", false, GroupSandbox,
+		"observe the turn-net relaxation without applying it: every call is still approved as usual, "+
+			"and the audit logs which prompts the relaxed policy would have skipped. "+
+			"Use it to judge the change from real work before turning it on.")
 
 	// Limits of one shell command (execute_bash and the other command runners).
 	ShellTimeoutSec = newInt("AGENTGO_SHELL_TIMEOUT_SEC", 180, GroupSandbox,

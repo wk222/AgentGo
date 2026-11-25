@@ -159,18 +159,20 @@ func hintsForDecision(d ToolControlDecision) []Hint {
 	case tags["rate-limit"], tags["stuck-loop"]:
 		return []Hint{HintReduceWork, HintStopRetrying}
 	case tags["path-traversal"], tags["path-outside-root"]:
-		return []Hint{HintNarrowTheRequest, HintAskUser}
+		return []Hint{HintNarrowTheRequest, HintNoSubstitutePath, HintAskUser}
 	case tags["blocked"], tags["dynamic-disabled"], tags["blocked-dynamic"],
 		tags["tool-mutation-disabled"], tags["delegation-disabled"]:
-		return []Hint{HintStopRetrying, HintAskUser}
+		return []Hint{HintStopRetrying, HintNoSubstitutePath, HintAskUser}
 	case tags["bash-pattern"], tags["shell-delete-protected"]:
-		return []Hint{HintStopRetrying, HintUseAnotherTool}
+		// A refused pattern is the case where "use a different command" would be
+		// exactly the wrong advice: the outcome was refused, not the syntax.
+		return []Hint{HintStopRetrying, HintNoSubstitutePath, HintReportNotWorkaround}
 	case tags["private-host-refused"]:
-		return []Hint{HintAskUser}
+		return []Hint{HintAskUser, HintNoSubstitutePath}
 	case tags["invalid"]:
 		return []Hint{HintStopRetrying}
 	}
-	return []Hint{HintStopRetrying}
+	return []Hint{HintStopRetrying, HintNoSubstitutePath}
 }
 
 func (m *GovernanceMiddleware) interruptInfo(approvalID, toolName, arguments string) map[string]any {

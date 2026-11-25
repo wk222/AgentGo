@@ -206,6 +206,16 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 		approvalReq.PolicyTags = append(approvalReq.PolicyTags, pipeDecision.ControlTags...)
 		approvalReq.Metadata["policy_tags"] = pipeDecision.ControlTags
 	}
+	// Shadow observation: this call is about to ask a person. Record whether the
+	// relaxed policy would have skipped the prompt, so the answer can be judged
+	// from real work before anything is switched on. The observation never changes
+	// what happens here — the request is created either way.
+	if verdict, on := m.policy.ObserveShadow(ctx, toolName); on {
+		approvalReq.Metadata["shadow"] = verdict.shadowSnapshot()
+		if verdict.WouldSkip {
+			m.recordAuditShadow(ctx, toolName, argumentsInJSON, verdict)
+		}
+	}
 	if pipeDecision.Reason != "" {
 		approvalReq.Metadata["policy_reason"] = pipeDecision.Reason
 	}
@@ -288,6 +298,28 @@ func (m *GovernanceMiddleware) recordAudit(ctx context.Context, action, toolName
 		RiskLevel:      risk,
 		PolicySnapshot: snapMap,
 		Explanation:    explanation,
+	})
+}
+
+// recordAuditShadow writes the observation as its own audit action. It is a
+// separate action, not a field on an execution row, because a shadow record must
+// never be mistaken for an enforcement decision when someone reads the trail
+// later: "the policy would have skipped this" and "the policy skipped this" are
+// different facts.
+func (m *GovernanceMiddleware) recordAuditShadow(ctx context.Context, toolName, arguments string, v ShadowVerdict) {
+	if m == nil || m.queue == nil {
+		return
+	}
+	_ = m.queue.RecordAudit(ctx, AuditEntry{
+		Channel:        "governance",
+		SessionID:      SessionIDFromContext(ctx),
+		Action:         "shadow_would_skip",
+		ToolName:       toolName,
+		Arguments:      arguments,
+		Result:         "observed",
+		RiskLevel:      string(RiskLow),
+		PolicySnapshot: v.shadowSnapshot(),
+		Explanation:    "Shadow mode: the relaxed policy would not have asked for this call. Nothing was skipped; the prompt was shown as usual.",
 	})
 }
 
