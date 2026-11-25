@@ -34,6 +34,9 @@ type FSRequest struct {
 	Action      string // read | write
 	Path        string // absolute
 	Description string
+	// DryRun marks a preview: the call would change Path but nothing is written.
+	// Approval still runs, because seeing a preview is not permission to write.
+	DryRun bool
 }
 
 // FSOptions configures NewFSTools.
@@ -183,19 +186,43 @@ type change struct {
 	existed bool
 	readOK  bool // before holds the file's real previous bytes
 	after   []byte
+	// dryRun makes persist stop before touching the disk and hand the caller a
+	// preview instead (see PreviewChange).
+	dryRun bool
+}
+
+// PreviewChange describes what a dry-run call would have done, without doing it.
+type PreviewChange struct {
+	Path    string
+	Existed bool
+	Added   int
+	Removed int
+	Diff    string
+	// Message is the one-line summary the tool returns to the model.
+	Message string
 }
 
 // persist is where every mutation lands: secret guard, approval, parent
 // directories, backup, write, journal and the "viewed" mark. refusal is
 // non-nil when the change was not made for a reason the model should see.
+//
+// c.dryRun stops after the read-only checks: the caller gets the diff it would
+// have produced, and nothing on disk changes (no parent folders, no backup, no
+// journal entry, no "viewed" mark). Every check a real write would face still
+// runs, so a dry run answers "would this be allowed, and what would it look
+// like", not "pretend everything is fine".
 func (t *fsTools) persist(ctx context.Context, sessionID, callID string, c change) (note string, refusal *ToolResult, err error) {
 	if r := t.guardContent(c.path, string(c.before), string(c.after)); r != nil {
 		return "", r, nil
 	}
-	req := FSRequest{SessionID: sessionID, CallID: callID, Tool: c.tool, Action: "write", Path: c.path, Description: c.desc}
+	req := FSRequest{SessionID: sessionID, CallID: callID, Tool: c.tool, Action: "write", Path: c.path, Description: c.desc, DryRun: c.dryRun}
 	if !t.approve(ctx, req) {
 		r := errResult(refusedByUser)
 		return "", &r, nil
+	}
+	if c.dryRun {
+		// Nothing below this point runs: the preview is the whole result.
+		return "", nil, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(c.path), 0o755); err != nil {
 		return "", nil, fmt.Errorf("cannot create the parent folders of %s: %w", c.path, err)

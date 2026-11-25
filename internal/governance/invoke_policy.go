@@ -43,7 +43,8 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 
 	if m.policy.BlockedTools[toolName] {
 		m.recordAudit(ctx, "policy_deny", toolName, argumentsInJSON, "denied", "CRITICAL", "Tool strictly blocked by static policy")
-		return "", fmt.Errorf("governance: tool %s is strictly blocked by policy", toolName)
+		return "", refuse([]Hint{HintStopRetrying, HintAskUser},
+			"governance: tool %s is strictly blocked by policy", toolName)
 	}
 
 	isDynamic := isLikelyDynamicTool(toolName, m.policy)
@@ -67,7 +68,10 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 			reason = "policy pipeline denied"
 		}
 		m.recordAudit(ctx, "policy_deny", toolName, argumentsInJSON, "denied", string(pipeDecision.Risk), reason)
-		return "", fmt.Errorf("governance: %s", reason)
+		// The hint follows the reason: a traversal refusal means "fix the path",
+		// while a rate limit means "do less", and telling the model the wrong one
+		// sends it into another refusal.
+		return "", WithHints(fmt.Errorf("governance: %s", reason), hintsForDecision(pipeDecision)...)
 	}
 
 	risk := m.policy.EffectiveRisk(toolName, pipeDecision)

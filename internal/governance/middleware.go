@@ -147,6 +147,32 @@ func (m *GovernanceMiddleware) WrapInvokableToolCall(ctx context.Context, endpoi
 	}, nil
 }
 
+// hintsForDecision picks the next-step advice from the tags the refusing stage
+// left. Unknown tags get the conservative "do not retry as-is" pair, so a refusal
+// never reaches the model with no guidance at all.
+func hintsForDecision(d ToolControlDecision) []Hint {
+	tags := map[string]bool{}
+	for _, t := range d.ControlTags {
+		tags[t] = true
+	}
+	switch {
+	case tags["rate-limit"], tags["stuck-loop"]:
+		return []Hint{HintReduceWork, HintStopRetrying}
+	case tags["path-traversal"], tags["path-outside-root"]:
+		return []Hint{HintNarrowTheRequest, HintAskUser}
+	case tags["blocked"], tags["dynamic-disabled"], tags["blocked-dynamic"],
+		tags["tool-mutation-disabled"], tags["delegation-disabled"]:
+		return []Hint{HintStopRetrying, HintAskUser}
+	case tags["bash-pattern"], tags["shell-delete-protected"]:
+		return []Hint{HintStopRetrying, HintUseAnotherTool}
+	case tags["private-host-refused"]:
+		return []Hint{HintAskUser}
+	case tags["invalid"]:
+		return []Hint{HintStopRetrying}
+	}
+	return []Hint{HintStopRetrying}
+}
+
 func (m *GovernanceMiddleware) interruptInfo(approvalID, toolName, arguments string) map[string]any {
 	return map[string]any{
 		"tool":        toolName,
