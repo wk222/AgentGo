@@ -64,7 +64,9 @@ Usage:
   agentgo-cli sessions                   list saved conversations
   agentgo-cli plugins                    list plugins and their state
   agentgo-cli tools                      list registered tools
-  agentgo-cli capabilities [--json]      everything the runtime can do, as a machine-readable document
+  agentgo-cli capabilities [--json] [--schemas]
+                                         everything the runtime can do, as a machine-readable document;
+                                         --schemas adds each tool's parameter JSON Schema
   agentgo-cli approvals                  list tool calls waiting for a decision
   agentgo-cli approve|deny ID...|all     decide them (an approved run continues)
   agentgo-cli version
@@ -93,6 +95,7 @@ type options struct {
 	cont     bool
 	yolo     bool
 	json     bool
+	schemas  bool
 	thinking bool
 	plain    bool
 }
@@ -107,6 +110,7 @@ func parseFlags(name string, args []string, errW io.Writer) (options, []string, 
 	fs.BoolVar(&o.cont, "continue", false, "")
 	fs.BoolVar(&o.yolo, "yolo", false, "")
 	fs.BoolVar(&o.json, "json", false, "")
+	fs.BoolVar(&o.schemas, "schemas", false, "")
 	fs.BoolVar(&o.thinking, "thinking", false, "")
 	fs.BoolVar(&o.plain, "plain", false, "")
 	fs.StringVar(&o.cfg.API, "api", "", "")
@@ -202,16 +206,16 @@ func Main(args []string, env IO, open OpenFunc) int {
 		return listSessions(be, env)
 	case "plugins":
 		return listPlugins(be, env)
-		case "tools":
-			for _, t := range be.Tools() {
-				fmt.Fprintln(env.Out, t)
-			}
-			return ExitOK
-		case "capabilities":
-			return listCapabilities(be, env, o.json)
-		case "approvals":
-			return listApprovals(be, env)
+	case "tools":
+		for _, t := range be.Tools() {
+			fmt.Fprintln(env.Out, t)
 		}
+		return ExitOK
+	case "capabilities":
+		return listCapabilities(be, env, o.json, o.schemas)
+	case "approvals":
+		return listApprovals(be, env)
+	}
 
 	in := bufio.NewReader(env.In)
 	chat := &Chat{
@@ -404,7 +408,7 @@ func listPlugins(be Backend, env IO) int {
 // listCapabilities prints the capability document. Without a backend that can
 // describe itself (a test backend), it says so rather than printing an empty
 // document that reads like "this runtime can do nothing".
-func listCapabilities(be Backend, env IO, asJSON bool) int {
+func listCapabilities(be Backend, env IO, asJSON, withSchemas bool) int {
 	describer, ok := be.(Inventoryer)
 	if !ok {
 		fmt.Fprintln(env.Err, "this backend cannot describe its capabilities")
@@ -414,7 +418,7 @@ func listCapabilities(be Backend, env IO, asJSON bool) int {
 	if asJSON {
 		format = "json"
 	}
-	doc, err := describer.Inventory(format)
+	doc, err := describer.Inventory(format, withSchemas)
 	if err != nil {
 		fmt.Fprintln(env.Err, "capabilities: "+err.Error())
 		return ExitError

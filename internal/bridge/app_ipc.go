@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"agentgo/internal/applog"
+	"agentgo/internal/capability"
 	"agentgo/internal/channels"
 	"agentgo/internal/engine"
 	"agentgo/internal/memory"
@@ -422,13 +423,24 @@ func (s *AppService) ListCapabilities(kind string) []map[string]any {
 // machine-readable document, for another agent, a script, or the "what can it do"
 // view. format is "json" (default) or "text".
 //
+// withSchemas adds each tool's parameter JSON Schema: knowing a tool exists is not
+// enough to call it, and a caller that has to guess the argument names will guess
+// wrong. It is opt-in because it multiplies the size of the document.
+//
 // This reports; it never grants. Governance still decides every call.
-func (s *AppService) GetCapabilityInventory(format string) map[string]any {
+func (s *AppService) GetCapabilityInventory(format string, withSchemas ...bool) map[string]any {
+	includeSchemas := len(withSchemas) > 0 && withSchemas[0]
 	if s.rt == nil {
 		return map[string]any{"success": false, "error": "runtime unavailable"}
 	}
-	inv := s.rt.CapabilityBus().BuildInventory("agentgo",
-		"Local-first desktop agent runtime: governed tools, workflows, inner apps, experts and channels.")
+	bus := s.rt.CapabilityBus()
+	summary := "Local-first desktop agent runtime: governed tools, workflows, inner apps, experts and channels."
+	var inv capability.Inventory
+	if includeSchemas {
+		inv = bus.BuildInventoryWithSchemas("agentgo", summary, s.toolSchema)
+	} else {
+		inv = bus.BuildInventory("agentgo", summary)
+	}
 	switch strings.ToLower(strings.TrimSpace(format)) {
 	case "text":
 		return map[string]any{"success": true, "format": "text", "text": inv.Text()}
@@ -440,9 +452,38 @@ func (s *AppService) GetCapabilityInventory(format string) map[string]any {
 		return map[string]any{
 			"success": true, "format": "json",
 			"inventory": inv, "json": string(b),
-			"counts": inv.Counts,
+			"counts": inv.Counts, "with_schemas": includeSchemas,
 		}
 	}
+}
+
+// toolSchema returns one registered tool's parameter JSON Schema, or nil when the
+// tool is unknown or declares none.
+func (s *AppService) toolSchema(name string) json.RawMessage {
+	if s.rt == nil {
+		return nil
+	}
+	reg := s.rt.ToolRegistry()
+	if reg == nil {
+		return nil
+	}
+	t, ok := reg.Get(name)
+	if !ok || t == nil {
+		return nil
+	}
+	info, err := t.Info(context.Background())
+	if err != nil || info == nil || info.ParamsOneOf == nil {
+		return nil
+	}
+	js, err := info.ParamsOneOf.ToJSONSchema()
+	if err != nil || js == nil {
+		return nil
+	}
+	b, err := json.Marshal(js)
+	if err != nil {
+		return nil
+	}
+	return b
 }
 
 func (s *AppService) ListChannels() []channels.ChannelStatus {

@@ -187,9 +187,10 @@ func (b *bridgeBackend) Tools() []string { return b.svc.ListRegisteredTools() }
 
 // Inventory describes everything the runtime can do (cli.Inventoryer). The
 // document comes from the capability bus, so it lists what is actually
-// registered rather than a hand-written copy that drifts.
-func (b *bridgeBackend) Inventory(format string) (string, error) {
-	out := b.svc.GetCapabilityInventory(format)
+// registered rather than a hand-written copy that drifts. withSchemas adds each
+// tool's parameter JSON Schema.
+func (b *bridgeBackend) Inventory(format string, withSchemas bool) (string, error) {
+	out := b.svc.GetCapabilityInventory(format, withSchemas)
 	if e := str(out["error"]); e != "" {
 		return "", fmt.Errorf("%s", e)
 	}

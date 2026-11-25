@@ -53,8 +53,9 @@ type Forker interface {
 // loop does not have to answer it; `agentgo-cli capabilities` says so when the
 // backend does not implement it.
 type Inventoryer interface {
-	// Inventory renders the capability document. format is "json" or "text".
-	Inventory(format string) (string, error)
+	// Inventory renders the capability document. format is "json" or "text";
+	// withSchemas adds each tool's parameter JSON Schema.
+	Inventory(format string, withSchemas bool) (string, error)
 }
 
 // SessionInfo is one saved conversation.
