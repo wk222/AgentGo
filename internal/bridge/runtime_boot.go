@@ -198,7 +198,12 @@ func (rt *Runtime) Close() error {
 // that was assembled by hand (tests).
 func (rt *Runtime) PluginHost() *plugin.Host { return rt.host }
 
-// disabledPlugins reads the plugins configuration asks not to start.
+// disabledPlugins reads the three places a plugin can be turned off, most specific last.
+//
+// The manifest is the installation's composition (see plugin/manifest.go); config.json is what the
+// settings UI writes; AGENTGO_PLUGINS_DISABLE is a one-off override for a single run. A name in any
+// of them keeps the plugin out, so the precedence only matters for explaining why something is off,
+// not for whether it is.
 func disabledPlugins(dataDir string) []string {
 	seen := map[string]bool{}
 	var out []string
@@ -211,6 +216,17 @@ func disabledPlugins(dataDir string) []string {
 	}
 	for _, n := range strings.Split(config.PluginsDisable.Get(), ",") {
 		add(n)
+	}
+	// The manifest is the composition; a broken one is logged and ignored rather than stopping the
+	// app, because refusing to start over a plugin list would be worse than running the built-in one.
+	if m, err := plugin.LoadManifest(plugin.ManifestPath(dataDir)); err != nil {
+		log.Printf("[plugin] manifest ignored: %v", err)
+	} else {
+		for _, e := range m.Plugins {
+			if e.Disabled {
+				add(e.Name)
+			}
+		}
 	}
 	if b, err := os.ReadFile(configPath(dataDir)); err == nil {
 		var stored struct {

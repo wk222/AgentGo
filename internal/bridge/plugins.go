@@ -136,6 +136,18 @@ func (s *AppService) initPlugins() {
 		register(buildPrivate(s.rt))
 	}
 
+	// These first-party plugins join the host after the runtime already started it, so the manifest
+	// has not been applied to them yet: it is read once at boot, before those registrations exist.
+	// Applying it again here is what makes plugins.json cover the whole tree rather than only the
+	// plugins the runtime itself owns.
+	if s.rt != nil {
+		for _, name := range disabledPlugins(s.rt.DataDir()) {
+			if err := h.Disable(name); err != nil {
+				log.Printf("[plugin] cannot disable %q: %v", name, err)
+			}
+		}
+	}
+
 	if err := h.Start(); err != nil {
 		log.Printf("[plugin] start: %v", err)
 	}
