@@ -64,6 +64,11 @@ type InventoryItem struct {
 	Version string `json:"version,omitempty"`
 	// Recommended marks the capabilities worth trying first.
 	Recommended bool `json:"recommended,omitempty"`
+	// Params is the tool's parameter JSON Schema, present only when the caller
+	// asked for schemas (see BuildInventoryWithSchemas). It is omitted by
+	// default because the whole document is 78 KB without it and several hundred
+	// KB with it: a caller that only needs the list should not pay for the schemas.
+	Params json.RawMessage `json:"params,omitempty"`
 	// Metadata is the asset's remaining declared facts, kept verbatim.
 	Metadata map[string]string `json:"metadata,omitempty"`
 }
@@ -79,6 +84,24 @@ var InventoryKinds = []string{"tool", "skill", "workflow", "app", "agent", "chan
 // that already used one needs to see that it is going away, which it cannot do if
 // the entry silently disappears.
 func (b *Bus) BuildInventory(product, summary string) Inventory {
+	return b.buildInventory(product, summary, nil)
+}
+
+// SchemaProvider returns the parameter JSON Schema of one tool, or nil when the tool
+// has none or is unknown. The bus takes it as a function rather than importing the
+// tool registry: capability only describes assets, and a tool's schema lives with
+// the tool (capability must not depend on tools, or tools could never depend on
+// capability).
+type SchemaProvider func(toolName string) json.RawMessage
+
+// BuildInventoryWithSchemas is BuildInventory with each tool's parameter schema
+// included, for a caller that wants to know how to call a tool and not only that it
+// exists. The schemas make the document several times larger, so this is opt-in.
+func (b *Bus) BuildInventoryWithSchemas(product, summary string, schemas SchemaProvider) Inventory {
+	return b.buildInventory(product, summary, schemas)
+}
+
+func (b *Bus) buildInventory(product, summary string, schemas SchemaProvider) Inventory {
 	if strings.TrimSpace(product) == "" {
 		product = "agentgo"
 	}
@@ -107,17 +130,7 @@ func (b *Bus) BuildInventory(product, summary string) Inventory {
 		grants := byKind[kind]
 		items := make([]InventoryItem, 0, len(grants))
 		for _, g := range grants {
-			items = append(items, InventoryItem{
-				Name:        g.Name,
-				Description: g.Metadata["description"],
-				Scope:       g.Scope,
-				Risk:        strings.ToLower(g.RiskLevel),
-				Status:      string(g.Status),
-				Source:      g.Source,
-				Version:     g.Version,
-				Recommended: g.Recommended,
-				Metadata:    inventoryMeta(g.Metadata),
-			})
+			items = append(items, inventoryItem(g, kind, schemas))
 		}
 		sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
 		inv.Capabilities[kind] = items
@@ -138,12 +151,7 @@ func (b *Bus) BuildInventory(product, summary string) Inventory {
 			grants := byKind[kind]
 			items := make([]InventoryItem, 0, len(grants))
 			for _, g := range grants {
-				items = append(items, InventoryItem{
-					Name: g.Name, Description: g.Metadata["description"], Scope: g.Scope,
-					Risk: strings.ToLower(g.RiskLevel), Status: string(g.Status),
-					Source: g.Source, Version: g.Version, Recommended: g.Recommended,
-					Metadata: inventoryMeta(g.Metadata),
-				})
+				items = append(items, inventoryItem(g, kind, schemas))
 			}
 			sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
 			inv.Capabilities[kind] = items
@@ -154,6 +162,26 @@ func (b *Bus) BuildInventory(product, summary string) Inventory {
 			"Kinds beyond the documented list were registered at run time: "+strings.Join(extra, ", ")+".")
 	}
 	return inv
+}
+
+// inventoryItem renders one grant as an item. kind is passed through so a tool can
+// get its parameter schema while any other kind of asset carries none.
+func inventoryItem(g Grant, kind string, schemas SchemaProvider) InventoryItem {
+	it := InventoryItem{
+		Name:        g.Name,
+		Description: g.Metadata["description"],
+		Scope:       g.Scope,
+		Risk:        strings.ToLower(g.RiskLevel),
+		Status:      string(g.Status),
+		Source:      g.Source,
+		Version:     g.Version,
+		Recommended: g.Recommended,
+		Metadata:    inventoryMeta(g.Metadata),
+	}
+	if schemas != nil && kind == "tool" {
+		it.Params = schemas(g.Name)
+	}
+	return it
 }
 
 // JSON renders the inventory as indented JSON, the form a caller parses.
