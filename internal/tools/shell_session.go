@@ -344,13 +344,17 @@ func (s *shellSession) stop() {
 	if done {
 		return
 	}
-	// A terminal session has no process tree wrapper, so the process is killed
-	// directly. The terminal itself is NOT closed here: closing a ConPTY while its
-	// program is attached delivers a console-control event that took the whole host
-	// down under `go test`. The wait goroutine closes it once the program is gone,
-	// which is also what releases the blocked reader.
+	// A terminal session has no shellcmd process tree, so ending it needs its own
+	// tree kill: killing the direct child leaves whatever that child started
+	// running. Measured: stopping a `cmd /c more` session killed cmd.exe and left
+	// `more` alive, still attached to a console nobody was reading.
+	//
+	// The terminal itself is NOT closed here: closing a ConPTY while its program is
+	// attached delivers a console-control event that took the whole host down under
+	// `go test`. The wait goroutine closes it once the program is gone, which is
+	// also what releases the blocked reader.
 	if proc != nil {
-		_ = proc.Kill()
+		killPTYTree(proc)
 		return
 	}
 	if s.tree != nil {

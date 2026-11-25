@@ -88,6 +88,7 @@ func startPTYSession(ctx context.Context, root, command string, cols, rows int) 
 	if cmd.Env == nil {
 		cmd.Env = shellcmd.WithUTF8Env(os.Environ())
 	}
+	setPTYProcessGroup(cmd)
 
 	s := &shellSession{
 		id: id, command: command, owner: governance.SessionIDFromContext(ctx),
