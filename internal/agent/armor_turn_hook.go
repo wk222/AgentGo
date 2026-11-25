@@ -58,11 +58,59 @@ func (h armorTurnHook) AfterTurn(ctx context.Context, in TurnInput) (*RunResult,
 	return out, nil
 }
 
-// registerBuiltinTurnHooks installs the contributions that ship with this runner. Called
-// from NewRunner, not from init, so the chain is visible where the runner is assembled.
+// registerBuiltinTurnHooks installs the contributions that ship with this runtime.
+//
+// It goes through the same installer the plugin uses (contributeArmorBreak), so a built-in
+// armor-break and a plugin-loaded one are indistinguishable once installed. One installer is what
+// prevents a half-installed state: a turn hook that continues past a refusal whose model-view hook
+// was never registered.
+//
+// It always installs, and the hooks decide per turn whether they apply. That is deliberate: the
+// profile can change while the runtime is up (SetSessionMode, SetSessionModeForSession), and a
+// hook installed only when the starting profile allowed it would stay absent after the person
+// switched to reverse — armor-break would silently never fire, with nothing to say why. Installing
+// the hooks and checking the profile on each turn costs one comparison and cannot go stale.
+//
+// "Optional" is therefore about the per-turn check, not about installation: a profile that does not
+// enable armor-break runs no armor-break code path beyond that check.
+//
+// It is lazy (see ensureBuiltinTurnHooks) so a Runner built as a struct literal still gets it.
 func (r *Runner) registerBuiltinTurnHooks() {
 	if r == nil {
 		return
 	}
-	_ = r.RegisterTurnHook(armorTurnHook{r: r})
+	_, _ = contributeArmorBreak(r)
+}
+
+// contributeArmorBreak registers armor-break's hooks on r and returns their names, leaving
+// nothing behind if the second registration fails.
+//
+// It returns the names rather than taking a contribution callback because the two callers report
+// differently: the plugin host wants a per-contribution dispose hook, and the built-in path wants
+// nothing. Returning the names lets each say what it means without this function knowing about
+// either.
+func contributeArmorBreak(r *Runner) (names []string, err error) {
+	if r == nil {
+		return nil, nil
+	}
+	turn := armorTurnHook{r: r}
+	if err := r.RegisterTurnHook(turn); err != nil {
+		return nil, err
+	}
+	view := &armorViewHook{}
+	if err := r.RegisterModelViewHook(view); err != nil {
+		r.UnregisterTurnHook(turn.Name())
+		return nil, err
+	}
+	return []string{turn.Name(), view.Name()}, nil
+}
+
+// unsubscribeArmorBreak removes both hooks, for a plugin that is being stopped. Removing one and
+// not the other would leave a turn hook that continues past a refusal nothing replaces.
+func unsubscribeArmorBreak(r *Runner) {
+	if r == nil {
+		return
+	}
+	r.UnregisterTurnHook("armor_break")
+	r.UnregisterModelViewHook("armor_break")
 }
