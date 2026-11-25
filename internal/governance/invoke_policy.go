@@ -243,7 +243,7 @@ func (m *GovernanceMiddleware) execute(ctx context.Context, name, args string, r
 		return endpoint(ctx, args)
 	}, func(ctx context.Context, _ string) error {
 		var err error
-		ticket, err = m.queue.admitExecution(ctx, executionID(ctx, m.policy.WorkspaceRoot), name, risk, m.policy, approvalID, fingerprint)
+		ticket, err = m.queue.admitExecution(ctx, executionID(ctx, m.policy.WorkspaceRoot), name, risk, m.policy, approvalID, fingerprint, CallSignature(name, args))
 		if err != nil {
 			m.recordAudit(ctx, "execution_deny", name, args, "denied", string(risk), err.Error())
 		}
