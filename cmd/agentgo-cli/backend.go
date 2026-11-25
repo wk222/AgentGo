@@ -185,6 +185,23 @@ func (b *bridgeBackend) Pending() []cli.Message {
 
 func (b *bridgeBackend) Tools() []string { return b.svc.ListRegisteredTools() }
 
+// Inventory describes everything the runtime can do (cli.Inventoryer). The
+// document comes from the capability bus, so it lists what is actually
+// registered rather than a hand-written copy that drifts.
+func (b *bridgeBackend) Inventory(format string) (string, error) {
+	out := b.svc.GetCapabilityInventory(format)
+	if e := str(out["error"]); e != "" {
+		return "", fmt.Errorf("%s", e)
+	}
+	if s, ok := out["text"].(string); ok && s != "" {
+		return s, nil
+	}
+	if s, ok := out["json"].(string); ok {
+		return s, nil
+	}
+	return "", fmt.Errorf("the capability inventory came back empty")
+}
+
 // History replays a saved conversation for the TUI (tui.Historian): the user
 // and assistant text, in order.
 func (b *bridgeBackend) History(sessionID string) ([]cli.Message, error) {

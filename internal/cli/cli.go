@@ -64,6 +64,7 @@ Usage:
   agentgo-cli sessions                   list saved conversations
   agentgo-cli plugins                    list plugins and their state
   agentgo-cli tools                      list registered tools
+  agentgo-cli capabilities [--json]      everything the runtime can do, as a machine-readable document
   agentgo-cli approvals                  list tool calls waiting for a decision
   agentgo-cli approve|deny ID...|all     decide them (an approved run continues)
   agentgo-cli version
@@ -134,7 +135,7 @@ func Main(args []string, env IO, open OpenFunc) int {
 	cmd := "chat"
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		switch args[0] {
-		case "chat", "tui", "run", "sessions", "plugins", "tools", "approvals", "approve", "deny":
+		case "chat", "tui", "run", "sessions", "plugins", "tools", "capabilities", "approvals", "approve", "deny":
 			cmd, args = args[0], args[1:]
 		default:
 			cmd = "run" // agentgo-cli "fix the bug"
@@ -201,14 +202,16 @@ func Main(args []string, env IO, open OpenFunc) int {
 		return listSessions(be, env)
 	case "plugins":
 		return listPlugins(be, env)
-	case "tools":
-		for _, t := range be.Tools() {
-			fmt.Fprintln(env.Out, t)
+		case "tools":
+			for _, t := range be.Tools() {
+				fmt.Fprintln(env.Out, t)
+			}
+			return ExitOK
+		case "capabilities":
+			return listCapabilities(be, env, o.json)
+		case "approvals":
+			return listApprovals(be, env)
 		}
-		return ExitOK
-	case "approvals":
-		return listApprovals(be, env)
-	}
 
 	in := bufio.NewReader(env.In)
 	chat := &Chat{
@@ -394,6 +397,31 @@ func listPlugins(be Backend, env IO) int {
 			line += "  " + oneLine(p.Error, 100)
 		}
 		fmt.Fprintln(env.Out, line)
+	}
+	return ExitOK
+}
+
+// listCapabilities prints the capability document. Without a backend that can
+// describe itself (a test backend), it says so rather than printing an empty
+// document that reads like "this runtime can do nothing".
+func listCapabilities(be Backend, env IO, asJSON bool) int {
+	describer, ok := be.(Inventoryer)
+	if !ok {
+		fmt.Fprintln(env.Err, "this backend cannot describe its capabilities")
+		return ExitError
+	}
+	format := "text"
+	if asJSON {
+		format = "json"
+	}
+	doc, err := describer.Inventory(format)
+	if err != nil {
+		fmt.Fprintln(env.Err, "capabilities: "+err.Error())
+		return ExitError
+	}
+	fmt.Fprint(env.Out, doc)
+	if !strings.HasSuffix(doc, "\n") {
+		fmt.Fprintln(env.Out)
 	}
 	return ExitOK
 }
