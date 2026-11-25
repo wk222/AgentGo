@@ -55,8 +55,14 @@ func baseSystemPrompt() string {
 
 // Runner wires ADK ChatModelAgent (preferred) or react fallback + memory/workspace.
 type Runner struct {
-	memMW              *MemoryMiddleware
-	wsMW               *workspace.ContextMiddleware
+	memMW *MemoryMiddleware
+	wsMW  *workspace.ContextMiddleware
+	// turnHooks is this runner's contribution chain (see turn_hook.go). It is a value so it
+	// is usable on a zero Runner, which tests build directly.
+	turnHooks turnHookChain
+	// turnHookOnce makes the built-in chain install itself on the first turn, so a Runner
+	// built as a struct literal (tests do) still gets it. See ensureBuiltinTurnHooks.
+	turnHookOnce       sync.Once
 	modeMu             sync.RWMutex
 	defaultSessionMode SessionMode
 	sessionModes       map[string]SessionMode
@@ -144,6 +150,8 @@ func NewRunner(mem memory.Engine, ws *workspace.ContextMiddleware, queue *govern
 	}
 
 	r.bgWake = newBGWake(func(id string) bool { return !r.runControl.IsRunning(id) })
+	// The turn-hook chain installs itself on the first turn (see ensureBuiltinTurnHooks), so
+	// there is no second place that has to remember to call it.
 	r.wireBackgroundBash()
 	// An interactive command (shell_start) that ends while the model is not waiting on it reaches the conversation
 	// the same way a finished background command does.
@@ -718,10 +726,19 @@ func (r *Runner) maybeContinue(ctx context.Context, cfg LLMSettings, sessionID s
 	res.Content = content
 
 	// 破甲续跑：红队档下，无工具调用的拒绝/请示回复注入一次续跑指令。
-	var abErr error
-	res, abErr = r.maybeArmorBreak(ctx, cfg, sessionID, res, emit)
-	if abErr != nil {
-		return res, abErr
+	//
+	// Contributed as a turn hook so the decision to continue is not wired into this
+	// function. The hook keeps the guard that stops it recursing (its own context key), so a
+	// continuation never triggers another continuation.
+	var hookErr error
+	res, hookErr = r.applyTurnHooks(ctx, TurnInput{
+		Cfg: cfg, SessionID: sessionID, Res: res, Emit: emit,
+		Continue: func(c context.Context, prompt string) (*RunResult, error) {
+			return r.run(c, cfg, sessionID, prompt, nil, nil)
+		},
+	})
+	if hookErr != nil {
+		return res, hookErr
 	}
 
 	// 说了要动手却没调用工具就收尾：追加一次续跑，让它真的去做。
