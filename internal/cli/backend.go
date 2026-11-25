@@ -58,6 +58,16 @@ type Inventoryer interface {
 	Inventory(format string, withSchemas bool) (string, error)
 }
 
+// Frictioner is implemented by backends that can measure how often the runtime asked
+// a person for approval and how long it waited. It is separate from Backend so a test
+// backend that only needs the chat loop does not have to answer it; `agentgo-cli
+// friction` says so when the backend does not implement it.
+type Frictioner interface {
+	// Friction renders the approval-friction report. format is "json" or "text";
+	// days <= 0 measures everything.
+	Friction(format string, days int) (string, error)
+}
+
 // SessionInfo is one saved conversation.
 type SessionInfo struct {
 	ID        string

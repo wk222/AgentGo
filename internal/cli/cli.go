@@ -67,6 +67,8 @@ Usage:
   agentgo-cli capabilities [--json] [--schemas]
                                          everything the runtime can do, as a machine-readable document;
                                          --schemas adds each tool's parameter JSON Schema
+  agentgo-cli friction [--days N]        how often it asked for approval and how long it waited
+                                         (N=0 means all of it)
   agentgo-cli approvals                  list tool calls waiting for a decision
   agentgo-cli approve|deny ID...|all     decide them (an approved run continues)
   agentgo-cli version
@@ -96,6 +98,7 @@ type options struct {
 	yolo     bool
 	json     bool
 	schemas  bool
+	days     int
 	thinking bool
 	plain    bool
 }
@@ -111,6 +114,7 @@ func parseFlags(name string, args []string, errW io.Writer) (options, []string, 
 	fs.BoolVar(&o.yolo, "yolo", false, "")
 	fs.BoolVar(&o.json, "json", false, "")
 	fs.BoolVar(&o.schemas, "schemas", false, "")
+	fs.IntVar(&o.days, "days", 0, "")
 	fs.BoolVar(&o.thinking, "thinking", false, "")
 	fs.BoolVar(&o.plain, "plain", false, "")
 	fs.StringVar(&o.cfg.API, "api", "", "")
@@ -139,7 +143,7 @@ func Main(args []string, env IO, open OpenFunc) int {
 	cmd := "chat"
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		switch args[0] {
-		case "chat", "tui", "run", "sessions", "plugins", "tools", "capabilities", "approvals", "approve", "deny":
+		case "chat", "tui", "run", "sessions", "plugins", "tools", "capabilities", "friction", "approvals", "approve", "deny":
 			cmd, args = args[0], args[1:]
 		default:
 			cmd = "run" // agentgo-cli "fix the bug"
@@ -213,6 +217,8 @@ func Main(args []string, env IO, open OpenFunc) int {
 		return ExitOK
 	case "capabilities":
 		return listCapabilities(be, env, o.json, o.schemas)
+	case "friction":
+		return listFriction(be, env, o.json, o.days)
 	case "approvals":
 		return listApprovals(be, env)
 	}
@@ -421,6 +427,31 @@ func listCapabilities(be Backend, env IO, asJSON, withSchemas bool) int {
 	doc, err := describer.Inventory(format, withSchemas)
 	if err != nil {
 		fmt.Fprintln(env.Err, "capabilities: "+err.Error())
+		return ExitError
+	}
+	fmt.Fprint(env.Out, doc)
+	if !strings.HasSuffix(doc, "\n") {
+		fmt.Fprintln(env.Out)
+	}
+	return ExitOK
+}
+
+// listFriction prints how often the runtime interrupted a person, so a policy change
+// can be judged by a number. Without a backend that can measure it, it says so rather
+// than printing zeros that read like "nothing ever interrupts you".
+func listFriction(be Backend, env IO, asJSON bool, days int) int {
+	measurer, ok := be.(Frictioner)
+	if !ok {
+		fmt.Fprintln(env.Err, "this backend cannot measure approval friction")
+		return ExitError
+	}
+	format := "text"
+	if asJSON {
+		format = "json"
+	}
+	doc, err := measurer.Friction(format, days)
+	if err != nil {
+		fmt.Fprintln(env.Err, "friction: "+err.Error())
 		return ExitError
 	}
 	fmt.Fprint(env.Out, doc)

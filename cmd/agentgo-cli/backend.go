@@ -1,9 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"agentgo/internal/applog"
 	"agentgo/internal/bridge"
@@ -201,6 +203,35 @@ func (b *bridgeBackend) Inventory(format string, withSchemas bool) (string, erro
 		return s, nil
 	}
 	return "", fmt.Errorf("the capability inventory came back empty")
+}
+
+// Friction measures how often the runtime asked for approval and how long it waited
+// (cli.Frictioner). days <= 0 measures the whole log. The report is the product: the
+// text form is what a person reads to decide whether a policy change helped.
+func (b *bridgeBackend) Friction(format string, days int) (string, error) {
+	since := int64(0)
+	if days > 0 {
+		since = time.Now().Add(-time.Duration(days) * 24 * time.Hour).Unix()
+	}
+	out := b.svc.GetApprovalFriction(since)
+	if e := str(out["error"]); e != "" {
+		return "", fmt.Errorf("%s", e)
+	}
+	if strings.EqualFold(strings.TrimSpace(format), "json") {
+		rep, ok := out["report"]
+		if !ok {
+			return "", fmt.Errorf("the friction report came back empty")
+		}
+		b, err := json.MarshalIndent(rep, "", "  ")
+		if err != nil {
+			return "", err
+		}
+		return string(b), nil
+	}
+	if s, ok := out["text"].(string); ok {
+		return s, nil
+	}
+	return "", fmt.Errorf("the friction report came back empty")
 }
 
 // History replays a saved conversation for the TUI (tui.Historian): the user
