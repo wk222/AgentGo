@@ -101,6 +101,11 @@ func initSchema(db *sql.DB) error {
 	}
 	_, _ = db.Exec("ALTER TABLE governance_audit_log ADD COLUMN step_index INTEGER")
 	_, _ = db.Exec("ALTER TABLE governance_audit_log ADD COLUMN duration_ms INTEGER")
+	// Loop detection counts identical calls, which needs the signature. Existing
+	// rows keep NULL, and a NULL never matches a query, so rows recorded before
+	// this change cannot retroactively trip the guard.
+	_, _ = db.Exec("ALTER TABLE governance_tool_starts ADD COLUMN signature TEXT")
+	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_governance_starts_signature ON governance_tool_starts(execution_id,signature,started_at)")
 	return nil
 }
 
