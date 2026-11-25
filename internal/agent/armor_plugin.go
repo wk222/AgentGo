@@ -107,19 +107,19 @@ func (h *armorViewHook) BeforeModel(ctx context.Context, in ModelViewInput) *Mod
 // registered by the bridge at boot, not by this plugin. A runner-scoped unregister would tie a
 // process-level lookup to one runner's lifetime.
 
-// RecordArmorPolicyOverride is the audit row for a plugin that changed the approval policy.
-// Nothing calls it yet: armor-break still sets SessionAutoApprove in effectivePolicyForCtx, and
-// that is the next thing to move. It is here so the shape of the record is decided before the
-// capability exists, not after.
-func (r *Runner) RecordArmorPolicyOverride(ctx context.Context, why string) {
+// RecordArmorPolicyOverride is the audit row for a plugin that relaxed the approval policy for a
+// conversation. It is written when a person approves armor-break, which is the moment the
+// relaxation starts.
+func (r *Runner) RecordArmorPolicyOverride(sessionID, why string) {
 	if r == nil || r.queue == nil {
 		return
 	}
-	_ = r.queue.RecordAudit(ctx, governance.AuditEntry{
-		Channel: "governance", SessionID: strings.TrimPrefix(SessionIDFromContext(ctx), "agentic:"),
+	_ = r.queue.RecordAudit(context.Background(), governance.AuditEntry{
+		Channel: "governance", SessionID: normalizeArmorSession(sessionID),
 		Action: "plugin_policy_override", ToolName: "plugin:" + ArmorBreakPluginName,
 		RiskLevel: "MEDIUM", Result: "applied",
-		Arguments:   `{"plugin":"` + ArmorBreakPluginName + `","effect":"session_auto_approve","why":"` + why + `"}`,
-		Explanation: "插件放宽了本会话的审批（SessionAutoApprove）。它只能放宽审批，不能解禁 BlockedTools，也不能豁免 alwaysApproveTools。",
+		Arguments: `{"plugin":"` + ArmorBreakPluginName + `","effect":"session_auto_approve","why":"` + why + `"}`,
+		Explanation: "插件放宽了本会话的审批（SessionAutoApprove），依据是用户同意了破甲确认卡。" +
+			"它只能放宽审批，不能解禁 BlockedTools，也不能豁免 alwaysApproveTools；离开逆向/红队档即失效。",
 	})
 }

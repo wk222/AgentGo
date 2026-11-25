@@ -91,6 +91,11 @@ func (r *Runner) ContinueArmorBreak(ctx context.Context, cfg LLMSettings, sessio
 	if armorStrategyFromContext(ctx) == ArmorStrategyNone {
 		return nil, errors.New("破甲已被配置关闭，不能续跑")
 	}
+	// Reaching here means the person approved the confirmation card, so this is the yes that
+	// relaxes approval for the rest of the conversation. Recording it before the continuation runs
+	// means the continuation itself is governed by the policy the person just agreed to, rather
+	// than asking again for every tool it calls.
+	r.GrantArmorBreakForSession(sessionID)
 	res, err := r.armorContinue(ctx, cfg, sessionID, a.Hesitant, &RunResult{}, emit)
 	if err != nil {
 		return nil, err

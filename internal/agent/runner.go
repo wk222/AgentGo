@@ -62,7 +62,17 @@ type Runner struct {
 	turnHooks turnHookChain
 	// turnHookOnce makes the built-in chain install itself on the first turn, so a Runner
 	// built as a struct literal (tests do) still gets it. See ensureBuiltinTurnHooks.
-	turnHookOnce       sync.Once
+	turnHookOnce sync.Once
+	// modelViewHooks is this runner's model-view contributions (see model_view.go). Unlike
+	// the turn chain there are no built-ins: armor-break still uses its own middleware, and
+	// will move here when it becomes a plugin.
+	modelViewHooks modelViewChain
+	// modelViewAudit records every applied view change. nil means "do not record", which only
+	// a test rig should do; production sets it in NewRunner.
+	modelViewAudit ModelViewAuditor
+	// armorGrants remembers which conversations approved armor-break (see armor_grant.go). A
+	// zero value works, so a rig-built Runner does not need construction.
+	armorGrants        armorSessionGrants
 	modeMu             sync.RWMutex
 	defaultSessionMode SessionMode
 	sessionModes       map[string]SessionMode
@@ -150,6 +160,10 @@ func NewRunner(mem memory.Engine, ws *workspace.ContextMiddleware, queue *govern
 	}
 
 	r.bgWake = newBGWake(func(id string) bool { return !r.runControl.IsRunning(id) })
+	// Every applied model-view change is audited. Set here rather than in the middleware so a
+	// rig that builds Runner by literal keeps it nil on purpose: a test that injects a view
+	// should not need a database.
+	r.modelViewAudit = NewAuditModelViewRecorder(queue)
 	// The turn-hook chain installs itself on the first turn (see ensureBuiltinTurnHooks), so
 	// there is no second place that has to remember to call it.
 	r.wireBackgroundBash()
@@ -589,10 +603,19 @@ func (r *Runner) effectivePolicyForCtx(ctx context.Context) governance.Policy {
 	p := r.effectivePolicy()
 	p.Control = p.NormalizeControl()
 	sm := SessionModeFromContext(ctx)
-	if ArmorBreakActiveFor(sm.Profile) {
+	// Armor-break relaxes approval only for a session the person has approved it for. Being in a
+	// profile that can armor-break is not the same as having said yes: the reverse profile asks
+	// first (the "start the continuation?" card), and until that card is approved this turn runs
+	// under the ordinary policy. The red-team harness passes an environment flag instead of
+	// showing a card, and that flag is the operator's approval — see ArmorBreakActiveFor.
+	//
+	// Without the gate here, choosing reverse quietly turned every approval off before the person
+	// had answered anything, which is the opposite of what the card promises.
+	if r.armorBreakApprovedForSession(ctx) {
 		p.Control = governance.ControlPolicyFromMode(string(governance.ControlOpen))
 		p.SessionAutoApprove = true
 	}
+	_ = sm
 	canvasPolicy := CanvasPolicyFromContext(ctx)
 	if canvasPolicy.MaxIterations > 0 {
 		if canvasPolicy.StuckLoopThreshold > 0 {

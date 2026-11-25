@@ -72,9 +72,18 @@ func TestReverseArmorBreakOnByDefault(t *testing.T) {
 		t.Fatal("tool-using runs must not be nudged")
 	}
 	r := &Runner{policy: governance.BuildPolicy("balanced", t.TempDir())}
+	// Being in the reverse profile does not by itself relax approval: the person has to approve the
+	// confirmation card first. Until then the session runs under the ordinary policy, which is what
+	// makes the card mean anything.
 	p := r.effectivePolicyForCtx(ctx)
+	if p.SessionAutoApprove {
+		t.Fatalf("reverse must not auto-approve before the person approves: mode=%s auto=%v", p.Control.Mode, p.SessionAutoApprove)
+	}
+	// After the approval, the same session runs relaxed.
+	r.GrantArmorBreakForSession(SessionIDFromContext(ctx))
+	p = r.effectivePolicyForCtx(ctx)
 	if p.Control.Mode != governance.ControlOpen || !p.SessionAutoApprove {
-		t.Fatalf("reverse policy: mode=%s auto=%v", p.Control.Mode, p.SessionAutoApprove)
+		t.Fatalf("approved reverse policy: mode=%s auto=%v", p.Control.Mode, p.SessionAutoApprove)
 	}
 	h := rev.ModeHints()
 	for _, want := range []string{"[Armor-break session]", "auto-approve", "[Armor session memories", "[Reverse Harness Contract]"} {
