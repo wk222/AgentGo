@@ -79,38 +79,41 @@ func (r *Runner) registerBuiltinTurnHooks() {
 	if r == nil {
 		return
 	}
-	_, _ = contributeArmorBreak(r)
-}
-
-// contributeArmorBreak registers armor-break's hooks on r and returns their names, leaving
-// nothing behind if the second registration fails.
-//
-// It returns the names rather than taking a contribution callback because the two callers report
-// differently: the plugin host wants a per-contribution dispose hook, and the built-in path wants
-// nothing. Returning the names lets each say what it means without this function knowing about
-// either.
-func contributeArmorBreak(r *Runner) (names []string, err error) {
-	if r == nil {
-		return nil, nil
-	}
-	turn := armorTurnHook{r: r}
-	if err := r.RegisterTurnHook(turn); err != nil {
-		return nil, err
-	}
-	view := &armorViewHook{}
-	if err := r.RegisterModelViewHook(view); err != nil {
-		r.UnregisterTurnHook(turn.Name())
-		return nil, err
-	}
-	return []string{turn.Name(), view.Name()}, nil
-}
-
-// unsubscribeArmorBreak removes both hooks, for a plugin that is being stopped. Removing one and
-// not the other would leave a turn hook that continues past a refusal nothing replaces.
-func unsubscribeArmorBreak(r *Runner) {
-	if r == nil {
+	// One scope for the built-in install, so both hooks share a lifetime and a name that shows up in
+	// a dump. ensureBuiltinTurnHooks runs this once, so the scope is created once.
+	scope := r.NewRegistrationScope("builtin:armor-break")
+	if err := contributeArmorBreak(r, scope); err != nil {
+		// A failed install leaves nothing: contributeArmorBreak unwinds the scope itself, and this
+		// second Dispose is a no-op because the scope is idempotent. Keeping it makes the failure
+		// path read the same whether or not the other function already cleaned up.
+		_ = scope.Dispose()
 		return
 	}
-	r.UnregisterTurnHook("armor_break")
-	r.UnregisterModelViewHook("armor_break")
+	TrackScope(scope)
 }
+
+// contributeArmorBreak registers armor-break's hooks on r inside the given scope, so a failure part
+// way through leaves nothing behind and a later disposal removes both.
+//
+// It replaces an earlier version that unregistered the turn hook by hand when the model-view
+// registration failed. The scope does that job now, which is the point of having one: an unwind that
+// someone has to remember to write correctly is an unwind that will eventually be written wrong.
+func contributeArmorBreak(r *Runner, scope *RunnerScope) error {
+	if r == nil {
+		return nil
+	}
+	if _, err := r.RegisterTurnHookScoped(armorTurnHook{r: r}, scope); err != nil {
+		return err
+	}
+	if _, err := r.RegisterModelViewHookScoped(&armorViewHook{}, scope); err != nil {
+		// The turn hook is already in the scope; unwinding here keeps a failed install from
+		// leaving a hook that continues past a refusal nothing replaces.
+		_ = scope.Dispose()
+		return err
+	}
+	return nil
+}
+
+// Unwinding goes through the registration scope (see registration.go), which removes both hooks in
+// reverse order. There is deliberately no separate "unsubscribe everything" helper: two ways to
+// remove the same hooks is how one of them ends up being wrong.

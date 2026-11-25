@@ -50,14 +50,19 @@ func ArmorBreakPluginDefinition(p *ArmorBreakPlugin) plugin.Plugin {
 			if p == nil || p.runner == nil {
 				return nil
 			}
-			// One installer shared with the built-in path, so a plugin-loaded armor-break and a
-			// built-in one contribute exactly the same hooks.
-			names, err := contributeArmorBreak(p.runner)
-			if err != nil {
+			// One scope per install: both hooks go in it, so a failure part way through leaves
+			// nothing behind and stopping the plugin removes both. The scope is also what
+			// c.Contribute reports, so the host's own bookkeeping and this one agree.
+			scope := p.runner.NewRegistrationScope("plugin:" + ArmorBreakPluginName)
+			if err := contributeArmorBreak(p.runner, scope); err != nil {
 				return err
 			}
-			c.Contribute("turn_hook", names[0], func() { unsubscribeArmorBreak(p.runner) })
-			c.Contribute("model_view_hook", names[1], nil)
+			untrack := TrackScope(scope)
+			c.Contribute("turn_hook", "armor_break", func() {
+				untrack()
+				_ = scope.Dispose()
+			})
+			c.Contribute("model_view_hook", "armor_break", nil)
 			// The resume kind is not contributed here. core.Resumer is process-wide and recovery
 			// consults it before any runner exists, so the bridge registers it at boot (see
 			// bridge/armor_resume.go). Contributing it from the runner's plugin would tie a
