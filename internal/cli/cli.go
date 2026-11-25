@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"sort"
 	"strings"
 	"time"
 )
@@ -66,7 +67,10 @@ Usage:
                                        list plugins and their state; --dump adds needs, the
                                        manifest in effect, and manifest entries this build lacks;
                                        --init writes a manifest of this build's plugins to edit
-  agentgo-cli tools                      list registered tools
+  agentgo-cli tools [--dump] [--init]
+                                       list registered tools; --dump adds the declarations from
+                                       tools.json and why any of them could not load;
+                                       --init writes an example tools.json to edit
   agentgo-cli capabilities [--json] [--schemas]
                                          everything the runtime can do, as a machine-readable document;
                                          --schemas adds each tool's parameter JSON Schema
@@ -218,10 +222,7 @@ func Main(args []string, env IO, open OpenFunc) int {
 	case "plugins":
 		return listPlugins(be, env, o.dump, o.initFile, o.json)
 	case "tools":
-		for _, t := range be.Tools() {
-			fmt.Fprintln(env.Out, t)
-		}
-		return ExitOK
+		return listTools(be, env, o.initFile, o.dump)
 	case "capabilities":
 		return listCapabilities(be, env, o.json, o.schemas)
 	case "friction":
@@ -413,6 +414,68 @@ func decide(c *Chat, ids []string, approved bool, env IO) int {
 //
 // init writes a manifest for the plugins this build has, which is how a person gets a file to edit:
 // hand-writing one requires knowing every plugin name, which is the list they are trying to see.
+// listTools prints the registered tools. With init it writes an example tools.json instead, because
+// hand-writing the declaration format requires knowing it and an example that runs is the shortest
+// explanation. With dump it adds the declarations that failed to load, which is what someone runs when
+// their tool is missing.
+func listTools(be Backend, env IO, initFile, dump bool) int {
+	if initFile {
+		writer, ok := be.(DeclaredToolsWriter)
+		if !ok {
+			fmt.Fprintln(env.Err, "this backend cannot write a tools.json template")
+			return ExitError
+		}
+		path, err := writer.WriteDeclaredToolsTemplate()
+		if err != nil {
+			fmt.Fprintln(env.Err, "tools --init: "+err.Error())
+			return ExitError
+		}
+		fmt.Fprintln(env.Out, path)
+		return ExitOK
+	}
+	for _, t := range be.Tools() {
+		fmt.Fprintln(env.Out, t)
+	}
+	if !dump {
+		return ExitOK
+	}
+	dumper, ok := be.(DeclaredToolsReporter)
+	if !ok {
+		fmt.Fprintln(env.Err, "this backend cannot report declared tools")
+		return ExitError
+	}
+	status := dumper.DeclaredToolsStatus()
+	fmt.Fprintln(env.Out)
+	path, _ := status["path"].(string)
+	if path == "" {
+		fmt.Fprintln(env.Out, "声明式工具: （没有数据目录）")
+		return ExitOK
+	}
+	source, _ := status["source"].(string)
+	if source == "" {
+		fmt.Fprintf(env.Out, "声明式工具: %s（不存在；agentgo-cli tools --init 生成一份）\n", path)
+		return ExitOK
+	}
+	fmt.Fprintf(env.Out, "声明式工具: %s\n", source)
+	if names, ok := status["tools"].([]string); ok && len(names) > 0 {
+		fmt.Fprintf(env.Out, "  已加载 %d 个: %s\n", len(names), strings.Join(names, ", "))
+	}
+	// Problems are the point of --dump: a declaration that failed is not in the tool list, and "it did
+	// not appear" is not an explanation.
+	if problems, ok := status["problems"].(map[string]string); ok && len(problems) > 0 {
+		fmt.Fprintln(env.Out, "  未能加载:")
+		names := make([]string, 0, len(problems))
+		for name := range problems {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			fmt.Fprintf(env.Out, "    %-28s %s\n", name, problems[name])
+		}
+	}
+	return ExitOK
+}
+
 func listPlugins(be Backend, env IO, dump, initFile, asJSON bool) int {
 	if initFile {
 		writer, ok := be.(PluginManifestWriter)

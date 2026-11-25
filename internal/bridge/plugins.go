@@ -132,6 +132,11 @@ func (s *AppService) initPlugins() {
 	register(docindexPlugin(s.docindexEnv()))
 	register(rekitPlugin(s.rekitEnv()))
 	register(visionocrPlugin(s.visionocrEnv()))
+	// Tools described in tools.json. Registered after the built-in tool plugins so a declaration cannot
+	// occupy a name first; a collision is rejected by the registry and reported in the status view.
+	if s.rt != nil {
+		register(declaredtoolsPlugin(s.rt.DataDir()))
+	}
 	for _, buildPrivate := range privatePluginBuilders {
 		register(buildPrivate(s.rt))
 	}
