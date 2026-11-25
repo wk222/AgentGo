@@ -213,6 +213,16 @@ func (b *bridgeBackend) WritePluginManifest() (string, error) {
 	return b.svc.WritePluginManifest()
 }
 
+// WriteDeclaredToolsTemplate writes an example tools.json (cli.DeclaredToolsWriter).
+func (b *bridgeBackend) WriteDeclaredToolsTemplate() (string, error) {
+	return b.svc.WriteDeclaredToolsTemplate()
+}
+
+// DeclaredToolsStatus reports what tools.json loaded (cli.DeclaredToolsReporter).
+func (b *bridgeBackend) DeclaredToolsStatus() map[string]any {
+	return b.svc.DeclaredToolsStatus()
+}
+
 // PluginDump describes the plugin tree (cli.PluginDumper): every plugin's state and needs, which
 // manifest is in effect, and which manifest entries name a plugin this build does not have.
 func (b *bridgeBackend) PluginDump(format string) (string, error) {

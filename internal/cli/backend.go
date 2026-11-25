@@ -102,6 +102,18 @@ type PluginManifestWriter interface {
 	WritePluginManifest() (string, error)
 }
 
+// DeclaredToolsWriter is implemented by backends that can write an example tools.json.
+type DeclaredToolsWriter interface {
+	// WriteDeclaredToolsTemplate writes an example declaration file and returns its path.
+	WriteDeclaredToolsTemplate() (string, error)
+}
+
+// DeclaredToolsReporter is implemented by backends that can report what the declaration file loaded.
+type DeclaredToolsReporter interface {
+	// DeclaredToolsStatus reports the file, the tools that loaded, and the ones that did not.
+	DeclaredToolsStatus() map[string]any
+}
+
 // Backend is the brain as the CLI sees it.
 type Backend interface {
 	// Run executes one turn and streams its events to sink. A turn that stops for
