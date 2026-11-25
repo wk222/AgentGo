@@ -170,25 +170,51 @@ func TestAHookReceivesItsContinuationWiring(t *testing.T) {
 	}
 }
 
-// A runner built as a struct literal (every test rig does this) must still get the hooks that
-// ship with the runtime. Losing them is silent: the turn just ends.
+// A runner built as a struct literal (every test rig does this) must still get the hooks that ship
+// with the runtime. Losing them is silent: the turn just ends.
 func TestAStructLiteralRunnerStillGetsTheBuiltinHooks(t *testing.T) {
 	r := &Runner{}
-	if len(r.TurnHooks()) != 0 {
-		t.Fatal("the chain should start empty")
-	}
 	if _, err := r.applyTurnHooks(context.Background(), TurnInput{Res: &RunResult{Content: "plain"}}); err != nil {
 		t.Fatal(err)
 	}
-	names := r.TurnHooks()
+	var turn, view bool
+	for _, n := range r.TurnHooks() {
+		turn = turn || n == "armor_break"
+	}
+	for _, n := range r.ModelViewHooks() {
+		view = view || n == "armor_break"
+	}
+	// Both or neither: a turn hook without its model-view hook would continue past a refusal
+	// nothing replaces.
+	if turn != view {
+		t.Fatalf("armor-break half-installed: turn=%v modelView=%v", turn, view)
+	}
+	if !turn {
+		t.Fatalf("armor_break missing from %v; a rig-built runner would silently lose it", r.TurnHooks())
+	}
+}
+
+// The hooks are installed once but the profile can change afterwards. If installation were decided
+// by the starting profile, switching to reverse mid-session would leave armor-break silently
+// absent — the worst outcome, because the person turned it on and nothing said it did not apply.
+func TestArmorBreakStillAppliesAfterSwitchingToTheReverseProfile(t *testing.T) {
+	r := &Runner{}
+	// Force installation while the profile is ordinary.
+	if _, err := r.applyTurnHooks(context.Background(), TurnInput{Res: &RunResult{Content: "x"}}); err != nil {
+		t.Fatal(err)
+	}
+	r.SetSessionMode(SessionMode{Profile: ModeReverse, Canvas: CanvasBalanced})
+	if !ArmorBreakActiveFor(r.SessionMode().Profile) {
+		t.Fatal("the reverse profile should enable armor-break")
+	}
+	// The hook is present, and the per-turn gate is what decides. Presence is what this checks:
+	// the decision itself is covered by the armor tests.
 	found := false
-	for _, n := range names {
-		if n == "armor_break" {
-			found = true
-		}
+	for _, n := range r.TurnHooks() {
+		found = found || n == "armor_break"
 	}
 	if !found {
-		t.Fatalf("armor_break missing from %v; a rig-built runner would silently lose it", names)
+		t.Fatal("the hook disappeared after a profile change")
 	}
 }
 

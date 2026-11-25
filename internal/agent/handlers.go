@@ -20,9 +20,12 @@ func (r *Runner) BuildADKHandlers(ctx context.Context, chatModel model.ToolCalli
 	var handlers []adk.ChatModelAgentMiddleware
 	execution := r.toolExecutionHandlers(ctx)
 	handlers = append(handlers, NewModeProfileMiddleware(r.SessionMode()))
-	// Armor rollback: no-op unless this run's context carries a rollback spec
-	// (armor-break continuation with the rollback_verify_steer strategy).
-	handlers = append(handlers, NewArmorRollbackMiddleware())
+	// Contributed model-view changes (see model_view.go). Armor-break's rollback used to be a
+	// middleware compiled in here; it is now one of these, so the runtime no longer has to know
+	// which continuations need to rewrite the view.
+	if len(r.ModelViewHooks()) > 0 {
+		handlers = append(handlers, NewModelViewMiddleware(r))
+	}
 	handlers = append(handlers, execution.errors)
 	if r.paradigm != nil {
 		handlers = append(handlers, NewParadigmMiddleware(r.paradigm))
