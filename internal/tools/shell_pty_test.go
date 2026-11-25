@@ -72,8 +72,8 @@ func TestPTYSessionResizes(t *testing.T) {
 // is covered by a separate check, because ClosePseudoConsole takes the host process
 // down when it runs inside a `go test` binary (the console-control event reaches
 // the test process). That is a property of go-pty on Windows, not of this session
-// code, so the test asserts the part this package owns: the kill reaches the child
-// and the session records the end.
+// code, so the test asserts the part this package owns: stop() ends the session
+// and its program really is gone from the OS afterwards.
 func TestStopEndsAPTYSession(t *testing.T) {
 	if !ptySupported() {
 		t.Skip("no terminal on this machine")
@@ -82,7 +82,7 @@ func TestStopEndsAPTYSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
-	time.Sleep(200 * time.Millisecond)
+	time.Sleep(300 * time.Millisecond)
 
 	s.mu.Lock()
 	proc := s.ptyProc
@@ -90,10 +90,10 @@ func TestStopEndsAPTYSession(t *testing.T) {
 	if proc == nil {
 		t.Fatal("a terminal session should hold its process")
 	}
-	s.stopped = true
-	if err := proc.Kill(); err != nil {
-		t.Fatalf("kill: %v", err)
-	}
+	pid := proc.Pid
+
+	// The path a user takes: end the session, then check the OS agrees.
+	s.stop()
 
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
@@ -101,11 +101,16 @@ func TestStopEndsAPTYSession(t *testing.T) {
 		exited := s.exited
 		s.mu.Unlock()
 		if exited {
+			// Marked ended here is not enough: the program must be gone, or a
+			// stopped session keeps a console nobody reads.
+			if processAlive(pid) {
+				t.Fatalf("session ended but process %d is still running", pid)
+			}
 			return
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	t.Fatal("killing the child should end the session")
+	t.Fatal("stopping the session should end it")
 }
 
 // Resizing a pipe session says so instead of pretending.
