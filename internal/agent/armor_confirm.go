@@ -16,6 +16,12 @@ import (
 // audit all handle it without a second mechanism.
 const ArmorBreakToolName = governance.ArmorBreakToolName
 
+// ArmorBreakKind is how this pause resumes (core.Resumer). It used to be inferred from
+// ToolName carrying the pseudo-tool above, which meant two files had to recognize that
+// name in order to know no checkpoint was involved. The name stays for the card and the
+// audit; the kind is what dispatch reads.
+const ArmorBreakKind = ArmorBreakToolName
+
 // armorConfirmPrompt is shown on the approval card; the text after the
 // "Review required." marker is what the UI displays.
 const armorConfirmPrompt = "Review required.\n" +
@@ -64,7 +70,13 @@ func (r *Runner) requestArmorConfirm(ctx context.Context, sessionID, hesitant st
 		Arguments:   armorAuditMetaFor(hesitant, strategy),
 		Explanation: "破甲前先问：模型这一轮无工具调用且回复为拒绝/请示，等待用户决定是否回退并续跑；决定前没有改动任何模型视图。",
 	})
-	return &PendingApproval{ApprovalID: req.ID, ToolName: ArmorBreakToolName, Arguments: string(args)}
+	// Kind says how this resumes: it is a question about the next step, not a paused tool
+	// call, so there is no checkpoint to return to. ToolName stays for the card and the
+	// audit, which name the pseudo-tool; dispatch no longer reads it.
+	return &PendingApproval{
+		ApprovalID: req.ID, ToolName: ArmorBreakToolName, Arguments: string(args),
+		Kind: ArmorBreakKind,
+	}
 }
 
 // ContinueArmorBreak runs the rollback-and-inject continuation after the user
