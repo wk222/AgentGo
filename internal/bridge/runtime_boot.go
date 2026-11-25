@@ -128,6 +128,10 @@ func newRuntimeAt(dataDir string) (*Runtime, error) {
 func newRuntimeWith(dataDir string, adjust func([]plugin.Plugin) []plugin.Plugin) (*Runtime, error) {
 	pathgrant.Default.Protect(dataDir) // holds the API key: never offered for the agent to open
 	governance.SetPatternRulesFile(filepath.Join(dataDir, "permission_rules.json"))
+	// Remember folder grants across restarts. Set after Protect so a file edited by
+	// hand cannot open the data dir: SetStoreFile re-checks every loaded grant
+	// against the same Forbidden rules.
+	pathgrant.Default.SetStoreFile(filepath.Join(dataDir, "path_grants.json"))
 	cfg, govCfg, wsCfg := loadAppConfig(dataDir)
 	log.Printf("[agentgo] data_dir=%s db=%s governance=%s", dataDir, filepath.Join(dataDir, "agentgo.db"), govCfg.ControlMode)
 

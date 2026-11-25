@@ -171,7 +171,8 @@ export async function mockCall(method: string, ...params: any[]): Promise<any> {
       return { success: true, preview: true }
     }
     case 'ApproveAndRemember':
-    case 'ResolveApproval': {
+    case 'ResolveApproval':
+    case 'ResolveApprovalAsync': {
       const run = [...previewRuns.values()].find(r => r.approvalID === params[0])
       if (!run) return { success: false, error: '预览审批已处理或不存在' }
       const sessions = getMockSessions()
