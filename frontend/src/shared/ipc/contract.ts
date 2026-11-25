@@ -11,6 +11,43 @@ import type { RollbackPreview, RollbackResult, TurnCheckpoint } from '../../stor
 
 type M<A extends unknown[], R> = { args: A; ret: R }
 
+// 一个插件的状态。missing 是「声明需要但没有提供者」的服务名，是 skipped 的常见原因。
+export type PluginStatusItem = {
+  name: string
+  state: string
+  error?: string
+  missing?: string[]
+  provides?: string[]
+  inject?: string[]
+  optional?: string[]
+  disabled?: boolean
+  protected?: boolean
+}
+
+// 插件之间经服务形成的依赖边。resolved=false 表示这条依赖现在满足不了。
+export type PluginEdgeItem = {
+  from: string
+  to: string
+  service: string
+  optional?: boolean
+  resolved: boolean
+}
+
+export type PluginGraphReply = { nodes: PluginStatusItem[]; edges: PluginEdgeItem[] }
+
+// dump 的结果。manifest_error 有值时说明清单读不了，正在用内置列表。
+export type PluginDumpReply = {
+  success: boolean
+  error?: string
+  nodes?: PluginStatusItem[]
+  edges?: PluginEdgeItem[]
+  manifest_path?: string
+  manifest_error?: string
+  manifest_names?: string[]
+  // 清单里有、这一版没有的插件。从别处拷来的清单会这样，不说就等于「它什么都没做」。
+  manifest_missing?: string[]
+}
+
 export interface IpcContract {
   SelectWorkspaceDirectory: M<[], {success: boolean; cancelled?: boolean; path?: string; error?: string}>
   GetCreationCenter: M<[], Record<string, any>>
@@ -78,6 +115,11 @@ export interface IpcContract {
   SetGovernanceSurfaces: M<[surfaces: Record<string, string>], GovernancePolicyReply>
   // 所有对话最近的操作记录（新的在前）。limit ≤ 0 取默认条数，sinceUnix > 0 只要这个时间（Unix 秒）之后的
   ListGovernanceAudit: M<[limit: number, sinceUnix: number], GovernanceAuditReply>
+  // 插件：这台机器实际在跑什么。dump 比 list 多三件事——每个插件的依赖是否满足、
+  // 生效的清单文件是哪个、清单里写了但这一版没有的名字。
+  ListPlugins: M<[], PluginStatusItem[]>
+  PluginGraph: M<[], PluginGraphReply>
+  PluginDump: M<[], PluginDumpReply>
   // 浏览器设置：浏览器程序路径（非 Chrome/Edge 时，如奇安信）+ 允许打开的内网主机；保存后立即生效，不用重启
   GetBrowserFrame: M<[lastKey: string], BrowserFrameReply>
   // 同事在“浏览器”页签的地址栏里自己打开网页（没写 http/https 时自动补）；内网主机视为他同意并记住

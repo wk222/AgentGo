@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"agentgo/internal/browsercontrol"
@@ -18,13 +19,25 @@ import (
 // browserEnv is what the plugin needs from the app.
 type browserEnv struct {
 	DataDir string // app data dir; the browser profile and screenshots live below it
+	// Settings is this plugin's manifest entry, read once when the plugin is built.
+	Settings *plugin.Settings
 }
 
 func (s *AppService) browserEnv() browserEnv {
 	if s.rt == nil {
-		return browserEnv{}
+		return browserEnv{Settings: plugin.NewSettings(nil)}
 	}
-	return browserEnv{DataDir: s.rt.DataDir()}
+	return browserEnv{DataDir: s.rt.DataDir(), Settings: plugin.NewSettings(s.pluginSettings("browsercontrol"))}
+}
+
+// browserSettingOr returns a manifest setting unless an environment variable already answered. The
+// environment wins for the same reason it does in rekit: a variable set for one run is a narrower
+// statement than a file edited weeks ago.
+func browserSettingOr(envValue, settingsValue string) string {
+	if v := strings.TrimSpace(envValue); v != "" {
+		return v
+	}
+	return strings.TrimSpace(settingsValue)
 }
 
 // browsercontrolPlugin contributes browser_open, browser_snapshot, browser_click,
@@ -49,7 +62,11 @@ func browsercontrolPlugin(env browserEnv) (plugin.Plugin, bool) {
 	if env.DataDir == "" || !config.BrowserControl.On() {
 		return plugin.Plugin{}, false
 	}
-	if _, found := browsercontrol.FindBrowser(config.BrowserPath.Get()); !found {
+	if w := env.Settings.Warn(); w != "" {
+		log.Printf("[browsercontrol] settings: %s", w)
+	}
+	settingsPath := env.Settings.String("browser_path", "")
+	if _, found := browsercontrol.FindBrowser(browserSettingOr(config.BrowserPath.Get(), settingsPath)); !found {
 		log.Printf("[browsercontrol] no Chrome or Edge found; browser tools are not offered")
 		return plugin.Plugin{}, false
 	}
@@ -63,7 +80,7 @@ func browsercontrolPlugin(env browserEnv) (plugin.Plugin, bool) {
 			}
 			// Looked up again on every start, not once at registration: saving a new browser path in settings reloads
 			// this plugin (browser_settings.go) and the reload must see it.
-			exe, found := browsercontrol.FindBrowser(config.BrowserPath.Get())
+			exe, found := browsercontrol.FindBrowser(browserSettingOr(config.BrowserPath.Get(), settingsPath))
 			if !found {
 				return errors.New("no Chrome or Edge was found at the configured path")
 			}
