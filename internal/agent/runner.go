@@ -717,6 +717,12 @@ func (r *Runner) run(ctx context.Context, cfg LLMSettings, sessionID, userText s
 
 	if r.runControl != nil {
 		cleanSessionID := strings.TrimPrefix(sessionID, "agentic:")
+		if !continuingTurn(ctx) {
+			// A new turn starts with no steers. Whatever an earlier turn left unread (it failed, or was stopped)
+			// is about that turn, not this one. The continuation of a turn is not a new turn: the steers queued
+			// while it ran are still waiting for its end.
+			r.runControl.DropSteers(cleanSessionID)
+		}
 		r.runControl.SetCtxCancel(cleanSessionID, cancel)
 		defer r.runControl.Clear(cleanSessionID)
 	}
@@ -731,10 +737,19 @@ func (r *Runner) run(ctx context.Context, cfg LLMSettings, sessionID, userText s
 	return nil, err
 }
 
+// continuingTurnKey marks a context whose runs continue a turn that is already under way (a repair of a cut-off
+// answer, a nudge, a steer, a hook's continuation) rather than start one.
+type continuingTurnKey struct{}
+
+func continuingTurn(ctx context.Context) bool {
+	return ctx != nil && ctx.Value(continuingTurnKey{}) != nil
+}
+
 func (r *Runner) maybeContinue(ctx context.Context, cfg LLMSettings, sessionID string, res *RunResult, emit func(string)) (*RunResult, error) {
 	if res == nil || res.PendingApproval != nil {
 		return res, nil
 	}
+	ctx = context.WithValue(ctx, continuingTurnKey{}, struct{}{})
 	content := res.Content
 	for i := 0; i < maxAutoContinue && NeedsContinuation(content, ""); i++ {
 		cont, err := r.Generate(ctx, cfg, sessionID, RepairContinuationPrompt(content), nil)

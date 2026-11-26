@@ -74,9 +74,26 @@ func (c *RunControl) Clear(sessionID string) {
 	defer c.mu.Unlock()
 	delete(c.cancels, sessionID)
 	delete(c.ctxCancels, sessionID)
-	delete(c.steers, sessionID)
+	// The steers stay. A leg of a turn ends here - the first one when it stops for an approval, or when
+	// runADK returns to run() - and the person's instructions are still waiting to be read: they are read
+	// when the turn ends (maybeContinue), which is after this and, for a turn that paused, in a later leg.
+	// Deleting them here threw away every steer that was queued while the model was working. Stale ones are
+	// discarded when the next turn starts (DropSteers).
 	delete(c.started, sessionID)
 	delete(c.activity, sessionID)
+}
+
+// DropSteers discards the instructions still queued for a session. A new turn starts with none: what was
+// queued during a turn that ended without reading it (it failed, or was stopped) must not turn up at the end
+// of the next one, where it would be about something else.
+func (c *RunControl) DropSteers(sessionID string) {
+	sessionID = runControlSessionID(sessionID)
+	if c == nil || sessionID == "" {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.steers, sessionID)
 }
 
 // RunningSession is one session with a cancellable run, and when it started.

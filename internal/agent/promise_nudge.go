@@ -74,17 +74,33 @@ func endsWithPromise(content string) (line string, ok bool) {
 	return "", false
 }
 
-func shouldPromiseNudge(ctx context.Context, res *RunResult) (string, bool) {
+// nudgeAllowed is what every kind of nudge has in common: a run that used tools, is not waiting for a decision,
+// has not been nudged already (the continuation a nudge starts must not start another) and has the nudge on.
+func nudgeAllowed(ctx context.Context, res *RunResult) bool {
 	if ctx == nil || res == nil || res.PendingApproval != nil || !res.UsedTools {
-		return "", false
+		return false
 	}
 	if !config.PromiseNudge.On() {
-		return "", false
+		return false
 	}
-	if _, nudged := ctx.Value(promiseNudgeCtxKey{}).(struct{}); nudged {
+	_, nudged := ctx.Value(promiseNudgeCtxKey{}).(struct{})
+	return !nudged
+}
+
+func shouldPromiseNudge(ctx context.Context, res *RunResult) (string, bool) {
+	if !nudgeAllowed(ctx, res) {
 		return "", false
 	}
 	return endsWithPromise(res.Content)
+}
+
+// shouldTextToolCallNudge is the same decision for a turn that ended on a tool call written out as text; it
+// returns the tool the text names.
+func shouldTextToolCallNudge(ctx context.Context, res *RunResult) (string, bool) {
+	if !nudgeAllowed(ctx, res) {
+		return "", false
+	}
+	return endsWithTextToolCall(res.Content)
 }
 
 func promiseNudgePrompt(line string) string {
@@ -92,18 +108,31 @@ func promiseNudgePrompt(line string) string {
 		"请现在直接调用相应的工具把它做完，再简短汇报结果；如果它其实已经做完或没有必要做，用一句话说明原因即可。"
 }
 
+// whatToNudge says whether the turn ended on something that was said but not done, what the model is told in
+// the continuation, and the line the person reads when it starts.
+func whatToNudge(ctx context.Context, res *RunResult) (prompt, notice string, ok bool) {
+	if name, found := shouldTextToolCallNudge(ctx, res); found {
+		return textToolCallNudgePrompt(name), "\n\n> ↻ 上一条把工具调用写成了文字，没有执行，已让它改用真正的工具调用。\n\n", true
+	}
+	if line, found := shouldPromiseNudge(ctx, res); found {
+		return promiseNudgePrompt(line), "\n\n> ↻ 上一句说要动手，但没有调用工具，已让它接着做。\n\n", true
+	}
+	return "", "", false
+}
+
 // maybePromiseNudge runs one continuation when the turn ended on an unfulfilled
-// promise. It never changes a result it does not nudge, and a failed
-// continuation leaves the original answer as it was.
+// promise, or on a tool call that was written as text and so never ran. It never
+// changes a result it does not nudge, and a failed continuation leaves the
+// original answer as it was.
 func (r *Runner) maybePromiseNudge(ctx context.Context, cfg LLMSettings, sessionID string, res *RunResult, emit func(string)) *RunResult {
-	line, ok := shouldPromiseNudge(ctx, res)
+	prompt, notice, ok := whatToNudge(ctx, res)
 	if !ok {
 		return res
 	}
 	if emit != nil {
-		emit("\n\n> ↻ 上一句说要动手，但没有调用工具，已让它接着做。\n\n")
+		emit(notice)
 	}
-	nudged, err := r.Generate(context.WithValue(ctx, promiseNudgeCtxKey{}, struct{}{}), cfg, sessionID, promiseNudgePrompt(line), nil)
+	nudged, err := r.Generate(context.WithValue(ctx, promiseNudgeCtxKey{}, struct{}{}), cfg, sessionID, prompt, nil)
 	if err != nil || nudged == nil {
 		return res
 	}
