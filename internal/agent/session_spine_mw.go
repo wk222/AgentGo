@@ -306,8 +306,11 @@ func (m *SessionSpineMiddleware) enrichIsolation(ctx context.Context, snap sessi
 
 func maxActiveTurnsFor(ctx context.Context) int {
 	policy := CanvasPolicyFromContext(ctx)
-	// Thresholds sit between the presets (6 / 20 / 30), so a preset's iteration
-	// budget can change without silently changing how much history it keeps.
+	if policy.ActiveTurns > 0 {
+		return policy.ActiveTurns
+	}
+	// A policy put together by hand has no ActiveTurns; it keeps what it always did: the history follows the
+	// iteration budget.
 	if policy.MaxIterations > 25 {
 		return 40
 	} else if policy.MaxIterations < 10 {

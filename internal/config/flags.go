@@ -53,6 +53,8 @@ var (
 
 	IterationWrapUp = newBool("AGENTGO_ITERATION_WRAPUP", true, GroupAgent,
 		"on the last model call a run is allowed, ask the model to say what is done and what is left instead of ending the run without a word")
+	MaxIterations = newInt("AGENTGO_MAX_ITERATIONS", 0, GroupAgent,
+		"model calls one run may make, in place of the execution canvas's budget (6 focused, 40 balanced, 60 deep); 0 = the canvas decides")
 
 	ReductionTrunc = newBool("AGENTGO_REDUCTION_TRUNC", false, GroupAgent,
 		"enable truncation in the reduction middleware (clearing is always on)")
