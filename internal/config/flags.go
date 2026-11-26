@@ -51,6 +51,9 @@ var (
 	ToolHeal       = newBool("AGENTGO_TOOL_HEAL", true, GroupAgent, "repair malformed tool-call JSON and retry")
 	ToolBarrier    = newBool("AGENTGO_TOOL_BARRIER", true, GroupAgent, "run a reply's file-changing and undeclared tool calls in the order listed; read-only tools stay parallel")
 
+	IterationWrapUp = newBool("AGENTGO_ITERATION_WRAPUP", true, GroupAgent,
+		"on the last model call a run is allowed, ask the model to say what is done and what is left instead of ending the run without a word")
+
 	ReductionTrunc = newBool("AGENTGO_REDUCTION_TRUNC", false, GroupAgent,
 		"enable truncation in the reduction middleware (clearing is always on)")
 	ReductionBackend = newStr("AGENTGO_REDUCTION_BACKEND", "", GroupAgent,

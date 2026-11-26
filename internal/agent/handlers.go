@@ -65,6 +65,11 @@ func (r *Runner) BuildADKHandlers(ctx context.Context, chatModel model.ToolCalli
 		Store:              r.sessStore,
 		DataDir:            r.dataDir,
 	}))
+	// Last, after the spine: the notice it adds to the run's final call is not part of the conversation, so nothing
+	// that reads the conversation (the spine's attachment matching and compaction) should see it.
+	if wrap := NewIterationWrapUpMiddleware(); wrap != nil {
+		handlers = append(handlers, wrap)
+	}
 
 	return handlers, nil
 }

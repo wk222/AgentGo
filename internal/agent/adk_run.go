@@ -26,6 +26,9 @@ import (
 type toolUsageTracker struct {
 	used    atomic.Bool
 	outputs toolOutputPhrases
+	// wrappedUp is set when the run's last model call was spent on a report (iteration_wrapup.go), so that
+	// the end of the run can say why it stopped there.
+	wrappedUp atomic.Bool
 }
 
 type toolUsageCtxKey struct{}
@@ -45,6 +48,17 @@ func markToolUsed(ctx context.Context) {
 	if tr, ok := ctx.Value(toolUsageCtxKey{}).(*toolUsageTracker); ok && tr != nil {
 		tr.used.Store(true)
 	}
+}
+
+func markWrappedUp(ctx context.Context) {
+	if tr, ok := ctx.Value(toolUsageCtxKey{}).(*toolUsageTracker); ok && tr != nil {
+		tr.wrappedUp.Store(true)
+	}
+}
+
+func wrappedUp(ctx context.Context) bool {
+	tr, ok := ctx.Value(toolUsageCtxKey{}).(*toolUsageTracker)
+	return ok && tr != nil && tr.wrappedUp.Load()
 }
 
 func (r *Runner) queryOptions(ctx context.Context, sessionID string) []adk.AgentRunOption {
@@ -202,6 +216,16 @@ func (r *Runner) drainADKEventsWithCallbacks(ctx context.Context, iter *adk.Asyn
 						return content, pause, interruptID, e
 					}
 				}
+			}
+		}
+	}
+	// The last call went on a report, not on work: say why the run stops here and how to go on, in the same
+	// words as a run that ran into the limit.
+	if pause == nil && ctx.Err() == nil && wrappedUp(ctx) {
+		content += iterationLimitNotice
+		if emit != nil {
+			if e := emit(iterationLimitNotice); e != nil {
+				return content, nil, "", e
 			}
 		}
 	}
