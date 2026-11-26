@@ -247,7 +247,7 @@ func (m *SessionSpineMiddleware) BeforeModelRewriteState(ctx context.Context, st
 	// truncate the current user request or silently remove system/workspace rules.
 	beforeTokens := report.TotalTokens
 	tightTurns := m.maxActiveTurns
-	for pass := 0; pass < 4 && report.TotalTokens > budgetLimit*85/100; pass++ {
+	for pass := 0; pass < 4 && report.ConversationTokens() > budgetLimit*85/100; pass++ {
 		tightTurns = max(4, tightTurns*2/3)
 		hardLimit := 0
 		if pass == 1 {
@@ -265,16 +265,16 @@ func (m *SessionSpineMiddleware) BeforeModelRewriteState(ctx context.Context, st
 	if saved := beforeTokens - report.TotalTokens; saved > 0 {
 		report.TruncationLog = append(report.TruncationLog, TruncationDecision{Source: "preflight_context_gate", Reason: "Reduced historical window and tool-output excerpts; current user request and rules preserved", Removed: saved})
 	}
-	if report.TotalTokens > budgetLimit {
-		report.TruncationLog = append(report.TruncationLog, TruncationDecision{Source: "protected_context", Reason: "Protected instructions/current request or tool schemas still exceed estimated budget; they were not silently discarded", Removed: 0})
+	if report.ConversationTokens() > budgetLimit {
+		report.TruncationLog = append(report.TruncationLog, TruncationDecision{Source: "protected_context", Reason: "Protected instructions or the current request still exceed the estimated budget; they were not silently discarded", Removed: 0})
 	}
 	SaveContextBudgetReport(sessionID, report)
 	if limits.Input > 0 && report.TotalTokens > limits.Input {
 		return ctx, state, fmt.Errorf("上下文预计 %d tokens，超过当前模型可用输入预算 %d（窗口 %d，已预留输出 %d）；当前要求和规则已保留，请减少附件、工具或新建会话后重试", report.TotalTokens, limits.Input, limits.Window, limits.Output)
 	}
 
-	if report.TotalTokens > budgetLimit {
-		return ctx, state, fmt.Errorf("estimated context %d tokens exceeds configured input budget %d; protected instructions and the current request were preserved", report.TotalTokens, budgetLimit)
+	if conversation := report.ConversationTokens(); conversation > budgetLimit {
+		return ctx, state, fmt.Errorf("estimated context %d tokens (excluding %d of tool schemas) exceeds configured input budget %d; protected instructions and the current request were preserved", conversation, report.TotalTokens-conversation, budgetLimit)
 	}
 	newMsgs, err := view.Render(ctx)
 	if err != nil {
