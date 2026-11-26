@@ -23,6 +23,7 @@ type fakeApp struct {
 	ignoreUnknown bool // a probe with an unknown field is accepted instead of refused
 	oneErrorOnly  bool // a refusal lists only the first problem
 	noDryRunEcho  bool // a preview does not say it was one
+	refusePreview bool // a preview of a request that is well-formed is refused for a reason of the app's own
 
 	// auditDir, when set, is where the app records each call; auditOnlyRefusals models the bug of
 	// recording the refusals and forgetting the calls that went through.
@@ -105,6 +106,11 @@ func (f *fakeApp) post(fields map[string]bool, mutating bool) http.HandlerFunc {
 			return
 		}
 		dry, _ := body["dry_run"].(bool)
+		if dry && f.refusePreview {
+			writeJSON(w, 400, map[string]any{"ok": false, "errors": []map[string]any{
+				{"path": "target", "code": "not_found", "message": "no such target"}}})
+			return
+		}
 		if !dry && mutating {
 			f.real++ // only a change counts: reading a read-only action for real is what a verification does
 		}
@@ -268,6 +274,24 @@ func TestAPreviewThatDoesNotSayItWasOneIsAFailure(t *testing.T) {
 	rep := VerifyProcessApp(context.Background(), declFor(srv.URL, nil), VerifyOptions{})
 	if level(t, rep, "dry_run") != VerifyFail || !strings.Contains(detail(rep, "dry_run"), "really run") {
 		t.Errorf("dry_run = %s / %s", level(t, rep, "dry_run"), detail(rep, "dry_run"))
+	}
+}
+
+// The live runs that failed their first verification all failed here: the example named an id that does not exist
+// on an app with no data, the handler refused the preview, and verification reads a refusal as "not previewable".
+// The cheat sheet at the top of server.py says so up front; this keeps that statement true.
+func TestAPreviewThatIsRefusedForTheAppsOwnReasonIsAFailure(t *testing.T) {
+	f, srv := newFake(t)
+	f.refusePreview = true
+	rep := VerifyProcessApp(context.Background(), declFor(srv.URL, nil), VerifyOptions{})
+	if level(t, rep, "dry_run") != VerifyFail || rep.OK {
+		t.Fatalf("a refused preview must fail the verification: %+v", rep.Checks)
+	}
+	d := detail(rep, "dry_run")
+	for _, want := range []string{"send", "400", "not_found", "valid request"} {
+		if !strings.Contains(d, want) {
+			t.Errorf("detail %q lacks %q", d, want)
+		}
 	}
 }
 
