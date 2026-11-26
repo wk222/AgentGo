@@ -177,13 +177,16 @@ func (s *ProcessAppService) Register(ctx context.Context, dirOrFile string) (Pro
 type ProcessStartOutput struct {
 	OK      bool     `json:"ok"`
 	Name    string   `json:"name"`
-	State   string   `json:"state"` // started | already_running
+	State   string   `json:"state"` // started | already_running | adopted
 	URL     string   `json:"url"`
 	PID     int      `json:"pid,omitempty"`
 	LogFile string   `json:"log_file,omitempty"`
 	LogTail string   `json:"log_tail,omitempty"`
 	Actions []string `json:"actions"`
-	Next    string   `json:"next"`
+	// Note says what was done on the way that the agent did not ask for: today, that the app was moved to another
+	// port because somebody else's program held its own.
+	Note string `json:"note,omitempty"`
+	Next string `json:"next"`
 }
 
 // Start runs the program of an app and waits until it answers. restart stops the copy this runtime holds
@@ -206,11 +209,26 @@ func (s *ProcessAppService) Start(ctx context.Context, name string, restart bool
 	if restart {
 		s.Supervisor.Stop(app.Name)
 	}
-	out, err := s.Supervisor.Start(ctx, StartRequest{
-		Name: app.Name, BaseURL: base, Health: cfg.Health, Start: start, LogPath: s.logPath(app, start),
-	})
+	req := StartRequest{Name: app.Name, BaseURL: base, Health: cfg.Health, Start: start, LogPath: s.logPath(app, start)}
+	out, err := s.Supervisor.Start(ctx, req)
 	if err != nil {
 		return ProcessStartOutput{}, err
+	}
+	note := ""
+	if out.State == "occupied" {
+		// Somebody else's program holds the port. Adopting it would send every call to the wrong program,
+		// and waiting would not free the port: move this app to one that is free, once.
+		moved, what, err := s.moveOffTakenPort(ctx, app, base, out.Occupant)
+		if err != nil {
+			return ProcessStartOutput{}, err
+		}
+		base, note, req.BaseURL = moved, what, moved
+		if out, err = s.Supervisor.Start(ctx, req); err != nil {
+			return ProcessStartOutput{}, fmt.Errorf("%s then: %w", note, err)
+		}
+		if out.State == "occupied" {
+			return ProcessStartOutput{}, fmt.Errorf("%s But %s holds the new port too; try again", note, out.Occupant)
+		}
 	}
 	if out.State == "adopted" {
 		if restart {
@@ -227,7 +245,7 @@ func (s *ProcessAppService) Start(ctx context.Context, name string, restart bool
 	}
 	return ProcessStartOutput{
 		OK: true, Name: app.Name, State: out.State, URL: out.URL, PID: out.PID, LogFile: out.LogPath,
-		LogTail: out.LogTail, Actions: app.Exports, Next: next,
+		LogTail: out.LogTail, Actions: app.Exports, Note: note, Next: next,
 	}, nil
 }
 

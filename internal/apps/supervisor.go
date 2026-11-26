@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net"
-	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -65,12 +64,15 @@ type StartRequest struct {
 
 // StartOutcome says what Start did.
 type StartOutcome struct {
-	// State is "started", "already_running" (this supervisor already holds it) or "adopted" (something
-	// else already answers at the address, so nothing was started).
-	State   string
-	PID     int
-	URL     string
-	LogPath string
+	// State is "started", "already_running" (this supervisor already holds it), "adopted" (something
+	// else already answers at the address, so nothing was started) or "occupied" (somebody else's program
+	// holds the address, so nothing was started and nothing was adopted).
+	State string
+	// Occupant says whose program holds the address when State is "occupied".
+	Occupant string
+	PID      int
+	URL      string
+	LogPath  string
 	// LogTail is the end of the program's output, for the model to read when the program is not behaving.
 	LogTail string
 	Waited  time.Duration
@@ -134,8 +136,13 @@ func (s *Supervisor) Start(ctx context.Context, req StartRequest) (StartOutcome,
 	}()
 
 	// Something already answering at the address is not started again: a second instance would fail to
-	// bind, and worse, would make the log of a healthy program look like a crash.
-	if answers(ctx, healthURL, host, port) {
+	// bind, and worse, would make the log of a healthy program look like a crash. When what answers is
+	// somebody else's program it is not adopted either, because every call would then go to the wrong
+	// program: the caller has to move this app to another port.
+	if who := probeAddress(ctx, healthURL, host, port); who.Up || who.Listening {
+		if who.foreignTo(name, req.Start.Dir) {
+			return StartOutcome{State: "occupied", URL: base, Occupant: who.describe()}, nil
+		}
 		return StartOutcome{State: "adopted", URL: base}, nil
 	}
 
@@ -184,7 +191,8 @@ func (s *Supervisor) Start(ctx context.Context, req StartRequest) (StartOutcome,
 	for {
 		select {
 		case <-proc.done:
-			return StartOutcome{}, fmt.Errorf("start %q: the program exited before it answered (%v). Its output:\n%s", name, describeExit(proc.exitErr), tailOf(req.LogPath))
+			return StartOutcome{}, fmt.Errorf("start %q: the program exited before it answered (%v).%s Its output:\n%s",
+				name, describeExit(proc.exitErr), lostThePort(ctx, name, healthURL, host, port, req.Start.Dir), tailOf(req.LogPath))
 		case <-ctx.Done():
 			proc.tree.Kill()
 			<-proc.done
@@ -192,10 +200,12 @@ func (s *Supervisor) Start(ctx context.Context, req StartRequest) (StartOutcome,
 		case <-deadline.C:
 			proc.tree.Kill()
 			<-proc.done
-			return StartOutcome{}, fmt.Errorf("start %q: nothing answered at %s within %s. The program must listen on the port given in the PORT environment variable (%s). Its output:\n%s",
-				name, base, ready, port, tailOf(req.LogPath))
+			return StartOutcome{}, fmt.Errorf("start %q: nothing answered at %s within %s. The program must listen on the port given in the PORT environment variable (%s).%s Its output:\n%s",
+				name, base, ready, port, lostThePort(ctx, name, healthURL, host, port, req.Start.Dir), tailOf(req.LogPath))
 		case <-tick.C:
-			if answers(ctx, healthURL, host, port) {
+			// The answer has to be this program's: if the port was taken in the meantime, the other
+			// program answering is not ours being ready.
+			if who := probeAddress(ctx, healthURL, host, port); who.Up && !who.foreignTo(name, req.Start.Dir) {
 				s.mu.Lock()
 				s.procs[name] = proc
 				s.mu.Unlock()
@@ -273,31 +283,6 @@ func loopbackAddress(base string) (host, port string, err error) {
 		}
 	}
 	return host, port, nil
-}
-
-// answers reports whether something is serving at the address: the health URL answers 2xx, or, without
-// one, a TCP connection is accepted.
-func answers(ctx context.Context, healthURL, host, port string) bool {
-	if healthURL != "" {
-		rctx, cancel := context.WithTimeout(ctx, 800*time.Millisecond)
-		defer cancel()
-		req, err := http.NewRequestWithContext(rctx, http.MethodGet, healthURL, nil)
-		if err != nil {
-			return false
-		}
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			return false
-		}
-		resp.Body.Close()
-		return resp.StatusCode >= 200 && resp.StatusCode < 300
-	}
-	conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, port), 500*time.Millisecond)
-	if err != nil {
-		return false
-	}
-	conn.Close()
-	return true
 }
 
 // childEnv is the environment the program runs with: what this process has, the variables every
