@@ -1,12 +1,33 @@
 """{{.DocLine}}
 
 An AgentGo process app (aap/1). Write the handlers below. The protocol - discover, dry_run, idempotency,
-validation errors, the audit log - lives in aap_kit.py; do not re-implement it here.
+validation errors, the audit log - lives in aap_kit.py; do not re-implement it here, and you do not need to
+read it: everything a handler can use is listed here.
 
   python server.py                     serve (on PORT if set, else {{.Port}})
   python server.py --sync-declaration  rewrite agentgo-app.json from the handlers below
 
 After adding, removing or changing an action, run --sync-declaration, then start_process_app again.
+
+What a handler gets - handler(req, ctx) -> dict:
+  req                  the request fields as a dict. The kit has already checked them against fields=
+                       (type, required, enum, min_length, max_length, minimum, maximum, pattern, items),
+                       so a handler does not re-validate what fields= can say.
+  ctx.dry_run          True for a preview: return what WOULD happen and change nothing.
+  ctx.id               the caller's idempotency id.
+  ctx.data_dir         the folder for this app's state (json files, sqlite). Keep state here and nowhere else.
+  ctx.log("text")      one line in the program's log (start_process_app returns its tail as log_tail).
+  return {...}         any JSON-serialisable dict; the caller receives it as "result".
+  raise Rejected([error("field", "code", "message")])
+                       refuse the request with field-level errors (HTTP 400); list every problem at once.
+  Handlers run one at a time (the kit holds a lock), so plain read-modify-write of a file in ctx.data_dir
+  is safe. A handler that raises anything else becomes a 500 handler_error with the exception text.
+
+Facts that save turns:
+  * The port is not yours to edit. The runtime starts this file with PORT set, and if the port is taken it
+    moves the app and rewrites base_url in agentgo-app.json itself.
+  * Standard library only. Do not pip install anything the task does not need.
+  * Secrets come from os.environ, never from this file.
 """
 from aap_kit import App, Rejected, error, field  # noqa: F401  (Rejected and error are for your handlers)
 
