@@ -27,11 +27,12 @@ What a handler gets - handler(req, ctx) -> dict:
 Facts that save turns:
   * The port is not yours to edit. The runtime starts this file with PORT set, and if the port is taken it
     moves the app and rewrites base_url in agentgo-app.json itself.
-  * verify_process_app previews every changing action with its own example=, on an app that holds no data
-    yet. So example= must be a request your own checks accept (a target from your allow-list, a real enum
-    value), and the preview of an action that points at something that may not exist (an id, a file) must
-    not refuse: answer {"dry_run": True, "exists": False, "would": ...} and still change nothing. A refusal
-    there fails the verification.
+  * verify_process_app calls every action with its own example=, on an app that holds no data yet: a changing
+    action as a preview (dry_run), a read-only one as a plain call. So example= must be a request your own
+    checks accept (a target from your allow-list, a real enum value, no fields that exclude each other).
+    If it names something that may not exist yet (an id, a data file), refusing it with a code that ends in
+    not_found is fine: verification does not count that against the app. Any other refusal of your own
+    example fails the verification.
   * Standard library only. Do not pip install anything the task does not need.
   * Secrets come from os.environ, never from this file.
 """

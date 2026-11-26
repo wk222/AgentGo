@@ -23,7 +23,14 @@ type fakeApp struct {
 	ignoreUnknown bool // a probe with an unknown field is accepted instead of refused
 	oneErrorOnly  bool // a refusal lists only the first problem
 	noDryRunEcho  bool // a preview does not say it was one
-	refusePreview bool // a preview of a request that is well-formed is refused for a reason of the app's own
+	// A well-formed request is refused with this error code ("" = it is not): the preview of a changing
+	// action, or the plain call of a read-only one. refuseStatus is the HTTP status of that refusal (400 when
+	// zero) and refuseAlso a second error code carried by the same refusal.
+	refusePreview string
+	refuseRead    string
+	refuseStatus  int
+	refuseAlso    string
+	refuseOnly    string // when set, only the action at this path is refused
 
 	// auditDir, when set, is where the app records each call; auditOnlyRefusals models the bug of
 	// recording the refusals and forgetting the calls that went through.
@@ -66,6 +73,7 @@ func (f *fakeApp) handler() http.Handler {
 		writeJSON(w, 200, map[string]any{"ok": true, "count": 0})
 	})
 	mux.HandleFunc("/api/send", f.post(map[string]bool{"target": true, "text": true}, true))
+	mux.HandleFunc("/api/archive", f.post(map[string]bool{"target": true, "text": true}, true)) // served only when a test lists it
 	mux.HandleFunc("/api/lookup", f.post(map[string]bool{"query": false}, false))
 	return mux
 }
@@ -106,9 +114,16 @@ func (f *fakeApp) post(fields map[string]bool, mutating bool) http.HandlerFunc {
 			return
 		}
 		dry, _ := body["dry_run"].(bool)
-		if dry && f.refusePreview {
-			writeJSON(w, 400, map[string]any{"ok": false, "errors": []map[string]any{
-				{"path": "target", "code": "not_found", "message": "no such target"}}})
+		if code := f.refusal(mutating, dry); code != "" && (f.refuseOnly == "" || f.refuseOnly == r.URL.Path) {
+			refusal := []map[string]any{{"path": "target", "code": code, "message": "no such target"}}
+			if f.refuseAlso != "" {
+				refusal = append(refusal, map[string]any{"path": "text", "code": f.refuseAlso, "message": "also wrong"})
+			}
+			status := f.refuseStatus
+			if status == 0 {
+				status = 400
+			}
+			writeJSON(w, status, map[string]any{"ok": false, "errors": refusal})
 			return
 		}
 		if !dry && mutating {
@@ -120,6 +135,18 @@ func (f *fakeApp) post(fields map[string]bool, mutating bool) http.HandlerFunc {
 		}
 		writeJSON(w, 200, out)
 	}
+}
+
+// refusal is the error code a well-formed request is refused with, if any: the preview of a changing action
+// carries refusePreview, the plain call of a read-only one refuseRead; nothing else is ever refused.
+func (f *fakeApp) refusal(mutating, dry bool) string {
+	switch {
+	case mutating && dry:
+		return f.refusePreview
+	case !mutating && !dry:
+		return f.refuseRead
+	}
+	return ""
 }
 
 func servedActions() []map[string]any {
@@ -277,20 +304,164 @@ func TestAPreviewThatDoesNotSayItWasOneIsAFailure(t *testing.T) {
 	}
 }
 
-// The live runs that failed their first verification all failed here: the example named an id that does not exist
-// on an app with no data, the handler refused the preview, and verification reads a refusal as "not previewable".
-// The cheat sheet at the top of server.py says so up front; this keeps that statement true.
-func TestAPreviewThatIsRefusedForTheAppsOwnReasonIsAFailure(t *testing.T) {
+// A verification runs on an app that holds no data yet, with each action's own example. The live runs that
+// failed their first verification all failed on that: the example was not something the app's own checks
+// accept (a target outside the allow-list, fields that exclude each other), or it named an id or a file that
+// does not exist yet. The first is the app's fault; the second says nothing against it.
+func TestAnExampleTheAppRefusesForItsOwnReasonIsAFailure(t *testing.T) {
+	for _, code := range []string{"not_allowed", "conflict", "required", "notfound", "not_found_yet"} {
+		t.Run("preview "+code, func(t *testing.T) {
+			f, srv := newFake(t)
+			f.refusePreview = code
+			rep := VerifyProcessApp(context.Background(), declFor(srv.URL, nil), VerifyOptions{})
+			if level(t, rep, "dry_run") != VerifyFail || rep.OK {
+				t.Fatalf("a preview refused as %q must fail the verification: %+v", code, rep.Checks)
+			}
+			d := detail(rep, "dry_run")
+			for _, want := range []string{"send", "400", code, "valid request"} {
+				if !strings.Contains(d, want) {
+					t.Errorf("detail %q lacks %q", d, want)
+				}
+			}
+		})
+		t.Run("read "+code, func(t *testing.T) {
+			f, srv := newFake(t)
+			f.refuseRead = code
+			rep := VerifyProcessApp(context.Background(), declFor(srv.URL, nil), VerifyOptions{})
+			if level(t, rep, "reads") != VerifyFail || rep.OK {
+				t.Fatalf("a read refused as %q must fail the verification: %+v", code, rep.Checks)
+			}
+			if d := detail(rep, "reads"); !strings.Contains(d, "lookup") || !strings.Contains(d, code) {
+				t.Errorf("detail %q should name the action and the code", d)
+			}
+		})
+	}
+}
+
+// An example that names something that is not there yet is not exercised and not failed, whatever the app
+// calls the missing thing as long as the code says not_found, and whether it answers 400 or 404.
+func TestAnExampleThatNamesSomethingNotThereYetIsNotAFailure(t *testing.T) {
+	for _, status := range []int{0, 400, 404} {
+		for _, code := range []string{"not_found", "file_not_found", "task_not_found"} {
+			statusName := "default status"
+			if status != 0 {
+				statusName = http.StatusText(status)
+			}
+			name := code + "/" + statusName
+			t.Run("preview "+name, func(t *testing.T) {
+				f, srv := newFake(t)
+				f.refusePreview, f.refuseStatus = code, status
+				rep := VerifyProcessApp(context.Background(), declFor(srv.URL, nil), VerifyOptions{})
+				if !rep.OK || rep.Failed != 0 {
+					t.Fatalf("a preview of something not there yet failed the verification: %+v", rep.Checks)
+				}
+				if level(t, rep, "dry_run") != VerifySkip {
+					t.Errorf("dry_run = %s, want skip: the only changing action was never actually previewed", level(t, rep, "dry_run"))
+				}
+				d := detail(rep, "dry_run")
+				for _, want := range []string{"send", code, "does not exist yet"} {
+					if !strings.Contains(d, want) {
+						t.Errorf("detail %q lacks %q", d, want)
+					}
+				}
+				if f.real != 0 {
+					t.Errorf("%d real changes were made", f.real)
+				}
+			})
+			t.Run("read "+name, func(t *testing.T) {
+				f, srv := newFake(t)
+				f.refuseRead, f.refuseStatus = code, status
+				rep := VerifyProcessApp(context.Background(), declFor(srv.URL, nil), VerifyOptions{})
+				if !rep.OK || rep.Failed != 0 {
+					t.Fatalf("a read of something not there yet failed the verification: %+v", rep.Checks)
+				}
+				// lookup was refused, status was answered: the check passes and says which one was not exercised.
+				if level(t, rep, "reads") != VerifyPass {
+					t.Errorf("reads = %s, want pass", level(t, rep, "reads"))
+				}
+				d := detail(rep, "reads")
+				for _, want := range []string{"lookup", code, "does not exist yet"} {
+					if !strings.Contains(d, want) {
+						t.Errorf("detail %q lacks %q", d, want)
+					}
+				}
+			})
+		}
+	}
+}
+
+// A preview that was run and answered is still reported as run when another action's example names something
+// that is not there: the check passes and says which one was not exercised.
+func TestPreviewsThatPassAreNotHiddenByOneThatNamesSomethingNotThereYet(t *testing.T) {
 	f, srv := newFake(t)
-	f.refusePreview = true
-	rep := VerifyProcessApp(context.Background(), declFor(srv.URL, nil), VerifyOptions{})
-	if level(t, rep, "dry_run") != VerifyFail || rep.OK {
-		t.Fatalf("a refused preview must fail the verification: %+v", rep.Checks)
+	f.served = append(servedActions(), map[string]any{"name": "archive", "mutating": true, "read_only": false, "risk": "high",
+		"fields":  map[string]any{"target": map[string]any{"required": true}, "text": map[string]any{"required": true}},
+		"example": map[string]any{"target": "team-a", "text": "hi", "id": "unique-id-per-request"}})
+	f.refusePreview, f.refuseOnly = "not_found", "/api/archive"
+	app := declFor(srv.URL, func(d *AppDeclaration) {
+		d.Actions = append(d.Actions, AppActionDeclaration{Name: "archive", Method: "POST", Path: "/api/archive",
+			Description: "archive", Risk: "high", Mutating: true, DryRunParam: "dry_run"})
+	})
+	rep := VerifyProcessApp(context.Background(), app, VerifyOptions{})
+	if !rep.OK || level(t, rep, "dry_run") != VerifyPass {
+		t.Fatalf("one preview ran and passed, the other named something not there: %+v", rep.Checks)
 	}
 	d := detail(rep, "dry_run")
-	for _, want := range []string{"send", "400", "not_found", "valid request"} {
+	for _, want := range []string{"2 actions", "archive", "does not exist yet"} {
 		if !strings.Contains(d, want) {
 			t.Errorf("detail %q lacks %q", d, want)
+		}
+	}
+	if strings.Contains(d, "send") {
+		t.Errorf("detail %q names the preview that did run as if it had not", d)
+	}
+}
+
+// One error that is not about a missing thing makes the refusal the app's own: "this id is not there, and the
+// text is too long" is a request the app's checks do not accept.
+func TestARefusalThatAlsoCarriesAnotherProblemIsStillAFailure(t *testing.T) {
+	f, srv := newFake(t)
+	f.refusePreview, f.refuseAlso = "not_found", "too_long"
+	rep := VerifyProcessApp(context.Background(), declFor(srv.URL, nil), VerifyOptions{})
+	if level(t, rep, "dry_run") != VerifyFail || rep.OK {
+		t.Fatalf("a refusal that carries another problem must fail the verification: %+v", rep.Checks)
+	}
+}
+
+// What counts as "not there" is the answer's own code, not the status line or the prose: a handler that crashes,
+// or a 200 that says it did not work, is not an example pointing at nothing.
+func TestOnlyARefusalWithANotFoundCodeCountsAsNotThereYet(t *testing.T) {
+	refusal := func(status int, body string) reply {
+		var obj map[string]any
+		_ = json.Unmarshal([]byte(body), &obj)
+		return reply{status: status, body: []byte(body), obj: obj}
+	}
+	notFound := `{"ok": false, "errors": [{"path": "id", "code": "not_found", "message": "no such task"}]}`
+	cases := []struct {
+		name string
+		r    reply
+		want bool
+	}{
+		{"400 not_found", refusal(400, notFound), true},
+		{"404 not_found", refusal(404, notFound), true},
+		{"a code that ends in _not_found", refusal(400, `{"ok": false, "errors": [{"code": "file_not_found"}]}`), true},
+		{"every error says so", refusal(400, `{"ok": false, "errors": [{"code": "not_found"}, {"code": "task_not_found"}]}`), true},
+		{"a server error", refusal(500, `{"ok": false, "errors": [{"code": "not_found"}]}`), false},
+		{"a handler bug that mentions it in prose", refusal(500, `{"ok": false, "errors": [{"code": "handler_error", "message": "not_found"}]}`), false},
+		{"a 200 that says it failed", refusal(200, `{"ok": false, "errors": [{"code": "not_found"}]}`), false},
+		{"a 200", refusal(200, `{"ok": true}`), false},
+		{"an answer that says it worked while listing errors", refusal(400, `{"ok": true, "errors": [{"code": "not_found"}]}`), false},
+		{"another code", refusal(400, `{"ok": false, "errors": [{"code": "not_allowed", "message": "not_found"}]}`), false},
+		{"a lookalike code", refusal(400, `{"ok": false, "errors": [{"code": "notfound"}]}`), false},
+		{"a code that only contains it", refusal(400, `{"ok": false, "errors": [{"code": "not_found_yet"}]}`), false},
+		{"one of two errors is something else", refusal(400, `{"ok": false, "errors": [{"code": "not_found"}, {"code": "required"}]}`), false},
+		{"no errors listed", refusal(400, `{"ok": false}`), false},
+		{"an answer that is not JSON", refusal(404, `<html>404</html>`), false},
+		{"unknown_action is a wrong path, not a missing thing", refusal(404, `{"ok": false, "errors": [{"code": "unknown_action"}]}`), false},
+	}
+	for _, c := range cases {
+		if _, got := notThereYet(c.r); got != c.want {
+			t.Errorf("%s: notThereYet = %v, want %v", c.name, got, c.want)
 		}
 	}
 }
