@@ -98,6 +98,55 @@ func TestScaffoldReportsEveryProblemAtOnce(t *testing.T) {
 	}
 }
 
+// The tool's schema says a field with no type is a string. A model that leaves the type out is doing what the
+// schema invites; in the live runs it was refused for it, which cost a round trip and an approval each time.
+func TestAFieldWithoutATypeIsAString(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "report-sender")
+	req := sampleScaffold(dir)
+	req.Actions[0].Fields = []ScaffoldField{
+		{Name: "target", Required: true},                   // no type
+		{Name: "text", Type: "  ", Required: true},         // blank
+		{Name: "urgent", Type: "Boolean"},                  // spelled with a capital
+		{Name: "count", Type: "integer", Description: "n"}, // an explicit type is kept
+	}
+	res, err := ScaffoldProcessApp(req)
+	if err != nil {
+		t.Fatalf("scaffold: %v", err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(res.Dir, "server.py"))
+	sheet := string(raw)
+	for _, want := range []string{`"target": field("string"`, `"text": field("string"`, `"urgent": field("boolean"`, `"count": field("integer"`} {
+		if !strings.Contains(sheet, want) {
+			t.Errorf("server.py lacks %s", want)
+		}
+	}
+	if req.Actions[0].Fields[0].Type != "" || req.Actions[0].Fields[2].Type != "Boolean" {
+		t.Errorf("the caller's request was changed: %+v", req.Actions[0].Fields)
+	}
+	// A type that is not one of the six is still refused, and says what the choices are.
+	req.Actions[0].Fields = []ScaffoldField{{Name: "n", Type: "int"}}
+	if _, err := ScaffoldProcessApp(req); err == nil || !strings.Contains(err.Error(), `type "int"`) {
+		t.Errorf("an unknown type must still be refused, err = %v", err)
+	}
+}
+
+// Naming id or dry_run as a field is the commonest way a model gets its first scaffold refused: it means the
+// idempotency id, or the id of a record. The refusal has to say both what they are and what to write instead.
+func TestTheReservedFieldErrorSaysWhatToWriteInstead(t *testing.T) {
+	req := sampleScaffold(filepath.Join(t.TempDir(), "report-sender"))
+	req.Actions[0].Fields = append(req.Actions[0].Fields, ScaffoldField{Name: "id"}, ScaffoldField{Name: "dry_run", Type: "boolean"})
+	_, err := ScaffoldProcessApp(req)
+	if err == nil {
+		t.Fatal("id and dry_run are the protocol's and must be refused")
+	}
+	for _, want := range []string{`field "id" is reserved by the protocol`, `field "dry_run" is reserved by the protocol`,
+		"idempotency id", "automatically", "such as task_id"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error lacks %q:\n%v", want, err)
+		}
+	}
+}
+
 // Scaffolding twice must not erase the handlers someone wrote in between.
 func TestScaffoldDoesNotClobberAnExistingApp(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "report-sender")
