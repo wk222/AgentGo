@@ -321,7 +321,17 @@ func (r *Runner) ResumeInterrupt(ctx context.Context, cfg LLMSettings, sessionID
 	if err != nil {
 		return nil, err
 	}
-	return r.resumeADKAgent(runCtx, cfg, sessionID, interruptID, resumeData, agent, textEmitterFrom(ctx))
+	emit := textEmitterFrom(ctx)
+	res, err := r.resumeADKAgent(runCtx, cfg, sessionID, interruptID, resumeData, agent, emit)
+	if err != nil {
+		return nil, err
+	}
+	// A turn that stopped for a decision ends here, in the resumed leg, not in run(). It gets what run() gives
+	// a turn that ends: the repair of a cut-off answer, the turn hooks, the nudge for a promise or a tool call
+	// that never ran, and the steers the person sent while it worked. Without this the turns that needed an
+	// approval - most of the ones that change files or run commands - never got any of them, and a steer sent
+	// during such a turn was never read.
+	return r.maybeContinue(runCtx, cfg, sessionID, res, emit)
 }
 
 func (r *Runner) resumeADKAgent(ctx context.Context, cfg LLMSettings, sessionID, interruptID string, resumeData any, agent adk.Agent, emit func(string)) (*RunResult, error) {
