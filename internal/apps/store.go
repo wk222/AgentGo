@@ -15,7 +15,7 @@ type InnerApp struct {
 	ID           string            `json:"id"`
 	Name         string            `json:"name"`
 	Description  string            `json:"description"`
-	Kind         string            `json:"kind"` // workflow | agent | ui
+	Kind         string            `json:"kind"` // workflow | agent | ui | process
 	WorkflowID   string            `json:"workflow_id,omitempty"`
 	SystemPrompt string            `json:"system_prompt,omitempty"`
 	BundlePath   string            `json:"bundle_path,omitempty"`

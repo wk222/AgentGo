@@ -39,7 +39,9 @@ func Invoke(ctx context.Context, app InnerApp, runner Runner, req InvokeRequest)
 	// allowed through when the runner is unavailable. Refusing it would make the one kind that works
 	// without a model stop working during startup.
 	if strings.EqualFold(strings.TrimSpace(app.Kind), "process") {
-		if c := strings.TrimSpace(req.Capability); c != "" && len(app.Exports) > 0 && !exportAllowed(app.Exports, c) {
+		// info and discover are answered for every process app and are not among the exports it chose, so
+		// they are not held to that list; the name that will actually be called is checked in invokeProcess.
+		if c := strings.TrimSpace(req.Capability); c != "" && !processBuiltinAction(c) && len(app.Exports) > 0 && !exportAllowed(app.Exports, c) {
 			return InvokeResult{Error: fmt.Sprintf("capability %q not in exports %v", c, app.Exports)}
 		}
 		return invokeProcess(ctx, app, req)

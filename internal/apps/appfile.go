@@ -44,6 +44,9 @@ type AppDeclaration struct {
 	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
 	// MaxResponseBytes caps what is returned to the model.
 	MaxResponseBytes int `json:"max_response_bytes,omitempty"`
+	// Start says how this runtime may start the program itself. Without it the app is only ever used
+	// while something else keeps it running.
+	Start *AppStart `json:"start,omitempty"`
 	// Enabled defaults to true. A declaration present but disabled is still discovered, so the app shows
 	// up in a list with a reason instead of vanishing.
 	Enabled *bool `json:"enabled,omitempty"`
@@ -70,9 +73,30 @@ type AppActionDeclaration struct {
 	Risk string `json:"risk,omitempty"`
 	// Mutating says the action changes something outside this process.
 	Mutating bool `json:"mutating,omitempty"`
+	// ReadOnly says a non-GET action only reads. A POST that carries a query in its body is common, so the
+	// method alone cannot tell a read from a write; without this word every non-GET action is treated as
+	// changing something, because a declaration can only err towards asking.
+	ReadOnly bool `json:"read_only,omitempty"`
 	// DryRunParam names the field a dry run is expressed with, and is not sent here: it is documented so a
 	// person reading the declaration knows which field the app uses for it.
 	DryRunParam string `json:"dry_run_param,omitempty"`
+}
+
+// AppStart is how the runtime may start a program.
+//
+// Starting a program runs code that sits on disk, which is the one thing in this file that is not just
+// description, so it is deliberately plain: an argument vector (never a shell line, so nothing in it is
+// interpreted), a folder that must stay inside the declaration's own, and some environment. A person
+// approves each start with the real command line in front of them.
+type AppStart struct {
+	// Command is the program and its arguments, e.g. ["python", "server.py"].
+	Command []string `json:"command"`
+	// Cwd is relative to the folder holding agentgo-app.json; empty means that folder. It may not leave it.
+	Cwd string `json:"cwd,omitempty"`
+	// Env is added to the program's environment.
+	Env map[string]string `json:"env,omitempty"`
+	// ReadySeconds bounds the wait for the health endpoint after starting. 0 means 20.
+	ReadySeconds int `json:"ready_seconds,omitempty"`
 }
 
 // Disabled reports whether the declaration turns the app off.
@@ -128,8 +152,47 @@ func (d AppDeclaration) Validate() error {
 		if a.Mutating && strings.EqualFold(strings.TrimSpace(a.Risk), "low") {
 			return fmt.Errorf("%q action %q is mutating but declares low risk; a mutating action must be at least medium", name, an)
 		}
+		if a.Mutating && a.ReadOnly {
+			return fmt.Errorf("%q action %q is both mutating and read_only", name, an)
+		}
+		switch strings.ToLower(strings.TrimSpace(a.Risk)) {
+		case "", "low", "medium", "high", "critical":
+		default:
+			return fmt.Errorf("%q action %q has risk %q; use low, medium, high or critical", name, an, a.Risk)
+		}
 	}
-	return nil
+	return d.validateStart(name)
+}
+
+// validateStart refuses a start block that could run something other than what it appears to run.
+func (d AppDeclaration) validateStart(name string) error {
+	if d.Start == nil {
+		return nil
+	}
+	cmd := d.Start.Command
+	if len(cmd) == 0 || strings.TrimSpace(cmd[0]) == "" {
+		return fmt.Errorf("%q start has no command; give the program and its arguments as a list, e.g. [\"python\", \"server.py\"]", name)
+	}
+	for _, part := range cmd {
+		if strings.ContainsRune(part, 0) {
+			return fmt.Errorf("%q start command contains a NUL byte", name)
+		}
+	}
+	// The command is an argument vector, so a single element holding a whole shell line ("python a.py &&
+	// rm x") can only be a mistake: it would be looked up as one program name and never run. Say so now.
+	if first := strings.TrimSpace(cmd[0]); len(cmd) == 1 && strings.ContainsAny(first, " \t") && !strings.ContainsAny(first, `\/`) {
+		return fmt.Errorf("%q start command %q looks like a shell line; give the program and each argument as separate list items", name, first)
+	}
+	if d.Start.Cwd != "" {
+		clean := filepath.Clean(filepath.FromSlash(d.Start.Cwd))
+		if filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+			return fmt.Errorf("%q start cwd %q must be a folder inside the declaration's own folder", name, d.Start.Cwd)
+		}
+	}
+	if d.Start.ReadySeconds < 0 || d.Start.ReadySeconds > 600 {
+		return fmt.Errorf("%q start ready_seconds %d is out of range 0..600", name, d.Start.ReadySeconds)
+	}
+	return validateStartEnv(name, d.Start.Env)
 }
 
 // ToInnerApp turns a declaration into the runtime's app record.
@@ -165,10 +228,14 @@ func (d AppDeclaration) ToInnerApp() InnerApp {
 		if a.Mutating {
 			meta["process.action."+name+".mutating"] = "true"
 		}
+		if a.ReadOnly {
+			meta["process.action."+name+".read_only"] = "true"
+		}
 		if a.DryRunParam != "" {
 			meta["process.action."+name+".dry_run_param"] = a.DryRunParam
 		}
 	}
+	d.startMetadata(meta)
 
 	return InnerApp{
 		Name:        strings.TrimSpace(d.Name),

@@ -1,6 +1,10 @@
 package agent
 
-import "testing"
+import (
+	"testing"
+
+	"agentgo/internal/tools"
+)
 
 func TestModeAppMatrixAllowsRunWorkflow(t *testing.T) {
 	sm := SessionMode{Profile: ModeAppMatrix, Canvas: CanvasBalanced}
@@ -58,5 +62,37 @@ func TestAssistantFocusedIsReadOnlyWorkspaceMode(t *testing.T) {
 		if allow[name] {
 			t.Fatalf("focused assistant should block action tool %s", name)
 		}
+	}
+}
+
+// An app the agent built is no use if it cannot call it, and one it cannot build is no use either. The
+// canvases that can build a process app must also be able to call one; the read-only plan canvas does
+// neither, except for checking an app that is already there.
+func TestTheCanvasesThatBuildAProcessAppCanCallIt(t *testing.T) {
+	family, err := tools.ProcessAppTools(nil) // the tools only touch the service when they are called
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pt := range family {
+		t.Cleanup(tools.Declare(pt.Spec))
+	}
+	for _, canvas := range []ExecutionCanvas{CanvasBalanced, CanvasDeep} {
+		allow := (SessionMode{Profile: ModeAssistant, Canvas: canvas}).StaticToolAllowlist()
+		for _, name := range []string{
+			tools.ScaffoldProcessAppTool, tools.StartProcessAppTool, tools.VerifyProcessAppTool, "invoke_app_capability",
+		} {
+			if !allow[name] {
+				t.Errorf("%s assistant cannot see %s", canvas, name)
+			}
+		}
+	}
+	plan := (SessionMode{Profile: ModeAssistant, Canvas: CanvasFocused}).StaticToolAllowlist()
+	for _, name := range []string{tools.ScaffoldProcessAppTool, tools.StartProcessAppTool, "invoke_app_capability"} {
+		if plan[name] {
+			t.Errorf("the plan canvas is read-only but shows %s", name)
+		}
+	}
+	if !plan[tools.VerifyProcessAppTool] {
+		t.Error("checking an app that is already there changes nothing and should stay visible in the plan canvas")
 	}
 }

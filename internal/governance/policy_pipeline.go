@@ -352,6 +352,7 @@ func BuildDefaultToolPolicyPipeline() *ToolPolicyPipeline {
 		HostPolicyStage{},
 		BashPatternStage{},
 		ElevatedStage{},
+		AppActionStage{},
 		RateLimitStage{},
 		StuckLoopStage{},
 	)

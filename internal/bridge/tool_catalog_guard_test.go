@@ -120,6 +120,10 @@ func riskEntryMayBeUnregistered(name string) bool {
 		"mcp_filesystem",                 // MCP filesystem server, when configured
 		"send_email", "workflow_trigger": // optional integrations
 		return true
+	case governance.StartProcessAppTool:
+		// Always asks, in every mode, so the table has it; the tool itself exists while the process-apps
+		// plugin is loaded, which a bare runtime has not done yet.
+		return true
 	}
 	return false
 }

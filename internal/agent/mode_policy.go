@@ -156,6 +156,10 @@ func (m SessionMode) StaticToolAllowlist() map[string]bool {
 			allow["list_inner_apps"] = true
 			allow["verify_inner_app"] = true
 			allow["build_inner_app_iteratively"] = true
+			// How the actions of a process app are called. An app the agent just built (scaffold_process_app
+			// is visible here) is of no use if it cannot call it, and the call is governed per action: a read
+			// goes through, a change asks.
+			allow["invoke_app_capability"] = true
 		}
 		if m.EnableSubagent() {
 			allow["invoke_subagent"] = true

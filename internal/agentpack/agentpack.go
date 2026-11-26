@@ -158,6 +158,9 @@ func (e *Engine) Export(ctx context.Context, req ExportRequest) (string, *Manife
 		if err != nil {
 			return fmt.Errorf("innerapp %q: %w", name, err)
 		}
+		if refusal := processAppNotPacked(app); refusal != "" {
+			return fmt.Errorf("innerapp %q: %s", name, refusal)
+		}
 		base := "apps/" + safeFile(app.Name)
 		meta := app
 		meta.BundlePath = app.Name // recipient re-roots the bundle under this name
@@ -398,6 +401,10 @@ func (e *Engine) Import(ctx context.Context, path string, confirm, overwrite boo
 			name := strings.TrimSpace(app.Name)
 			if name == "" || safeFile(name) == "" {
 				skip(it, "inner app has an invalid name")
+				continue
+			}
+			if strings.EqualFold(strings.TrimSpace(app.Kind), "process") {
+				skip(it, "process apps are not imported: they run a program from a folder on the machine that made the pack")
 				continue
 			}
 			if !overwrite {

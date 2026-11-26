@@ -70,8 +70,8 @@ func TestEveryProcessSpawnHidesItsConsoleWindow(t *testing.T) {
 						if x, ok := fn.X.(*ast.Ident); ok && x.Name == "exec" && (fn.Sel.Name == "Command" || fn.Sel.Name == "CommandContext") {
 							spawns = true
 						}
-						// shellcmd.StartTree sets HideWindow on the command it starts.
-						if fn.Sel.Name == "HideWindow" || fn.Sel.Name == "HideExecWindow" || fn.Sel.Name == "StartTree" {
+						// shellcmd.StartTree (and StartTreeWith, which it calls) sets HideWindow on the command it starts.
+						if fn.Sel.Name == "HideWindow" || fn.Sel.Name == "HideExecWindow" || fn.Sel.Name == "StartTree" || fn.Sel.Name == "StartTreeWith" {
 							hides = true
 						}
 					case *ast.Ident:

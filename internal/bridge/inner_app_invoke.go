@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"agentgo/internal/apps"
+	"agentgo/internal/config"
 )
 
 // AppsRoot returns the directory for on-disk app bundles.
@@ -121,6 +122,12 @@ func (r *Runtime) syncDeclaredApps(ctx context.Context) (int, map[string]string)
 	imported := 0
 	for _, decl := range found.Apps {
 		app := decl.ToInnerApp()
+		// The store keys on the name, so a declaration named like a workflow or a UI app would silently
+		// replace it at the next start. A file on disk does not get to do that.
+		if prev, err := r.appStore.GetByName(ctx, app.Name); err == nil && !strings.EqualFold(prev.Kind, "process") {
+			problems[decl.Source] = fmt.Sprintf("name %q belongs to a %s app, which a declaration does not replace; rename one of them", app.Name, prev.Kind)
+			continue
+		}
 		if err := r.appStore.Upsert(ctx, app); err != nil {
 			problems[decl.Source] = err.Error()
 			continue
@@ -142,7 +149,7 @@ func (r *Runtime) syncDeclaredApps(ctx context.Context) (int, map[string]string)
 // makes a declaration in a project folder usable without moving it.
 func (r *Runtime) declaredAppDirs() []string {
 	var dirs []string
-	if v := strings.TrimSpace(os.Getenv("AGENTGO_APP_DIRS")); v != "" {
+	if v := strings.TrimSpace(config.AppDirs.Get()); v != "" {
 		for _, part := range strings.Split(v, string(os.PathListSeparator)) {
 			if p := strings.TrimSpace(part); p != "" {
 				dirs = append(dirs, p)
@@ -153,7 +160,10 @@ func (r *Runtime) declaredAppDirs() []string {
 		dirs = append(dirs, filepath.Join(r.dataDir, "apps"))
 	}
 	if r.workspace != "" {
-		dirs = append(dirs, filepath.Join(r.workspace, "apps"), r.workspace)
+		// .agentgo/apps is where scaffold_process_app puts what the agent builds; it is scanned so that a
+		// project carries its apps with it, and so that one built in an earlier session is still there when
+		// the store was recreated.
+		dirs = append(dirs, filepath.Join(r.workspace, ".agentgo", "apps"), filepath.Join(r.workspace, "apps"), r.workspace)
 	}
 	return dirs
 }

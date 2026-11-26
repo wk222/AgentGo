@@ -1,0 +1,35 @@
+"""{{.DocLine}}
+
+An AgentGo process app (aap/1). Write the handlers below. The protocol - discover, dry_run, idempotency,
+validation errors, the audit log - lives in aap_kit.py; do not re-implement it here.
+
+  python server.py                     serve (on PORT if set, else {{.Port}})
+  python server.py --sync-declaration  rewrite agentgo-app.json from the handlers below
+
+After adding, removing or changing an action, run --sync-declaration, then start_process_app again.
+"""
+from aap_kit import App, Rejected, error, field  # noqa: F401  (Rejected and error are for your handlers)
+
+app = App(name={{.Name | py}}, description={{.Description | py}}, port={{.Port}})
+{{range .Actions}}
+
+@app.action({{.Name | py}}, description={{.Description | py}}{{if .Mutating}}, mutating=True, risk={{.Risk | py}}{{end}},
+            fields={ {{- range .Fields}}
+                {{.Name | py}}: field({{.Type | py}}, required={{if .Required}}True{{else}}False{{end}}, description={{.Description | py}}),{{end}}
+            },
+            example={{.Example}})
+def handle_{{.Name}}(req, ctx):
+{{- if .Mutating}}
+    # ctx.dry_run is True for a preview: work out what WOULD happen and return it, but change nothing.
+    # Do the real work only when it is False. ctx.id is the caller's idempotency id: the kit has already
+    # made sure the same id never reaches this line twice with the same request.
+    if ctx.dry_run:
+        return {"would": {{.Name | py}}, "request": req}
+{{- end}}
+    # TODO: implement {{.Name}}. Return a JSON-serialisable dict. To refuse the request with
+    # field-level errors, raise Rejected([error("field", "code", "message")]).
+    return {"note": {{.NotImplemented | py}}, "request": req}
+{{end}}
+
+if __name__ == "__main__":
+    app.run()

@@ -142,6 +142,8 @@ var (
 	ViewLines      = newInt("AGENTGO_VIEW_LINES", 200, GroupPlugins, "lines code_view shows when the model gives no limit (20-2000)")
 	OfficeDoc      = newBool("AGENTGO_OFFICEDOC", true, GroupPlugins, "Word/Excel generation plugin")
 	DocIndex       = newBool("AGENTGO_DOC_INDEX", true, GroupPlugins, "searchable document index: index_documents / search_documents over chosen PDF, DOCX, XLSX and text files, with page and row citations")
+	ProcessApps    = newBool("AGENTGO_PROCESS_APPS", true, GroupPlugins, "process apps: scaffold_process_app / start_process_app / verify_process_app let the agent build, run and check a local program that exposes an HTTP interface and describes itself in agentgo-app.json")
+	AppDirs        = newStr("AGENTGO_APP_DIRS", "", GroupPlugins, "extra folders scanned for agentgo-app.json, separated by the operating system's path list separator (the data folder and the workspace are always scanned)")
 	ReKit          = newBool("AGENTGO_REKIT", true, GroupPlugins, "reverse-engineering toolkit plugin (re_* tools)")
 	UserHooks      = newBool("AGENTGO_USER_HOOKS", true, GroupPlugins, "run the scripts listed in <data dir>/hooks.json around tool calls (0 switches them all off)")
 	ReHome         = newStr("AGENTGO_RE_HOME", "", GroupPlugins, "case/ledger/spill directory for rekit (default <workspace>/.agentgo-re)")
