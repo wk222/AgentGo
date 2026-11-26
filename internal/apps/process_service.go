@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"agentgo/internal/pathgrant"
 )
@@ -34,6 +35,8 @@ type ProcessAppService struct {
 	OnRegistered func(InnerApp)
 	// HTTPClient is used by verification; nil means a client with a short timeout.
 	HTTPClient *http.Client
+	// SyncTimeout bounds the regeneration of a declaration before a start; 0 means 20 seconds.
+	SyncTimeout time.Duration
 }
 
 // workspace is the current workspace folder, or "" when there is none.
@@ -108,7 +111,7 @@ func (s *ProcessAppService) Scaffold(ctx context.Context, in ProcessScaffoldInpu
 		"start_process_app {name: \""+app.Name+"\"} - runs the program and waits until it answers; it returns the program's log if it does not.",
 		"verify_process_app {name: \""+app.Name+"\"} - fix every failure it names, restart with start_process_app {restart: true}, and verify again until it is ok.",
 		"Then call it: invoke_app_capability {app_name, capability: \"discover\"} first, then an action with payload_json. A mutating action needs a new id for every request.",
-		"After adding, removing or renaming an action, run `python server.py --sync-declaration` in the app folder, then start_process_app with restart true.")
+		"After adding, removing or renaming an action, just start_process_app with restart true: it regenerates agentgo-app.json from the handlers itself (`python server.py --sync-declaration` does the same by hand), so there is nothing else to run.")
 	return ProcessScaffoldOutput{
 		OK: true, Name: app.Name, Dir: res.Dir, BaseURL: res.BaseURL, Files: res.Files, Registered: true, NextSteps: steps,
 	}, nil
@@ -202,19 +205,36 @@ func (s *ProcessAppService) Start(ctx context.Context, name string, restart bool
 	if !ok {
 		return ProcessStartOutput{}, fmt.Errorf("%q declares no start command, so this runtime cannot start it; add \"start\": {\"command\": [\"python\", \"server.py\"]} to its %s, or start the program yourself", app.Name, AppManifestFileName)
 	}
+	if restart {
+		s.Supervisor.Stop(app.Name)
+	}
+	// About to start a program: make the declaration say what its code says. A program that is already
+	// running keeps the declaration it was started with, so it is only done when a start is coming.
+	note := ""
+	if restart || !s.Supervisor.Status(app.Name).Running {
+		synced, err := s.syncDeclaration(ctx, app, start)
+		if err != nil {
+			return ProcessStartOutput{}, err
+		}
+		if synced != "" {
+			note = synced
+			if app, err = s.refreshed(ctx, name); err != nil {
+				return ProcessStartOutput{}, err
+			}
+			if start, ok = ProcessStartOf(app); !ok {
+				return ProcessStartOutput{}, fmt.Errorf("%q no longer declares a start command after its declaration was regenerated from server.py", app.Name)
+			}
+		}
+	}
 	cfg, base, err := processConfigOf(app)
 	if err != nil {
 		return ProcessStartOutput{}, err
-	}
-	if restart {
-		s.Supervisor.Stop(app.Name)
 	}
 	req := StartRequest{Name: app.Name, BaseURL: base, Health: cfg.Health, Start: start, LogPath: s.logPath(app, start)}
 	out, err := s.Supervisor.Start(ctx, req)
 	if err != nil {
 		return ProcessStartOutput{}, err
 	}
-	note := ""
 	if out.State == "occupied" {
 		// Somebody else's program holds the port. Adopting it would send every call to the wrong program,
 		// and waiting would not free the port: move this app to one that is free, once.
@@ -222,7 +242,8 @@ func (s *ProcessAppService) Start(ctx context.Context, name string, restart bool
 		if err != nil {
 			return ProcessStartOutput{}, err
 		}
-		base, note, req.BaseURL = moved, what, moved
+		base, req.BaseURL = moved, moved
+		note = strings.TrimSpace(note + " " + what)
 		if out, err = s.Supervisor.Start(ctx, req); err != nil {
 			return ProcessStartOutput{}, fmt.Errorf("%s then: %w", note, err)
 		}
@@ -235,7 +256,7 @@ func (s *ProcessAppService) Start(ctx context.Context, name string, restart bool
 			return ProcessStartOutput{}, fmt.Errorf("something is already answering at %s that this runtime did not start, so it cannot be replaced from here and the code you edited is not what is running. Stop that program (or change the port in %s) and start again", base, AppManifestFileName)
 		}
 		return ProcessStartOutput{
-			OK: true, Name: app.Name, State: "adopted", URL: base, Actions: app.Exports,
+			OK: true, Name: app.Name, State: "adopted", URL: base, Actions: app.Exports, Note: note,
 			Next: "something that this runtime did not start already answers at " + base + "; it is being used as is. If you changed the program's code, that is not what is running: stop it and start again.",
 		}, nil
 	}

@@ -72,7 +72,8 @@ Next: edit server.py, start_process_app, verify_process_app until ok is true, th
 
 	start, err := utils.InferTool(StartProcessAppTool,
 		`Start the program of a process app (the command in the start block of its agentgo-app.json) and wait until it answers. Always asks the user first: it runs code from disk. Returns the URL, the pid, the log file and, when the program does not come up, its last output - which is where the error is.
-restart=true stops the copy started here and starts again: use it after editing server.py. A program that already answers but was not started here is reported and never replaced.`,
+restart=true stops the copy started here and starts again: use it after editing server.py. A program that already answers but was not started here is reported and never replaced.
+Before it starts the program it regenerates agentgo-app.json from the handlers in server.py, so after adding, renaming or removing an action there is nothing else to run (the note in the result says what changed). A server.py that does not load is reported with Python's own error and nothing is started. When another app holds the port, this app is moved to a free one and the note says so.`,
 		func(ctx context.Context, in startProcessAppIn) (string, error) {
 			res, err := svc.Start(ctx, in.Name, in.Restart)
 			return processAppReply(res, err)

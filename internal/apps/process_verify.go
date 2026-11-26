@@ -247,7 +247,7 @@ func (v *verifier) diff(d *discovery) {
 		parts = append(parts, "served but not declared (the agent cannot reach them): "+strings.Join(notDeclared, ", "))
 	}
 	v.add("declared_vs_served", VerifyFail, "the declaration and the running app list the same actions", strings.Join(parts, "; "),
-		"run `python server.py --sync-declaration` so the declaration is rewritten from the handlers, then register the app again")
+		"restart the app with start_process_app (restart: true), which rewrites the declaration from the handlers (`python server.py --sync-declaration` does the same by hand), then verify again")
 }
 
 // consequences checks that what the app says about an action and what the declaration says agree on the
