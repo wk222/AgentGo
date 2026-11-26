@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"sort"
 
 	einotool "github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
@@ -40,6 +41,36 @@ func RegistryDynamicToolsForMode(reg *tools.Registry, sm SessionMode) []einotool
 		return nil
 	}
 	return reg.GetDynamicToolsForMode(sm.AllowsDynamicTool)
+}
+
+// FirstTurnToolNames lists the tools the model is offered on its first call of a run, before it has searched for
+// anything, sorted. It takes the same three steps the run takes: the tools the mode lists, without the ones
+// tool_search holds back (every tool the mode lets be searched for), then the mode filter. A tool the mode allows
+// but this list does not carry is one the model only finds by searching, and a model does not search for what it
+// does not know exists.
+func FirstTurnToolNames(reg *tools.Registry, sm SessionMode) []string {
+	if reg == nil {
+		return nil
+	}
+	ctx := context.Background()
+	held := map[string]bool{}
+	for _, t := range RegistryDynamicToolsForMode(reg, sm) {
+		if info, err := t.Info(ctx); err == nil && info != nil {
+			held[info.Name] = true
+		}
+	}
+	var infos []*schema.ToolInfo
+	for _, t := range RegistryToolsForMode(reg, sm) {
+		if info, err := t.Info(ctx); err == nil && info != nil && !held[info.Name] {
+			infos = append(infos, info)
+		}
+	}
+	var names []string
+	for _, info := range filterToolInfos(infos, sm) {
+		names = append(names, info.Name)
+	}
+	sort.Strings(names)
+	return names
 }
 
 func filterToolInfos(infos []*schema.ToolInfo, sm SessionMode) []*schema.ToolInfo {

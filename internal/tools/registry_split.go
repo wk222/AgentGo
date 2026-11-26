@@ -38,6 +38,10 @@ var staticToolNames = map[string]bool{
 	"run_swarm":                   true,
 	"run_workflow":                true,
 	"render_ui":                   true, // 指标卡/表单等 A2UI，必须直连不可只靠 tool_search
+	// The command tool of the coding loop: the failing test before an edit, the build and the test after it. Its
+	// partners task_output and task_stop are always listed; a model that has to search for it first runs the edit
+	// before it has seen the failure (measured: 12 of 12 coding runs ran their first command last).
+	"execute_bash": true,
 }
 
 func toolName(ctx context.Context, t einotool.BaseTool) string {
