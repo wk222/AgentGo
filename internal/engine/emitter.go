@@ -26,8 +26,9 @@ type emitter struct {
 }
 
 var (
-	_ Emitter      = (*emitter)(nil)
-	_ BlockEmitter = (*emitter)(nil)
+	_ Emitter       = (*emitter)(nil)
+	_ BlockEmitter  = (*emitter)(nil)
+	_ NoticeEmitter = (*emitter)(nil)
 )
 
 func newEmitter(sink EventSink, runID, sessionID, engine string) *emitter {
@@ -144,6 +145,19 @@ func (e *emitter) ApprovalRequest(approvalID, toolName, arguments, prompt string
 }
 
 func (e *emitter) Error(msg string) { e.emit(EventError, map[string]any{"message": msg}) }
+
+func (e *emitter) Notice(kind, text string, extra map[string]any) {
+	if text == "" {
+		return
+	}
+	p := map[string]any{"kind": kind, "text": text}
+	for k, v := range extra {
+		if k != "kind" && k != "text" {
+			p[k] = v
+		}
+	}
+	e.emit(EventNotice, p)
+}
 
 func (e *emitter) Block(t EventType, b ContentBlock) {
 	if err := b.Validate(); err != nil {

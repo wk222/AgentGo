@@ -32,6 +32,7 @@ const (
 	EventCard            EventType = "card"             // payload.block: card ContentBlock rendered by the host
 	EventInterrupted     EventType = "interrupted"      // NOT terminal: barge-in/cancel by the user; a single done still follows
 	EventInputTranscript EventType = "input_transcript" // payload.text: recognised user speech (partial=true while unfinished)
+	EventNotice          EventType = "notice"           // payload.kind + payload.text: something the user should see that is not an answer or a failure (a model call being retried)
 )
 
 // Event is the unified progress record.
@@ -146,6 +147,22 @@ type BlockEmitter interface {
 	Block(t EventType, b ContentBlock)
 	// InputTranscript reports recognised user speech for this run.
 	InputTranscript(text string, partial bool)
+}
+
+// NoticeEmitter is the second optional extension of Emitter (same rule: only add).
+type NoticeEmitter interface {
+	// Notice tells the user something that is neither answer nor failure. kind names it for programs
+	// ("model_retry"); text is what a person reads; extra carries the structured fields (attempt, wait_seconds, ...).
+	Notice(kind, text string, extra map[string]any)
+}
+
+// EmitNotice emits a notice event; it reports false when em cannot carry notices.
+func EmitNotice(em Emitter, kind, text string, extra map[string]any) bool {
+	ne, ok := em.(NoticeEmitter)
+	if ok {
+		ne.Notice(kind, text, extra)
+	}
+	return ok
 }
 
 // EmitBlock emits a block event; it reports false when em cannot carry blocks.

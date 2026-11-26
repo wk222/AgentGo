@@ -2,6 +2,8 @@ package bridge
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"agentgo/internal/agent"
 	"agentgo/internal/engine"
@@ -29,7 +31,28 @@ func (e *EinoEngine) Run(ctx context.Context, req engine.RunRequest, em engine.E
 func bindEngineObservers(ctx context.Context, em engine.Emitter) context.Context {
 	ctx = agent.WithToolObserver(ctx, toolEvents{em})
 	ctx = agent.WithReasoningObserver(ctx, reasoningEvents{em})
+	ctx = agent.WithRetryObserver(ctx, retryEvents{em})
 	return agent.WithTextEmitter(ctx, em.Token)
+}
+
+// retryEvents adapts the agent's per-run RetryObserver to notice events.
+type retryEvents struct{ em engine.Emitter }
+
+func (r retryEvents) ModelRetrying(attempt, of int, wait time.Duration, reason string) {
+	engine.EmitNotice(r.em, "model_retry", retryNoticeText(attempt, of, wait, reason), map[string]any{
+		"attempt": attempt, "max_attempts": of, "wait_seconds": int(wait.Round(time.Second) / time.Second), "reason": reason,
+	})
+}
+
+func retryNoticeText(attempt, of int, wait time.Duration, reason string) string {
+	what := "model service error"
+	if reason == "rate_limited" {
+		what = "model rate-limited"
+	}
+	if wait <= 0 {
+		return fmt.Sprintf("%s; retrying (%d of %d)", what, attempt, of)
+	}
+	return fmt.Sprintf("%s; retrying in %ds (%d of %d)", what, int(wait.Round(time.Second)/time.Second), attempt, of)
 }
 
 // reasoningEvents adapts the agent's per-run ReasoningObserver to engine events.

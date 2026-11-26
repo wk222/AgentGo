@@ -111,19 +111,25 @@ func willRetry(err error) bool {
 // shouldRetryModelCall decides whether one model attempt is retried: transient
 // transport errors, and replies that carry leaked tool-call syntax. A rate limit
 // is waited out for longer and retried more often than any other failure.
-func shouldRetryModelCall(_ context.Context, rc *adk.RetryContext) *adk.RetryDecision {
+func shouldRetryModelCall(ctx context.Context, rc *adk.RetryContext) *adk.RetryDecision {
 	switch {
 	case rc.Err != nil:
 		switch classifyAPIError(rc.Err) {
 		case retryRateLimited:
 			wait := rateLimitBackoff(rc.RetryAttempt)
 			log.Printf("[model] rate limited, retry %d in %s: %v", rc.RetryAttempt, wait.Round(time.Millisecond), rc.Err)
+			if obs := retryObserverFrom(ctx); obs != nil {
+				obs.ModelRetrying(rc.RetryAttempt, len(rateLimitWaits), wait, "rate_limited")
+			}
 			return &adk.RetryDecision{Retry: true, Backoff: wait, RejectReason: "rate_limited"}
 		case retryTransient:
 			if rc.RetryAttempt > transientRetries {
 				return &adk.RetryDecision{Retry: false, RejectReason: "transient_error"}
 			}
 			log.Printf("[model] transient failure, retry %d: %v", rc.RetryAttempt, rc.Err)
+			if obs := retryObserverFrom(ctx); obs != nil {
+				obs.ModelRetrying(rc.RetryAttempt, transientRetries, 0, "transient")
+			}
 			return &adk.RetryDecision{Retry: true, RejectReason: "transient_error"}
 		}
 		return &adk.RetryDecision{Retry: false, RejectReason: "transient_error"}

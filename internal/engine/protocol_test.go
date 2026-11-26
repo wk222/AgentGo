@@ -174,6 +174,35 @@ func TestBlockHelpersDegradeForLegacyEmitters(t *testing.T) {
 	}
 }
 
+func TestNoticeEventCarriesKindTextAndStructuredFields(t *testing.T) {
+	r := NewRouter()
+	r.Register(funcEngine{id: "e", run: func(_ context.Context, _ RunRequest, em Emitter) (RunResult, error) {
+		EmitNotice(em, "model_retry", "model rate-limited; retrying in 4s (2 of 8)", map[string]any{"attempt": 2, "kind": "overridden", "text": "overridden"})
+		EmitNotice(em, "model_retry", "", nil) // nothing to say: no event
+		return RunResult{}, nil
+	}})
+	s := &collectSink{}
+	r.Run(context.Background(), RunRequest{Input: "x"}, s)
+	if s.count(EventNotice) != 1 {
+		t.Fatalf("events = %v", s.types())
+	}
+	for _, e := range s.ev {
+		if e.Type != EventNotice {
+			continue
+		}
+		if e.Payload["kind"] != "model_retry" || e.Payload["text"] != "model rate-limited; retrying in 4s (2 of 8)" || e.Payload["attempt"] != 2 {
+			t.Errorf("payload = %+v", e.Payload)
+		}
+	}
+}
+
+func TestNoticeHelperDegradesForLegacyEmitters(t *testing.T) {
+	var em Emitter = legacyEmitter{}
+	if EmitNotice(em, "model_retry", "x", nil) {
+		t.Fatal("legacy emitter cannot carry notices; the helper must report false")
+	}
+}
+
 func TestInterruptSemantics(t *testing.T) {
 	r := NewRouter()
 	started := make(chan struct{})
