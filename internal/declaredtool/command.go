@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"agentgo/internal/processutil"
 )
 
 const (
@@ -56,6 +58,9 @@ func runCommand(ctx context.Context, d DeclaredTool, argumentsInJSON string) (st
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	// The desktop build has no console of its own; without this a command line program gets a window that
+	// flashes on screen and can take the focus from what the person is doing.
+	processutil.HideWindow(cmd)
 	maxOut := defaultCommandMaxOut
 	if cfg.MaxOutputBytes > 0 {
 		maxOut = cfg.MaxOutputBytes
