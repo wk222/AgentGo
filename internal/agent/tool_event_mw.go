@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"strconv"
+	"strings"
 	"sync/atomic"
 
 	"github.com/cloudwego/eino/adk"
@@ -69,13 +70,35 @@ func (m *ToolCallEventMiddleware) WrapInvokableToolCall(
 				obs.ToolFinished(callID, toolName, err.Error(), true)
 			}
 		} else {
-			EmitTrace(innerCtx, "end", "Tool", toolName, "")
+			failed := isInBandError(result)
+			if failed {
+				EmitTrace(innerCtx, "error", "Tool", toolName, firstLine(result))
+			} else {
+				EmitTrace(innerCtx, "end", "Tool", toolName, "")
+			}
 			if obs != nil {
-				obs.ToolFinished(callID, toolName, result, false)
+				obs.ToolFinished(callID, toolName, result, failed)
 			}
 		}
 		return result, err
 	}, nil
+}
+
+// inBandErrorPrefix starts the result of a code tool that failed: the adapter in internal/codetools returns the
+// failure as text so that the model can react to it (an error return would end the turn).
+const inBandErrorPrefix = "ERROR: "
+
+// isInBandError reports whether a tool result is such a failure. Only the start of the result counts: a file
+// that contains the words, or a program's output, does not make a result a failure.
+func isInBandError(result string) bool {
+	return strings.HasPrefix(result, inBandErrorPrefix)
+}
+
+func firstLine(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return s[:i]
+	}
+	return s
 }
 
 // isPauseSignal reports whether err is Eino's interrupt signal, which a tool
