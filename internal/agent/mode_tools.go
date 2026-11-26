@@ -43,12 +43,11 @@ func RegistryDynamicToolsForMode(reg *tools.Registry, sm SessionMode) []einotool
 	return reg.GetDynamicToolsForMode(sm.AllowsDynamicTool)
 }
 
-// FirstTurnToolNames lists the tools the model is offered on its first call of a run, before it has searched for
-// anything, sorted. It takes the same three steps the run takes: the tools the mode lists, without the ones
-// tool_search holds back (every tool the mode lets be searched for), then the mode filter. A tool the mode allows
-// but this list does not carry is one the model only finds by searching, and a model does not search for what it
-// does not know exists.
-func FirstTurnToolNames(reg *tools.Registry, sm SessionMode) []string {
+// FirstTurnToolInfos is what the model is sent as its tools on its first call of a run, before it has searched for
+// anything. It takes the same three steps the run takes: the tools the mode lists, without the ones tool_search
+// holds back (every tool the mode lets be searched for), then the mode filter. The tools that middleware adds to a
+// run (task_output, tool_search and the like) are not in the registry and so not in this list.
+func FirstTurnToolInfos(reg *tools.Registry, sm SessionMode) []*schema.ToolInfo {
 	if reg == nil {
 		return nil
 	}
@@ -65,8 +64,14 @@ func FirstTurnToolNames(reg *tools.Registry, sm SessionMode) []string {
 			infos = append(infos, info)
 		}
 	}
+	return filterToolInfos(infos, sm)
+}
+
+// FirstTurnToolNames lists the names of FirstTurnToolInfos, sorted. A tool the mode allows but this list does not
+// carry is one the model only finds by searching, and a model does not search for what it does not know exists.
+func FirstTurnToolNames(reg *tools.Registry, sm SessionMode) []string {
 	var names []string
-	for _, info := range filterToolInfos(infos, sm) {
+	for _, info := range FirstTurnToolInfos(reg, sm) {
 		names = append(names, info.Name)
 	}
 	sort.Strings(names)
