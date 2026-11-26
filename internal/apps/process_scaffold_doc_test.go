@@ -79,6 +79,33 @@ func TestTheHandlerCheatSheetNamesEverythingAHandlerCanUse(t *testing.T) {
 	}
 }
 
+// verify_process_app previews each changing action with its own example, on an app that holds no data. Every live
+// run that failed its first verification failed there (an example naming an id that does not exist, a target
+// outside the allow-list), and each spent three calls on the same repair. The sheet and the skill say it up front.
+func TestTheAgentIsToldHowToPreviewWhatMayNotExist(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "report-sender")
+	res, err := ScaffoldProcessApp(sampleScaffold(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(res.Dir, "server.py"))
+	sheet := string(raw)
+	for _, want := range []string{"example=", `"exists": False`, "may not exist"} {
+		if !strings.Contains(sheet, want) {
+			t.Errorf("server.py does not say %q", want)
+		}
+	}
+	skill, err := os.ReadFile(filepath.Join("..", "skills", "builtin", "process-app", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"`example`", "`exists: false`"} {
+		if !strings.Contains(string(skill), want) {
+			t.Errorf("the process-app skill does not say %s", want)
+		}
+	}
+}
+
 // The port is the runtime's to choose. A skill or a note that still told the agent to edit it would undo the
 // move-off-a-taken-port behaviour one hand-edit at a time.
 func TestNothingTellsTheAgentToEditThePort(t *testing.T) {
