@@ -8,7 +8,6 @@ import (
 	"github.com/cloudwego/eino-ext/components/model/openai"
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/components/model"
-	"github.com/cloudwego/eino/compose"
 	"github.com/cloudwego/eino/schema"
 
 	"agentgo/internal/config"
@@ -86,7 +85,7 @@ func (r *Runner) buildChatModelAgent(ctx context.Context, cfg LLMSettings) (*adk
 		}
 		toolList = append(toolList, historyTool)
 	}
-	toolsCfg := adk.ToolsConfig{ToolsNodeConfig: compose.ToolsNodeConfig{Tools: toolList}}
+	toolsCfg := adk.ToolsConfig{ToolsNodeConfig: r.toolsNodeConfig(toolList)}
 	failover, err := r.modelFailoverConfig(ctx, cfg)
 	if err != nil {
 		return nil, err

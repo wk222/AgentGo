@@ -7,7 +7,6 @@ import (
 
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/components/tool"
-	"github.com/cloudwego/eino/compose"
 )
 
 func (r *Runner) buildChatModelAgentWithTools(
@@ -24,9 +23,7 @@ func (r *Runner) buildChatModelAgentWithTools(
 	}
 	toolsCfg := adk.ToolsConfig{
 		EmitInternalEvents: emitInternal,
-		ToolsNodeConfig: compose.ToolsNodeConfig{
-			Tools: toolList,
-		},
+		ToolsNodeConfig:    r.toolsNodeConfig(toolList),
 	}
 	failover, err := r.modelFailoverConfig(ctx, cfg)
 	if err != nil {
