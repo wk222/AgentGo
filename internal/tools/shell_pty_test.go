@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -111,6 +112,136 @@ func TestStopEndsAPTYSession(t *testing.T) {
 		time.Sleep(25 * time.Millisecond)
 	}
 	t.Fatal("stopping the session should end it")
+}
+
+// A terminal renders its screen and sends it on a little after the program wrote, so a session reported as
+// ended the moment its program exits can hand the model a blank screen. Seen as a flaky
+// TestPTYSessionRunsAProgramAndCapturesOutput: the clear-screen frames had arrived, the line `echo` printed
+// had not. This is the check at the level the model sees it: whenever a session says it ended, what the
+// program printed is already in it.
+func TestAPTYSessionHasItsOutputByTheTimeItIsReportedEnded(t *testing.T) {
+	if !ptySupported() {
+		t.Skip("no terminal on this machine")
+	}
+	for i := 0; i < 6; i++ {
+		marker := fmt.Sprintf("PTY_ORDER_%d", i)
+		s, err := startPTYSession(context.Background(), t.TempDir(), "echo "+marker, 100, 30)
+		if err != nil {
+			t.Fatalf("start: %v", err)
+		}
+		t.Cleanup(func() { s.stop() })
+
+		deadline := time.Now().Add(15 * time.Second)
+		for {
+			s.mu.Lock()
+			ended, out := s.exited, string(s.buf)
+			s.mu.Unlock()
+			if ended {
+				if !strings.Contains(out, marker) {
+					t.Fatalf("round %d: the session was reported ended before its output arrived: %q", i, stripANSIString(out))
+				}
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("round %d: the session never ended", i)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+}
+
+// settleSession is a session whose terminal last spoke at lastAt.
+func settleSession(lastAt time.Time) *shellSession {
+	return &shellSession{id: "pty-settle", lastAt: lastAt}
+}
+
+// settleTime runs settleOutput and says how long it took. It fails the test if the call does not return,
+// so a settle that never gives up shows as a failure instead of a hung test run.
+func settleTime(t *testing.T, s *shellSession, exitedAt time.Time, quiet, limit time.Duration) time.Duration {
+	t.Helper()
+	took := make(chan time.Duration, 1)
+	start := time.Now()
+	go func() {
+		s.settleOutput(exitedAt, quiet, limit)
+		took <- time.Since(start)
+	}()
+	select {
+	case d := <-took:
+		return d
+	case <-time.After(limit + 10*time.Second):
+		t.Fatal("settleOutput did not return")
+		return 0
+	}
+}
+
+// The terminal keeps talking after the program is gone: the end is reported only once it has gone quiet.
+func TestSettleWaitsForTheTerminalToGoQuiet(t *testing.T) {
+	const quiet = 400 * time.Millisecond
+	const chunk = "frame\n"
+	s := settleSession(time.Now())
+	exitedAt := time.Now()
+
+	writer := make(chan struct{})
+	go func() {
+		defer close(writer)
+		for i := 0; i < 5; i++ {
+			time.Sleep(20 * time.Millisecond)
+			_, _ = s.Write([]byte(chunk))
+		}
+	}()
+	settleTime(t, s, exitedAt, quiet, 10*time.Second)
+	s.mu.Lock()
+	arrived := s.total
+	s.mu.Unlock()
+	<-writer
+
+	if want := int64(5 * len(chunk)); arrived != want {
+		t.Fatalf("settled with %d of %d bytes in, while the terminal was still talking", arrived, want)
+	}
+}
+
+// A terminal that has said nothing for a long time is not waited for.
+func TestSettleDoesNotWaitForATerminalThatIsAlreadyQuiet(t *testing.T) {
+	longAgo := time.Now().Add(-time.Minute)
+	s := settleSession(longAgo)
+	if took := settleTime(t, s, longAgo, 5*time.Second, 10*time.Second); took > time.Second {
+		t.Fatalf("waited %v for a terminal that had been quiet for a minute", took)
+	}
+}
+
+// The quiet period counts from the program's exit, not from its last output. A program that printed a
+// minute ago and exits now leaves the terminal with a last frame still to send, and it has not been quiet
+// since the program went away.
+func TestSettleCountsFromTheProgramsExit(t *testing.T) {
+	const quiet = 300 * time.Millisecond
+	s := settleSession(time.Now().Add(-time.Minute))
+	if took := settleTime(t, s, time.Now(), quiet, 10*time.Second); took < quiet*9/10 {
+		t.Fatalf("returned after %v, before the terminal had been quiet for %v since the program exited", took, quiet)
+	}
+}
+
+// Something that never stops printing cannot hold the session open for good.
+func TestSettleGivesUpOnATerminalThatNeverStops(t *testing.T) {
+	const quiet, limit = 300 * time.Millisecond, 600 * time.Millisecond
+	s := settleSession(time.Now())
+
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		tick := time.NewTicker(5 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-tick.C:
+				_, _ = s.Write([]byte("."))
+			}
+		}
+	}()
+	if took := settleTime(t, s, time.Now(), quiet, limit); took < limit*9/10 {
+		t.Fatalf("returned after %v, well before the limit %v, while the terminal was still printing", took, limit)
+	}
 }
 
 // Resizing a pipe session says so instead of pretending.

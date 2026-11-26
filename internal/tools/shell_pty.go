@@ -140,10 +140,53 @@ func startPTYSession(ctx context.Context, root, command string, cols, rows int) 
 	// then close the terminal so the reader can return.
 	go func() {
 		werr := cmd.Wait()
+		exitedAt := time.Now()
+		// The process id is the system's again from here on. stop() must not aim taskkill at it during the
+		// moments below, when the session still looks alive.
+		s.mu.Lock()
+		s.ptyProc = nil
+		s.mu.Unlock()
+		// The terminal may still be showing the program's last words. Report the end, and close the
+		// terminal, only once it has finished.
+		s.settleOutput(exitedAt, ptySettleQuiet, ptySettleMax)
 		s.finish(werr)
 		_ = p.Close()
 	}()
 	return s, nil
+}
+
+const (
+	// ptySettleQuiet is how long a terminal has to say nothing, counted from the program's exit at the
+	// earliest, before its output is taken to be complete.
+	ptySettleQuiet = 300 * time.Millisecond
+	// ptySettleMax bounds the wait, so something that keeps printing after the program is gone cannot hold
+	// the session open.
+	ptySettleMax = 2 * time.Second
+)
+
+// settleOutput waits for a terminal to finish showing what its program printed.
+//
+// A ConPTY renders the screen and sends it on in frames of its own, a little after the program wrote. The
+// program can therefore be gone while its last line is still on the way, and closing the terminal at that
+// moment throws the line away: the model is told the command completed and is shown a blank screen. (Seen
+// as a flaky test: the clear-screen frames had arrived, the line `echo` printed had not.) The pipe has no
+// end-of-output marker to wait for, so this waits until the terminal has been silent for quiet, and gives
+// up after max.
+func (s *shellSession) settleOutput(exitedAt time.Time, quiet, max time.Duration) {
+	deadline := exitedAt.Add(max)
+	for {
+		s.mu.Lock()
+		last := s.lastAt
+		s.mu.Unlock()
+		if last.Before(exitedAt) {
+			last = exitedAt
+		}
+		now := time.Now()
+		if now.Sub(last) >= quiet || !now.Before(deadline) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // resizePTY changes the terminal size, which a full-screen program needs in order
