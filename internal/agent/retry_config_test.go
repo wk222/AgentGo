@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/schema"
@@ -35,6 +36,77 @@ func TestIsRetryableAPIError(t *testing.T) {
 	}
 	if isRetryableAPIError(nil) {
 		t.Error("nil is not an error")
+	}
+}
+
+// What the gateway of the live runs answered. A server error with "please try again later" in the body ended a run
+// that had made 51 calls in 431 seconds, because only 502, 503 and 504 were retried; and a burst of rate-limit
+// answers ended six runs of eighteen, because the five retries together waited about four seconds.
+const (
+	gateway500 = "error, status code: 500, status: 500 Internal Server Error, message: 模型服务异常，请稍后重试"
+	gateway429 = "error, status code: 429, status: 429 Too Many Requests, message: 请求频率过高，请稍后再试"
+)
+
+func TestAServerErrorWithATryAgainLaterBodyIsRetried(t *testing.T) {
+	for _, m := range []string{gateway500, "status code: 500", "HTTP 500 Internal Server Error", "status code: 529, overloaded"} {
+		if classifyAPIError(errors.New(m)) != retryTransient {
+			t.Errorf("%q must be retried as a transient failure", m)
+		}
+	}
+	for _, m := range []string{
+		"error, status code: 400, message: 请求体里的 max_tokens 超过 500",
+		"error, status code: 401, message: API key 无效",
+		"error, status code: 413, message: context length 5000 exceeded",
+	} {
+		if isRetryableAPIError(errors.New(m)) {
+			t.Errorf("%q must not be retried", m)
+		}
+	}
+}
+
+func TestARateLimitIsWaitedOutNotJustRetried(t *testing.T) {
+	ctx := context.Background()
+	var last time.Duration
+	var total time.Duration
+	for attempt := 1; attempt <= len(rateLimitWaits); attempt++ {
+		d := shouldRetryModelCall(ctx, &adk.RetryContext{Err: errors.New(gateway429), RetryAttempt: attempt})
+		if d == nil || !d.Retry {
+			t.Fatalf("retry %d of a rate limit was not made", attempt)
+		}
+		if attempt == 1 && d.Backoff < 2*time.Second {
+			t.Errorf("first wait %s: a rate limit is not over in less than two seconds", d.Backoff)
+		}
+		if floor := rateLimitWaits[attempt-1]; d.Backoff < floor || d.Backoff > floor+floor/4 {
+			t.Errorf("wait %d is %s, want %s plus at most a quarter", attempt, d.Backoff, floor)
+		}
+		if rateLimitWaits[attempt-1] < last {
+			t.Errorf("the schedule shortens at %d", attempt)
+		}
+		last = rateLimitWaits[attempt-1]
+		total += d.Backoff
+	}
+	if total < time.Minute {
+		t.Errorf("the retries wait %s in all; a limit counted per minute needs more than a minute", total)
+	}
+	if got := DefaultModelRetryConfig().MaxRetries; got != len(rateLimitWaits) {
+		t.Errorf("MaxRetries %d, but the schedule has %d waits", got, len(rateLimitWaits))
+	}
+}
+
+func TestOtherFailuresAreNotRetriedAsOftenAsARateLimit(t *testing.T) {
+	ctx := context.Background()
+	for attempt := 1; attempt <= len(rateLimitWaits); attempt++ {
+		server := shouldRetryModelCall(ctx, &adk.RetryContext{Err: errors.New(gateway500), RetryAttempt: attempt})
+		if want := attempt <= transientRetries; (server != nil && server.Retry) != want {
+			t.Errorf("retry %d of a server error: retried=%v, want %v", attempt, server != nil && server.Retry, want)
+		}
+		if server != nil && server.Retry && server.Backoff != 0 {
+			t.Errorf("a server error uses the default backoff, got %s", server.Backoff)
+		}
+		limited := shouldRetryModelCall(ctx, &adk.RetryContext{Err: errors.New(gateway429), RetryAttempt: attempt})
+		if limited == nil || !limited.Retry {
+			t.Errorf("retry %d of a rate limit was not made", attempt)
+		}
 	}
 }
 

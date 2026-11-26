@@ -3,34 +3,90 @@ package agent
 import (
 	"context"
 	"errors"
+	"log"
+	"math/rand"
 	"strings"
+	"time"
 
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/schema"
 )
 
+// rateLimitErrorMarks are lowercase fragments of a "slow down" answer. These get a long wait: a limit counted per
+// minute does not lift in the fraction of a second the default backoff allows.
+var rateLimitErrorMarks = []string{
+	"429", "too many requests", "rate limit", "qpm limit",
+	"请求频率过高",
+}
+
 // transientErrorMarks are lowercase fragments of errors that a second attempt
-// usually fixes: rate limits, gateway failures, and connections or HTTP/2
+// usually fixes: gateway and server failures, and connections or HTTP/2
 // streams the peer dropped.
 var transientErrorMarks = []string{
-	"429", "too many requests", "rate limit", "qpm limit",
 	"timeout",
 	"502", "503", "504", "bad gateway", "service unavailable", "gateway time-out",
+	"status code: 500", "internal server error", "status code: 529", "overloaded",
+	"模型服务异常",
 	"connection reset", "connection closed", "broken pipe", "unexpected eof",
 	"goaway", "internal_error", "stream error",
 }
 
-func isRetryableAPIError(err error) bool {
+type retryClass int
+
+const (
+	notRetryable retryClass = iota
+	retryTransient
+	retryRateLimited
+)
+
+// rateLimitWaits is how long to wait before each retry of a rate-limited call (the n-th retry waits the n-th
+// entry): two minutes and a half in all, a little over the minute a per-minute limit takes to lift. It is a
+// variable so that a test can shorten it.
+var rateLimitWaits = []time.Duration{
+	2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second,
+	30 * time.Second, 30 * time.Second, 30 * time.Second, 30 * time.Second,
+}
+
+// transientRetries is how many times any other transient failure is retried. Each attempt at a timeout can cost a
+// whole timeout, so this stays at five however long a rate limit is waited out.
+const transientRetries = 5
+
+func classifyAPIError(err error) retryClass {
 	if err == nil {
-		return false
+		return notRetryable
 	}
 	msg := strings.ToLower(err.Error())
-	for _, mark := range transientErrorMarks {
+	for _, mark := range rateLimitErrorMarks {
 		if strings.Contains(msg, mark) {
-			return true
+			return retryRateLimited
 		}
 	}
-	return false
+	for _, mark := range transientErrorMarks {
+		if strings.Contains(msg, mark) {
+			return retryTransient
+		}
+	}
+	return notRetryable
+}
+
+func isRetryableAPIError(err error) bool {
+	return classifyAPIError(err) != notRetryable
+}
+
+// rateLimitBackoff is the wait before the attempt-th retry (1-based) of a rate-limited call, with up to a quarter
+// more at random so that runs limited together do not come back together.
+func rateLimitBackoff(attempt int) time.Duration {
+	if attempt < 1 {
+		attempt = 1
+	}
+	if attempt > len(rateLimitWaits) {
+		attempt = len(rateLimitWaits)
+	}
+	wait := rateLimitWaits[attempt-1]
+	if jitter := int64(wait / 4); jitter > 0 {
+		wait += time.Duration(rand.Int63n(jitter))
+	}
+	return wait
 }
 
 // leakedToolMarkup is the fullwidth-bar tag DeepSeek models use for their own
@@ -53,22 +109,35 @@ func willRetry(err error) bool {
 }
 
 // shouldRetryModelCall decides whether one model attempt is retried: transient
-// transport errors, and replies that carry leaked tool-call syntax.
+// transport errors, and replies that carry leaked tool-call syntax. A rate limit
+// is waited out for longer and retried more often than any other failure.
 func shouldRetryModelCall(_ context.Context, rc *adk.RetryContext) *adk.RetryDecision {
 	switch {
 	case rc.Err != nil:
-		return &adk.RetryDecision{Retry: isRetryableAPIError(rc.Err), RejectReason: "transient_error"}
+		switch classifyAPIError(rc.Err) {
+		case retryRateLimited:
+			wait := rateLimitBackoff(rc.RetryAttempt)
+			log.Printf("[model] rate limited, retry %d in %s: %v", rc.RetryAttempt, wait.Round(time.Millisecond), rc.Err)
+			return &adk.RetryDecision{Retry: true, Backoff: wait, RejectReason: "rate_limited"}
+		case retryTransient:
+			if rc.RetryAttempt > transientRetries {
+				return &adk.RetryDecision{Retry: false, RejectReason: "transient_error"}
+			}
+			log.Printf("[model] transient failure, retry %d: %v", rc.RetryAttempt, rc.Err)
+			return &adk.RetryDecision{Retry: true, RejectReason: "transient_error"}
+		}
+		return &adk.RetryDecision{Retry: false, RejectReason: "transient_error"}
 	case hasLeakedToolMarkup(rc.OutputMessage):
 		return &adk.RetryDecision{Retry: true, RejectReason: "leaked_tool_markup"}
 	}
 	return nil
 }
 
-// DefaultModelRetryConfig retries rate limits, gateway failures and dropped
+// DefaultModelRetryConfig retries rate limits, gateway and server failures and dropped
 // connections or streams, and replies with leaked tool-call syntax.
 func DefaultModelRetryConfig() *adk.ModelRetryConfig {
 	return &adk.ModelRetryConfig{
-		MaxRetries:  5,
+		MaxRetries:  len(rateLimitWaits),
 		ShouldRetry: shouldRetryModelCall,
 	}
 }
@@ -76,7 +145,7 @@ func DefaultModelRetryConfig() *adk.ModelRetryConfig {
 // DefaultTypedModelRetryConfig is the AgenticMessage variant of DefaultModelRetryConfig.
 func DefaultTypedModelRetryConfig[M adk.MessageType]() *adk.TypedModelRetryConfig[M] {
 	return &adk.TypedModelRetryConfig[M]{
-		MaxRetries:  5,
+		MaxRetries:  transientRetries,
 		IsRetryAble: func(_ context.Context, err error) bool { return isRetryableAPIError(err) },
 	}
 }
