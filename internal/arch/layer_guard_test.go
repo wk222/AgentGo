@@ -128,8 +128,9 @@ func TestCMDOnlyImportsBridge(t *testing.T) {
 			for _, imp := range f.Imports {
 				p := strings.Trim(imp.Path.Value, `"`)
 				// internal/config is the stdlib-only settings registry; entrypoints set launcher defaults through it.
-				if strings.HasPrefix(p, "agentgo/internal/") && p != "agentgo/internal/bridge" && p != "agentgo/internal/config" {
-					t.Errorf("%s: cmd/%s may only import bridge (and config), found %s", path, sub, p)
+				// internal/hostui is the stdlib-only launcher glue (open a browser, show a fatal error) the browser build needs.
+				if strings.HasPrefix(p, "agentgo/internal/") && p != "agentgo/internal/bridge" && p != "agentgo/internal/config" && p != "agentgo/internal/hostui" {
+					t.Errorf("%s: cmd/%s may only import bridge (and config, hostui), found %s", path, sub, p)
 				}
 			}
 			return nil

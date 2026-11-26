@@ -52,6 +52,8 @@ var PackageLayer = map[string]Layer{
 	"plugin":                          LayerFoundation, // plugin host: services, scopes, event middleware; stdlib only
 	"hostui":                          LayerFoundation, // browser launch + native folder dialog for the browser build; stdlib only
 	"pathgrant":                       LayerFoundation, // folders the user let a run reach outside its workspace; stdlib only
+	"hostgrant":                       LayerFoundation, // private-network hosts a person allowed the browser tools to open; stdlib only
+	"notifyprefs":                     LayerFoundation, // a person's quiet hours and which pushes they want, read before a scheduled run messages a phone; stdlib only
 	"linktest":                        LayerFoundation, // test-only: gives tests another spelling of a folder (a link, a Windows 8.3 short name); stdlib only
 	"webshell":                        LayerConsumer,   // serves the UI to a browser: HTTP/SSE stand-in for the Wails runtime; stdlib only
 	"docindex":                        LayerAssets,     // SQLite full-text index of parsed document chunks behind search_documents
@@ -69,6 +71,7 @@ var PackageLayer = map[string]Layer{
 	"experts":                         LayerAssets, // roles a conversation can run as: Markdown rules + recommended skills + starter prompts; stdlib, yaml, config and textenc only
 	"workflow":                        LayerAssets,
 	"apps":                            LayerAssets,
+	"declaredtool":                    LayerAssets, // tools described in a file (an HTTP call or an argv), governed like built-in ones; imports governance only, the bridge plugin loads them
 	"agentpack":                       LayerAssets,
 	"kanban":                          LayerAssets,
 	"taskhub":                         LayerAssets,
