@@ -22,6 +22,7 @@
 5. **验证：** `verify_process_app`，逐条处理失败项，改完用 `start_process_app` 的 `restart` 重启再验，直到 `ok` 为真。不要把"没验证过"说成"做好了"。
 6. **使用：** 用 `invoke_app_capability`，`app_name` 填应用名。第一次先把 `capability` 设为 `discover`，读它返回的动作、字段和示例，再调具体动作，请求体放进 `payload_json`。
 7. **改动作：** 改 `server.py` 后，直接 `start_process_app` 并设 `restart: true`。启动前运行时会自己按处理函数重新生成 `agentgo-app.json`（返回的 `note` 会说声明变了什么），不用去找 shell 跑 `--sync-declaration`。`server.py` 有语法错误时，启动前就会把 Python 的报错原样给你，什么都不会启动。声明由处理函数生成，不要手写两遍。
+8. **收尾：** `verify_process_app` 的 `ok` 为真、用户要的调用也都做完了，就直接把结果告诉用户（写什么见"边界"最后一条）。不要再读一遍文件、再验证一遍，也不要顺手做用户没要的事（快照、备份、清理）。一轮的步数有限，留一步给最后的说明。
 
 ## 调用约定（aap/1）
 
