@@ -23,7 +23,7 @@
   "defaults": { "mode": "standard", "permission": "balanced", "scene": "office" },
   "features": { "artifacts": true, "progress": true, "browser": true, "overview": true, "settings": true, "schedule": true, "experts": true, "channels": true, "connectors": true },
   "skills": {
-    "hide": ["office", "agentgo-doctor", "mcp-connect", "skill-writer", "self-extend", "architect-agentgo", "go-agentgo", "test-agentgo"],
+    "hide": ["office", "agentgo-doctor", "mcp-connect", "skill-writer", "self-extend", "process-app", "architect-agentgo", "go-agentgo", "test-agentgo"],
     "labels": [
       { "id": "office-docx", "name": "Word 文档", "summary": "把内容写成真正的 Word 文档：工作报告、周报月报、会议纪要、方案、通知" },
       { "id": "office-xlsx", "name": "Excel 表格", "summary": "新建、读取、修改 Excel：台账、预算、统计表，带公式和图表的报表" },

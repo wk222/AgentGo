@@ -123,6 +123,7 @@ func runtimeVocabulary(t *testing.T) map[string]bool {
 		"tool_search",               // added to the agent by the tool-search middleware
 		"computer_use", "ocr_image", // only registered when their switch is on
 		"next_offset", "weak_match", "read_more", // fields of parse_file and search_documents results
+		"base_url", // the address in agentgo-app.json, which scaffold_process_app and register_process_app return
 		// Only registered when a browser is installed, so absent on a machine without one.
 		browsercontrol.ToolOpen, browsercontrol.ToolSnapshot, browsercontrol.ToolClick, browsercontrol.ToolFill,
 		browsercontrol.ToolPress, browsercontrol.ToolScroll, browsercontrol.ToolBack, browsercontrol.ToolScreenshot,

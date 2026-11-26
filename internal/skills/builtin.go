@@ -28,6 +28,7 @@ var builtinGates = []struct {
 }{
 	{"office", config.OfficeDoc.On},
 	{"document-qa", config.DocIndex.On},
+	{"process-app", config.ProcessApps.On},
 }
 
 func builtinEnabled(name string) bool {

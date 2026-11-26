@@ -17,6 +17,8 @@ import (
 var envAllowed = map[string]bool{
 	"AGENTGO_ARGS_FILE": true, // handed to generated python tool wrappers
 	"AGENTGO_IN_HOOK":   true, // set for every hook script; an agentgo that sees it runs no hooks, so a hook cannot start itself again
+	"AGENTGO_APP_NAME":  true, // set for a process app's own program: which app it is
+	"AGENTGO_APP_DIR":   true, // set for a process app's own program: the folder it was started from
 }
 
 var envName = regexp.MustCompile(`^AGENTGO_[A-Z0-9_]+$`)

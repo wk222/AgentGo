@@ -39,7 +39,14 @@ var neverRememberToolWide = map[string]bool{
 	"computer_use": true,
 }
 
-func init() { neverRememberToolWide[ElevatedTool] = true }
+func init() {
+	neverRememberToolWide[ElevatedTool] = true
+	// What these do depends entirely on their arguments: a call that sends a message to one group and a
+	// call that sends it to another are the same tool. One approval for the tool would approve every send.
+	neverRememberToolWide[StartProcessAppTool] = true
+	neverRememberToolWide[invokeInnerAppTool] = true
+	neverRememberToolWide[invokeAppCapabilityTool] = true
+}
 
 type rememberedStore struct {
 	mu    sync.Mutex

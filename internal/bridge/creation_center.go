@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"agentgo/internal/agentpack"
+	"agentgo/internal/tools"
 	"context"
 	"encoding/json"
 )
@@ -28,7 +29,9 @@ func (s *AppService) GetCreationCenter(ctx context.Context) map[string]any {
 	data["versions"] = versions
 	data["success"] = true
 	available := []string{}
-	for _, name := range []string{"create_tool", "scaffold_inner_app", "update_inner_app_file", "verify_inner_app", "save_workflow_definition", "define_workflow_node", "evolve_skill", "manage_extension_versions"} {
+	// The process app tools are listed when they exist: a plugin contributes them, and one that is off has none.
+	for _, name := range []string{"create_tool", "scaffold_inner_app", "update_inner_app_file", "verify_inner_app", "save_workflow_definition", "define_workflow_node", "evolve_skill", "manage_extension_versions",
+		tools.ScaffoldProcessAppTool, tools.StartProcessAppTool, tools.VerifyProcessAppTool} {
 		if _, ok := s.rt.toolReg.Get(name); ok {
 			available = append(available, name)
 		}

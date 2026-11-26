@@ -57,6 +57,87 @@ type ProcessAction struct {
 	DefaultWait int
 	// Description is what the model reads to choose this action.
 	Description string
+	// Risk, Mutating, ReadOnly and DryRunParam are what the app declared about the consequences of the
+	// call. They are not enforced by this file - the call itself is forwarded either way - but the
+	// approval layer reads them through Policy, so that a person is asked before an action that cannot be
+	// undone and not before one that only reads.
+	Risk        string
+	Mutating    bool
+	ReadOnly    bool
+	DryRunParam string
+}
+
+// processActionAttrSuffixes are the attributes an action can carry after its own key, in
+// process.action.<name><suffix>. They are listed rather than guessed from a dot because an action name
+// may contain one. Every attribute written by AppDeclaration.ToInnerApp must be here: one that is missing
+// is read back as an action called "<name>.<attr>" and fails the whole app at load.
+var processActionAttrSuffixes = []string{".description", ".risk", ".mutating", ".read_only", ".dry_run_param"}
+
+// EffectiveMutating reports whether the action should be treated as changing something outside the app.
+//
+// An explicit statement wins, in either direction. Without one, anything but a GET is assumed to change
+// something: a declaration can only err towards asking, and the cost of one needless question is small
+// beside the cost of a message sent to the wrong group.
+func (a ProcessAction) EffectiveMutating() bool {
+	if a.Mutating {
+		return true
+	}
+	if a.ReadOnly {
+		return false
+	}
+	return !strings.EqualFold(a.Method, http.MethodGet)
+}
+
+// EffectiveRisk is the declared risk, raised to medium for an action that changes something: a
+// declaration that calls a mutating action "low" is wrong, and the approval layer must not inherit the
+// mistake. An undeclared or unrecognised risk is low for a read and medium for a change.
+func (a ProcessAction) EffectiveRisk() string {
+	risk := strings.ToLower(strings.TrimSpace(a.Risk))
+	switch risk {
+	case "low", "medium", "high", "critical":
+	default:
+		risk = ""
+	}
+	if a.EffectiveMutating() && (risk == "" || risk == "low") {
+		return "medium"
+	}
+	if risk == "" {
+		return "low"
+	}
+	return risk
+}
+
+// ProcessActionPolicy is what the approval layer needs to decide about one call.
+type ProcessActionPolicy struct {
+	App         string
+	Action      string
+	Method      string
+	Mutating    bool
+	Risk        string
+	Description string
+	DryRunParam string
+}
+
+// ProcessActionPolicyOf reads the consequences of one declared action. ok is false when the app is not a
+// process app or does not declare the action; the built-in info and discover actions are not declared
+// and report false, which is right: they only read.
+func ProcessActionPolicyOf(app InnerApp, action string) (ProcessActionPolicy, bool) {
+	if !strings.EqualFold(strings.TrimSpace(app.Kind), "process") {
+		return ProcessActionPolicy{}, false
+	}
+	cfg, _, err := processConfigOf(app)
+	if err != nil {
+		return ProcessActionPolicy{}, false
+	}
+	a, ok := cfg.Actions[strings.TrimSpace(action)]
+	if !ok {
+		return ProcessActionPolicy{}, false
+	}
+	return ProcessActionPolicy{
+		App: app.Name, Action: strings.TrimSpace(action), Method: a.Method,
+		Mutating: a.EffectiveMutating(), Risk: a.EffectiveRisk(),
+		Description: a.Description, DryRunParam: a.DryRunParam,
+	}, true
 }
 
 // ProcessBaseURL is the app's origin, e.g. "http://127.0.0.1:17890".
@@ -87,9 +168,8 @@ func processConfigOf(app InnerApp) (ProcessConfig, string, error) {
 	// in process.action.<name>.<attr>. The attribute suffixes are listed here rather than guessed from a
 	// dot, because an action name may contain one and the two cases must not be confused.
 	const actionPrefix = "process.action."
-	actionAttrSuffixes := []string{".description", ".risk", ".mutating", ".dry_run_param"}
 	isAttr := func(rest string) bool {
-		for _, suffix := range actionAttrSuffixes {
+		for _, suffix := range processActionAttrSuffixes {
 			if strings.HasSuffix(rest, suffix) {
 				return true
 			}
@@ -113,6 +193,10 @@ func processConfigOf(app InnerApp) (ProcessConfig, string, error) {
 			return ProcessConfig{}, "", fmt.Errorf("app %q action %q: %w", app.Name, name, err)
 		}
 		action.Description = strings.TrimSpace(meta[actionPrefix+name+".description"])
+		action.Risk = strings.TrimSpace(meta[actionPrefix+name+".risk"])
+		action.Mutating = metaTrue(meta[actionPrefix+name+".mutating"])
+		action.ReadOnly = metaTrue(meta[actionPrefix+name+".read_only"])
+		action.DryRunParam = strings.TrimSpace(meta[actionPrefix+name+".dry_run_param"])
 		cfg.Actions[name] = action
 	}
 	return cfg, base, nil
@@ -160,6 +244,14 @@ func parseProcessAction(raw string) (ProcessAction, error) {
 	}
 	action.Path = path
 	return action, nil
+}
+
+func metaTrue(s string) bool {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "1", "true", "yes":
+		return true
+	}
+	return false
 }
 
 func atoiOr(s string, def int) int {
@@ -218,7 +310,10 @@ func invokeProcess(ctx context.Context, app InnerApp, req InvokeRequest) InvokeR
 		return doProcessCall(ctx, app.Name, cfg, base, ProcessAction{Method: http.MethodGet, Path: cfg.Discover, Description: "discovery"}, "")
 	}
 
-	if false {
+	// The exports list narrows what an agent may call. Invoke checks the capability field, but the action
+	// resolved above can come from the other field, so the check has to be made on the name that will
+	// actually be called: a guard on only one of the two can be walked around with the other.
+	if len(app.Exports) > 0 && !exportAllowed(app.Exports, action) {
 		return InvokeResult{Error: fmt.Sprintf("action %q not in exports %v", action, app.Exports), Kind: "process"}
 	}
 
@@ -237,12 +332,27 @@ func invokeProcess(ctx context.Context, app InnerApp, req InvokeRequest) InvokeR
 	if payload == "" {
 		payload = strings.TrimSpace(req.Input)
 	}
-	if payload != "" && !json.Valid([]byte(payload)) && strings.TrimSpace(req.Input) == req.PayloadJSON {
-		// Raw text input is allowed and wrapped, but malformed JSON that was clearly meant as JSON is not:
-		// forwarding it would surface as a parse error from the app, which is harder to act on.
-		payload = payloadToUserText(payload)
+	// A body that is not JSON cannot be what a JSON endpoint expects. Forwarding it would turn one clear
+	// mistake in the caller into a parse error from the app, which the model then has to decode; saying so
+	// here tells it how to fix the call. A GET sends no body, so whatever was put in the input field for it
+	// is ignored rather than refused.
+	if payload != "" && !strings.EqualFold(decl.Method, http.MethodGet) && !json.Valid([]byte(payload)) {
+		return InvokeResult{
+			Error: fmt.Sprintf("action %q of app %q takes a JSON body, but the payload is not valid JSON; "+
+				"pass the app's own JSON as payload_json (invoke_app_capability) - call discover first to see its shape",
+				action, app.Name),
+			Kind: "process",
+		}
 	}
 	return doProcessCall(ctx, app.Name, cfg, base, decl, payload)
+}
+
+// processBuiltinAction reports whether name is answered by this runtime for any process app rather than
+// declared by the app: info describes the app without a call, and discover asks the app about itself.
+// Neither is a capability the app chose to export, so neither is held to its exports list; requiring an
+// app to list "discover" among its own actions would be asking it to declare that it can describe itself.
+func processBuiltinAction(name string) bool {
+	return name == "info" || name == "discover"
 }
 
 func processActionNames(cfg ProcessConfig) []string {

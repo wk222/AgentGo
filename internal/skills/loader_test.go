@@ -16,7 +16,7 @@ var officeSkills = []string{
 }
 
 // otherBuiltins are the built-in skills that do not belong to the office group.
-var otherBuiltins = []string{"agentgo-doctor", "architect-agentgo", "batch-work", "browser-capture", "document-qa", "go-agentgo", "mcp-connect", "resume-tailor", "self-extend", "skill-writer", "test-agentgo", "webpage-builder", "writing-email", "writing-plain"}
+var otherBuiltins = []string{"agentgo-doctor", "architect-agentgo", "batch-work", "browser-capture", "document-qa", "go-agentgo", "mcp-connect", "process-app", "resume-tailor", "self-extend", "skill-writer", "test-agentgo", "webpage-builder", "writing-email", "writing-plain"}
 
 func allBuiltins() []string {
 	return append(append([]string{}, officeSkills...), otherBuiltins...)
@@ -136,6 +136,25 @@ func TestDocumentQAFollowsTheDocumentIndexSwitch(t *testing.T) {
 		if _, ok := got["skill:"+name]; !ok {
 			t.Errorf("skill %q has nothing to do with the document index", name)
 		}
+	}
+}
+
+// A skill that explains tools which are switched off would only mislead, so the process app skill is
+// there exactly while its tools are, and nothing else follows that switch.
+func TestProcessAppFollowsTheProcessAppsSwitch(t *testing.T) {
+	t.Setenv("AGENTGO_PROCESS_APPS", "0")
+	got := byID(NewLoader(t.TempDir()).Reload())
+	if _, ok := got["skill:process-app"]; ok {
+		t.Error("process-app describes tools that are switched off")
+	}
+	for _, name := range append(append([]string{}, officeSkills...), "self-extend", "agentgo-doctor") {
+		if _, ok := got["skill:"+name]; !ok {
+			t.Errorf("skill %q has nothing to do with the process app switch", name)
+		}
+	}
+	t.Setenv("AGENTGO_PROCESS_APPS", "1")
+	if _, ok := byID(NewLoader(t.TempDir()).Reload())["skill:process-app"]; !ok {
+		t.Error("process-app is missing while the tools it describes exist")
 	}
 }
 

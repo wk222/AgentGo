@@ -18,6 +18,7 @@
 | --- | --- | --- |
 | `AGENTGO_OFFICEDOC` | 开 | Word、Excel、PPT 工具，以及 `office` 开头的内置技能 |
 | `AGENTGO_DOC_INDEX` | 开 | 文档索引工具（`index_documents`、`search_documents` 等）和 `document-qa` 技能 |
+| `AGENTGO_PROCESS_APPS` | 开 | 进程应用工具（`scaffold_process_app`、`start_process_app`、`verify_process_app` 等）和 `process-app` 技能 |
 | `AGENTGO_BROWSER_CONTROL` | 开 | 驱动 Chrome 或 Edge 的浏览器工具；找不到浏览器就不会出现；每个动作都要批准 |
 | `AGENTGO_EXTERNAL_AGENT` | 开 | `external_agent`：把任务交给本机的 Claude Code、Codex、Gemini CLI 等 |
 | `AGENTGO_COMPUTER_USE` | 关 | `computer_use`：让模型看屏幕、控制鼠标键盘（仅 Windows，Ctrl+Alt+Esc 随时停止） |
