@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"testing"
+	"time"
 
 	"agentgo/internal/engine"
 )
@@ -22,6 +23,41 @@ func (r *recEmitter) ApprovalRequest(id, tool, _, _ string) { r.approvals = appe
 func (r *recEmitter) Error(string)                          {}
 
 var _ engine.Emitter = (*recEmitter)(nil)
+
+// noticeEmitter is a recEmitter that can also carry notices.
+type noticeEmitter struct {
+	recEmitter
+	notices []map[string]any
+}
+
+func (n *noticeEmitter) Notice(kind, text string, extra map[string]any) {
+	p := map[string]any{"kind": kind, "text": text}
+	for k, v := range extra {
+		p[k] = v
+	}
+	n.notices = append(n.notices, p)
+}
+
+func TestRetryObserverBecomesNoticeEvents(t *testing.T) {
+	em := &noticeEmitter{}
+	r := retryEvents{em}
+	r.ModelRetrying(2, 8, 4300*time.Millisecond, "rate_limited")
+	r.ModelRetrying(1, 5, 0, "transient")
+	if len(em.notices) != 2 {
+		t.Fatalf("notices = %v", em.notices)
+	}
+	a, b := em.notices[0], em.notices[1]
+	if a["kind"] != "model_retry" || a["text"] != "model rate-limited; retrying in 4s (2 of 8)" ||
+		a["attempt"] != 2 || a["max_attempts"] != 8 || a["wait_seconds"] != 4 || a["reason"] != "rate_limited" {
+		t.Errorf("rate-limit notice = %+v", a)
+	}
+	if b["text"] != "model service error; retrying (1 of 5)" || b["wait_seconds"] != 0 {
+		t.Errorf("transient notice = %+v", b)
+	}
+	// an emitter that cannot carry notices: no panic
+	r2 := retryEvents{&recEmitter{}}
+	r2.ModelRetrying(1, 8, time.Second, "rate_limited")
+}
 
 func TestNewAppServiceRegistersEinoAsDefault(t *testing.T) {
 	s := NewAppService(nil)

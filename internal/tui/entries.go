@@ -116,6 +116,10 @@ func (t *timeline) apply(e engine.Event) {
 		if d := str("unified_diff"); strings.TrimSpace(d) != "" {
 			t.add(entry{kind: kDiff, path: str("path"), diff: d})
 		}
+	case engine.EventNotice:
+		if s := str("text"); s != "" {
+			t.notice(s)
+		}
 	case engine.EventError:
 		t.add(entry{kind: kErr, text: str("message")})
 	}

@@ -61,6 +61,24 @@ func TestResumedRunEventsAppearInJSONMode(t *testing.T) {
 	}
 }
 
+// A model call being retried must be visible, and must stay out of stdout (the answer, piped).
+func TestRetryNoticeGoesToStderrInTextModeAndIsAnEventInJSON(t *testing.T) {
+	ev := engine.Event{Type: engine.EventNotice, Payload: map[string]any{
+		"kind": "model_retry", "text": "model rate-limited; retrying in 4s (2 of 8)", "wait_seconds": 4,
+	}}
+	var out, errOut strings.Builder
+	(&Renderer{Out: &out, Err: &errOut}).Emit(ev)
+	if out.String() != "" || !strings.Contains(errOut.String(), "model rate-limited; retrying in 4s (2 of 8)") {
+		t.Fatalf("text mode: stdout=%q stderr=%q", out.String(), errOut.String())
+	}
+	out.Reset()
+	errOut.Reset()
+	(&Renderer{Out: &out, Err: &errOut, JSON: true}).Emit(ev)
+	if !strings.Contains(out.String(), `"type":"notice"`) || !strings.Contains(out.String(), `"wait_seconds":4`) || errOut.String() != "" {
+		t.Fatalf("json mode: stdout=%q stderr=%q", out.String(), errOut.String())
+	}
+}
+
 func TestApprovalsListQuestionsAndApproveAllSkipsThem(t *testing.T) {
 	h := newHarness()
 	h.be.pending = []Message{

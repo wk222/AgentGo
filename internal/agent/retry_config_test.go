@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -107,6 +108,30 @@ func TestOtherFailuresAreNotRetriedAsOftenAsARateLimit(t *testing.T) {
 		if limited == nil || !limited.Retry {
 			t.Errorf("retry %d of a rate limit was not made", attempt)
 		}
+	}
+}
+
+type recRetry struct{ lines []string }
+
+func (o *recRetry) ModelRetrying(attempt, of int, wait time.Duration, reason string) {
+	o.lines = append(o.lines, fmt.Sprintf("%s %d/%d wait>0=%v", reason, attempt, of, wait > 0))
+}
+
+// A rate limit can be waited out for two and a half minutes; the frontend has to be told, or it looks stuck.
+func TestARetryIsAnnouncedToTheRunsObserver(t *testing.T) {
+	obs := &recRetry{}
+	ctx := WithRetryObserver(context.Background(), obs)
+	shouldRetryModelCall(ctx, &adk.RetryContext{Err: errors.New(gateway429), RetryAttempt: 2})
+	shouldRetryModelCall(ctx, &adk.RetryContext{Err: errors.New(gateway500), RetryAttempt: 1})
+	shouldRetryModelCall(ctx, &adk.RetryContext{Err: errors.New(gateway500), RetryAttempt: transientRetries + 1}) // gives up: nothing to announce
+	shouldRetryModelCall(ctx, &adk.RetryContext{Err: errors.New("status code: 401, bad key"), RetryAttempt: 1})   // not retried
+	want := []string{"rate_limited 2/8 wait>0=true", "transient 1/5 wait>0=false"}
+	if fmt.Sprint(obs.lines) != fmt.Sprint(want) {
+		t.Fatalf("announced %q, want %q", obs.lines, want)
+	}
+	// no observer bound: the decision is the same and nothing panics
+	if d := shouldRetryModelCall(context.Background(), &adk.RetryContext{Err: errors.New(gateway429), RetryAttempt: 1}); d == nil || !d.Retry {
+		t.Fatal("a rate limit must be retried with or without an observer")
 	}
 }
 
