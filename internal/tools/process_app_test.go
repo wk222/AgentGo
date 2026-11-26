@@ -118,6 +118,8 @@ func TestScaffoldSchemaTeachesTheModelWhatToSend(t *testing.T) {
 		"cannot be taken back", // the risk description survives the schema tag intact, parentheses and all
 		"a message sent to a real group",
 		"free one in 17900-17999",
+		"never list id or dry_run here", // a model that lists them is refused, and that is one more round trip
+		"like task_id",
 	} {
 		if !strings.Contains(schema, want) {
 			t.Errorf("schema lacks %q:\n%s", want, schema)

@@ -95,6 +95,7 @@ const (
 func ScaffoldProcessApp(req ProcessScaffoldRequest) (ProcessScaffoldResult, error) {
 	req.Name = strings.TrimSpace(req.Name)
 	req.Description = strings.TrimSpace(req.Description)
+	req = withFieldDefaults(req)
 	if problems := validateScaffold(req); len(problems) > 0 {
 		return ProcessScaffoldResult{}, fmt.Errorf("the request has %d problem(s): %s", len(problems), strings.Join(problems, "; "))
 	}
@@ -164,6 +165,27 @@ func ScaffoldProcessApp(req ProcessScaffoldRequest) (ProcessScaffoldResult, erro
 	}, nil
 }
 
+// withFieldDefaults fills in what the tool's description promises: a field that names no type is a string. A
+// model that leaves the type out is doing what the schema invites, and refusing it costs a round trip (and an
+// approval) for nothing. The caller's request is not changed: the slices are copied.
+func withFieldDefaults(req ProcessScaffoldRequest) ProcessScaffoldRequest {
+	actions := make([]ScaffoldAction, len(req.Actions))
+	for i, a := range req.Actions {
+		fields := make([]ScaffoldField, len(a.Fields))
+		for j, f := range a.Fields {
+			f.Type = strings.ToLower(strings.TrimSpace(f.Type))
+			if f.Type == "" {
+				f.Type = "string"
+			}
+			fields[j] = f
+		}
+		a.Fields = fields
+		actions[i] = a
+	}
+	req.Actions = actions
+	return req
+}
+
 func validateScaffold(req ProcessScaffoldRequest) []string {
 	var problems []string
 	if !scaffoldNamePattern.MatchString(req.Name) {
@@ -210,7 +232,7 @@ func validateScaffold(req ProcessScaffoldRequest) []string {
 			case !scaffoldActionPattern.MatchString(f.Name):
 				problems = append(problems, label+fmt.Sprintf(" field %q must be lower_snake_case", f.Name))
 			case f.Name == "id" || f.Name == "dry_run":
-				problems = append(problems, label+fmt.Sprintf(" field %q is reserved by the protocol", f.Name))
+				problems = append(problems, label+fmt.Sprintf(" field %q is reserved by the protocol: id is the idempotency id and dry_run the preview switch, and every changing action gets both automatically, so do not declare them; to name a record use another name such as task_id", f.Name))
 			case fields[f.Name]:
 				problems = append(problems, label+fmt.Sprintf(" field %q is declared twice", f.Name))
 			case !scaffoldTypes[f.Type]:

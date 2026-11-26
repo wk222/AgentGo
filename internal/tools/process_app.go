@@ -135,7 +135,7 @@ type scaffoldProcessAppAction struct {
 	Description string                    `json:"description" jsonschema:"description=what it does and when to use it"`
 	Mutating    bool                      `json:"mutating,omitempty" jsonschema:"description=true when it changes something outside the app (sends or writes or deletes or pays)"`
 	Risk        string                    `json:"risk,omitempty" jsonschema:"description=low or medium or high or critical; high means it cannot be taken back (a message sent to a real group)"`
-	Fields      []scaffoldProcessAppField `json:"fields,omitempty" jsonschema:"description=what a request carries"`
+	Fields      []scaffoldProcessAppField `json:"fields,omitempty" jsonschema:"description=what a request carries; never list id or dry_run here (the protocol adds them itself) and name the id of a record like task_id"`
 }
 
 type scaffoldProcessAppField struct {
