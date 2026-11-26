@@ -158,6 +158,9 @@ func (m SessionMode) Normalized() SessionMode {
 }
 
 func (m SessionMode) MaxIterations() int {
+	if n := config.MaxIterations.Get(); n > 0 {
+		return n
+	}
 	_, c := m.normalized()
 	return CanvasPolicyFor(c).MaxIterations
 }

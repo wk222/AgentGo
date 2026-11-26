@@ -16,13 +16,13 @@ func TestCanvasPolicyPresets(t *testing.T) {
 	}
 
 	balanced := CanvasPolicyFor(CanvasBalanced)
-	if balanced.MaxIterations != 20 {
-		t.Errorf("expected MaxIterations = 20 for balanced, got %d", balanced.MaxIterations)
+	if balanced.MaxIterations != 40 {
+		t.Errorf("expected MaxIterations = 40 for balanced, got %d", balanced.MaxIterations)
 	}
 
 	deep := CanvasPolicyFor(CanvasDeep)
-	if deep.MaxIterations != 30 {
-		t.Errorf("expected MaxIterations = 30 for deep, got %d", deep.MaxIterations)
+	if deep.MaxIterations != 60 {
+		t.Errorf("expected MaxIterations = 60 for deep, got %d", deep.MaxIterations)
 	}
 	if deep.AgentDepth != 4 {
 		t.Errorf("expected AgentDepth = 4, got %d", deep.AgentDepth)
@@ -45,8 +45,8 @@ func TestContextCanvasPolicy(t *testing.T) {
 
 	// Default fallback
 	pDefault := CanvasPolicyFromContext(ctx)
-	if pDefault.MaxIterations != 20 {
-		t.Errorf("expected default MaxIterations = 20, got %d", pDefault.MaxIterations)
+	if pDefault.MaxIterations != 40 {
+		t.Errorf("expected default MaxIterations = 40, got %d", pDefault.MaxIterations)
 	}
 
 	// Manual injection
@@ -61,7 +61,35 @@ func TestContextCanvasPolicy(t *testing.T) {
 	// Mode-based fallback
 	modeCtx := WithSessionMode(ctx, SessionMode{Profile: ModeAdmin, Canvas: CanvasDeep})
 	pMode := CanvasPolicyFromContext(modeCtx)
-	if pMode.MaxIterations != 30 || pMode.AgentDepth != 4 {
+	if pMode.MaxIterations != 60 || pMode.AgentDepth != 4 {
 		t.Errorf("expected deep policy from session mode, got iterations=%d, depth=%d", pMode.MaxIterations, pMode.AgentDepth)
+	}
+}
+
+// How much history a canvas keeps whole is its own setting. The model-call budget went from 20 to 40 for the
+// balanced canvas; the 30 turns it keeps did not change with it.
+func TestHistoryKeptDoesNotFollowTheIterationBudget(t *testing.T) {
+	for canvas, want := range map[ExecutionCanvas]int{CanvasFocused: 20, CanvasBalanced: 30, CanvasDeep: 40} {
+		ctx := WithCanvasPolicy(context.Background(), CanvasPolicyFor(canvas))
+		if got := maxActiveTurnsFor(ctx); got != want {
+			t.Errorf("%s keeps %d turns, want %d", canvas, got, want)
+		}
+		// the same canvas under any model-call budget keeps the same history
+		p := CanvasPolicyFor(canvas)
+		p.MaxIterations = 7
+		if got := maxActiveTurnsFor(WithCanvasPolicy(context.Background(), p)); got != want {
+			t.Errorf("%s with a budget of 7 keeps %d turns, want %d", canvas, got, want)
+		}
+		p.MaxIterations = 100
+		if got := maxActiveTurnsFor(WithCanvasPolicy(context.Background(), p)); got != want {
+			t.Errorf("%s with a budget of 100 keeps %d turns, want %d", canvas, got, want)
+		}
+	}
+	// A policy written by hand, without the setting, follows its budget as it always did.
+	for iterations, want := range map[int]int{6: 20, 20: 30, 25: 30, 26: 40, 60: 40} {
+		ctx := WithCanvasPolicy(context.Background(), CanvasPolicy{MaxIterations: iterations})
+		if got := maxActiveTurnsFor(ctx); got != want {
+			t.Errorf("a hand-made policy with %d iterations keeps %d turns, want %d", iterations, got, want)
+		}
 	}
 }
