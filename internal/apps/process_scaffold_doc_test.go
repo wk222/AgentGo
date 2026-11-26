@@ -82,7 +82,7 @@ func TestTheHandlerCheatSheetNamesEverythingAHandlerCanUse(t *testing.T) {
 // verify_process_app previews each changing action with its own example, on an app that holds no data. Every live
 // run that failed its first verification failed there (an example naming an id that does not exist, a target
 // outside the allow-list), and each spent three calls on the same repair. The sheet and the skill say it up front.
-func TestTheAgentIsToldHowToPreviewWhatMayNotExist(t *testing.T) {
+func TestTheAgentIsToldWhatVerificationDoesWithItsExamples(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "report-sender")
 	res, err := ScaffoldProcessApp(sampleScaffold(dir))
 	if err != nil {
@@ -90,7 +90,7 @@ func TestTheAgentIsToldHowToPreviewWhatMayNotExist(t *testing.T) {
 	}
 	raw, _ := os.ReadFile(filepath.Join(res.Dir, "server.py"))
 	sheet := string(raw)
-	for _, want := range []string{"example=", `"exists": False`, "may not exist"} {
+	for _, want := range []string{"example=", "holds no data yet", "read-only one as a plain call", "may not exist yet", "not_found"} {
 		if !strings.Contains(sheet, want) {
 			t.Errorf("server.py does not say %q", want)
 		}
@@ -99,7 +99,7 @@ func TestTheAgentIsToldHowToPreviewWhatMayNotExist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"`example`", "`exists: false`"} {
+	for _, want := range []string{"`example`", "只读动作当普通调用", "`not_found`"} {
 		if !strings.Contains(string(skill), want) {
 			t.Errorf("the process-app skill does not say %s", want)
 		}

@@ -352,10 +352,44 @@ func (v *verifier) probes(ctx context.Context, d *discovery) {
 	}
 }
 
+// notThereYet recognises a refusal that only says what the request points at does not exist: every error
+// carries a code that is not_found or ends in _not_found (file_not_found, task_not_found). A verification
+// runs on an app that holds no data yet, so an example that names an id or a file gets exactly this answer,
+// and it says nothing against the app. Any other refusal of the app's own example does. It returns the first
+// error as "code: message".
+func notThereYet(r reply) (string, bool) {
+	if r.status != http.StatusBadRequest && r.status != http.StatusNotFound {
+		return "", false
+	}
+	if ok, _ := r.obj["ok"].(bool); ok {
+		return "", false
+	}
+	list, _ := r.obj["errors"].([]any)
+	if len(list) == 0 {
+		return "", false
+	}
+	first := ""
+	for _, item := range list {
+		m, _ := item.(map[string]any)
+		code, _ := m["code"].(string)
+		if code != "not_found" && !strings.HasSuffix(code, "_not_found") {
+			return "", false
+		}
+		if first == "" {
+			first = code
+			if msg, _ := m["message"].(string); msg != "" {
+				first += ": " + msg
+			}
+		}
+	}
+	return first, true
+}
+
 // previews runs each mutating action as a dry run with its own example. The example comes from the app,
 // so the check is that the app's own idea of a valid request is accepted and previewed, not acted on.
+// An example that names something that does not exist yet (see notThereYet) is not exercised, not failed.
 func (v *verifier) previews(ctx context.Context, d *discovery) {
-	var failed, noExample, noParam []string
+	var failed, absent, noExample, noParam []string
 	ran := 0
 	for _, a := range d.actions {
 		decl, ok := v.cfg.Actions[a.name]
@@ -387,6 +421,10 @@ func (v *verifier) previews(ctx context.Context, d *discovery) {
 		ok1, _ := r.obj["ok"].(bool)
 		dry, _ := r.obj["dry_run"].(bool)
 		replayed, _ := r.obj["replayed"].(bool)
+		if why, gone := notThereYet(r); gone {
+			absent = append(absent, fmt.Sprintf("%s (%s)", a.name, why))
+			continue
+		}
 		switch {
 		case r.status != http.StatusOK || !ok1:
 			failed = append(failed, fmt.Sprintf("%s (%s)", a.name, describeReply(r)))
@@ -396,11 +434,20 @@ func (v *verifier) previews(ctx context.Context, d *discovery) {
 			failed = append(failed, a.name+" (a preview was stored for replay)")
 		}
 	}
-	if len(failed) > 0 {
-		v.add("dry_run", VerifyFail, "a mutating action can be previewed with its own example", strings.Join(failed, "; "),
+	const previewWhat = "a mutating action can be previewed with its own example"
+	switch {
+	case len(failed) > 0:
+		v.add("dry_run", VerifyFail, previewWhat, strings.Join(failed, "; "),
 			"make the handler honour ctx.dry_run: work out and return what would happen, change nothing; and make the example a valid request")
-	} else if ran > 0 {
-		v.add("dry_run", VerifyPass, "a mutating action can be previewed with its own example", fmt.Sprintf("%d actions", ran), "")
+	case ran > 0 && len(absent) == ran:
+		v.add("dry_run", VerifySkip, previewWhat,
+			"no preview was exercised, every example points at something that does not exist yet: "+strings.Join(absent, "; "), "")
+	case ran > 0:
+		note := fmt.Sprintf("%d actions", ran)
+		if len(absent) > 0 {
+			note += "; not exercised, the example points at something that does not exist yet: " + strings.Join(absent, "; ")
+		}
+		v.add("dry_run", VerifyPass, previewWhat, note, "")
 	}
 	if len(noParam) > 0 {
 		v.add("dry_run_declared", VerifyWarn, "a mutating action declares how to preview it", strings.Join(noParam, ", "),
@@ -415,7 +462,7 @@ func (v *verifier) previews(ctx context.Context, d *discovery) {
 // reads calls each read-only action with its example (or an empty body). A read is the one kind of call
 // that can be made without asking anyone, so it is the one a verification may make for real.
 func (v *verifier) reads(ctx context.Context, d *discovery) {
-	var failed []string
+	var failed, absent []string
 	ran := 0
 	for _, a := range d.actions {
 		decl, ok := v.cfg.Actions[a.name]
@@ -433,15 +480,28 @@ func (v *verifier) reads(ctx context.Context, d *discovery) {
 			r = v.post(ctx, decl.Path, body)
 		}
 		ran++
+		if why, gone := notThereYet(r); gone {
+			absent = append(absent, fmt.Sprintf("%s (%s)", a.name, why))
+			continue
+		}
 		if r.status != http.StatusOK {
 			failed = append(failed, fmt.Sprintf("%s (%s)", a.name, describeReply(r)))
 		}
 	}
-	if len(failed) > 0 {
-		v.add("reads", VerifyFail, "a read-only action answers its example", strings.Join(failed, "; "),
+	const readsWhat = "a read-only action answers its example"
+	switch {
+	case len(failed) > 0:
+		v.add("reads", VerifyFail, readsWhat, strings.Join(failed, "; "),
 			"fix the handler, or give the action an example whose fields it accepts")
-	} else if ran > 0 {
-		v.add("reads", VerifyPass, "a read-only action answers its example", fmt.Sprintf("%d actions", ran), "")
+	case ran > 0 && len(absent) == ran:
+		v.add("reads", VerifySkip, readsWhat,
+			"nothing was read, every example points at something that does not exist yet: "+strings.Join(absent, "; "), "")
+	case ran > 0:
+		note := fmt.Sprintf("%d actions", ran)
+		if len(absent) > 0 {
+			note += "; not exercised, the example points at something that does not exist yet: " + strings.Join(absent, "; ")
+		}
+		v.add("reads", VerifyPass, readsWhat, note, "")
 	}
 }
 
