@@ -32,6 +32,8 @@ func (r *Runner) runAdminPlanExecute(ctx context.Context, cfg LLMSettings, sessi
 	toolList := RegistryToolsForMode(r.toolReg, sm)
 	// This pinned executor only exposes ToolsConfig; reuse the same execution chain.
 	toolMW := r.toolExecutionHandlers(ctx).compose()
+	toolsNode := r.toolsNodeConfig(toolList)
+	toolsNode.ToolCallMiddlewares = []compose.ToolMiddleware{toolMW}
 
 	planner, err := planexecute.NewPlanner(ctx, &planexecute.PlannerConfig{
 		ToolCallingChatModel: chatModel,
@@ -41,13 +43,8 @@ func (r *Runner) runAdminPlanExecute(ctx context.Context, cfg LLMSettings, sessi
 	}
 
 	executor, err := planexecute.NewExecutor(ctx, &planexecute.ExecutorConfig{
-		Model: chatModel,
-		ToolsConfig: adk.ToolsConfig{
-			ToolsNodeConfig: compose.ToolsNodeConfig{
-				Tools:               toolList,
-				ToolCallMiddlewares: []compose.ToolMiddleware{toolMW},
-			},
-		},
+		Model:         chatModel,
+		ToolsConfig:   adk.ToolsConfig{ToolsNodeConfig: toolsNode},
 		MaxIterations: 16,
 	})
 	if err != nil {
