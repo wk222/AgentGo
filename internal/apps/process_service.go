@@ -99,7 +99,7 @@ func (s *ProcessAppService) Scaffold(ctx context.Context, in ProcessScaffoldInpu
 		}
 	}
 	steps := []string{
-		fmt.Sprintf("Implement %s in %s. The protocol is already done in aap_kit.py; only the handlers are yours.", strings.Join(handlers, ", "), filepath.Join(res.Dir, "server.py")),
+		fmt.Sprintf("Implement %s in %s. The protocol is already done in aap_kit.py, which you do not need to read: the top of server.py lists everything a handler can use (req, ctx.dry_run, ctx.id, ctx.data_dir, ctx.log, Rejected). Do not edit the port; the runtime sets it.", strings.Join(handlers, ", "), filepath.Join(res.Dir, "server.py")),
 	}
 	if len(mutating) > 0 {
 		steps = append(steps, "Keep the ctx.dry_run branch in the handlers of "+strings.Join(mutating, ", ")+": a preview must return what would happen and change nothing.")
