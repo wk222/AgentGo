@@ -102,6 +102,12 @@ func (m *SpillMiddleware) BeforeModelRewriteState(ctx context.Context, state *ad
 		// writing the file anyway would leave a fresh copy on disk on every
 		// model call (the message would still look un-offloaded next time).
 		if !spillWouldShrink(msg.Content) {
+			// A command's result is one line of JSON whatever it prints; its text fields are
+			// offloaded one by one (spill_command_output.go).
+			if out, ok := m.offloadCommandFields(ctx, sessionID, msg.ToolCallID, toolName, msg.Content); ok {
+				runMeterFrom(ctx).addSpill(len(msg.Content), len(out))
+				msg.Content = out
+			}
 			continue
 		}
 
@@ -110,6 +116,7 @@ func (m *SpillMiddleware) BeforeModelRewriteState(ctx context.Context, state *ad
 
 		record, err := m.store.Save(ctx, sessionID, toolCallID, toolName, []byte(raw))
 		if err != nil {
+			warnSpillFailure(toolName, err)
 			continue
 		}
 
@@ -142,7 +149,9 @@ const minSpillSaving = 512
 // back as ONE physical line of JSON, and a line-based preview of that either
 // does nothing or cuts the file the model asked for in the middle. (Measured:
 // cutting such reads to a byte preview tripled tool calls, because the model
-// then pages through fetch_spill_content, whose offsets are lines.)
+// then pages through fetch_spill_content, whose offsets are lines.) A command's
+// JSON result is the exception: its stdout is log text, not a file the model
+// asked for, and it is previewed field by field (spill_command_output.go).
 func spillWouldShrink(raw string) bool {
 	if strings.Count(raw, "\n")+1 <= previewHeadLines+previewTailLines {
 		return false

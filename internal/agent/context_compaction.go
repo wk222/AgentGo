@@ -11,7 +11,6 @@ import (
 	"github.com/cloudwego/eino/schema"
 	"log"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -27,11 +26,24 @@ func contextSummaryConfig[M adk.MessageType](base model.BaseModel[M], policy Can
 	cfg := &summarization.TypedConfig[M]{Model: base, Trigger: &summarization.TriggerCondition{ContextTokens: threshold}, UserInstruction: contextSummaryInstruction, ModelOptions: []model.Option{model.WithMaxTokens(2048)}}
 	if _, ok := any(new(M)).(**schema.Message); ok {
 		cfg.TokenCounter = func(ctx context.Context, in *summarization.TypedTokenCounterInput[M]) (int, error) {
-			total := 0
+			// The threshold is written against the conversation, as the context budget is (the spine gate leaves the
+			// tool schemas out of ContextBudgetReport.ConversationTokens). The tools go with every call whatever
+			// the conversation is; counted here they were nearly half of the default canvas's 24 000 (about
+			// 11 000 by this estimate), so the summary came when the conversation was about half as long as the
+			// canvas meant.
+			conversation := 0
 			for _, m := range in.Messages {
-				total += messageContextTokens(any(m).(*schema.Message))
+				conversation += messageContextTokens(any(m).(*schema.Message))
 			}
-			return total + toolSchemaTokens(in.Tools), nil
+			// The one place the tools do count: when the model's window is known the whole request has to fit it.
+			if b := modelBudgetFrom(ctx); b.Input > 0 && (conversation+toolSchemaTokens(in.Tools))*4 > b.Input*3 {
+				log.Printf("[context] request counted %d tokens with %d of tools against a window input of %d: summarizing", conversation+toolSchemaTokens(in.Tools), toolSchemaTokens(in.Tools), b.Input)
+				return max(conversation, threshold+1), nil
+			}
+			if conversation > threshold {
+				log.Printf("[context] conversation counted %d tokens in %d messages, above %d: summarizing", conversation, len(in.Messages), threshold)
+			}
+			return conversation, nil
 		}
 		cfg.Finalize = func(ctx context.Context, orig []M, summary M) ([]M, error) {
 			msgs := make([]*schema.Message, 0, len(orig))
@@ -72,6 +84,17 @@ func contextSummaryConfig[M adk.MessageType](base model.BaseModel[M], policy Can
 	return cfg
 }
 
+// SummaryCount is what the summary middleware counts for a conversation sent with these tools under the policy, and
+// the count above which it summarizes.
+func SummaryCount(policy CanvasPolicy, msgs []*schema.Message, tools []*schema.ToolInfo) (count, trigger int) {
+	cfg := contextSummaryConfig[*schema.Message](nil, policy)
+	n, err := cfg.TokenCounter(context.Background(), &summarization.TypedTokenCounterInput[*schema.Message]{Messages: msgs, Tools: tools})
+	if err != nil {
+		return 0, cfg.Trigger.ContextTokens
+	}
+	return n, cfg.Trigger.ContextTokens
+}
+
 func messageContextTokens(m *schema.Message) int {
 	if m == nil {
 		return 0
@@ -91,15 +114,24 @@ func messageContextTokens(m *schema.Message) int {
 	}
 	return total
 }
+
+// toolSchemaTokens estimates what the tools weigh in a request: the name, the description and the parameters'
+// JSON schema, as the provider is sent them. A ToolInfo marshals its parameters as {} (the field has no exported
+// members), so marshaling the ToolInfo itself left out most of a tool's weight: 11 000 tokens counted for a tool
+// list that the provider counted at 20 000.
 func toolSchemaTokens(tools []*schema.ToolInfo) int {
 	total := 0
 	for _, tool := range tools {
 		if tool == nil {
 			continue
 		}
-		copy := *tool
-		copy.Extra = nil
-		if b, err := json.Marshal(copy); err == nil {
+		wire := map[string]any{"name": tool.Name, "description": tool.Desc}
+		if tool.ParamsOneOf != nil {
+			if js, err := tool.ParamsOneOf.ToJSONSchema(); err == nil && js != nil {
+				wire["parameters"] = js
+			}
+		}
+		if b, err := json.Marshal(wire); err == nil {
 			total += EstimateCalibratedTokens("", string(b)) + 8
 		}
 	}
@@ -143,12 +175,24 @@ func finalizeContextSummary(original []*schema.Message, summary *schema.Message)
 }
 
 // A failed summary must not fail a usable conversation or retry on every tool
-// round. The spine's deterministic checkpoints remain the fallback.
+// round. The spine's deterministic checkpoints remain the fallback. When the
+// next try is allowed is kept per session, see summary_retry.go.
 type resilientSummary[M adk.MessageType] struct {
 	adk.TypedChatModelAgentMiddleware[M]
-	mu      sync.Mutex
-	next    time.Time
 	timeout time.Duration
+	own     summaryRetryStore // the pauses of a context that has no session
+}
+
+// retryStore says where the pauses between summary attempts are kept, and under which key: the session's, in the
+// store of the process, so that they outlive this middleware (which is built again at every resume). A context
+// without a session has only this middleware to keep them in.
+func (m *resilientSummary[M]) retryStore(ctx context.Context) (*summaryRetryStore, string) {
+	// Not SessionIDFromContext: it answers "desktop" for a context that names no session, and every such context
+	// would then share one record.
+	if id, _ := ctx.Value(sessionKey{}).(string); id != "" {
+		return summaryRetries, id
+	}
+	return &m.own, ""
 }
 
 func (m *resilientSummary[M]) BeforeModelRewriteState(ctx context.Context, state *adk.TypedChatModelAgentState[M], mc *adk.TypedModelContext[M]) (context.Context, *adk.TypedChatModelAgentState[M], error) {
@@ -170,12 +214,10 @@ func (m *resilientSummary[M]) BeforeModelRewriteState(ctx context.Context, state
 			return ctx, state, nil
 		}
 	}
-	m.mu.Lock()
-	if time.Now().Before(m.next) {
-		m.mu.Unlock()
+	retries, key := m.retryStore(ctx)
+	if !retries.mayRun(key) {
 		return ctx, state, nil
 	}
-	m.mu.Unlock()
 	runCtx, cancel := context.WithTimeout(ctx, m.timeout)
 	defer cancel()
 	candidate := *state
@@ -185,16 +227,12 @@ func (m *resilientSummary[M]) BeforeModelRewriteState(ctx context.Context, state
 		return ctx, state, parentErr
 	}
 	if err != nil {
-		log.Printf("[context] semantic summary unavailable; retaining deterministic checkpoint: %v", err)
-		m.mu.Lock()
-		m.next = time.Now().Add(30 * time.Second)
-		m.mu.Unlock()
+		wait := retries.failed(key)
+		log.Printf("[context] semantic summary unavailable (not tried again for %s); retaining deterministic checkpoint: %v", wait, err)
 		return ctx, state, nil
 	}
 	if out != nil && len(out.Messages) < len(state.Messages) {
-		m.mu.Lock()
-		m.next = time.Now().Add(10 * time.Second)
-		m.mu.Unlock()
+		retries.worked(key)
 	}
 	if out == nil {
 		out = state

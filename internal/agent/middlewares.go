@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/adk/middlewares/agentsmd"
@@ -58,10 +57,23 @@ func BuildTypedMiddlewareStack[M adk.MessageType](ctx context.Context, baseModel
 	}
 
 	// Project structured source metadata before summarization can spend an
-	// extra model call on its expanded representation. Generic spill stays below.
+	// extra model call on its expanded representation.
 	if spMW != nil {
 		if typed, ok := any(&documentViewMiddleware{spill: spMW}).(adk.TypedChatModelAgentMiddleware[M]); ok {
 			stack = append(stack, typed)
+		}
+	}
+
+	// Large tool output is offloaded before summarization counts the conversation, for the same reason. The
+	// summary middleware sits upstream of the spine, which bounds what the model is sent, so what it counts is
+	// what this stack leaves in the messages: with the output still whole, a failing test run that printed 662 KB
+	// (220 000 tokens by the estimate) started a summary of that size at the next model call, which saved
+	// nothing (the output stayed in the part the summary keeps) and ran into its time limit. A command's result is
+	// one line of JSON, so the spill reads it field by field (spill_command_output.go); moving the spill up was
+	// not enough on its own, which a live run showed.
+	if spMW != nil {
+		if typedSpill, ok := any(spMW).(adk.TypedChatModelAgentMiddleware[M]); ok {
+			stack = append(stack, typedSpill)
 		}
 	}
 
@@ -71,7 +83,7 @@ func BuildTypedMiddlewareStack[M adk.MessageType](ctx context.Context, baseModel
 		if err != nil {
 			return stack, err
 		}
-		stack = append(stack, &resilientSummary[M]{TypedChatModelAgentMiddleware: sumMW, timeout: 20 * time.Second})
+		stack = append(stack, &resilientSummary[M]{TypedChatModelAgentMiddleware: sumMW, timeout: summaryTimeout(policy)})
 	}
 
 	// 3. Agents.md injection
@@ -129,14 +141,8 @@ func BuildTypedMiddlewareStack[M adk.MessageType](ctx context.Context, baseModel
 		}
 	}
 
-	// 7. Spill Middleware (large tool output offloading with locator preview)
-	if spMW != nil {
-		if typedSpill, ok := any(spMW).(adk.TypedChatModelAgentMiddleware[M]); ok {
-			stack = append(stack, typedSpill)
-		}
-	}
-
-	// 8. Reduction (Clear & optional Truncation)
+	// 7. Reduction (Clear & optional Truncation). The spill middleware (large tool output offloading with a
+	// locator preview) is earlier in the stack, ahead of summarization.
 	redBase := BuildReductionConfig(dataDir)
 	redCfg := &reduction.TypedConfig[M]{
 		SkipTruncation:    redBase.SkipTruncation,
