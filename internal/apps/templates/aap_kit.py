@@ -334,7 +334,9 @@ class App(object):
             def do_GET(self):
                 path = self.path.split("?", 1)[0]
                 if path == "/api/ping":
-                    return self._send(200, {"ok": True, "app": app.name, "version": app.version})
+                    # app and dir say whose answer this is: the runtime that started or finds a program
+                    # at a port uses them to tell this app from another that holds the same port.
+                    return self._send(200, {"ok": True, "app": app.name, "version": app.version, "dir": app.base_dir})
                 if path == "/api/discover":
                     return self._send(200, app.describe())
                 self._send(404, {"ok": False, "errors": [error("$", "not_found", "no such path")]})
