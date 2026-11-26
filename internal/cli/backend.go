@@ -114,6 +114,16 @@ type DeclaredToolsReporter interface {
 	DeclaredToolsStatus() map[string]any
 }
 
+// AppReporter is implemented by backends that can report the app surface: the inner apps this runtime
+// knows, and the programs that describe themselves in their own directory.
+type AppReporter interface {
+	// AppList renders the apps. format is "json" or "text".
+	AppList(format string) (string, error)
+	// AppScan scans the configured directories for agentgo-app.json and reports what it found without
+	// importing anything. Discovering first is what makes "why is my app not there" answerable.
+	AppScan() map[string]any
+}
+
 // Backend is the brain as the CLI sees it.
 type Backend interface {
 	// Run executes one turn and streams its events to sink. A turn that stops for

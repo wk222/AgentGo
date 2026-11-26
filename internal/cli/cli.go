@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -76,6 +77,9 @@ Usage:
                                          --schemas adds each tool's parameter JSON Schema
   agentgo-cli friction [--days N]        how often it asked for approval and how long it waited
                                          (N=0 means all of it)
+  agentgo-cli apps [--scan] [--json]
+                                       inner apps (AAP) this runtime knows; --scan shows what the
+                                       configured directories contain via agentgo-app.json
   agentgo-cli approvals                  list tool calls waiting for a decision
   agentgo-cli approve|deny ID...|all     decide them (an approved run continues)
   agentgo-cli version
@@ -108,6 +112,7 @@ type options struct {
 	days     int
 	dump     bool
 	initFile bool
+	scan     bool
 	thinking bool
 	plain    bool
 }
@@ -126,6 +131,7 @@ func parseFlags(name string, args []string, errW io.Writer) (options, []string, 
 	fs.IntVar(&o.days, "days", 0, "")
 	fs.BoolVar(&o.dump, "dump", false, "")
 	fs.BoolVar(&o.initFile, "init", false, "")
+	fs.BoolVar(&o.scan, "scan", false, "")
 	fs.BoolVar(&o.thinking, "thinking", false, "")
 	fs.BoolVar(&o.plain, "plain", false, "")
 	fs.StringVar(&o.cfg.API, "api", "", "")
@@ -154,7 +160,7 @@ func Main(args []string, env IO, open OpenFunc) int {
 	cmd := "chat"
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		switch args[0] {
-		case "chat", "tui", "run", "sessions", "plugins", "tools", "capabilities", "friction", "approvals", "approve", "deny":
+		case "chat", "tui", "run", "sessions", "plugins", "tools", "capabilities", "friction", "apps", "approvals", "approve", "deny":
 			cmd, args = args[0], args[1:]
 		default:
 			cmd = "run" // agentgo-cli "fix the bug"
@@ -227,6 +233,8 @@ func Main(args []string, env IO, open OpenFunc) int {
 		return listCapabilities(be, env, o.json, o.schemas)
 	case "friction":
 		return listFriction(be, env, o.json, o.days)
+	case "apps":
+		return listApps(be, env, o.scan, o.json)
 	case "approvals":
 		return listApprovals(be, env)
 	}
@@ -474,6 +482,64 @@ func listTools(be Backend, env IO, initFile, dump bool) int {
 		}
 	}
 	return ExitOK
+}
+
+// listApps prints the apps this runtime knows, or with scan what the configured directories contain.
+//
+// Scan is separate from list because the two failures look the same from outside: an app that is not
+// listed may be in the wrong directory, misnamed, invalid, or a duplicate, and scanning names which one.
+func listApps(be Backend, env IO, scan, asJSON bool) int {
+	reporter, ok := be.(AppReporter)
+	if !ok {
+		fmt.Fprintln(env.Err, "this backend cannot report apps")
+		return ExitError
+	}
+	if scan {
+		// A scan reports what is on disk; it does not import. Importing happens when the runtime loads,
+		// and a scan that also imported would make "check whether this will work" a side effect.
+		doc := reporter.AppScan()
+		if ok, _ := doc["success"].(bool); !ok {
+			msg := textOf(doc, "error")
+			if msg == "" {
+				msg = "扫描失败"
+			}
+			fmt.Fprintln(env.Err, "apps --scan: "+msg)
+			return ExitError
+		}
+		if asJSON {
+			b, err := json.MarshalIndent(doc, "", "  ")
+			if err != nil {
+				fmt.Fprintln(env.Err, "apps --scan: "+err.Error())
+				return ExitError
+			}
+			fmt.Fprintln(env.Out, string(b))
+			return ExitOK
+		}
+		fmt.Fprint(env.Out, textOf(doc, "text"))
+		return ExitOK
+	}
+	format := "text"
+	if asJSON {
+		format = "json"
+	}
+	doc, err := reporter.AppList(format)
+	if err != nil {
+		fmt.Fprintln(env.Err, "apps: "+err.Error())
+		return ExitError
+	}
+	fmt.Fprint(env.Out, doc)
+	if !strings.HasSuffix(doc, "\n") {
+		fmt.Fprintln(env.Out)
+	}
+	return ExitOK
+}
+
+// textOf returns a string field from a report map, or "".
+func textOf(m map[string]any, key string) string {
+	if s, ok := m[key].(string); ok {
+		return s
+	}
+	return ""
 }
 
 func listPlugins(be Backend, env IO, dump, initFile, asJSON bool) int {

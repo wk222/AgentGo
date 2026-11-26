@@ -3,6 +3,7 @@ package bridge
 import (
 	"context"
 	"database/sql"
+	"log"
 	"os"
 	"path/filepath"
 	"time"
@@ -148,6 +149,17 @@ func (rt *Runtime) agentPlugins() []plugin.Plugin {
 			}
 			rt.appStore = store
 			_, _ = apps.ScanRoots(context.Background(), store, appsRoot, filepath.Join(rt.workspace, "apps"))
+			// Programs that describe themselves in their own directory also register here, so an app on
+			// disk is available on the first turn rather than after someone remembers to rescan. A bad
+			// declaration is logged and skipped; it must not stop the store from coming up.
+			if declared, problems := rt.syncDeclaredApps(context.Background()); declared > 0 || len(problems) > 0 {
+				// The plugin host logs its startup the same way, so a declared app shows up in the same
+				// stream as everything else that came up.
+				log.Printf("[apps] declared: %d imported, %d problem(s)", declared, len(problems))
+				for path, why := range problems {
+					log.Printf("[apps] %s: %s", path, why)
+				}
+			}
 			return c.Provide(svcApps, store)
 		}),
 
