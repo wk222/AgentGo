@@ -21,6 +21,14 @@ const (
 	previewTailLines     = 5
 )
 
+// pagedReaders are tools that cut their own output to the slice the model asked for and end it with where to
+// continue (code_view: 200 numbered lines from an offset). Previewing such an output does not spare the model
+// anything: the lines it asked for are the ones in the middle, and it has to call fetch_spill_content to get
+// them, one extra step on nearly every file read (measured: 6 of 6 live runs that created an app). They are
+// kept whole up to the byte limit given here, which is well above what a normal window comes to; past it they
+// are offloaded like any other output.
+var pagedReaders = map[string]int{"code_view": 48 * 1024}
+
 // SpillMiddleware intercepts large tool call outputs in the message history, offloads them to a SpillStore,
 // and replaces them with a bounded preview and retrieval locator.
 type SpillMiddleware struct {
@@ -83,7 +91,7 @@ func (m *SpillMiddleware) BeforeModelRewriteState(ctx context.Context, state *ad
 		if toolName == "" {
 			toolName = toolNames[msg.ToolCallID]
 		}
-		if len(msg.Content) < m.maxBytes && strings.Count(msg.Content, "\n") < m.maxLines {
+		if m.small(toolName, msg.Content) {
 			continue
 		}
 
@@ -110,6 +118,15 @@ func (m *SpillMiddleware) BeforeModelRewriteState(ctx context.Context, state *ad
 	}
 
 	return ctx, state, nil
+}
+
+// small reports whether the output stays in the conversation as it is. A paged reader's output is judged on
+// size alone, since its line count is the window the model chose.
+func (m *SpillMiddleware) small(toolName, content string) bool {
+	if limit, ok := pagedReaders[toolName]; ok {
+		return len(content) < max(limit, m.maxBytes)
+	}
+	return len(content) < m.maxBytes && strings.Count(content, "\n") < m.maxLines
 }
 
 // minSpillSaving is the least a spill must spare the model; below it the
