@@ -167,6 +167,7 @@ func normalizeModelKey(modelName string) string {
 // 1. Outbound request byte recording (for self-calibrating Pre-flight Context Gate)
 // 2. Pre-output SSE error.code=507 transparent retry (for MoMA / GLM-5.2 gateways)
 // 3. Per-chunk Stream Idle Timeout & empty-stream detection
+// 4. Tool schemas a stricter backend would refuse written the way every backend takes (llm_schema_compat.go)
 type llmResilienceTransport struct {
 	next              http.RoundTripper
 	streamIdleTimeout time.Duration
@@ -218,6 +219,8 @@ func (t *llmResilienceTransport) RoundTrip(req *http.Request) (*http.Response, e
 		if err != nil {
 			return nil, err
 		}
+		// What is recorded, dumped and sent below is the request as it goes out, after this.
+		rawBody = normalizeToolSchemas(rawBody)
 		modelName = extractModelFromJSON(rawBody)
 		RecordOutboundRequestBytes(modelName, len(rawBody))
 		if t.shapeLog {
