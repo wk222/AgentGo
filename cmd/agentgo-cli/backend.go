@@ -208,6 +208,19 @@ func (b *bridgeBackend) Inventory(format string, withSchemas bool) (string, erro
 // Friction measures how often the runtime asked for approval and how long it waited
 // (cli.Frictioner). days <= 0 measures the whole log. The report is the product: the
 // text form is what a person reads to decide whether a policy change helped.
+// AppList renders the inner apps (cli.AppReporter).
+func (b *bridgeBackend) AppList(format string) (string, error) {
+	if strings.EqualFold(strings.TrimSpace(format), "json") {
+		return b.svc.AppListJSON()
+	}
+	return b.svc.AppListText(), nil
+}
+
+// AppScan scans the configured directories for agentgo-app.json (cli.AppReporter).
+func (b *bridgeBackend) AppScan() map[string]any {
+	return b.svc.AppScan()
+}
+
 // WritePluginManifest writes the plugin manifest (cli.PluginManifestWriter) and returns its path.
 func (b *bridgeBackend) WritePluginManifest() (string, error) {
 	return b.svc.WritePluginManifest()

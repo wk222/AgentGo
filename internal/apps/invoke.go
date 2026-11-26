@@ -30,10 +30,19 @@ type InvokeResult struct {
 	Meta   map[string]any `json:"meta,omitempty"`
 }
 
-// Invoke runs an inner app (workflow | agent | ui).
+// Invoke runs an inner app (workflow | agent | ui | process).
 func Invoke(ctx context.Context, app InnerApp, runner Runner, req InvokeRequest) InvokeResult {
 	if !app.Enabled {
 		return InvokeResult{Error: fmt.Sprintf("app %q is disabled", app.Name)}
+	}
+	// A process app reaches its own HTTP interface and needs nothing from this runtime's runner, so it is
+	// allowed through when the runner is unavailable. Refusing it would make the one kind that works
+	// without a model stop working during startup.
+	if strings.EqualFold(strings.TrimSpace(app.Kind), "process") {
+		if c := strings.TrimSpace(req.Capability); c != "" && len(app.Exports) > 0 && !exportAllowed(app.Exports, c) {
+			return InvokeResult{Error: fmt.Sprintf("capability %q not in exports %v", c, app.Exports)}
+		}
+		return invokeProcess(ctx, app, req)
 	}
 	if runner == nil {
 		return InvokeResult{Error: "app runner unavailable"}

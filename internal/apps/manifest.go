@@ -60,6 +60,19 @@ func ManifestFor(app InnerApp) AppManifest {
 	}
 
 	add("info", "builtin", "", false)
+	// A process app declares its actions in Metadata rather than exports, because an action there also
+	// carries how to call it. They are added before the exports branch below returns early, or an app that
+	// also lists exports would report those and silently drop its actions.
+	if strings.EqualFold(m.Kind, "process") {
+		if cfg, _, err := processConfigOf(app); err == nil {
+			for name, action := range cfg.Actions {
+				add(name, "process", action.Path, true)
+			}
+			if cfg.Discover != "" {
+				add("discover", "process", cfg.Discover, false)
+			}
+		}
+	}
 	if len(app.Exports) > 0 {
 		for _, e := range app.Exports {
 			binding := ""
@@ -79,6 +92,19 @@ func ManifestFor(app InnerApp) AppManifest {
 	}
 	if strings.TrimSpace(app.SystemPrompt) != "" {
 		add("chat", "derived", "agent", true)
+	}
+	// A process app declares its actions in Metadata rather than exports, because an action there also
+	// carries how to call it. They are surfaced as actions so the model sees the same list whichever kind
+	// of app it is looking at.
+	if strings.EqualFold(m.Kind, "process") {
+		if cfg, _, err := processConfigOf(app); err == nil {
+			for name, action := range cfg.Actions {
+				add(name, "process", action.Path, true)
+			}
+			if cfg.Discover != "" {
+				add("discover", "process", cfg.Discover, false)
+			}
+		}
 	}
 	return m
 }
