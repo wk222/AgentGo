@@ -114,6 +114,54 @@ func TestShellTimeoutResolution(t *testing.T) {
 	}
 }
 
+// The model writes bash. The description of the command tool must name the shell that really reads the line.
+func TestTheCommandToolSaysWhichShellReadsTheLine(t *testing.T) {
+	r := NewRegistry()
+	if err := registerExecuteBash(r, t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	tl, ok := r.Get("execute_bash")
+	if !ok {
+		t.Fatal("execute_bash is not registered")
+	}
+	info, err := tl.Info(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "sh -c"
+	if runtime.GOOS == "windows" {
+		want = "cmd.exe"
+	}
+	if !strings.Contains(info.Desc, want) || !strings.Contains(info.Desc, "do not cd") {
+		t.Fatalf("the description does not say which shell runs the command (want %q and the folder it starts in): %q", want, info.Desc)
+	}
+}
+
+// What the note claims is true: the line is read by that shell, and it starts in the folder it was given. When
+// the shell changes, this fails and the note has to change with it.
+func TestTheShellNoteIsTrue(t *testing.T) {
+	dir := t.TempDir()
+	probe := "pwd"
+	if runtime.GOOS == "windows" {
+		probe = "echo %CD%" // %CD% is expanded by cmd.exe and by nothing else
+	}
+	out, err := runShell(context.Background(), dir, probe, 0)
+	if err != nil || out.ExitCode != 0 {
+		t.Fatalf("%q: %+v, err %v", probe, out, err)
+	}
+	got, err := os.Stat(strings.TrimSpace(out.Stdout))
+	if err != nil {
+		t.Fatalf("%q printed %q: %v", probe, out.Stdout, err)
+	}
+	want, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(got, want) {
+		t.Fatalf("the command started in %q, not in %q", strings.TrimSpace(out.Stdout), dir)
+	}
+}
+
 func TestShellTimeoutNoteTellsTheModel(t *testing.T) {
 	t.Setenv("AGENTGO_SHELL_TIMEOUT_SEC", "")
 	if note := shellTimeoutNote(); !strings.Contains(note, "180 seconds") || !strings.Contains(note, "timeout_seconds") || !strings.Contains(note, "1800") {

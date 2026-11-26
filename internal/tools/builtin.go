@@ -110,7 +110,7 @@ type bashOutput struct {
 func registerExecuteBash(r *Registry, workspaceRoot string) error {
 	root := workspaceRoot
 	t, err := utils.InferTool("execute_bash",
-		"Run a shell command in the workspace directory. HIGH RISK — requires user approval. "+shellTimeoutNote(),
+		"Run a shell command in the workspace directory. HIGH RISK — requires user approval. "+shellKindNote()+shellTimeoutNote(),
 		func(ctx context.Context, in bashInput) (bashOutput, error) {
 			cmdStr := strings.TrimSpace(in.Command)
 			if cmdStr == "" {
