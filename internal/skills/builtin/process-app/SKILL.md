@@ -20,7 +20,7 @@
 3. **写处理函数：** 打开生成的 `server.py`，顶部注释已经列全了处理函数能用的东西（`req`、`ctx.dry_run`、`ctx.id`、`ctx.data_dir`、`ctx.log`、`Rejected`），每个动作一个处理函数，把 TODO 换成真实逻辑。改变外部的动作保留 `ctx.dry_run` 分支：预演时只返回"将会做什么"，什么都不改；真实逻辑只在非预演时执行。`verify_process_app` 会拿每个改变外部的动作自己的 `example` 在还没有任何数据的应用上预演一遍，所以：`example` 要写成你自己的校验能通过的请求（白名单里的目标、合法的枚举值）；指向可能不存在的东西（待办 id、文件）的动作，预演时不要拒绝，返回 `exists: false` 加上将会做什么。状态放 `ctx.data_dir`，不要写到别处。一次把所有动作的函数写完再启动，不要写一个启动一次。
 4. **启动：** `start_process_app`。它会请用户批准（要运行磁盘上的代码），启动后等到应用答话。启动失败时返回里有程序最后的输出（`log_tail`），先读它，不要盲改。**端口不用你管**：程序读的是运行时给它的 `PORT`，端口被别的程序占着时，运行时会自己把应用挪到空闲端口、改好 `agentgo-app.json` 里的 `base_url`，并在返回的 `note` 里告诉你；不要自己改 `server.py` 或 `agentgo-app.json` 里的端口。
 5. **验证：** `verify_process_app`，逐条处理失败项，改完用 `start_process_app` 的 `restart` 重启再验，直到 `ok` 为真。不要把"没验证过"说成"做好了"。
-6. **使用：** 用 `invoke_app_capability`，`app_name` 填应用名。第一次先把 `capability` 设为 `discover`，读它返回的动作、字段和示例，再调具体动作，请求体放进 `payload_json`。
+6. **使用：** 用 `invoke_app_capability`，`app_name` 填应用名，请求体放进 `payload_json`。调用别人建的、或你不熟悉的应用时，第一次先把 `capability` 设为 `discover`，读它返回的动作、字段和示例，再调具体动作。你刚在本轮写完并验证通过的应用，不用 `discover`，直接调具体动作。
 7. **改动作：** 改 `server.py` 后，直接 `start_process_app` 并设 `restart: true`。启动前运行时会自己按处理函数重新生成 `agentgo-app.json`（返回的 `note` 会说声明变了什么），不用去找 shell 跑 `--sync-declaration`。`server.py` 有语法错误时，启动前就会把 Python 的报错原样给你，什么都不会启动。声明由处理函数生成，不要手写两遍。
 8. **收尾：** `verify_process_app` 的 `ok` 为真、用户要的调用也都做完了，就直接把结果告诉用户（写什么见"边界"最后一条）。不要再读一遍文件、再验证一遍，也不要顺手做用户没要的事（快照、备份、清理）。一轮的步数有限，留一步给最后的说明。
 
