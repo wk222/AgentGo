@@ -55,6 +55,11 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 			return "", fmt.Errorf("governance: read execution counters: %w", err)
 		}
 		pipeCtx.RecentCalls = n
+		same, err := m.queue.repeatedIdenticalCalls(ctx, executionID(ctx, m.policy.WorkspaceRoot), CallSignature(toolName, argumentsInJSON))
+		if err != nil {
+			return "", fmt.Errorf("governance: read execution counters: %w", err)
+		}
+		pipeCtx.IdenticalCalls = same
 	}
 	var pipeDecision ToolControlDecision
 	if m.pipeline != nil {

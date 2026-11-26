@@ -22,6 +22,9 @@ type Hint string
 const (
 	// HintStopRetrying: repeating the call cannot succeed.
 	HintStopRetrying Hint = "Do not retry this call; the same arguments will be refused again."
+	// HintChangeTheCall: this call has already run as often as it is allowed to; the way on is a different call.
+	HintChangeTheCall Hint = "This exact call has already run several times and will not give a different answer; " +
+		"change its arguments or take a different step. The result you need is most likely already in front of you."
 	// HintNarrowTheRequest: the request was too broad; ask for less.
 	HintNarrowTheRequest Hint = "Make the request smaller: handle one file or one directory per call."
 	// HintAskUser: only the person can lift this.

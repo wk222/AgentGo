@@ -156,7 +156,10 @@ func hintsForDecision(d ToolControlDecision) []Hint {
 		tags[t] = true
 	}
 	switch {
-	case tags["rate-limit"], tags["stuck-loop"]:
+	case tags["stuck-loop"]:
+		// A loop is the same call again: doing less of it is not the way out, doing something else is.
+		return []Hint{HintStopRetrying, HintChangeTheCall}
+	case tags["rate-limit"]:
 		return []Hint{HintReduceWork, HintStopRetrying}
 	case tags["path-traversal"], tags["path-outside-root"]:
 		return []Hint{HintNarrowTheRequest, HintNoSubstitutePath, HintAskUser}

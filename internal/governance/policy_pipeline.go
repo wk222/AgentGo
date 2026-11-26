@@ -3,6 +3,7 @@ package governance
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
@@ -13,13 +14,18 @@ import (
 
 // ToolPolicyContext carries per-invocation state for staged evaluation.
 type ToolPolicyContext struct {
-	ToolName    string
-	Arguments   string
-	IsDynamic   bool
-	SessionID   string
+	ToolName  string
+	Arguments string
+	IsDynamic bool
+	SessionID string
+	// RecentCalls is how many times this tool ran in this run, whatever the arguments were. It is a measure of
+	// volume and drives the rate limit.
 	RecentCalls int
-	Control     ControlPolicy
-	AllowedRoot string
+	// IdenticalCalls is how many times this exact call (this tool, these arguments) already ran in this run. It is
+	// what tells a loop from work: six different reads are six calls of one tool, the same read six times is a loop.
+	IdenticalCalls int
+	Control        ControlPolicy
+	AllowedRoot    string
 }
 
 // PolicyStage is one step in the PyBot-style tool_policy_pipeline.
@@ -278,7 +284,13 @@ func (s RateLimitStage) Evaluate(ctx ToolPolicyContext) *ToolControlDecision {
 	}
 }
 
-// StuckLoopStage blocks when the same tool repeats too often in one session.
+// StuckLoopStage blocks a call that has already run too often with the same arguments in one run.
+//
+// It counts the call, not the tool. It used to count the tool, and the sixth call of any tool was refused as a
+// loop whatever its arguments: an agent asked to add two items, list, preview a delete, delete and list again made
+// six calls to the one tool that does all of that, and the last of them was refused. The same was true of reading
+// six files. The volume of a tool's calls is the rate limit's business (RateLimitStage); admitExecution counts
+// identical calls the same way this does.
 type StuckLoopStage struct{}
 
 func (StuckLoopStage) Name() string { return "stuck_loop" }
@@ -288,13 +300,13 @@ func (s StuckLoopStage) Evaluate(ctx ToolPolicyContext) *ToolControlDecision {
 	if kill <= 0 {
 		return nil
 	}
-	n := ctx.RecentCalls
+	n := ctx.IdenticalCalls
 	if n < kill {
 		return nil
 	}
 	return &ToolControlDecision{
 		Allowed: false, Risk: RiskCritical,
-		Reason:      "检测到工具循环调用，已阻断",
+		Reason:      fmt.Sprintf("检测到工具循环调用，已阻断：同一调用（相同工具、相同参数）已执行 %d 次", n),
 		ControlTags: []string{"stuck-loop", "kill"},
 	}
 }
