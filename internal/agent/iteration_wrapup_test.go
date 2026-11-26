@@ -14,6 +14,8 @@ import (
 	"github.com/cloudwego/eino/components/tool/utils"
 	"github.com/cloudwego/eino/compose"
 	"github.com/cloudwego/eino/schema"
+
+	"agentgo/internal/sessions"
 )
 
 // scriptedModel answers from a function, and keeps what it was shown: the messages of every call and the names of
@@ -75,7 +77,7 @@ type wrapUpRun struct {
 
 // runUnderBudget runs the model as the main agent would, with the wrap-up middleware on or off, and reads the
 // run the way the runner does.
-func runUnderBudget(t *testing.T, maxIterations int, m *scriptedModel, wrapUp bool) wrapUpRun {
+func runUnderBudget(t *testing.T, maxIterations int, m *scriptedModel, wrapUp bool, before ...adk.ChatModelAgentMiddleware) wrapUpRun {
 	t.Helper()
 	ctx, _ := withToolUsageTracker(context.Background())
 	var runs atomic.Int32
@@ -87,7 +89,7 @@ func runUnderBudget(t *testing.T, maxIterations int, m *scriptedModel, wrapUp bo
 	if err != nil {
 		t.Fatal(err)
 	}
-	var handlers []adk.ChatModelAgentMiddleware
+	handlers := append([]adk.ChatModelAgentMiddleware(nil), before...)
 	if wrapUp {
 		mw := NewIterationWrapUpMiddleware()
 		if mw == nil {
@@ -109,6 +111,21 @@ func runUnderBudget(t *testing.T, maxIterations int, m *scriptedModel, wrapUp bo
 		t.Fatalf("unexpected pause: %+v", pause)
 	}
 	return wrapUpRun{content: content, streamed: streamed.String(), noopRuns: int(runs.Load()), err: err}
+}
+
+// hostNotes appends what the host puts at the end of the conversation in real runs: a context note (and, with
+// system set, a system reminder about tools). The model reads them as the end of the conversation.
+type hostNotes struct {
+	adk.BaseChatModelAgentMiddleware
+	system bool
+}
+
+func (h *hostNotes) BeforeModelRewriteState(ctx context.Context, state *adk.ChatModelAgentState, _ *adk.ModelContext) (context.Context, *adk.ChatModelAgentState, error) {
+	state.Messages = append(state.Messages, sessions.ContextMessage("runtime", "运行上下文（宿主提供的参考数据）"))
+	if h.system {
+		state.Messages = append(state.Messages, schema.SystemMessage("The following deferred tools are now available via tool_search"))
+	}
+	return ctx, state, nil
 }
 
 func countInputsAsking(m *scriptedModel) (asked []int) {
@@ -207,6 +224,65 @@ func TestARunThatFinishesInTimeIsNeverToldToWrapUp(t *testing.T) {
 	}
 	if asked := countInputsAsking(m); len(asked) != 0 {
 		t.Fatalf("the instruction reached call(s) %v of a run that never came near its limit", asked)
+	}
+}
+
+// The first live check found a last call that ended with the host's context note, not with the tool result, and a
+// guard that looked only at the final message never asked it to wrap up.
+func TestTheNoticeStillReachesTheLastCallWhenTheHostAddsNotesAfterTheToolResults(t *testing.T) {
+	for _, withSystem := range []bool{false, true} {
+		t.Run(fmt.Sprintf("system=%v", withSystem), func(t *testing.T) {
+			m := &scriptedModel{reply: toolOnly(func(int) *schema.Message { return schema.AssistantMessage("做完 A，没做 B。", nil) })}
+			got := runUnderBudget(t, 3, m, true, &hostNotes{system: withSystem})
+
+			if asked := countInputsAsking(m); len(asked) != 1 || asked[0] != 3 {
+				t.Fatalf("the instruction must reach exactly the last call (3), reached %v", asked)
+			}
+			in := m.inputs[2]
+			if last := in[len(in)-1]; last.Content != wrapUpInstruction {
+				t.Fatalf("the instruction must be the last message the model reads, got %q", last.Content)
+			}
+			if got.err != nil || got.noopRuns != 2 || !strings.HasPrefix(got.content, "做完 A，没做 B。") {
+				t.Fatalf("tool runs=%d err=%v content=%q", got.noopRuns, got.err, got.content)
+			}
+		})
+	}
+}
+
+// Notes after the question are not work either: with a budget of one call that call answers the question.
+func TestHostNotesAfterTheQuestionDoNotMakeTheFirstCallALastCall(t *testing.T) {
+	m := &scriptedModel{reply: func(int, []*schema.Message) *schema.Message { return schema.AssistantMessage("你好。", nil) }}
+	got := runUnderBudget(t, 1, m, true, &hostNotes{system: true})
+
+	if got.err != nil || got.content != "你好。" || len(countInputsAsking(m)) != 0 {
+		t.Fatalf("content=%q err=%v asked=%v", got.content, got.err, countInputsAsking(m))
+	}
+}
+
+func TestPartwayThroughWork(t *testing.T) {
+	user := schema.UserMessage("go")
+	call := schema.AssistantMessage("", []schema.ToolCall{noopCall(1)})
+	result := &schema.Message{Role: schema.Tool, ToolCallID: "c1", Content: "ok"}
+	note := sessions.ContextMessage("runtime", "运行上下文")
+	sys := schema.SystemMessage("reminder")
+	for name, c := range map[string]struct {
+		msgs []*schema.Message
+		want bool
+	}{
+		"nothing":                       {nil, false},
+		"only the question":             {[]*schema.Message{user}, false},
+		"question and a note":           {[]*schema.Message{user, note}, false},
+		"question and a reminder":       {[]*schema.Message{user, sys}, false},
+		"a result":                      {[]*schema.Message{user, call, result}, true},
+		"a result and a note":           {[]*schema.Message{user, call, result, note}, true},
+		"a result and a reminder":       {[]*schema.Message{user, call, result, sys}, true},
+		"a result, a note, a reminder":  {[]*schema.Message{user, call, result, note, sys}, true},
+		"the user spoke after a result": {[]*schema.Message{user, call, result, schema.UserMessage("wait")}, false},
+		"the model spoke last":          {[]*schema.Message{user, call, result, schema.AssistantMessage("hi", nil)}, false},
+	} {
+		if got := partwayThroughWork(c.msgs); got != c.want {
+			t.Errorf("%s: got %v, want %v", name, got, c.want)
+		}
 	}
 }
 

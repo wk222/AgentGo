@@ -9,6 +9,7 @@ import (
 	"github.com/cloudwego/eino/schema"
 
 	"agentgo/internal/config"
+	"agentgo/internal/sessions"
 )
 
 // A run that uses up its model calls ends with a notice, and with nothing else if the model spent its last call on
@@ -51,13 +52,28 @@ func onLastModelCall(ctx context.Context) bool {
 	return err == nil && left == 0
 }
 
+// partwayThroughWork reports whether the conversation ends in a tool's result, which is what a run that has been
+// working looks like. The host can add its own messages after the last result (the run's context note, system
+// reminders about tools). They do not count: the first live check of this middleware found a last call whose final
+// message was the context note, and a test that looked only at the final message never asked that call to wrap up.
+func partwayThroughWork(msgs []*schema.Message) bool {
+	for i := len(msgs) - 1; i >= 0; i-- {
+		m := msgs[i]
+		if m == nil || m.Role == schema.System || sessions.IsContextMessage(m) {
+			continue
+		}
+		return m.Role == schema.Tool
+	}
+	return false
+}
+
 func (m *iterationWrapUpMiddleware) BeforeModelRewriteState(ctx context.Context, state *adk.ChatModelAgentState, _ *adk.ModelContext) (context.Context, *adk.ChatModelAgentState, error) {
 	if state == nil || len(state.Messages) == 0 || !onLastModelCall(ctx) {
 		return ctx, state, nil
 	}
-	// Only a run that is partway through its work has something to wrap up: its last message is a tool's
-	// result. A run whose first and only call this is has just been asked a question and should answer it.
-	if last := state.Messages[len(state.Messages)-1]; last == nil || last.Role != schema.Tool {
+	// Only a run that is partway through its work has something to wrap up. A run whose first and only call
+	// this is has just been asked a question and should answer it.
+	if !partwayThroughWork(state.Messages) {
 		return ctx, state, nil
 	}
 	state.Messages = append(state.Messages, schema.UserMessage(wrapUpInstruction))
