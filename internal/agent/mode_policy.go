@@ -261,6 +261,14 @@ func isReadOnlyDynamicTool(name string) bool {
 	if mut, ok := tools.PluginStaticTools()[name]; ok {
 		return !mut
 	}
+	// A plugin that holds a tool behind tool_search (Spec.Deferred) still declared whether it changes files; the
+	// name rule below cannot know that "make_report" writes a document. Before it was deferred the tool was static
+	// and the branch above kept it out of this canvas, so the declaration is read the same way here.
+	if tools.IsDeferredTool(name) {
+		if traits, ok := governance.ToolTraitsOf(name); ok && traits.Mutating {
+			return false
+		}
+	}
 	name = strings.ToLower(name)
 	if strings.Contains(name, "bash") || strings.Contains(name, "execute") ||
 		strings.Contains(name, "write") || strings.Contains(name, "python") {

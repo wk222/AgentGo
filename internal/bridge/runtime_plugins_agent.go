@@ -313,12 +313,11 @@ func (rt *Runtime) registerBuiltinTools(c *plugin.Context, reg *tools.Registry, 
 	}))
 	if pipe := memory.PipelineFromEngine(mem); pipe != nil {
 		noteReg("RegisterDocumentLearningTools", tools.RegisterDocumentLearningTools(reg, pipe, agent.SessionIDFromContext, rt.WorkspaceRoot))
-		c.Effect("learning-neighbors-static", tools.RegisterStaticTool("read_learned_neighbors", false))
-		c.Effect("learning-neighbors-traits", governance.RegisterToolTraits("read_learned_neighbors", governance.ToolTraits{Source: "memory", Mutating: false}))
-		c.Effect("learning-document-static", tools.RegisterStaticTool("learn_document", true))
-		c.Effect("learning-document-traits", governance.RegisterToolTraits("learn_document", governance.ToolTraits{Source: "memory", Mutating: true}))
-		c.Effect("learning-status-static", tools.RegisterStaticTool("memory_learning_status", false))
-		c.Effect("learning-status-traits", governance.RegisterToolTraits("memory_learning_status", governance.ToolTraits{Source: "memory", Mutating: false}))
+		// Held behind tool_search like the other bulky packs (see tools.Spec.Deferred); AGENTGO_EAGER_TOOLS=memory
+		// sends them on every request.
+		c.Effect("learning-neighbors", tools.Declare(tools.Spec{Name: "read_learned_neighbors", Source: "memory", Deferred: true}))
+		c.Effect("learning-document", tools.Declare(tools.Spec{Name: "learn_document", Source: "memory", Deferred: true, Mutating: true}))
+		c.Effect("learning-status", tools.Declare(tools.Spec{Name: "memory_learning_status", Source: "memory", Deferred: true}))
 	}
 	noteReg("RegisterRecallTool", tools.RegisterRecallTool(reg, func(ctx context.Context, query string, opts memory.RecallOptions) ([]memory.Record, error) {
 		if opts.Scope == "" {

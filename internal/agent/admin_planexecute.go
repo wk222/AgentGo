@@ -29,7 +29,7 @@ func (r *Runner) runAdminPlanExecute(ctx context.Context, cfg LLMSettings, sessi
 	}
 
 	sm := SessionModeFromContext(ctx)
-	toolList := RegistryToolsForMode(r.toolReg, sm)
+	toolList := RegistryToolsWithoutSearch(r.toolReg, sm) // no tool_search on this agent
 	// This pinned executor only exposes ToolsConfig; reuse the same execution chain.
 	toolMW := r.toolExecutionHandlers(ctx).compose()
 	toolsNode := r.toolsNodeConfig(toolList)

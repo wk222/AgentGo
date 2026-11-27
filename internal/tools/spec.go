@@ -13,6 +13,7 @@ type Spec struct {
 	Name         string
 	Source       string               // contributing plugin, for audit
 	Static       bool                 // always visible to the model (no tool_search needed)
+	Deferred     bool                 // held behind tool_search: named on the first request, schema fetched when a task needs it (see deferred.go; Static wins)
 	Mutating     bool                 // changes files in the workspace
 	Risk         governance.RiskLevel // baseline risk; "" = LOW
 	DefinitionID string               // connection/definition revision for approval binding
@@ -26,8 +27,11 @@ func Declare(s Spec) (dispose func()) {
 	disposers = append(disposers, governance.RegisterToolTraits(s.Name, governance.ToolTraits{
 		Source: s.Source, Mutating: s.Mutating, Risk: s.Risk, DefinitionID: s.DefinitionID,
 	}))
-	if s.Static {
+	switch {
+	case s.Static || (s.Deferred && eagerSource(s.Source)):
 		disposers = append(disposers, RegisterStaticTool(s.Name, s.Mutating))
+	case s.Deferred:
+		disposers = append(disposers, RegisterDeferredTool(s.Name))
 	}
 	return func() {
 		for i := len(disposers) - 1; i >= 0; i-- {

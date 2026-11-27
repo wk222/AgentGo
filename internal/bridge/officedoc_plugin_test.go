@@ -33,8 +33,8 @@ func TestOfficedocPluginContributesGovernedTools(t *testing.T) {
 			t.Fatalf("grant %s: %v %v", n, st, ok)
 		}
 		// One declaration drives visibility, file-changing and risk.
-		if !tools.IsStaticTool(n) {
-			t.Errorf("%s must be always visible", n)
+		if tools.IsStaticTool(n) || !tools.IsDeferredTool(n) {
+			t.Errorf("%s must be held behind tool_search, not sent on every request (static=%v deferred=%v)", n, tools.IsStaticTool(n), tools.IsDeferredTool(n))
 		}
 		tr, ok := governance.ToolTraitsOf(n)
 		if !ok || tr.Mutating == readOnly || tr.Source != "officedoc" {
@@ -52,15 +52,15 @@ func TestOfficedocPluginContributesGovernedTools(t *testing.T) {
 				t.Errorf("bus risk of %s = %q, want %q", n, g.RiskLevel, want)
 			}
 		}
-		// Reachable in the normal modes; only the writers are hidden in the
+		// Found through tool_search in the normal modes; only the writers are hidden in the
 		// read-only canvas.
-		open := agent.SessionMode{Profile: agent.ModeAssistant, Canvas: agent.CanvasBalanced}.StaticToolAllowlist()
-		if !open[n] {
-			t.Errorf("%s not offered in the assistant balanced mode", n)
+		open := agent.SessionMode{Profile: agent.ModeAssistant, Canvas: agent.CanvasBalanced}
+		if !open.AllowsDynamicTool(n) {
+			t.Errorf("%s cannot be searched for in the assistant balanced mode", n)
 		}
-		focused := agent.SessionMode{Profile: agent.ModeAssistant, Canvas: agent.CanvasFocused}.StaticToolAllowlist()
-		if focused[n] != readOnly {
-			t.Errorf("%s in the read-only canvas = %v, want %v", n, focused[n], readOnly)
+		focused := agent.SessionMode{Profile: agent.ModeAssistant, Canvas: agent.CanvasFocused}
+		if got := focused.AllowsDynamicTool(n); got != readOnly {
+			t.Errorf("%s in the read-only canvas = %v, want %v", n, got, readOnly)
 		}
 	}
 
