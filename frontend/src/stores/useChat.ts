@@ -15,6 +15,7 @@ import { notify } from '../shared/ui/notify'
 import { forkNotice, forkedId } from './forkModel'
 import { checkpointWarning, rowMeta, tagStartedCheckpoint } from './turnCheckpointModel'
 import { projectToolToStage } from './agentBridge'
+import { retryStatusLine } from '../features/chat/retryNotice'
 import {
   createRun, runBadge, sameConversation, isPlaceholderMessage,
   type SessionRun, type RunBadge,
@@ -990,6 +991,10 @@ export function useChat() {
       handleChunk(st, String(p.delta ?? ''))
     } else if (event.type === 'reasoning') {
       appendReasoning(st, event, String(p.delta ?? ''))
+    } else if (event.type === 'notice') {
+      // 只改状态栏：重试不是回答，也不是失败，不进对话。
+      const line = retryStatusLine(p)
+      if (line) st.status = line
     } else if (event.type === 'tool_call') {
       closeReasoning(st)
       st.reasoningIdx = -1
