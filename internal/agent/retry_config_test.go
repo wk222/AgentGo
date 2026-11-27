@@ -65,6 +65,28 @@ func TestAServerErrorWithATryAgainLaterBodyIsRetried(t *testing.T) {
 	}
 }
 
+// A gateway that has run out of budget answers with status 429 as well, but no wait lifts that: r26 of the live
+// evaluation retried it eight times over two and a half minutes in six runs before showing the one sentence that
+// mattered ("预算已超限，请联系管理员").
+func TestAnExhaustedBudgetIsNotWaitedOut(t *testing.T) {
+	for _, m := range []string{
+		"error, status code: 429, status: 429 Too Many Requests, message: 预算已超限，请联系管理员",
+		"error, status code: 429, message: 余额不足",
+		"error, status code: 429, type: insufficient_quota, message: You exceeded your current quota",
+		"429 budget exceeded",
+	} {
+		if isRetryableAPIError(errors.New(m)) {
+			t.Errorf("%q must not be retried", m)
+		}
+		if d := shouldRetryModelCall(context.Background(), &adk.RetryContext{Err: errors.New(m), RetryAttempt: 1}); d != nil && d.Retry {
+			t.Errorf("%q: the retry hook must not ask for another attempt", m)
+		}
+	}
+	if classifyAPIError(errors.New(gateway429)) != retryRateLimited {
+		t.Error("a plain rate limit is still waited out")
+	}
+}
+
 func TestARateLimitIsWaitedOutNotJustRetried(t *testing.T) {
 	ctx := context.Background()
 	var last time.Duration

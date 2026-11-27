@@ -19,6 +19,14 @@ var rateLimitErrorMarks = []string{
 	"请求频率过高",
 }
 
+// quotaErrorMarks are lowercase fragments of an answer that says the account has run out of budget or credit. Some
+// gateways send these with status 429 too, but no wait lifts them: retrying for two and a half minutes only delays
+// the one message the person needs ("the budget is used up"). They are checked before the rate-limit marks.
+var quotaErrorMarks = []string{
+	"预算已超限", "预算已用完", "余额不足", "额度已用完", "额度不足",
+	"insufficient_quota", "exceeded your current quota", "budget exceeded", "billing_hard_limit",
+}
+
 // transientErrorMarks are lowercase fragments of errors that a second attempt
 // usually fixes: gateway and server failures, and connections or HTTP/2
 // streams the peer dropped.
@@ -56,6 +64,11 @@ func classifyAPIError(err error) retryClass {
 		return notRetryable
 	}
 	msg := strings.ToLower(err.Error())
+	for _, mark := range quotaErrorMarks {
+		if strings.Contains(msg, mark) {
+			return notRetryable
+		}
+	}
 	for _, mark := range rateLimitErrorMarks {
 		if strings.Contains(msg, mark) {
 			return retryRateLimited
