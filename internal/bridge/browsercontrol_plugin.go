@@ -120,7 +120,7 @@ func browsercontrolPlugin(env browserEnv) (plugin.Plugin, bool) {
 					return err
 				}
 				name := info.Name
-				spec := tools.Spec{Name: name, Source: browsercontrol.Source, Static: true, Risk: governance.RiskLow}
+				spec := tools.Spec{Name: name, Source: browsercontrol.Source, Deferred: true, Risk: governance.RiskLow}
 				if browsercontrol.Acting(name) {
 					spec.Mutating, spec.Risk = true, governance.RiskMedium
 				}

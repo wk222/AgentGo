@@ -18,6 +18,16 @@ func RegistryToolsForMode(reg *tools.Registry, sm SessionMode) []einotool.BaseTo
 	return withoutUnofferedPlanTool(reg.ToolsForMode(sm.StaticToolAllowlist(), sm.AllowsDynamicTool), sm)
 }
 
+// RegistryToolsWithoutSearch is RegistryToolsForMode for an agent that has no tool_search (the admin deep and
+// plan-execute agents). The tools a plugin holds behind tool_search are listed up front there, because nothing
+// else would offer them.
+func RegistryToolsWithoutSearch(reg *tools.Registry, sm SessionMode) []einotool.BaseTool {
+	if reg == nil {
+		return nil
+	}
+	return withoutUnofferedPlanTool(reg.ToolsWithoutSearchForMode(sm.StaticToolAllowlist(), sm.AllowsDynamicTool), sm)
+}
+
 // withoutUnofferedPlanTool drops submit_plan from a tool list unless the mode is the planning one. The allowlists
 // already keep it out of every mode that has one; admin and red team list every static tool, and a plan with no card
 // to land on would only be noise there.

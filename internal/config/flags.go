@@ -56,6 +56,9 @@ var (
 	MaxIterations = newInt("AGENTGO_MAX_ITERATIONS", 0, GroupAgent,
 		"model calls one run may make, in place of the execution canvas's budget (6 focused, 40 balanced, 60 deep); 0 = the canvas decides")
 
+	EagerTools = newStr("AGENTGO_EAGER_TOOLS", "", GroupAgent,
+		"plugins whose bulky tools (Office documents, browser control, document index, learning) are sent on every request instead of being fetched with tool_search when a task needs them: all, or a comma list of officedoc,browsercontrol,docindex,memory; empty = fetched on demand, which keeps the first request small")
+
 	ReductionTrunc = newBool("AGENTGO_REDUCTION_TRUNC", false, GroupAgent,
 		"enable truncation in the reduction middleware (clearing is always on)")
 	ReductionBackend = newStr("AGENTGO_REDUCTION_BACKEND", "", GroupAgent,

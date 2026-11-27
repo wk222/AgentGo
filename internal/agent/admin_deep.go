@@ -24,7 +24,7 @@ func (r *Runner) runAdminDeep(ctx context.Context, cfg LLMSettings, sessionID, u
 		return "", err
 	}
 	sm := SessionModeFromContext(ctx)
-	toolList := RegistryToolsForMode(r.toolReg, sm)
+	toolList := RegistryToolsWithoutSearch(r.toolReg, sm) // no tool_search on this agent
 
 	deepAgent, err := deep.New(ctx, &deep.Config{
 		Name:                   "agentgo_admin",

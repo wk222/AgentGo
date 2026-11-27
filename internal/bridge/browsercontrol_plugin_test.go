@@ -40,8 +40,8 @@ func TestBrowserPluginContributesGovernedTools(t *testing.T) {
 		if st, ok := grantStatus(bus, "tool", "browsercontrol", name); !ok || st != capability.StatusPublished {
 			t.Fatalf("grant %s: %v %v", name, st, ok)
 		}
-		if !tools.IsStaticTool(name) {
-			t.Errorf("%s must be always visible", name)
+		if tools.IsStaticTool(name) || !tools.IsDeferredTool(name) {
+			t.Errorf("%s must be held behind tool_search, not sent on every request (static=%v deferred=%v)", name, tools.IsStaticTool(name), tools.IsDeferredTool(name))
 		}
 		tr, ok := governance.ToolTraitsOf(name)
 		if !ok || tr.Mutating != acts || tr.Source != "browsercontrol" {
@@ -59,15 +59,15 @@ func TestBrowserPluginContributesGovernedTools(t *testing.T) {
 				t.Errorf("bus risk of %s = %q, want %q", name, g.RiskLevel, want)
 			}
 		}
-		// Offered in the normal modes; in the read-only canvas only the tools
+		// Found through tool_search in the normal modes; in the read-only canvas only the tools
 		// that cannot act are.
-		open := agent.SessionMode{Profile: agent.ModeAssistant, Canvas: agent.CanvasBalanced}.StaticToolAllowlist()
-		if !open[name] {
-			t.Errorf("%s not offered in the assistant balanced mode", name)
+		open := agent.SessionMode{Profile: agent.ModeAssistant, Canvas: agent.CanvasBalanced}
+		if !open.AllowsDynamicTool(name) {
+			t.Errorf("%s cannot be searched for in the assistant balanced mode", name)
 		}
-		focused := agent.SessionMode{Profile: agent.ModeAssistant, Canvas: agent.CanvasFocused}.StaticToolAllowlist()
-		if focused[name] == acts {
-			t.Errorf("%s in the read-only canvas = %v, want %v", name, focused[name], !acts)
+		focused := agent.SessionMode{Profile: agent.ModeAssistant, Canvas: agent.CanvasFocused}
+		if got := focused.AllowsDynamicTool(name); got == acts {
+			t.Errorf("%s in the read-only canvas = %v, want %v", name, got, !acts)
 		}
 	}
 }

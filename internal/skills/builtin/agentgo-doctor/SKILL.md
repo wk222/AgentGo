@@ -20,6 +20,7 @@
 | `AGENTGO_DOC_INDEX` | 开 | 文档索引工具（`index_documents`、`search_documents` 等）和 `document-qa` 技能 |
 | `AGENTGO_PROCESS_APPS` | 开 | 进程应用工具（`scaffold_process_app`、`start_process_app`、`verify_process_app` 等）和 `process-app` 技能 |
 | `AGENTGO_BROWSER_CONTROL` | 开 | 驱动 Chrome 或 Edge 的浏览器工具；找不到浏览器就不会出现；每个动作都要批准 |
+| `AGENTGO_EAGER_TOOLS` | 空 | Word/Excel/PPT、浏览器、文档索引这几组体积大的工具，默认不放进每次请求，模型要用时用 `tool_search` 取（名字在提醒里、搜索词在系统指令里）；填 `all` 或 `officedoc,browsercontrol,docindex,memory` 可让它们每次都带上，换来少一次搜索、多付每次请求的 token |
 | `AGENTGO_EXTERNAL_AGENT` | 开 | `external_agent`：把任务交给本机的 Claude Code、Codex、Gemini CLI 等 |
 | `AGENTGO_COMPUTER_USE` | 关 | `computer_use`：让模型看屏幕、控制鼠标键盘（仅 Windows，Ctrl+Alt+Esc 随时停止） |
 | `AGENTGO_OCR` | 关 | `ocr_image`：读出图片里的文字 |
