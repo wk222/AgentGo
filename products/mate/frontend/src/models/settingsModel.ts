@@ -1,7 +1,7 @@
 // The sections of the settings dialog, in the order the list shows them. Pure, so which ones appear and where a
 // request to "open settings at X" lands can be tested without the dialog.
 
-export type SectionId = 'general' | 'model' | 'account' | 'security' | 'browser' | 'usage' | 'about'
+export type SectionId = 'general' | 'model' | 'account' | 'memory' | 'security' | 'browser' | 'usage' | 'about'
 
 export interface SectionDef {
   id: SectionId
@@ -17,6 +17,7 @@ export const SECTIONS: SectionDef[] = [
   { id: 'general', label: '通用', title: '通用', hint: '外观和输入习惯。' },
   { id: 'account', label: '账号', title: '账号', hint: '用工作账号登录，直接使用单位提供的模型。' },
   { id: 'model', label: '模型', title: '模型', hint: '连接 AI 模型服务；没有账号时，用服务商给的地址和密钥。' },
+  { id: 'memory', label: '记忆', title: '记忆', hint: '助理记住了什么：看一看、改一改，或者让它忘掉。' },
   { id: 'security', label: '安全中心', title: '安全中心', hint: '决定 AI 改文件、执行命令前要不要问你，并查看它做过的操作。' },
   { id: 'browser', label: '浏览器', title: '浏览器', hint: '让 AI 操作网页用哪个浏览器，以及允许它打开哪些公司内网地址。' },
   { id: 'usage', label: '用量与诊断', title: '用量与诊断', hint: '用了多少，以及出问题时怎样把情况交给维护人员。' },
