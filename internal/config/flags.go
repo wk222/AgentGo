@@ -63,6 +63,9 @@ var (
 	CompletionGateMax = newInt("AGENTGO_COMPLETION_GATE_MAX", 2, GroupAgent,
 		"most times the completion gate may send a run back to work in one turn")
 
+	InlineCompletionMS = newInt("AGENTGO_INLINE_COMPLETION_MS", 2500, GroupAgent,
+		"how long inline (ghost text) completion may wait for the model, in milliseconds; a late suggestion is worthless because the user has typed on, so the default is far below a chat call's; 0 uses 2500")
+
 	EagerTools = newStr("AGENTGO_EAGER_TOOLS", "", GroupAgent,
 		"plugins whose bulky tools (Office documents, browser control, document index, learning) are sent on every request instead of being fetched with tool_search when a task needs them: all, or a comma list of officedoc,browsercontrol,docindex,memory; empty = fetched on demand, which keeps the first request small")
 

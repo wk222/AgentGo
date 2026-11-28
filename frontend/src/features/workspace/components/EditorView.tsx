@@ -3,6 +3,7 @@ import * as monaco from 'monaco-editor'
 import { setupMonaco, getMonacoLanguage } from '../../../shared/monaco'
 import { wailsCall } from '../../../shared/wails'
 import type { OpenTab, CursorPositionInfo } from '../types'
+import { decide, normalizeSuggestion, worthShowing } from '../inlineCompletion'
 
 export const EditorView = defineComponent({
   name: 'EditorView',
@@ -21,6 +22,104 @@ export const EditorView = defineComponent({
     let resizeObserver: ResizeObserver | null = null
     let isUpdatingModel = false
     let inlineDecorations: string[] = []
+
+    // --- 内联补全（ghost text）------------------------------------------------
+    // 只在用户停下来时问模型；决策在 inlineCompletion.ts 里，可单测。
+    // 补全只在当前行末显示，且任何一次编辑或光标移动都会作废它。
+    let ghostText: { text: string; position: monaco.Position } | null = null
+    let idleTimer = 0
+    let lastRequestAt = 0
+    let requestSeq = 0
+    const completionEnabled = ref(true)
+
+    const clearGhost = () => {
+      ghostText = null
+      if (editorInstance && ghostDecorations.length) {
+        // ghost text 用的是独立装饰 id 集合：它和 Ctrl+K 的目标高亮不能互相清掉。
+        ghostDecorations = editorInstance.deltaDecorations(ghostDecorations, [])
+      }
+    }
+    let ghostDecorations: string[] = []
+
+    const showGhost = (text: string, position: monaco.Position) => {
+      if (!editorInstance) return
+      ghostText = { text, position }
+      ghostDecorations = editorInstance.deltaDecorations(ghostDecorations, [{
+        range: new monaco.Range(position.lineNumber, position.column, position.lineNumber, position.column),
+        options: {
+          // Monaco 没有原生 ghost text：用 after 装饰把候选内容画在光标后。
+          after: { content: text, inlineClassName: 'agentgo-ghost-text' },
+          stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+        },
+      }])
+    }
+
+    const requestCompletion = async (trigger: 'manual' | 'auto') => {
+      if (!editorInstance || !completionEnabled.value) return
+      const model = editorInstance.getModel()
+      const pos = editorInstance.getPosition()
+      if (!model || !pos) return
+      const selection = editorInstance.getSelection()
+      if (selection && !selection.isEmpty()) return // 有选区时不补全
+      // 纯文本文件不补全：模型没有可依据的语言结构，只会把散文续写下去。
+      const lang = (props.tab?.language || getMonacoLanguage(props.tab?.name || '')).toLowerCase()
+      if (!lang || lang === 'plaintext') return
+
+      const offset = model.getOffsetAt(pos)
+      const full = model.getValue()
+      const lineContent = model.getLineContent(pos.lineNumber)
+      const hasSuggestion = ghostText !== null
+      const verdict = decide({
+        prefix: full.slice(0, offset),
+        suffix: full.slice(offset),
+        trigger,
+        sinceLastRequestMs: Date.now() - lastRequestAt,
+        midLine: pos.column <= lineContent.length,
+        lineSoFar: lineContent.slice(0, pos.column - 1),
+        hasSuggestion,
+      })
+      if (!verdict.ask) return
+
+      const seq = ++requestSeq
+      lastRequestAt = Date.now()
+      try {
+        const res = await wailsCall(
+          'GenerateCompletion',
+          verdict.prefix,
+          verdict.suffix,
+          props.tab?.language || getMonacoLanguage(props.tab?.name || ''),
+        )
+        // 请求期间用户又敲了键、或者换了文件：这次结果已经过期，丢掉。
+        if (seq !== requestSeq || !editorInstance) return
+        const cur = editorInstance.getPosition()
+        if (!cur || cur.lineNumber !== pos.lineNumber || cur.column !== pos.column) return
+        const text = normalizeSuggestion(String(res?.items?.[0]?.insertText || ''))
+        if (!worthShowing(text, verdict.prefix)) return
+        showGhost(text, cur)
+      } catch {
+        // 补全失败不打扰用户：没有建议就是没有建议。
+      }
+    }
+
+    const scheduleCompletion = () => {
+      if (!completionEnabled.value) return
+      clearTimeout(idleTimer)
+      idleTimer = window.setTimeout(() => { void requestCompletion('auto') }, 500)
+    }
+
+    const acceptGhost = (): boolean => {
+      if (!ghostText || !editorInstance) return false
+      const { text, position } = ghostText
+      clearGhost()
+      editorInstance.pushUndoStop()
+      editorInstance.executeEdits('agentgo-inline-completion', [{
+        range: new monaco.Range(position.lineNumber, position.column, position.lineNumber, position.column),
+        text,
+        forceMoveMarkers: true,
+      }])
+      editorInstance.pushUndoStop()
+      return true
+    }
 
     const inlineEdit = ref<{
       visible: boolean
@@ -108,6 +207,32 @@ export const EditorView = defineComponent({
 
       editorInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyP, () => {
         emit('openCommandPalette', 'command')
+      })
+
+      // Tab 接受 ghost text；没有建议时 Tab 照常缩进。
+      // 用 addCommand 拦下 Tab 后不能再 trigger('tab')——那会重新进这个回调，
+      // 递归到底。没有建议时直接调编辑器的缩进命令。
+      editorInstance.addCommand(monaco.KeyCode.Tab, () => {
+        if (acceptGhost()) return
+        const ed = editorInstance
+        if (!ed) return
+        const sel = ed.getSelection()
+        if (sel && !sel.isEmpty()) {
+          void ed.getAction('editor.action.indentLines')?.run()
+        } else {
+          void ed.trigger('keyboard', 'type', { text: '\t' })
+        }
+      })
+
+      // 光标移动就作废当前建议：它对应的是上一处位置。
+      editorInstance.onDidChangeCursorPosition(() => {
+        if (ghostText) clearGhost()
+      })
+
+      // 内容变化：先作废建议，再排一次自动补全。
+      editorInstance.onDidChangeModelContent(() => {
+        if (ghostText) clearGhost()
+        scheduleCompletion()
       })
 
       // Cursor position and selection listener
@@ -237,6 +362,7 @@ export const EditorView = defineComponent({
     })
 
     onUnmounted(() => {
+      clearTimeout(idleTimer)
       if (editorInstance && props.tab) {
         props.tab.viewState = editorInstance.saveViewState()
       }
@@ -276,6 +402,13 @@ export const EditorView = defineComponent({
         error: '', replacement: null, summary: '', range: null, originalText: '',
       }
       editorInstance?.focus()
+    }
+
+    /** 补全开关：关掉后连排队的请求一起取消，避免关掉后还冒出一条建议。 */
+    const setCompletionEnabled = (on: boolean) => {
+      completionEnabled.value = on
+      clearTimeout(idleTimer)
+      if (!on) clearGhost()
     }
 
     const openInlineEdit = () => {
@@ -390,6 +523,8 @@ export const EditorView = defineComponent({
       closeInlineEdit,
       submitInlineEdit,
       applyInlineEdit,
+      completionEnabled,
+      setCompletionEnabled,
       askAgent: () => {
         emit('askAgent', selectionBar.value.selectedText)
         selectionBar.value.visible = false

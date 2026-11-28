@@ -9,8 +9,9 @@ export const StatusBar = defineComponent({
     gitBranch: { type: String, default: 'main' },
     isTerminalOpen: { type: Boolean, default: false },
     diagnosticCount: { type: Number, default: 0 },
+    completionEnabled: { type: Boolean, default: true },
   },
-  emits: ['toggleTerminal', 'openCommandPalette', 'changeEncoding', 'changeEOL', 'changeIndent', 'formatDocument', 'checkProblems', 'fixProblems'],
+  emits: ['toggleTerminal', 'openCommandPalette', 'changeEncoding', 'changeEOL', 'changeIndent', 'formatDocument', 'checkProblems', 'fixProblems', 'toggleCompletion'],
   setup(props, { emit }) {
     const itemStyle = {
       display: 'inline-flex',
@@ -107,6 +108,23 @@ export const StatusBar = defineComponent({
 
         {/* Right Area: Line/Col, Encoding, EOL, Indent, Language */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          {/* 内联补全开关：像 VS Code 一样一键停掉自动补全（Tab 仍照常缩进）。 */}
+          {props.activeTab && (
+            <div
+              style={{
+                ...itemStyle,
+                color: props.completionEnabled ? 'var(--accent, #38BDF8)' : 'inherit',
+                opacity: props.completionEnabled ? 1 : 0.6,
+              }}
+              onClick={() => emit('toggleCompletion')}
+              title={props.completionEnabled
+                ? '内联补全已开：停下打字后给出灰字建议，Tab 接受（点击关闭）'
+                : '内联补全已关（点击打开）'}
+            >
+              <span>{props.completionEnabled ? '⇥ 补全' : '⇥ 补全关'}</span>
+            </div>
+          )}
+
           {props.activeTab && (
             <>
               {/* Line & Column */}

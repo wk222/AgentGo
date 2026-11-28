@@ -281,3 +281,12 @@
 }
 
 
+
+/* 内联补全（ghost text）：光标后的候选内容，用淡色显示，Tab 接受。 */
+.agentgo-ghost-text {
+  color: var(--text-muted, #8b8b93) !important;
+  opacity: 0.65;
+  font-style: italic;
+  background: transparent !important;
+  pointer-events: none;
+}
