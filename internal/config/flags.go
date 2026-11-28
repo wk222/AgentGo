@@ -56,6 +56,13 @@ var (
 	MaxIterations = newInt("AGENTGO_MAX_ITERATIONS", 0, GroupAgent,
 		"model calls one run may make, in place of the execution canvas's budget (6 focused, 40 balanced, 60 deep); 0 = the canvas decides")
 
+	CompletionGate = newBool("AGENTGO_COMPLETION_GATE", false, GroupAgent,
+		"before a run ends on a reply with no tool call, check the run's own evidence (a build or test command that last exited non-zero, a claimed rate limit no tool result reported) and, if it argues against stopping, tell the model once or twice and let it go on")
+	CompletionGateKinds = newStr("AGENTGO_COMPLETION_GATE_KINDS", "failing_test,unsupported_block", GroupAgent,
+		"which checks the completion gate runs, comma list of failing_test, unsupported_block, self_admitted_unfinished (the last one flagged runs that went on to pass in replays, so it is off by default)")
+	CompletionGateMax = newInt("AGENTGO_COMPLETION_GATE_MAX", 2, GroupAgent,
+		"most times the completion gate may send a run back to work in one turn")
+
 	EagerTools = newStr("AGENTGO_EAGER_TOOLS", "", GroupAgent,
 		"plugins whose bulky tools (Office documents, browser control, document index, learning) are sent on every request instead of being fetched with tool_search when a task needs them: all, or a comma list of officedoc,browsercontrol,docindex,memory; empty = fetched on demand, which keeps the first request small")
 
