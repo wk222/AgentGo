@@ -214,6 +214,43 @@ export interface PathGrantsReply {
 /** Go: bridge.RevokePathGrant / RevokeAllPathGrants。收回一条或一个工作区的全部目录授权。 */
 export type PathGrantRevokeReply = Reply<{ revoked?: number }>
 
+/** Go: bridge.ExportAgentPack。导出成功给出文件路径与包内条目。 */
+export type AgentPackExportReply = Reply<{ path?: string; items?: PackItemReply[] }>
+
+/** Go: bridge.InspectAgentPack。只预览，不安装。 */
+export type AgentPackInspectReply = Reply<{ manifest?: AgentPackManifestReply }>
+
+/** Go: bridge.ImportAgentPack。need_confirm 为真表示要先让人确认（包里带可执行代码）。 */
+export type AgentPackImportReply = Reply<{ result?: AgentPackImportResultReply }>
+
+/** Go: agentpack.ManifestItem。 */
+export interface PackItemReply {
+  type: string
+  name: string
+  description?: string
+  path?: string
+  executable?: boolean
+  notes?: string
+}
+
+/** Go: agentpack.Manifest。 */
+export interface AgentPackManifestReply {
+  format_version?: number
+  producer?: string
+  title?: string
+  created_at?: number
+  items?: PackItemReply[]
+}
+
+/** Go: agentpack.ImportResult。 */
+export interface AgentPackImportResultReply {
+  installed?: PackItemReply[]
+  skipped?: Array<PackItemReply & { reason?: string }>
+  need_confirm?: boolean
+  has_executable?: boolean
+  message?: string
+}
+
 /** 用户钩子的事件（Go: userhooks.Events）：工具调用前后、收到消息时、一轮结束后。 */
 export type HookEvent = 'PreToolUse' | 'PostToolUse' | 'UserPromptSubmit' | 'Stop'
 

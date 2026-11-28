@@ -2,7 +2,7 @@
 // 参数与 Go 方法签名一一对应（internal/bridge）；新增后端方法时先在这里登记，
 // wailsCall 才会给出参数/返回类型检查。未登记的方法仍可用旧签名调用（返回 unknown）。
 import type {
-  APITestResult, AppInfo, ArtifactRecord, BrowserFrameReply, BrowserSettingsReply, CallTraceEvent, BackgroundTask, CapabilityGrant, ChannelStatus, CompletionReply, ConfigEntry, DiagnosticsExport, DiagnosticsSnapshot, ExpertInfo, ExpertListReply, ForkSessionReply, FrictionReply, GovernanceAuditReply, GovernancePolicyReply, HooksStatus, IMLoginState, IMSaveRequest, IMStatus, MCPConnectorList, MCPConnectorRequest, MCPTestResult, MemoryContradiction, MemoryRecord, NewSessionWithExpertReply, PathGrantRevokeReply, PathGrantsReply, PatternRuleItem, SessionExpertReply,
+  APITestResult, AgentPackExportReply, AgentPackImportReply, AgentPackInspectReply, AgentPackManifestReply, AgentPackImportResultReply, AppInfo, ArtifactRecord, BrowserFrameReply, BrowserSettingsReply, CallTraceEvent, BackgroundTask, CapabilityGrant, ChannelStatus, CompletionReply, ConfigEntry, DiagnosticsExport, DiagnosticsSnapshot, ExpertInfo, ExpertListReply, ForkSessionReply, FrictionReply, GovernanceAuditReply, GovernancePolicyReply, HooksStatus, IMLoginState, IMSaveRequest, IMStatus, MCPConnectorList, MCPConnectorRequest, MCPTestResult, MemoryContradiction, MemoryRecord, NewSessionWithExpertReply, PackItemReply, PathGrantRevokeReply, PathGrantsReply, PatternRuleItem, SessionExpertReply,
   MemoryTreeNode, MemoryTreeOverview, MemoryGraphData, ApplyTruthReply, ContextReport, FeatureFlagsReply, FlowgramReply, LLMConfigReply, Reply, ResolveApplyTruthReply, SessionExport, SessionSummary, TerminalInfo,
   RunningWork, TruthResolution, UsageSummary, WorkflowDefinition, WorkspaceEntry, WorkspaceInfoReply,
 } from './types'
@@ -101,6 +101,11 @@ export interface IpcContract {
   ListPathGrants: M<[workspaceRoot: string], PathGrantsReply>
   RevokePathGrant: M<[workspaceRoot: string, path: string], PathGrantRevokeReply>
   RevokeAllPathGrants: M<[workspaceRoot: string], PathGrantRevokeReply>
+  // 分享包：把工作流 / 动态工具 / 内部应用打成一个 .agentpack 带走，或装回来。
+  // 导入带可执行代码的包需要 confirm=true；否则返回 need_confirm 预览，界面不能跳过这一步。
+  ExportAgentPack: M<[title: string, workflows: string[], toolNames: string[], innerapps: string[], outPath: string], AgentPackExportReply>
+  InspectAgentPack: M<[path: string], AgentPackInspectReply>
+  ImportAgentPack: M<[path: string, confirm: boolean, overwrite: boolean], AgentPackImportReply>
   AnswerQuestion: M<[interruptID: string, answerJSON: string], Reply>
   ResolveA2UIInteraction: M<[interactID: string, action: string, dataJSON: string], Reply>
   CancelA2UIInteraction: M<[interactID: string], Reply>
