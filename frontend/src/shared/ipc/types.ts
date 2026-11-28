@@ -168,6 +168,19 @@ export interface DiagnosticsExport {
   files: string[]
 }
 
+/**
+ * Go: bridge.GetDiagnostics。不用打诊断包就能在界面上直接看到的几项：数据目录、
+ * 数据库、日志在哪，以及会话数量。排查"东西存哪了"的时候比下载一个 zip 快。
+ */
+export interface DiagnosticsSnapshot {
+  log_file?: string
+  data_dir?: string
+  db_path?: string
+  session_count?: number
+  session_ids?: string[]
+  sessions_error?: string
+}
+
 /** 用户钩子的事件（Go: userhooks.Events）：工具调用前后、收到消息时、一轮结束后。 */
 export type HookEvent = 'PreToolUse' | 'PostToolUse' | 'UserPromptSubmit' | 'Stop'
 
@@ -429,6 +442,42 @@ export interface GovernanceAuditEntry {
 
 /** Go: bridge.ListGovernanceAudit。entries 新的在前；truncated 为真表示更早的记录因条数上限没有返回。 */
 export type GovernanceAuditReply = Reply<{ entries?: GovernanceAuditEntry[]; truncated?: boolean }>
+
+/** Go: bridge.GetApprovalFriction。一次审批摩擦统计；数字都在 report 里，外面几个是给直接显示用的。 */
+export type FrictionReply = {
+  success?: boolean
+  error?: string
+  report?: {
+    sessions?: number
+    prompts?: number
+    answered_prompts?: number
+    approved?: number
+    rejected?: number
+    remembered?: number
+    denied?: number
+    waited_ms?: number
+    shadow_would_skip?: number
+    by_tool?: Array<{
+      tool: string
+      asked: number
+      approved: number
+      rejected: number
+      never_answered: number
+      waited_ms: number
+      median_wait_ms: number
+      max_wait_ms: number
+    }>
+    by_surface?: Array<{ surface: string; asked: number; skipped: number }>
+    notes?: string[]
+  }
+  text?: string
+  prompts?: number
+  sessions?: number
+  prompts_per_session?: number
+  answered?: number
+  waited_ms?: number
+  median_wait_ms?: number
+}
 
 /** Go: bridge.GetBrowserSettings / SetBrowserSettings。浏览器工具用哪个浏览器、允许打开哪些内网主机。 */
 export type BrowserSettingsReply = Reply<{

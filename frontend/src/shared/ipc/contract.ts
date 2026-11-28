@@ -2,7 +2,7 @@
 // 参数与 Go 方法签名一一对应（internal/bridge）；新增后端方法时先在这里登记，
 // wailsCall 才会给出参数/返回类型检查。未登记的方法仍可用旧签名调用（返回 unknown）。
 import type {
-  APITestResult, AppInfo, ArtifactRecord, BrowserFrameReply, BrowserSettingsReply, CallTraceEvent, BackgroundTask, CapabilityGrant, ChannelStatus, ConfigEntry, DiagnosticsExport, ExpertInfo, ExpertListReply, ForkSessionReply, GovernanceAuditReply, GovernancePolicyReply, HooksStatus, IMLoginState, IMSaveRequest, IMStatus, MCPConnectorList, MCPConnectorRequest, MCPTestResult, MemoryContradiction, MemoryRecord, NewSessionWithExpertReply, SessionExpertReply,
+  APITestResult, AppInfo, ArtifactRecord, BrowserFrameReply, BrowserSettingsReply, CallTraceEvent, BackgroundTask, CapabilityGrant, ChannelStatus, ConfigEntry, DiagnosticsExport, DiagnosticsSnapshot, ExpertInfo, ExpertListReply, ForkSessionReply, FrictionReply, GovernanceAuditReply, GovernancePolicyReply, HooksStatus, IMLoginState, IMSaveRequest, IMStatus, MCPConnectorList, MCPConnectorRequest, MCPTestResult, MemoryContradiction, MemoryRecord, NewSessionWithExpertReply, SessionExpertReply,
   MemoryTreeNode, MemoryTreeOverview, MemoryGraphData, ApplyTruthReply, ContextReport, FeatureFlagsReply, FlowgramReply, LLMConfigReply, Reply, ResolveApplyTruthReply, SessionExport, SessionSummary, TerminalInfo,
   RunningWork, TruthResolution, UsageSummary, WorkflowDefinition, WorkspaceEntry, WorkspaceInfoReply,
 } from './types'
@@ -115,6 +115,11 @@ export interface IpcContract {
   SetGovernanceSurfaces: M<[surfaces: Record<string, string>], GovernancePolicyReply>
   // 所有对话最近的操作记录（新的在前）。limit ≤ 0 取默认条数，sinceUnix > 0 只要这个时间（Unix 秒）之后的
   ListGovernanceAudit: M<[limit: number, sinceUnix: number], GovernanceAuditReply>
+  // 审批摩擦：这段时间里运行时打断了几次、每次等了多久。sinceUnix = 0 看全部历史。
+  // 看的是"每会话问了几次"，不是"多少工具标了需要审批"——纸面宽松也可能每次编辑都打断。
+  GetApprovalFriction: M<[sinceUnix: number], FrictionReply>
+  // 不打诊断包就能看的几项：日志、数据目录、数据库在哪，以及会话数。
+  GetDiagnostics: M<[], DiagnosticsSnapshot>
   // 插件：这台机器实际在跑什么。dump 比 list 多三件事——每个插件的依赖是否满足、
   // 生效的清单文件是哪个、清单里写了但这一版没有的名字。
   ListPlugins: M<[], PluginStatusItem[]>
