@@ -1,7 +1,8 @@
 import { computed, defineComponent, onMounted, ref } from 'vue'
 import { RefreshCw } from 'lucide-vue-next'
 import { wailsCall } from '../../shared/wails'
-import { notify } from '../../shared/ui/notify'
+import { confirmDialog, notify } from '../../shared/ui/notify'
+import { actionLabel, dependentsOf, pluginActions, type PluginAction } from './pluginsModel'
 import type { PluginEdgeItem as PluginEdge, PluginStatusItem as PluginNode } from '../../shared/ipc/contract'
 
 // 设置 / 插件：这台机器实际在跑什么。
@@ -11,8 +12,8 @@ import type { PluginEdgeItem as PluginEdge, PluginStatusItem as PluginNode } fro
 //   2. 清单从哪个文件来——同一份二进制在不同机器上跑的插件可能不同；
 //   3. 清单里写了但这一版没有的名字——从别处拷来的清单会这样，不说就等于"它什么都没做"。
 //
-// 只读。禁用请写 plugins.json（agentgo-cli plugins --init 生成一份再改），因为一个插件的
-// 关闭往往连带它的依赖一起停，做成开关会让人以为"关一个就好"。
+// 可以对单个插件做"重载/停止"，但只改当前这次运行；长期关闭请写 plugins.json
+// （agentgo-cli plugins --init 生成一份再改）。停止会连带依赖它的插件，所以点之前列出名单。
 
 const STATE_LABELS: Record<string, { name: string; tone: string; hint: string }> = {
   running: { name: '运行中', tone: 'ok', hint: '' },
@@ -79,6 +80,36 @@ export default defineComponent({
         return d !== 0 ? d : a.name.localeCompare(b.name)
       }),
     )
+
+    // 重载/停止都会连带依赖它的插件，所以停止前把名单列给用户。
+    const busyName = ref('')
+    const runAction = async (n: PluginNode, action: PluginAction) => {
+      if (busyName.value) return
+      if (action === 'stop') {
+        const deps = dependentsOf(n.name, nodes.value)
+        const ok = await confirmDialog(
+          deps.length > 0
+            ? `会连带停止：${deps.join('、')}。停止只对当前运行有效，重启 AgentGo 后以清单为准。`
+            : '停止只对当前运行有效，重启 AgentGo 后以清单为准。',
+          { title: `停止插件 ${n.name}`, okText: '停止', danger: true },
+        )
+        if (!ok) return
+      }
+      busyName.value = n.name
+      try {
+        const r = await wailsCall(action === 'stop' ? 'StopPlugin' : 'ReloadPlugin', n.name)
+        if (r?.success === false) throw new Error(String(r.error || '操作失败'))
+        await load()
+        const st = (r as { status?: PluginNode }).status
+        if (action === 'reload' && st && st.state !== 'running') {
+          notify.error(`${n.name} 仍未运行：${st.error || st.state}`)
+        }
+      } catch (e) {
+        notify.error(`${actionLabel(action, n.state)}失败：` + (e instanceof Error ? e.message : String(e)))
+      } finally {
+        busyName.value = ''
+      }
+    }
 
     const copyPath = async () => {
       if (!manifestPath.value) return
@@ -171,6 +202,16 @@ export default defineComponent({
                   )}
                 </div>
                 <span class={['plugin-state', 'tone-' + info.tone]}>{info.name}</span>
+                {pluginActions(n).map(a => (
+                  <button
+                    key={a}
+                    class="settings-secondary plugin-action"
+                    disabled={!!busyName.value}
+                    onClick={() => void runAction(n, a)}
+                  >
+                    {busyName.value === n.name ? '…' : actionLabel(a, n.state)}
+                  </button>
+                ))}
               </div>
             )
           })}
@@ -183,8 +224,8 @@ export default defineComponent({
         </div>
 
         <p class="plugin-note">
-          插件的开关写在清单文件里，不在这里点：关掉一个插件常常连带它的依赖一起停，
-          做成开关会让人以为"只关了一个"。核心插件不可关闭。
+          “重载/停止”只改当前这次运行，重启后以清单文件为准；要长期关闭请改清单。
+          停一个插件会连带停掉依赖它的，点之前会列出名单。核心插件不可停止，被清单关闭的插件不能在这里拉起。
         </p>
       </section>
     )

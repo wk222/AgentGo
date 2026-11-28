@@ -9,6 +9,7 @@ import { listMockCheckpoints, previewMockRollback, rollbackMockTurn } from './ch
 import { MOCK_EXPERTS, findMockExpert, mockExpertNotFound } from './experts'
 import { mockMemoryTree } from './memoryTree'
 import { mockMemoryGraph } from './memoryGraph'
+import { NOT_HANDLED, mockExtras } from './extras'
 import { mockAppInfo, mockDiagnostics, mockUsageSummary } from './usage'
 import { mockGovernanceAudit } from './audit'
 import { mockHooksStatus } from './hooks'
@@ -33,6 +34,9 @@ const mockBrowserSettings = () => {
 }
 
 export async function mockCall(method: string, ...params: any[]): Promise<any> {
+  // 刚接上界面的那批方法的演示数据（见 extras.ts）；没处理的继续走下面的 switch。
+  const extra = mockExtras(method, params)
+  if (extra !== NOT_HANDLED) return extra
   logPreviewOnce()
   switch (method) {
     case 'SelectWorkspaceDirectory': return {success:false,error:'请在 AgentGo 桌面应用中使用系统文件夹选择器；浏览器预览可输入路径'}

@@ -1,5 +1,6 @@
 import { defineComponent, type PropType } from 'vue'
 import type { OpenTab, CursorPositionInfo } from '../types'
+import { BranchSwitcher } from './BranchSwitcher'
 
 export const StatusBar = defineComponent({
   name: 'StatusBar',
@@ -10,8 +11,10 @@ export const StatusBar = defineComponent({
     isTerminalOpen: { type: Boolean, default: false },
     diagnosticCount: { type: Number, default: 0 },
     completionEnabled: { type: Boolean, default: true },
+    /** 还没保存的文件数：切分支前要拦住。 */
+    dirtyTabs: { type: Number, default: 0 },
   },
-  emits: ['toggleTerminal', 'openCommandPalette', 'changeEncoding', 'changeEOL', 'changeIndent', 'formatDocument', 'checkProblems', 'fixProblems', 'toggleCompletion'],
+  emits: ['branchSwitched', 'toggleTerminal', 'openCommandPalette', 'changeEncoding', 'changeEOL', 'changeIndent', 'formatDocument', 'checkProblems', 'fixProblems', 'toggleCompletion'],
   setup(props, { emit }) {
     const itemStyle = {
       display: 'inline-flex',
@@ -46,18 +49,12 @@ export const StatusBar = defineComponent({
         {/* Left Area: Git Branch & Terminal status */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           {/* Git Branch */}
-          <div
-            style={itemStyle}
-            title={`Current Branch: ${props.gitBranch}`}
-          >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="6" y1="3" x2="6" y2="15" />
-              <circle cx="18" cy="6" r="3" />
-              <circle cx="6" cy="18" r="3" />
-              <path d="M18 9a9 9 0 0 1-9 9" />
-            </svg>
-            <span>{props.gitBranch || 'git'}</span>
-          </div>
+          <BranchSwitcher
+            gitBranch={props.gitBranch}
+            dirtyTabs={props.dirtyTabs}
+            itemStyle={itemStyle}
+            onSwitched={(name: string) => emit('branchSwitched', name)}
+          />
 
           {/* Quick Terminal Button */}
           <div

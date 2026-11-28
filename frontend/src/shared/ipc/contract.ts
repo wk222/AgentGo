@@ -7,6 +7,10 @@ import type {
   RunningWork, TruthResolution, UsageSummary, WorkflowDefinition, WorkspaceEntry, WorkspaceInfoReply,
 } from './types'
 import type { FileSearchResult, GitStatusItem, WorkspaceReviewChange } from '../../features/workspace/types'
+import type { ApprovalRow, QuestionRow } from '../../features/tasks/pendingModel'
+import type { RunRow, StepRow } from '../../features/tasks/workflowRunsModel'
+import type { SubagentDef } from '../../features/extensions/subagentsModel'
+import type { GatewayStatus } from '../../features/settings/gatewayModel'
 import type { RollbackPreview, RollbackResult, TurnCheckpoint } from '../../stores/turnCheckpointModel'
 
 type M<A extends unknown[], R> = { args: A; ret: R }
@@ -143,6 +147,23 @@ export interface IpcContract {
   ListPlugins: M<[], PluginStatusItem[]>
   PluginGraph: M<[], PluginGraphReply>
   PluginDump: M<[], PluginDumpReply>
+  // 重载 = 重启该插件和依赖它的插件（失败的也会重试）；停止 = 停掉它和依赖它的，直到再次重载。
+  // 都只改当前进程，重启后以清单为准。
+  // 没人点的审批 / 没人答的提问：换会话或重开窗口后，对话看上去卡住，其实在等它们。
+  // 注意 ListPendingQuestions 的 DTO 没有 json 标签，字段是 ID / SessionID / Prompt。
+  // 网关只由环境变量 AGENTGO_GATEWAY_ADDR / _PORT 决定，界面只读；清单只描述不授权。
+  GetGatewayStatus: M<[], GatewayStatus>
+  GetCapabilityInventory: M<[format: string, withSchemas?: boolean], Reply<{ counts?: Record<string, number> }>>
+  ListPendingApprovals: M<[], ApprovalRow[]>
+  ListPendingQuestions: M<[], QuestionRow[]>
+  DiscardPendingQuestion: M<[id: string], boolean>
+  // 子智能体：name 和 system_prompt 必填；Delete 按 id「或」name 匹配（同名会一起删），所以界面按 id 删并拦同名。
+  ListSubagents: M<[limit: number], SubagentDef[]>
+  UpsertSubagent: M<[defJSON: string], Reply<{ subagent?: SubagentDef }>>
+  DeleteSubagent: M<[idOrName: string], Reply>
+  SeedSubagents: M<[], Reply<{ seeded?: number }>>
+  ReloadPlugin: M<[name: string], Reply<{ status?: PluginStatusItem }>>
+  StopPlugin: M<[name: string], Reply<{ status?: PluginStatusItem }>>
   // 浏览器设置：浏览器程序路径（非 Chrome/Edge 时，如奇安信）+ 允许打开的内网主机；保存后立即生效，不用重启
   GetBrowserFrame: M<[lastKey: string], BrowserFrameReply>
   // 同事在“浏览器”页签的地址栏里自己打开网页（没写 http/https 时自动补）；内网主机视为他同意并记住
@@ -245,6 +266,9 @@ export interface IpcContract {
     [filePath: string, language: string, selectedText: string, contextBefore: string, contextAfter: string, instruction: string],
     Reply<{ replacement?: string }>
   >
+  // 只有本地分支（git branch --list）；分离头指针时 current 形如 "(HEAD detached at …)"，别当分支名；
+  // 其他 worktree 里检出的分支行首带 "+ "。checkout 失败时 git 的原话在 output / error。
+  WorkspaceGitCheckout: M<[branch: string], Reply<{ output?: string }>>
   WorkspaceGitStatus: M<[], Reply<{ branch?: string; staged?: GitStatusItem[]; unstaged?: GitStatusItem[]; untracked?: GitStatusItem[] }>>
   WorkspaceGitCommit: M<[message: string], Reply>
   WorkspaceGitBranches: M<[], Reply<{ branches?: string[]; current?: string }>>
@@ -273,6 +297,11 @@ export interface IpcContract {
     [scope: string, query: string, tokens: number],
     Reply<{ prompt?: string; node_ids?: string[]; nodes?: MemoryTreeNode[]; budget?: number; tokens?: number; hierarchy?: boolean }>
   >
+  // 改一条：只覆盖非零字段（content/scope/modality/importance>0/metadata），所以只发改过的；
+  // 关联：relation 自由文本，(source,target) 唯一，重复只加权，后端不查 id 是否存在。
+  ListMemoriesByScope: M<[scope: string, limit: number], MemoryRecord[]>
+  UpdateMemory: M<[recordJSON: string], Reply<{ record?: MemoryRecord }>>
+  LinkMemories: M<[sourceID: string, targetID: string, relation: string], Reply>
   MemoryContextPrompt: M<[scope: string], Reply>
   MemoryDistill: M<[scope: string], Reply>
   MemoryFeedback: M<[id: string, signal: string], Reply>
@@ -295,6 +324,9 @@ export interface IpcContract {
 
   // 工作流
   ListWorkflows: M<[], WorkflowDefinition[]>
+  // 运行历史：workflowID 为空 = 所有工作流；时间是 Unix 秒。只读，续跑需要暂停那一刻才有的 checkpoint，历史里没有。
+  ListWorkflowRuns: M<[workflowID: string, limit: number], RunRow[]>
+  GetWorkflowRun: M<[runID: string], Reply<{ run?: RunRow; steps?: StepRow[] | null }>>
   SaveWorkflow: M<[def: WorkflowDefinition], Reply>
   RunWorkflow: M<[workflowID: string, input: string], Reply>
   GetWorkflowFlowgram: M<[workflowID: string], FlowgramReply>

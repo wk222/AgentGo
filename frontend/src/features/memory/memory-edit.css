@@ -1,0 +1,25 @@
+/* 记忆 / 编辑与关联卡片 */
+.memedit {
+  display: flex; flex-direction: column; gap: 10px; padding: 12px; margin-bottom: 12px;
+  border: 1px solid var(--accent-border, rgba(63, 127, 208, 0.45)); border-radius: var(--radius-md, 8px);
+  background: var(--surface-2, rgba(255, 255, 255, 0.04));
+}
+.memedit-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-strong, #e8e8ea); }
+.memedit-id { font-size: 11px; font-weight: 400; color: var(--text-dim, #8b8b94); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.memedit-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.memedit-row .memedit-field { flex: 1 1 140px; }
+.memedit-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-dim, #8b8b94); }
+.memedit-input {
+  font: inherit; font-size: 13px; padding: 6px 8px; min-width: 0; border-radius: 6px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14)); background: var(--input-bg, rgba(0, 0, 0, 0.2)); color: var(--text, #e8e8ea);
+}
+.memedit-textarea { resize: vertical; line-height: 1.6; }
+.memedit-note { margin: 0; font-size: 11px; color: var(--text-dim, #8b8b94); }
+.memedit-error { font-size: 12px; color: #c4574d; }
+.memedit-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.memedit-btn {
+  font: inherit; font-size: 12px; padding: 5px 12px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14)); background: transparent; color: var(--text, #e8e8ea);
+}
+.memedit-btn.primary { background: var(--accent-bg, #3f7fd0); border-color: transparent; color: var(--accent-text, #fff); }
+.memedit-btn:disabled { opacity: 0.5; cursor: not-allowed; }
