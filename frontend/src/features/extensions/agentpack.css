@@ -1,0 +1,246 @@
+/* 「分享包」卡：打包导出 / 查看并安装。 */
+.agentpack-card .settings-surface-heading { align-items: flex-start; }
+
+.agentpack-block {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.07));
+}
+
+.agentpack-block-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary, #e8e8ea);
+}
+
+.agentpack-count {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted, #8b8b93);
+}
+
+.agentpack-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted, #8b8b93);
+}
+
+.agentpack-error {
+  margin-top: 8px;
+  padding: 7px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--danger, #e05252);
+  background: color-mix(in srgb, var(--danger, #e05252) 10%, transparent);
+  border-radius: var(--radius-sm, 6px);
+}
+
+.agentpack-group { margin-bottom: 10px; }
+
+.agentpack-group-title {
+  margin-bottom: 5px;
+  font-size: 12px;
+  color: var(--text-muted, #8b8b93);
+}
+
+.agentpack-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.agentpack-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-secondary, #a8a8b0);
+  cursor: pointer;
+}
+
+.agentpack-check input { margin: 0; }
+
+.agentpack-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.agentpack-export { margin-top: 12px; }
+
+.agentpack-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 9px;
+  font-size: 12px;
+  color: var(--text-primary, #e8e8ea);
+  background: var(--surface-2, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+  border-radius: var(--radius-sm, 6px);
+  outline: none;
+}
+
+.agentpack-input:focus {
+  border-color: var(--accent, #5b8def);
+}
+
+.agentpack-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--text-secondary, #a8a8b0);
+  background: transparent;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.12));
+  border-radius: var(--radius-sm, 6px);
+  cursor: pointer;
+}
+
+.agentpack-btn:hover:not(:disabled) {
+  color: var(--text-primary, #e8e8ea);
+  border-color: var(--border, rgba(255, 255, 255, 0.2));
+}
+
+.agentpack-btn.primary {
+  color: #fff;
+  background: var(--accent, #5b8def);
+  border-color: transparent;
+}
+
+.agentpack-btn.primary:hover:not(:disabled) { filter: brightness(1.08); }
+
+.agentpack-btn:disabled { opacity: 0.45; cursor: default; }
+
+.agentpack-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.agentpack-chip {
+  padding: 2px 8px;
+  font-size: 11.5px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  color: var(--text-secondary, #a8a8b0);
+  background: var(--surface-2, rgba(255, 255, 255, 0.05));
+  border: 1px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.agentpack-chip:hover {
+  color: var(--danger, #e05252);
+  border-color: color-mix(in srgb, var(--danger, #e05252) 40%, transparent);
+}
+
+.agentpack-hint {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-muted, #8b8b93);
+}
+
+.agentpack-preview {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--surface-2, rgba(255, 255, 255, 0.03));
+}
+
+.agentpack-preview-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: var(--text-primary, #e8e8ea);
+}
+
+.agentpack-when {
+  font-size: 11.5px;
+  color: var(--text-muted, #8b8b93);
+}
+
+/* 风险提示：含可执行代码时用警示色，这是导入前最要紧的一句话。 */
+.agentpack-risk {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary, #a8a8b0);
+}
+
+.agentpack-risk.risky {
+  padding: 7px 10px;
+  color: var(--warning, #d29922);
+  background: color-mix(in srgb, var(--warning, #d29922) 12%, transparent);
+  border-radius: 5px;
+}
+
+.agentpack-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 3px;
+}
+
+.agentpack-items li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary, #a8a8b0);
+}
+
+.agentpack-tag {
+  padding: 0 6px;
+  font-size: 10.5px;
+  line-height: 1.7;
+  border-radius: 999px;
+  color: var(--warning, #d29922);
+  background: color-mix(in srgb, var(--warning, #d29922) 14%, transparent);
+}
+
+.agentpack-tag.ok {
+  color: var(--success, #3fb950);
+  background: color-mix(in srgb, var(--success, #3fb950) 12%, transparent);
+}
+
+.agentpack-tag.skip {
+  color: var(--text-muted, #8b8b93);
+  background: var(--surface-2, rgba(255, 255, 255, 0.06));
+}
+
+.agentpack-desc {
+  font-size: 11.5px;
+  color: var(--text-muted, #8b8b93);
+}
+
+.agentpack-import-actions { margin-top: 10px; }
+
+.agentpack-result {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--surface-2, rgba(255, 255, 255, 0.03));
+  font-size: 12px;
+  color: var(--text-secondary, #a8a8b0);
+}
+
+.agentpack-result p { margin: 0 0 6px; }
+
+.mono {
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
