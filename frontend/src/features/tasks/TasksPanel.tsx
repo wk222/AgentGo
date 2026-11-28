@@ -5,6 +5,7 @@ import { sessionIdOf, sessionTitle } from '../../stores/useChat'
 import { useLayout } from '../../stores/useLayout'
 import { useRunningWork } from '../../stores/useRunningWork'
 import { isInterrupted, taskInputSummary, taskKindLabel, taskStatusText, taskStatusTone } from '../../stores/runningWorkModel'
+import KanbanBoardView from './KanbanBoard'
 import { useChatContext } from '../chat/chatContext'
 
 interface EngineRunItem {
@@ -870,6 +871,9 @@ export const TasksPanel = defineComponent({
             </div>
           </div>
         )}
+
+        {/* 用户自己的待办看板。和上面的运维视图不同：那是运行时在跑什么，这是人列的计划。 */}
+        <KanbanBoardView />
       </div>
     )
   },

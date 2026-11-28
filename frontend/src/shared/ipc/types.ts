@@ -251,6 +251,22 @@ export interface AgentPackImportResultReply {
   message?: string
 }
 
+/** Go: bridge.ListKanbanBoards。tasks 是该板的任务数。 */
+export interface KanbanBoardReply {
+  id: string
+  title: string
+  tasks?: number
+}
+
+/** Go: bridge.ListKanbanTasks。status 只有 todo / doing / done。 */
+export interface KanbanTaskReply {
+  id: string
+  board_id?: string
+  title: string
+  status: string
+  sort?: number
+}
+
 /** 用户钩子的事件（Go: userhooks.Events）：工具调用前后、收到消息时、一轮结束后。 */
 export type HookEvent = 'PreToolUse' | 'PostToolUse' | 'UserPromptSubmit' | 'Stop'
 
