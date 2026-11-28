@@ -1,0 +1,20 @@
+/* 设置 / 网关与能力清单 */
+.gateway-card .gateway-hint,
+.gateway-card .gateway-warn { margin: 0 0 12px; font-size: 12px; line-height: 1.8; color: var(--text-dim); }
+.gateway-card .gateway-warn { color: #a07a3c; }
+.gateway-endpoints { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.gateway-endpoint {
+  display: flex; align-items: center; gap: 10px; padding: 7px 11px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surface);
+}
+.gateway-endpoint-label { flex: 0 0 120px; font-size: 12px; color: var(--text-dim); }
+.gateway-endpoint-path { flex: 1; min-width: 0; font-family: var(--font-mono, monospace); font-size: 11px; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gateway-inventory-title { font-size: 12px; color: var(--text-dim); margin-bottom: 8px; }
+.gateway-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.gateway-chip {
+  display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--surface); font-size: 12px; color: var(--text-strong);
+}
+.gateway-chip b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.gateway-chip.zero { color: var(--text-dim); }
+@media (max-width: 780px) { .gateway-endpoint-label { flex-basis: 80px; } }

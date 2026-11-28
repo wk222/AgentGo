@@ -4,6 +4,7 @@ import './settings.css'
 import { wailsCall, wailsCallWithTimeout } from '../../shared/wails'
 import { harnessList, getHarness, harnessOf, type HarnessId } from '../../shared/harness'
 import AdvancedConfigCard from './AdvancedConfigCard'
+import GatewayCard from './GatewayCard'
 import UsageCard from './UsageCard'
 import DiagnosticsCard from './DiagnosticsCard'
 import FrictionCard from './FrictionCard'
@@ -302,7 +303,7 @@ export const SettingsPanel = defineComponent({
           {section.value === 'agent' && <div class="settings-section"><section class="settings-surface"><div class="settings-surface-heading"><div><h3>默认协作方式</h3><p>选择适合当前工作习惯的模式，也可以在对话中随时切换。</p></div></div><div class="settings-mode-list">{harnessList().map(mode => <button key={mode.id} class={['settings-mode', activeHarnessId.value === mode.id ? 'selected' : '']} disabled={modeSaving.value} onClick={() => selectHarnessPreset(mode.id)}><span class="settings-mode-radio">{activeHarnessId.value === mode.id && <span />}</span><span><strong>{mode.name || mode.label}</strong><small>{mode.desc}</small></span>{activeHarnessId.value === mode.id && <span class="settings-soft-tag">当前模式</span>}</button>)}</div></section><ControlModeCard /><SurfacePolicyCard /><PluginsCard /><PolicyAttestationCard /><IMCard /><HooksCard /></div>}
           {section.value === 'appearance' && <section class="settings-surface"><div class="settings-surface-heading"><div><h3>界面主题</h3><p>为整个应用选择明亮或深色的界面。</p></div></div><div class="settings-theme-options">{(['light', 'dark'] as const).map(theme => <button key={theme} class={['settings-theme-option', props.theme === theme ? 'selected' : '']} aria-pressed={props.theme === theme} onClick={() => { if (props.theme !== theme) props.onToggleTheme() }}><div class={['settings-theme-sample', theme]}><span class="sample-sidebar"><i /><i /><i /></span><span class="sample-content"><i /><i /><i /><em /></span></div><span class="settings-theme-caption">{theme === 'light' ? <Sun size={15} /> : <Moon size={15} />}<strong>{theme === 'light' ? '浅色' : '深色'}</strong><span class="settings-mode-radio">{props.theme === theme && <span />}</span></span></button>)}</div></section>}
           {section.value === 'usage' && <div class="settings-section"><UsageCard /><FrictionCard /><GrantsCard /><DiagnosticsCard /><CallTraceCard /></div>}
-          {section.value === 'advanced' && <AdvancedConfigCard />}
+          {section.value === 'advanced' && <div class="settings-section"><GatewayCard /><AdvancedConfigCard /></div>}
         </div></main>
       </div>
     </div>

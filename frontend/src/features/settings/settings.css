@@ -139,6 +139,7 @@
 .plugin-state.tone-ok{color:#2f7d70;border-color:rgba(41,135,124,.24);background:rgba(41,135,124,.08)}
 .plugin-state.tone-warn{color:#8a6a3d;border-color:rgba(173,133,80,.28)}
 .plugin-state.tone-bad{color:#a24b43;border-color:rgba(190,80,70,.28)}
+.plugin-action{flex:0 0 auto;align-self:flex-start;padding:4px 9px;font-size:11px}
 .plugin-actions{margin-top:12px}
 .plugin-note{margin:14px 0 0;font-size:11px;line-height:1.8;color:var(--text-dim)}
 @media(max-width:780px){.plugin-row{flex-direction:column;gap:8px}.plugin-state{align-self:flex-start}}

@@ -4,6 +4,7 @@ import { useLayout } from '../../stores/useLayout'
 import { wailsCall } from '../../shared/wails'
 import MemoryTreeView, { type TreeAttach } from './MemoryTreeView'
 import MemoryGraphView from './MemoryGraphView'
+import MemoryEditCard from './MemoryEditCard'
 
 const tabs = [
   { key: 'overview', label: '概览' },
@@ -149,10 +150,23 @@ export default defineComponent({
       stageState.memorySelection = null
     })
 
+    // 概览页的范围：'' = 所有范围（ListMemories）；否则只看这个范围（ListMemoriesByScope）。
+    const browseScope = ref('')
+    const showAll = ref(false)
     const loadMemories = async () => {
       try {
-        memories.value = (await wailsCall('ListMemories', 120)) || []
+        memories.value = (browseScope.value
+          ? await wailsCall('ListMemoriesByScope', browseScope.value, 120)
+          : await wailsCall('ListMemories', 120)) || []
       } catch {}
+    }
+
+    // 编辑 / 关联一条记忆：卡片显示在内容区顶部，保存后重读列表。
+    const editing = ref<{ mode: 'edit' | 'link'; row: any } | null>(null)
+    const onEditSaved = async (msg: string) => {
+      editing.value = null
+      status.value = msg
+      await loadMemories()
     }
 
     const runQA = async () => {
@@ -359,6 +373,8 @@ export default defineComponent({
             <button style={smallButton()} disabled={!!busy.value} onClick={() => feedback(row, 'negative')}>Downrank</button>
             <button style={smallButton()} disabled={!!busy.value} onClick={() => feedback(row, 'disproved')}>Forget</button>
             <button style={smallButton()} onClick={() => selectGraph(row.id)}>Open graph</button>
+            <button style={smallButton()} onClick={() => { editing.value = { mode: 'edit', row } }}>编辑</button>
+            <button style={smallButton()} onClick={() => { editing.value = { mode: 'link', row } }}>关联</button>
             {showSelect ? <button style={smallButton()} onClick={() => selectTruthA(row.id)}>Use as A</button> : null}
           </div>
         </div>
@@ -387,6 +403,17 @@ export default defineComponent({
 
           <div style={bodyStyle}>
             {status.value && <div style={{ marginBottom: '12px', fontSize: '12px', color: result.value?.success === false ? 'var(--error)' : 'var(--text-dim)' }}>{status.value}</div>}
+
+            {editing.value && (
+              <MemoryEditCard
+                key={editing.value.mode + editing.value.row.id}
+                mode={editing.value.mode}
+                record={editing.value.row}
+                all={memories.value}
+                onClose={() => { editing.value = null }}
+                onSaved={(msg: string) => void onEditSaved(msg)}
+              />
+            )}
 
             {activeTab.value === 'overview' && (
               <div>
@@ -431,10 +458,26 @@ export default defineComponent({
                   <button style={smallButton(true)} disabled={!!busy.value} onClick={distill}>Distill current scope</button>
                   <button style={smallButton()} disabled={!!busy.value} onClick={runGC}>Run GC</button>
                   <button style={smallButton()} onClick={loadMemories}>Refresh</button>
+                  <select
+                    style={inputStyle}
+                    value={browseScope.value}
+                    title="按范围浏览"
+                    onChange={(e: Event) => { browseScope.value = (e.target as HTMLSelectElement).value; void loadMemories() }}
+                  >
+                    <option value="">所有范围</option>
+                    {treeScopes.value.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
                 </div>
                 <div style={{ display: 'grid', gap: '8px' }}>
-                  {memories.value.slice(0, 8).map(m => MemoryRow(m, true))}
+                  {memories.value.slice(0, showAll.value ? 120 : 8).map(m => MemoryRow(m, true))}
                 </div>
+                {memories.value.length > 8 && (
+                  <div style={{ marginTop: '10px' }}>
+                    <button style={smallButton()} onClick={() => { showAll.value = !showAll.value }}>
+                      {showAll.value ? '收起' : `显示全部 ${memories.value.length} 条`}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
