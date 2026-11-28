@@ -529,3 +529,29 @@
   color: var(--danger);
   border-color: var(--danger);
 }
+
+/* 回合底部：动作摘要 + 用时（"跑了 2 条命令，改了 1 处 +32 −4 · 用时 43 秒"）。
+   只在回合结束后出现，正在跑的回合不显示，免得给一个还在变的数字。 */
+.flowchat-turn-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 14px 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-muted, #8b8b93);
+  user-select: none;
+}
+
+.flowchat-turn-footer-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.5;
+  flex: 0 0 auto;
+}
+
+.flowchat-turn-footer:hover {
+  color: var(--text-secondary, #a8a8b0);
+}

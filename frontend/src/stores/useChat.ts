@@ -643,8 +643,15 @@ export function useChat() {
     }
   }
 
-  const handleDone = (st: SessionRun) => {
+  const handleDone = (st: SessionRun, elapsedMs?: number) => {
     endStreamingUI(st)
+    // The turn's wall-clock time rides on the last message so the transcript can
+    // show "用时 43 秒" without a second source of truth. It is metadata for the
+    // UI only: nothing reads it back into the conversation.
+    if (elapsedMs && elapsedMs > 0 && st.msgs.length > 0) {
+      const last = st.msgs.length - 1
+      st.msgs[last] = { ...st.msgs[last], meta: { ...(st.msgs[last].meta || {}), elapsedMs } }
+    }
     void loadSessions()
   }
 
@@ -1095,12 +1102,13 @@ export function useChat() {
     sub('chat:done', (payload: any) => {
       const st = routeLegacy(payload)
       if (!st || st.runID || st.starting) return
+      const elapsed = Number(payload?.elapsed_ms) || 0
       if (payload?.error) handleError(st, payload.error)
       else {
         if (payload?.resume && Array.isArray(payload?.messages)) {
           appendServerMessages(st, payload.messages, st.sid)
         }
-        handleDone(st)
+        handleDone(st, elapsed)
       }
     })
 
