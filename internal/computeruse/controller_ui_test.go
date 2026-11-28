@@ -19,7 +19,7 @@ func (f *fakeUI) Tree(t UITarget, d int) (string, []UINode, error) {
 	return "Fake App", f.nodes, nil
 }
 
-func (f *fakeUI) Act(t UITarget, d int, sel UISelector, act UIAction, val string) (UINode, string, error) {
+func (f *fakeUI) Act(t UITarget, d int, sel UISelector, act UIAction, val string, expect *UINode) (UINode, string, error) {
 	f.lastSel, f.lastAct, f.lastVal = sel, act, val
 	passes := []bool{false}
 	if sel.needsTwoPasses() {
@@ -29,6 +29,9 @@ func (f *fakeUI) Act(t UITarget, d int, sel UISelector, act UIAction, val string
 		for _, n := range f.nodes {
 			if (sel.ID != nil && n.ID == *sel.ID) || (sel.ID == nil && matchNode(sel, n, exact)) {
 				f.acted = n
+				if expect != nil && !sameUINode(*expect, n) {
+					return n, "", staleNodeError(*expect, n)
+				}
 				if f.actErr != nil {
 					return n, "", f.actErr
 				}
@@ -106,6 +109,100 @@ func TestUIActionNeedsASelector(t *testing.T) {
 	_, err := c.Do(context.Background(), Request{Action: "ui_press"})
 	if codeOf(t, err) != CodeInvalidArguments {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// An element id is a position in one walk. If the tree changed between ui_tree
+// and ui_press, the id can point at a different control - pressing it blind is
+// how "confirm" turns into "delete". The press must be refused and nothing sent.
+func TestUIPressByIdRefusesWhenTheElementChanged(t *testing.T) {
+	ui := &fakeUI{nodes: sampleNodes()}
+	sub := newFake(1920, 1080)
+	c := uiCtl(sub, ui)
+	if _, err := c.Do(context.Background(), Request{Action: "ui_tree"}); err != nil {
+		t.Fatal(err)
+	}
+	// id 1 was the Save button; the app re-rendered and id 1 is now Delete.
+	ui.nodes = []UINode{
+		{ID: 0, Depth: 0, Role: "Window", Name: "Fake App", Enabled: true},
+		{ID: 1, Depth: 1, Role: "Button", Name: "Delete", Enabled: true, Rect: UIRect{100, 50, 80, 40}},
+	}
+	id := 1
+	_, err := c.Do(context.Background(), Request{Action: "ui_press", ElementID: &id})
+	if codeOf(t, err) != CodeStaleObservation {
+		t.Fatalf("a changed element must be refused as stale, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "Save") || !strings.Contains(err.Error(), "Delete") {
+		t.Fatalf("the message must name both controls: %v", err)
+	}
+	if !strings.Contains(err.Error(), "nothing was actuated") {
+		t.Fatalf("the message must say nothing happened: %v", err)
+	}
+	// No input reached the screen: the fake substrate recorded no clicks, and
+	// the follow-up screenshot never ran.
+	if len(sub.calls) != 0 {
+		t.Fatalf("stale press must not actuate anything; calls=%v", sub.calls)
+	}
+}
+
+// A stable element at the same id must still be pressed: the guard cannot make
+// ordinary element actions fail.
+func TestUIPressByIdWorksWhenTheElementIsTheSame(t *testing.T) {
+	ui := &fakeUI{nodes: sampleNodes()}
+	sub := newFake(1920, 1080)
+	c := uiCtl(sub, ui)
+	if _, err := c.Do(context.Background(), Request{Action: "ui_tree"}); err != nil {
+		t.Fatal(err)
+	}
+	id := 1
+	res, err := c.Do(context.Background(), Request{Action: "ui_press", ElementID: &id})
+	if err != nil {
+		t.Fatalf("an unchanged element must be pressed: %v", err)
+	}
+	if !strings.Contains(res.Text, "Save") {
+		t.Fatalf("got %q", res.Text)
+	}
+}
+
+// Without a ui_tree in this session there is nothing to compare against, so the
+// press goes ahead: the guard adds a check, it does not add a requirement.
+func TestUIPressByIdWithoutATreeIsNotBlocked(t *testing.T) {
+	c := uiCtl(newFake(1920, 1080), &fakeUI{nodes: sampleNodes()})
+	id := 2
+	if _, err := c.Do(context.Background(), Request{Action: "ui_press", ElementID: &id}); err != nil {
+		t.Fatalf("no tree to compare against must not block: %v", err)
+	}
+}
+
+// A tree walked at one depth is not evidence about ids at another depth.
+func TestUIPressByIdAtADifferentDepthSkipsTheCheck(t *testing.T) {
+	ui := &fakeUI{nodes: sampleNodes()}
+	c := uiCtl(newFake(1920, 1080), ui)
+	if _, err := c.Do(context.Background(), Request{Action: "ui_tree", MaxDepth: 4}); err != nil {
+		t.Fatal(err)
+	}
+	ui.nodes = []UINode{{ID: 0, Role: "Window", Name: "Fake App", Enabled: true},
+		{ID: 1, Depth: 1, Role: "Button", Name: "Delete", Enabled: true, Rect: UIRect{100, 50, 80, 40}}}
+	id := 1
+	if _, err := c.Do(context.Background(), Request{Action: "ui_press", ElementID: &id, MaxDepth: 6}); err != nil {
+		t.Fatalf("a different depth is a different walk, so no comparison: %v", err)
+	}
+}
+
+// The user's Stop means the screen changed under the model: the remembered tree
+// must not be used to validate (or wave through) anything afterwards.
+func TestStopDropsTheRememberedTree(t *testing.T) {
+	ui := &fakeUI{nodes: sampleNodes()}
+	c := uiCtl(newFake(1920, 1080), ui)
+	if _, err := c.Do(context.Background(), Request{Action: "ui_tree"}); err != nil {
+		t.Fatal(err)
+	}
+	if c.expectedNode("", 8, 1) == nil {
+		t.Fatal("the tree should be remembered after ui_tree")
+	}
+	c.Stop()
+	if c.expectedNode("", 8, 1) != nil {
+		t.Fatal("Stop must drop the remembered tree")
 	}
 }
 

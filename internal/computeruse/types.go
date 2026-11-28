@@ -21,7 +21,7 @@ type Request struct {
 	Action string `json:"action" jsonschema:"description=What to do: screenshot or zoom or click or move or scroll or drag or type or key or wait or batch or ui_tree or ui_press or ui_set_value or ui_read or ui_focus. Start with screenshot. Prefer the ui_ actions when the app exposes an accessibility tree (check with ui_tree) because they ignore pixel layout."`
 
 	Window       string `json:"window,omitempty" jsonschema:"description=ui_ actions: part of the target window title (case-insensitive). Empty means the foreground window."`
-	ElementID    *int   `json:"element_id,omitempty" jsonschema:"description=ui_ actions: the number at the start of a ui_tree line. Only valid with the same window and max_depth as that ui_tree."`
+	ElementID    *int   `json:"element_id,omitempty" jsonschema:"description=ui_ actions: the number at the start of a ui_tree line. Ids are positions in that one walk: the tool checks the element still has the same role and name before acting and refuses with stale_observation if it changed, so run ui_tree again after the screen changes."`
 	Role         string `json:"role,omitempty" jsonschema:"description=ui_ actions: control role to match such as Button or Edit or ListItem or MenuItem or CheckBox."`
 	Name         string `json:"name,omitempty" jsonschema:"description=ui_ actions: part of the element label (case-insensitive). An exact label match is preferred."`
 	NameExact    string `json:"name_exact,omitempty" jsonschema:"description=ui_ actions: the element label must equal this."`

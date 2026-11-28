@@ -77,9 +77,12 @@ var ErrNoPattern = errors.New("element supports no accessibility pattern for thi
 type Accessibility interface {
 	// Tree returns the resolved window title and a depth-limited digest.
 	Tree(t UITarget, maxDepth int) (title string, nodes []UINode, err error)
-	// Act finds the element and performs the action. The returned string is
-	// the value for UIRead and a short note otherwise.
-	Act(t UITarget, maxDepth int, sel UISelector, act UIAction, value string) (UINode, string, error)
+	// Act finds the element and performs the action. expect, when set, is the
+	// element the caller believes sits at sel's position: the walker compares
+	// the element it found and refuses with CodeStaleObservation instead of
+	// actuating when they differ. The returned string is the value for UIRead
+	// and a short note otherwise.
+	Act(t UITarget, maxDepth int, sel UISelector, act UIAction, value string, expect *UINode) (UINode, string, error)
 }
 
 const (
@@ -117,6 +120,31 @@ func matchNode(sel UISelector, n UINode, exact bool) bool {
 // needsTwoPasses is true when an exact-name pass can differ from the
 // substring pass.
 func (s UISelector) needsTwoPasses() bool { return s.ID == nil && s.Name != "" }
+
+// uiDepth clamps a requested walk depth the same way the platform walkers do,
+// so a remembered tree and a later re-walk agree on how deep to look (element
+// ids are only comparable at the same depth).
+func uiDepth(d int) int {
+	switch {
+	case d <= 0:
+		return defaultUIDepth
+	case d > maxUIDepth:
+		return maxUIDepth
+	}
+	return d
+}
+
+// sameUINode reports whether two readings describe the same control. An
+// element id is a position in one walk, so an id alone says nothing about what
+// sits there later; these fields are what make "the save button" still the save
+// button. Geometry is deliberately not compared: a window may move or resize
+// between the look and the press without changing what the control is.
+func sameUINode(a, b UINode) bool {
+	return a.Role == b.Role &&
+		a.Name == b.Name &&
+		a.AutomationID == b.AutomationID &&
+		a.Class == b.Class
+}
 
 func oneLine(s string, limit int) string {
 	s = strings.Join(strings.Fields(s), " ")

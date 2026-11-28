@@ -36,6 +36,7 @@ Rules:
 - To read small text or hit a tiny target use action=zoom (x1,y1,x2,y2), then pass the returned zoom_id with x,y measured in the zoom image.
 - Prefer keys over mouse when a shortcut exists (ctrl+l, alt+tab, enter).
 - Prefer the accessibility actions over pixel clicks when the app exposes controls: ui_tree (window = part of the title; lists controls with ids and the center in screenshot pixels), then ui_press / ui_set_value / ui_read / ui_focus with element_id or role+name. They do not depend on layout, scaling or theme. ui_press clicks the center itself when a control has no invoke pattern. If ui_tree reports no tree (games, custom-drawn or web-content areas) fall back to screenshot + click.
+- An element id belongs to the ui_tree that produced it: if the window re-rendered since, the call comes back stale_observation (naming what the id was and what it is now) and nothing was clicked. Run ui_tree again and use the new ids, or select by role+name, which survives re-renders.
 - Use batch to run several steps with one screenshot at the end, only when nothing in between needs a look. Keys that delete, cut, close or lock need allow_destructive=true.
 - Errors carry an "escalation": retry = fix the arguments and call again; use_different_tool = take a screenshot first; ask_user = tell the user what is wrong; stop = the user pressed Stop, do not call this tool again this turn.
 - Do not type passwords or secrets. If a UAC prompt or the lock screen appears, ask the user.`
