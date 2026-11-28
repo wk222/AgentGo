@@ -30,6 +30,11 @@ func (s *AppService) SendMessageStream(sessionID, userText string, images []stri
 func (s *AppService) runStream(sessionID, userText string, images []string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
+	// The wall-clock span of this turn, so the UI can show "用时 43 秒" next
+	// to the action summary. It is measured here rather than derived from
+	// message timestamps: the messages carry none, and the number a user
+	// cares about is how long they waited, not how long the model ran.
+	started := time.Now()
 
 	if s.rt.runTrack != nil {
 		s.rt.runTrack.Set(sessionID, "goroutine", "runStream 已启动")
@@ -67,6 +72,7 @@ func (s *AppService) runStream(sessionID, userText string, images []string) {
 			applog.Warn("runStream panic session=%s: %v", sessionID, r)
 			res = SendMessageResult{Error: fmt.Sprintf("Agent 异常: %v", r)}
 		}
+		res.ElapsedMS = time.Since(started).Milliseconds()
 		phase, errMsg := "done", res.Error
 		if errMsg != "" {
 			phase = "error"
@@ -101,5 +107,6 @@ func (s *AppService) emitChatDone(sessionID string, res SendMessageResult) {
 		"messages":   res.Messages,
 		"error":      res.Error,
 		"degraded":   res.Degraded,
+		"elapsed_ms": res.ElapsedMS,
 	})
 }

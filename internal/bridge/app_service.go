@@ -117,6 +117,11 @@ type SendMessageResult struct {
 	// tool-less chat instead. The text is not a result of the task: callers
 	// that act on a reply (quick fix, automation) must not treat it as done.
 	Degraded string `json:"degraded,omitempty"`
+	// ElapsedMS is how long the user waited for this turn, measured from the
+	// first byte of work to the last. The UI shows it next to the action
+	// summary so a turn that took 6 minutes does not look like one that took
+	// 40 seconds.
+	ElapsedMS int64 `json:"elapsed_ms,omitempty"`
 }
 
 type ApprovalDTO struct {
