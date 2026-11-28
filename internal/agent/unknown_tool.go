@@ -31,6 +31,11 @@ func (r *Runner) toolsNodeConfig(tools []tool.BaseTool) compose.ToolsNodeConfig 
 // unknownToolHandler answers a call to a tool the node was built without.
 func (r *Runner) unknownToolHandler() func(ctx context.Context, name, input string) (string, error) {
 	return func(ctx context.Context, name, input string) (string, error) {
+		if name == runtimeCheckTool {
+			if notice, ok := runtimeCheckReply(input); ok {
+				return notice, nil // the completion gate's own call: its result is the notice
+			}
+		}
 		var others []string
 		for _, t := range toolsCallableInMode(r.toolReg, SessionModeFromContext(ctx)) {
 			info, err := t.Info(ctx)
