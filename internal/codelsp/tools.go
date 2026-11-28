@@ -6,7 +6,6 @@ package codelsp
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -64,7 +63,7 @@ func bind(argsJSON string, into any) (res coderuntime.ToolResult, bad bool) {
 	if strings.TrimSpace(argsJSON) == "" {
 		argsJSON = "{}"
 	}
-	if err := json.Unmarshal([]byte(argsJSON), into); err != nil {
+	if err := coderuntime.DecodeArgs(argsJSON, into); err != nil {
 		return refuse("The arguments are not valid JSON for this tool: " + err.Error()), true
 	}
 	return coderuntime.ToolResult{}, false
