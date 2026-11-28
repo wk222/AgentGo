@@ -1,0 +1,227 @@
+/* 「已授权的权限」卡：三类权限分开显示，每类标出它的有效期。 */
+.grants-card .settings-surface-heading {
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.grants-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+  color: var(--text-secondary, #a8a8b0);
+  background: transparent;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+  border-radius: var(--radius-sm, 6px);
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.grants-refresh:hover:not(:disabled) {
+  color: var(--text-primary, #e8e8ea);
+  border-color: var(--border, rgba(255, 255, 255, 0.16));
+}
+
+.grants-refresh:disabled { opacity: 0.5; cursor: default; }
+
+.grants-loading,
+.grants-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  font-size: 13px;
+  color: var(--text-muted, #8b8b93);
+}
+
+.grants-error { color: var(--warning, #d29922); }
+
+.grants-headline {
+  margin: 8px 0 14px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary, #a8a8b0);
+}
+
+.grants-group {
+  margin-bottom: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.07));
+}
+
+.grants-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.grants-group-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary, #e8e8ea);
+}
+
+/* 有效期是这张卡最重要的一条信息：会话级的明天就没了，磁盘上的重启还在。 */
+.grants-ttl {
+  padding: 1px 7px;
+  font-size: 11px;
+  line-height: 1.6;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+
+.grants-ttl.ttl-session {
+  color: var(--text-muted, #8b8b93);
+  border-color: var(--border-subtle, rgba(255, 255, 255, 0.12));
+}
+
+.grants-ttl.ttl-workspace {
+  color: var(--accent, #5b8def);
+  background: color-mix(in srgb, var(--accent, #5b8def) 12%, transparent);
+}
+
+.grants-ttl.ttl-disk {
+  color: var(--warning, #d29922);
+  background: color-mix(in srgb, var(--warning, #d29922) 14%, transparent);
+}
+
+.grants-count {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-muted, #8b8b93);
+  font-variant-numeric: tabular-nums;
+}
+
+.grants-empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted, #8b8b93);
+}
+
+.grants-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.grants-chip {
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 1.7;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--surface-2, rgba(255, 255, 255, 0.04));
+  color: var(--text-secondary, #a8a8b0);
+}
+
+.grants-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.grants-table th {
+  padding: 5px 8px;
+  text-align: left;
+  font-weight: 500;
+  color: var(--text-muted, #8b8b93);
+  border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+}
+
+.grants-table td {
+  padding: 5px 8px;
+  color: var(--text-secondary, #a8a8b0);
+  border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.05));
+}
+
+.grants-table td.grants-prefix {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.grants-table td.grants-when {
+  color: var(--text-muted, #8b8b93);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.grants-table td.grants-actions { text-align: right; white-space: nowrap; }
+
+.grants-workspace {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--surface-2, rgba(255, 255, 255, 0.03));
+}
+
+.grants-workspace-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.grants-workspace-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-secondary, #a8a8b0);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.grants-paths {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 3px;
+}
+
+.grants-paths li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary, #a8a8b0);
+}
+
+.grants-paths li > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.grants-revoke {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--text-muted, #8b8b93);
+  background: transparent;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.grants-revoke:hover:not(:disabled) {
+  color: var(--danger, #e05252);
+  border-color: color-mix(in srgb, var(--danger, #e05252) 45%, transparent);
+}
+
+.grants-revoke:disabled { opacity: 0.4; cursor: default; }
+
+.mono {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+}

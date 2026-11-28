@@ -189,6 +189,31 @@ export interface CompletionReply {
   items?: Array<{ insertText?: string }>
 }
 
+/**
+ * Go: governance.PatternRule。工作区级"这类命令可以"的规则。
+ * prefix 是命令开头；workspace 是规则所属工作区；created_at 是字符串时间。
+ */
+export interface PatternRuleItem {
+  tool: string
+  prefix: string
+  workspace?: string
+  created_at?: string
+}
+
+/**
+ * Go: bridge.ListPathGrants。工作区外已批准的目录，按工作区分组前先平铺。
+ */
+export interface PathGrantsReply {
+  success?: boolean
+  error?: string
+  grants?: Array<{ workspace: string; path: string }>
+  count?: number
+  note?: string
+}
+
+/** Go: bridge.RevokePathGrant / RevokeAllPathGrants。收回一条或一个工作区的全部目录授权。 */
+export type PathGrantRevokeReply = Reply<{ revoked?: number }>
+
 /** 用户钩子的事件（Go: userhooks.Events）：工具调用前后、收到消息时、一轮结束后。 */
 export type HookEvent = 'PreToolUse' | 'PostToolUse' | 'UserPromptSubmit' | 'Stop'
 
