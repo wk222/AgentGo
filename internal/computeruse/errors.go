@@ -32,6 +32,9 @@ const (
 	CodeTargetElevated     Code = "target_elevated"
 	CodeOutcomeUnknown     Code = "outcome_unknown"
 	CodeSidecarUnavailable Code = "sidecar_unavailable"
+	// CodeStaleObservation: the element an id pointed at is no longer that
+	// element, so nothing was actuated. Run ui_tree again and use its ids.
+	CodeStaleObservation Code = "stale_observation"
 )
 
 // Escalation tells the model what to do next.
@@ -55,6 +58,7 @@ var defaultEscalation = map[Code]Escalation{
 	CodeTimeout:            EscRetry,
 	CodeScreenshotRequired: EscUseDifferentTool,
 	CodeOutcomeUnknown:     EscUseDifferentTool,
+	CodeStaleObservation:   EscUseDifferentTool,
 	CodeSessionBusy:        EscAskUser,
 	CodeUnsupported:        EscAskUser,
 	CodeSecureDesktop:      EscAskUser,
@@ -70,6 +74,10 @@ var defaultReason = map[Escalation]string{
 	EscStop:             "The user stopped the session. Do not call computer_use again this turn.",
 }
 
+// staleEscalation is a second UseDifferentTool sentence for the stale case, where
+// the corrective action is ui_tree rather than a screenshot.
+const staleEscalationReason = "Run ui_tree again and use an id or name from that list; nothing was actuated."
+
 // Error is the structured failure every action returns. It is JSON-encodable
 // so it crosses the sidecar pipe and reaches the model unchanged.
 type Error struct {
@@ -79,7 +87,13 @@ type Error struct {
 	Reason     string     `json:"reason,omitempty"`
 }
 
-func (e *Error) Error() string { return fmt.Sprintf("%s: %s", e.Code, e.Message) }
+func (e *Error) Error() string {
+	out := fmt.Sprintf("%s: %s", e.Code, e.Message)
+	if e.Code == CodeStaleObservation {
+		out += " (" + staleEscalationReason + ")"
+	}
+	return out
+}
 
 // NewError builds an Error with the default escalation for code.
 func NewError(code Code, format string, args ...any) *Error {
@@ -87,7 +101,11 @@ func NewError(code Code, format string, args ...any) *Error {
 	if !ok {
 		esc = EscRetry
 	}
-	return &Error{Code: code, Message: fmt.Sprintf(format, args...), Escalation: esc, Reason: defaultReason[esc]}
+	reason := defaultReason[esc]
+	if code == CodeStaleObservation {
+		reason = staleEscalationReason
+	}
+	return &Error{Code: code, Message: fmt.Sprintf(format, args...), Escalation: esc, Reason: reason}
 }
 
 // AsError converts any error into an *Error (unknown errors become input_failed).
