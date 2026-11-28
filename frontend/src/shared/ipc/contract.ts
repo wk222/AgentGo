@@ -2,7 +2,7 @@
 // 参数与 Go 方法签名一一对应（internal/bridge）；新增后端方法时先在这里登记，
 // wailsCall 才会给出参数/返回类型检查。未登记的方法仍可用旧签名调用（返回 unknown）。
 import type {
-  APITestResult, AppInfo, ArtifactRecord, BrowserFrameReply, BrowserSettingsReply, CallTraceEvent, BackgroundTask, CapabilityGrant, ChannelStatus, CompletionReply, ConfigEntry, DiagnosticsExport, DiagnosticsSnapshot, ExpertInfo, ExpertListReply, ForkSessionReply, FrictionReply, GovernanceAuditReply, GovernancePolicyReply, HooksStatus, IMLoginState, IMSaveRequest, IMStatus, MCPConnectorList, MCPConnectorRequest, MCPTestResult, MemoryContradiction, MemoryRecord, NewSessionWithExpertReply, SessionExpertReply,
+  APITestResult, AppInfo, ArtifactRecord, BrowserFrameReply, BrowserSettingsReply, CallTraceEvent, BackgroundTask, CapabilityGrant, ChannelStatus, CompletionReply, ConfigEntry, DiagnosticsExport, DiagnosticsSnapshot, ExpertInfo, ExpertListReply, ForkSessionReply, FrictionReply, GovernanceAuditReply, GovernancePolicyReply, HooksStatus, IMLoginState, IMSaveRequest, IMStatus, MCPConnectorList, MCPConnectorRequest, MCPTestResult, MemoryContradiction, MemoryRecord, NewSessionWithExpertReply, PathGrantRevokeReply, PathGrantsReply, PatternRuleItem, SessionExpertReply,
   MemoryTreeNode, MemoryTreeOverview, MemoryGraphData, ApplyTruthReply, ContextReport, FeatureFlagsReply, FlowgramReply, LLMConfigReply, Reply, ResolveApplyTruthReply, SessionExport, SessionSummary, TerminalInfo,
   RunningWork, TruthResolution, UsageSummary, WorkflowDefinition, WorkspaceEntry, WorkspaceInfoReply,
 } from './types'
@@ -95,6 +95,12 @@ export interface IpcContract {
   ApproveAndRemember: M<[approvalID: string, scope: 'call' | 'tool' | 'pattern', note: string], Reply<{ remembered?: string; pattern?: string; remember_note?: string }>>
   ListPatternRules: M<[], Array<{ tool: string; prefix: string; workspace: string; created_at: string }>>
   RemovePatternRule: M<[tool: string, prefix: string], Reply>
+  // 本会话里"这个工具不再问"的工具名。审批摩擦的另一半：被问烦了之后，得能看见自己放开了什么。
+  ListRememberedTools: M<[sessionID: string], string[]>
+  // 工作区外已批准的目录。这些是磁盘上记着的，重启后依然有效，所以要能查看和收回。
+  ListPathGrants: M<[workspaceRoot: string], PathGrantsReply>
+  RevokePathGrant: M<[workspaceRoot: string, path: string], PathGrantRevokeReply>
+  RevokeAllPathGrants: M<[workspaceRoot: string], PathGrantRevokeReply>
   AnswerQuestion: M<[interruptID: string, answerJSON: string], Reply>
   ResolveA2UIInteraction: M<[interactID: string, action: string, dataJSON: string], Reply>
   CancelA2UIInteraction: M<[interactID: string], Reply>
