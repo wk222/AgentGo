@@ -181,6 +181,14 @@ export interface DiagnosticsSnapshot {
   sessions_error?: string
 }
 
+/**
+ * Go: bridge.GenerateCompletion。内联补全（Fill In The Middle）的返回：
+ * items[0].insertText 是要插到光标处的内容；空数组表示没有建议。
+ */
+export interface CompletionReply {
+  items?: Array<{ insertText?: string }>
+}
+
 /** 用户钩子的事件（Go: userhooks.Events）：工具调用前后、收到消息时、一轮结束后。 */
 export type HookEvent = 'PreToolUse' | 'PostToolUse' | 'UserPromptSubmit' | 'Stop'
 

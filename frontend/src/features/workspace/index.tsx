@@ -320,6 +320,8 @@ export const Workspace = defineComponent({
     }
 
     const diagnosticCount = ref(0)
+    // 内联补全默认开。关掉后不再发请求（省钱），Tab 仍照常缩进。
+    const completionEnabled = ref(true)
     const refreshDiagnostics = async () => {
       try {
         const res = await wailsCall('WorkspaceDiagnostics')
@@ -435,6 +437,7 @@ export const Workspace = defineComponent({
       sidebarWidth,
       isSidebarVisible,
       isTerminalOpen,
+      completionEnabled,
       isMarkdownPreview,
       isSplitMarkdown,
       rootPickerVisible,
@@ -816,6 +819,11 @@ export const Workspace = defineComponent({
             onFormatDocument={() => this.editorViewRef?.formatCode()}
             onCheckProblems={this.refreshDiagnostics}
             onFixProblems={this.onFixProblems}
+            completionEnabled={this.completionEnabled}
+            onToggleCompletion={() => {
+              this.completionEnabled = !this.completionEnabled
+              this.editorViewRef?.setCompletionEnabled(this.completionEnabled)
+            }}
           />
         </div>
 
