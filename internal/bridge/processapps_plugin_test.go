@@ -71,6 +71,10 @@ func TestProcessAppsPluginContributesTheFamily(t *testing.T) {
 	if got := pluginState(t, s, "process-apps"); got != plugin.StateRunning {
 		t.Fatalf("process-apps is %q; plugins = %+v", got, s.ListPlugins())
 	}
+	// The desktop screen runs on the service the tools run on, so a program it starts is the one the agent finds.
+	if rt.processApps.Load() == nil {
+		t.Error("the plugin did not hand its service to the runtime, so the desktop screen cannot start anything")
+	}
 	balanced := agent.SessionMode{Profile: agent.ModeAssistant, Canvas: agent.CanvasBalanced}.StaticToolAllowlist()
 	for _, name := range processAppToolNames {
 		registryTool(t, rt.toolReg, name)
@@ -98,6 +102,9 @@ func TestProcessAppsPluginContributesTheFamily(t *testing.T) {
 
 	if err := s.plugins.Stop("process-apps"); err != nil {
 		t.Fatal(err)
+	}
+	if rt.processApps.Load() != nil {
+		t.Error("the service outlived the plugin: the screen would start programs the supervisor no longer stops")
 	}
 	for _, name := range processAppToolNames {
 		if _, ok := rt.toolReg.Get(name); ok {

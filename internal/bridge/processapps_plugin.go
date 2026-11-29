@@ -58,6 +58,8 @@ func processAppsPlugin(rt *Runtime) (plugin.Plugin, bool) {
 					}
 				},
 			}
+			rt.processApps.Store(svc)
+			c.Effect("process app service for the desktop", func() { rt.processApps.CompareAndSwap(svc, nil) })
 			c.Effect("app facts", governance.SetAppFacts(processAppFacts(store)))
 
 			family, err := tools.ProcessAppTools(svc)

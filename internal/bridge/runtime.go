@@ -74,6 +74,10 @@ type Runtime struct {
 	gatewayBroker    *gateway.Broker
 	distillScheduler *memory.DistillScheduler
 	appStore         *apps.Store
+	// processApps is the service the process-apps plugin runs the agent's tools on. The desktop screen
+	// uses the same one, so what a person starts there and what the agent starts are one set of programs.
+	// Nil when the plugin is off or has not been applied yet.
+	processApps      atomic.Pointer[apps.ProcessAppService]
 	innerAppSessions map[string]innerAppSession
 	previewPool      *apps.PreviewServerPool
 	appsRoot         string
