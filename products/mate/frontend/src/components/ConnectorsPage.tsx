@@ -1,27 +1,35 @@
-// 连接器: everything that connects the assistant to software outside this window, in two tabs.
+// 连接器: everything that connects the assistant to software outside this window, in three tabs.
 //   应用      other programs and services through MCP: notes, calendars, databases, …
 //   聊天软件   the assistant inside WeChat, WeCom, DingTalk, Feishu, Telegram, Discord
-// The two are kept apart because they answer different questions — 应用 adds abilities, 聊天软件 changes where you
-// talk to it — but they belong on one page: both are "something outside, plugged in here".
+//   自建程序   small programs the assistant wrote for you and keeps running on this computer
+// They are kept apart because they answer different questions — 应用 adds abilities, 聊天软件 changes where you
+// talk to it, 自建程序 is what the assistant made for you — but they belong on one page: each is "something
+// outside the chat, plugged in here".
 import { computed, defineComponent, onMounted, ref } from 'vue'
-import { MessagesSquare, Plug } from 'lucide-vue-next'
+import { Blocks, MessagesSquare, Plug } from 'lucide-vue-next'
 import { featureOn } from '../product'
 import { useChannels } from '../state/useChannels'
 import { useConnectors } from '../state/useConnectors'
+import { usePrograms } from '../state/usePrograms'
 import ChannelsPanel from './ChannelsPanel'
 import ConnectorsPanel from './ConnectorsPanel'
 import PageTop from './PageTop'
+import ProgramsPanel from './ProgramsPanel'
 
-type Tab = 'apps' | 'chat'
+type Tab = 'apps' | 'chat' | 'programs'
 
-const TABS: Array<{ id: Tab; label: string; Icon: typeof Plug; blurb: string }> = [
+const TABS: Array<{ id: Tab; label: string; Icon: typeof Plug; blurb: string; feature: string }> = [
   {
-    id: 'apps', label: '应用', Icon: Plug,
+    id: 'apps', label: '应用', Icon: Plug, feature: 'connectors',
     blurb: '接上别的软件或服务（笔记、日程、数据库……），我在任务里就能用上它的功能。',
   },
   {
-    id: 'chat', label: '聊天软件', Icon: MessagesSquare,
+    id: 'chat', label: '聊天软件', Icon: MessagesSquare, feature: 'channels',
     blurb: '把助手接进微信、企业微信、钉钉、飞书：在手机上直接发消息给它，需要你确认的操作也在聊天里批准。',
+  },
+  {
+    id: 'programs', label: '自建程序', Icon: Blocks, feature: 'programs',
+    blurb: '助理为你写的本地小程序。它们在这台电脑上运行，启动前会先让你看清它要运行什么。',
   },
 ]
 
@@ -30,23 +38,29 @@ export default defineComponent({
   setup() {
     const connectors = useConnectors()
     const channels = useChannels()
+    const programs = usePrograms()
     const tab = ref<Tab>('apps')
 
-    // Both counts are shown on the tab bar, so both lists are fetched as soon as the page opens.
+    // The counts are shown on the tab bar, so every list is fetched as soon as the page opens.
     onMounted(() => {
       if (featureOn('connectors')) void connectors.load()
       if (featureOn('channels')) void channels.load()
+      if (featureOn('programs')) void programs.load()
     })
 
-    const tabs = computed(() => TABS.filter(t => (t.id === 'apps' ? featureOn('connectors') : featureOn('channels'))))
+    const tabs = computed(() => TABS.filter(t => featureOn(t.feature)))
     const counts = computed<Record<Tab, number>>(() => ({
       apps: connectors.state.list?.connectors.length ?? 0,
       chat: channels.state.status?.channels?.length ?? 0,
+      programs: programs.state.list.length,
     }))
-    const current = computed(() => TABS.find(t => t.id === tab.value) ?? TABS[0])
 
-    // A page with one tab off is just the other page: do not show a tab bar with a single choice.
-    const shown = computed<Tab>(() => (tabs.value.length <= 1 ? (tabs.value[0]?.id ?? 'apps') : tab.value))
+    // A page with one tab on is just that page: do not show a tab bar with a single choice.
+    const shown = computed<Tab>(() => {
+      if (tabs.value.length <= 1) return tabs.value[0]?.id ?? 'apps'
+      return tabs.value.some(t => t.id === tab.value) ? tab.value : tabs.value[0].id
+    })
+    const current = computed(() => TABS.find(t => t.id === shown.value) ?? TABS[0])
 
     return () => (
       <section class="mt-page">
@@ -56,7 +70,7 @@ export default defineComponent({
             <header class="mt-page-head">
               <div class="mt-page-title">
                 <h1>连接器</h1>
-                <p>{(TABS.find(t => t.id === shown.value) ?? current.value).blurb}</p>
+                <p>{current.value.blurb}</p>
               </div>
             </header>
 
@@ -72,7 +86,7 @@ export default defineComponent({
               </div>
             )}
 
-            {shown.value === 'chat' ? <ChannelsPanel /> : <ConnectorsPanel />}
+            {shown.value === 'chat' ? <ChannelsPanel /> : shown.value === 'programs' ? <ProgramsPanel /> : <ConnectorsPanel />}
           </div>
         </div>
       </section>

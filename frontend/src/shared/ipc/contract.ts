@@ -317,6 +317,11 @@ export interface IpcContract {
   InvokeInnerApp: M<[name: string, input: string, capability: string], Reply>
   OpenInnerAppSession: M<[name: string], Reply>
   OpenInnerAppWindow: M<[name: string], Reply>
+  // Process apps: the local programs the agent builds (aap/1). Starting runs code on this computer.
+  ListProcessApps: M<[], Reply>
+  StartProcessApp: M<[name: string, restart: boolean], Reply>
+  StopProcessApp: M<[name: string], Reply>
+  VerifyProcessApp: M<[name: string], Reply>
   GetInnerAppPageHTML: M<[name: string], Reply>
   ReadInnerAppFile: M<[name: string, relPath: string], Reply>
   BuildInnerAppIteratively: M<[name: string, displayName: string, description: string, mode: string, workflowID: string, systemPrompt: string, maxIterations: number, overwrite: boolean], Reply>

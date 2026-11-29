@@ -5,6 +5,7 @@
 // 清掉 agentgo-preview-extras 即可复位。
 import { readJSON, writeJSON } from './state'
 import { getMockMemories, saveMockMemories } from './data'
+import { mockPrograms } from './programs'
 
 export const NOT_HANDLED = Symbol('not-handled')
 
@@ -164,7 +165,9 @@ export function mockExtras(method: string, params: any[]): unknown {
       const x = load(); x.branch = want; save(x)
       return { success: true, output: `Switched to branch '${want}'` }
     }
-    default:
-      return NOT_HANDLED
+    default: {
+      const programs = mockPrograms(method, params)
+      return programs === undefined ? NOT_HANDLED : programs
+    }
   }
 }

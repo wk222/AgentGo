@@ -21,7 +21,7 @@
     { "id": "open", "label": "不再询问", "hint": "建工具、派子智能体、访问工作区外也不再逐次确认；执行命令和用管理员权限仍会问。只在可信环境使用" }
   ],
   "defaults": { "mode": "standard", "permission": "balanced", "scene": "office" },
-  "features": { "artifacts": true, "progress": true, "browser": true, "overview": true, "settings": true, "schedule": true, "experts": true, "channels": true, "connectors": true },
+  "features": { "artifacts": true, "progress": true, "browser": true, "overview": true, "settings": true, "schedule": true, "experts": true, "channels": true, "connectors": true, "programs": true },
   "skills": {
     "hide": ["office", "agentgo-doctor", "mcp-connect", "skill-writer", "self-extend", "process-app", "architect-agentgo", "go-agentgo", "test-agentgo"],
     "labels": [

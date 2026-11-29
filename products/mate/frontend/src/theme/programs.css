@@ -1,0 +1,23 @@
+/* 连接器 → 自建程序. The card itself reuses .mt-chan / .mt-conn (channels.css, connectors.css); this is only what is
+   specific to a program: the list of things it can do, and the box that says what the last start/stop/check did. */
+
+.mt-prog-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.mt-prog-actions li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 2px 9px; border-radius: 9px; background: var(--mt-chip); color: var(--text-dim); font-size: 12px; line-height: 18px; }
+.mt-prog-actions code { overflow: hidden; max-width: 160px; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.mt-prog-actions li.write { background: color-mix(in srgb, var(--warning) 14%, transparent); }
+.mt-prog-actions li.danger { background: color-mix(in srgb, var(--error) 12%, transparent); color: var(--text); }
+.mt-prog-actions li.more { background: none; padding-left: 2px; }
+
+.mt-prog-result { display: grid; gap: 6px; padding: 9px 12px; border-radius: 9px; background: var(--mt-chip); color: var(--text); font-size: 12.5px; line-height: 1.6; overflow-wrap: anywhere; }
+.mt-prog-result p { margin: 0; }
+.mt-prog-result.ok { background: color-mix(in srgb, var(--success) 10%, transparent); }
+.mt-prog-result.warn { background: color-mix(in srgb, var(--warning) 12%, transparent); }
+.mt-prog-result.err { background: color-mix(in srgb, var(--error) 9%, transparent); }
+.mt-prog-result summary { cursor: pointer; color: var(--text-dim); }
+.mt-prog-result pre { max-height: 180px; margin: 6px 0 0; overflow: auto; padding: 8px 10px; border-radius: 7px; background: color-mix(in srgb, var(--text) 6%, transparent); font-size: 12px; line-height: 1.5; white-space: pre-wrap; }
+.mt-prog-issues { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.mt-prog-issues li { display: grid; gap: 2px; padding-left: 10px; border-left: 3px solid var(--warning); }
+.mt-prog-issues li.fail { border-left-color: var(--error); }
+.mt-prog-issues span { color: var(--text-2); }
+.mt-prog-issues .fix { color: var(--text); }
+.mt-prog-tip { color: var(--text-dim); }
