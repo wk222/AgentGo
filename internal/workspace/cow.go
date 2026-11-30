@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"agentgo/internal/processutil"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -379,6 +380,7 @@ func reflinkCopyTree(root, dst string) error {
 	} else {
 		cmd = exec.Command("cp", "--reflink=auto", "-a", root+"/.", dst)
 	}
+	processutil.HideWindow(cmd)
 	return cmd.Run()
 }
 
