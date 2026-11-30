@@ -516,15 +516,6 @@ func (winAccessibility) Act(t UITarget, maxDepth int, sel UISelector, act UIActi
 	return found, note, actErr
 }
 
-// staleNodeError names what changed between the tree the model read and the
-// live one, so the next call can be aimed at the right control.
-func staleNodeError(expect, got UINode) *Error {
-	what := func(n UINode) string { return fmt.Sprintf("%s %q", n.Role, oneLine(n.Name, 60)) }
-	return NewError(CodeStaleObservation,
-		"element id %d was %s when the tree was read and is %s now; nothing was actuated",
-		expect.ID, what(expect), what(got))
-}
-
 func doAction(el comObj, n UINode, act UIAction, value string) (string, error) {
 	switch act {
 	case UIFocus:
