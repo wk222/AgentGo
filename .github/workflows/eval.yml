@@ -1,0 +1,182 @@
+name: eval (nightly)
+
+# Nightly end-to-end evaluation of the agent loop: builds agentgo, starts the
+# headless gateway, runs the built-in task suite against the repository itself
+# as the workspace, and compares the result with the previous successful
+# night's report. This is the regression signal for "did the agent get better
+# or worse", which unit tests cannot answer.
+#
+# The job is opt-in because it spends real LLM tokens. To activate it:
+#   1. Repo Settings > Secrets:   AGENTGO_EVAL_API_KEY  (LLM API key)
+#   2. Repo Settings > Variables: AGENTGO_EVAL_ENABLED = true
+#      optional:                  AGENTGO_EVAL_API_BASE (OpenAI-compatible base URL)
+#                                 AGENTGO_EVAL_MODEL    (default gpt-4o-mini)
+# Without the variable the job skips in seconds and stays green.
+
+on:
+  schedule:
+    - cron: "0 17 * * *" # 01:00 Beijing time
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "suite JSON path (empty = built-in default suite)"
+        default: ""
+      runs:
+        description: "runs per case"
+        default: "1"
+      harness:
+        description: "harness preset (empty = server default)"
+        default: ""
+
+permissions:
+  contents: read
+  actions: read # downloading the previous baseline artifact
+
+concurrency:
+  group: eval-nightly
+  cancel-in-progress: false
+
+jobs:
+  eval:
+    name: agent loop eval
+    runs-on: ubuntu-latest
+    if: vars.AGENTGO_EVAL_ENABLED == 'true'
+    timeout-minutes: 120
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # frontend/dist is embedded into the binary with go:embed.
+      - name: build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: build agentgo-web and agentgo-eval
+        run: |
+          # agentgo-web (-tags web) carries no Wails/GTK dependency, so the
+          # gateway runs CGO-free on a plain ubuntu runner. The HTTP gateway is
+          # a runtime plugin: any binary that boots the bridge runtime with
+          # AGENTGO_GATEWAY_ADDR set exposes it, no desktop shell needed.
+          go build -tags web -o bin/agentgo-web ./cmd/agentgo-web
+          go build -o bin/agentgo-eval ./cmd/agentgo-eval
+
+      - name: start headless gateway
+        env:
+          AGENTGO_API_KEY: ${{ secrets.AGENTGO_EVAL_API_KEY }}
+          AGENTGO_LLM_API: ${{ vars.AGENTGO_EVAL_API_BASE }}
+          AGENTGO_MODEL: ${{ vars.AGENTGO_EVAL_MODEL }}
+          AGENTGO_GATEWAY_ADDR: 127.0.0.1:8787
+          AGENTGO_GATEWAY_TOKEN: eval-token
+        run: |
+          # The workspace is the checkout itself: the default suite's fact cases
+          # ask about this repository's own source, so the eval also measures
+          # how well the agent grounds answers in a real codebase.
+          nohup ./bin/agentgo-web --no-browser --addr 127.0.0.1:8788 > serve.log 2>&1 &
+          echo $! > serve.pid
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:8787/health > /dev/null 2>&1; then
+              echo "gateway up after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "gateway did not come up"; cat serve.log; exit 1
+
+      - name: fetch previous baseline
+        id: baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The baseline is the result artifact of the last successful nightly
+          # on the default branch, so comparisons always track "last known good"
+          # without anything committed to the repo.
+          run_id=$(gh run list --workflow eval.yml --branch "${{ github.event.repository.default_branch }}" \
+            --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty' || true)
+          if [ -n "$run_id" ]; then
+            if gh run download "$run_id" --name eval-result --dir baseline 2>/dev/null && ls baseline/*.json >/dev/null 2>&1; then
+              echo "found=1" >> "$GITHUB_OUTPUT"
+              cp baseline/*.json baseline.json
+              echo "baseline from run $run_id"
+            else
+              echo "no artifact on run $run_id (older than retention?)"
+            fi
+          else
+            echo "no previous successful run; first night establishes the baseline"
+          fi
+
+      - name: run eval suite
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          args="--out result.json --addr 127.0.0.1:8787 --token eval-token --workspace . --runs ${{ github.event.inputs.runs || '1' }}"
+          if [ -n "${{ github.event.inputs.suite }}" ]; then
+            args="$args --suite ${{ github.event.inputs.suite }}"
+          fi
+          if [ -n "${{ github.event.inputs.harness }}" ]; then
+            args="$args --harness ${{ github.event.inputs.harness }}"
+          fi
+          if [ "${{ steps.baseline.outputs.found }}" = "1" ]; then
+            args="$args --baseline baseline.json"
+          fi
+          set +e
+          ./bin/agentgo-eval $args | tee eval.log
+          code=${PIPESTATUS[0]}
+          set -e
+          echo "exit_code=$code" >> "$GITHUB_ENV"
+          exit 0 # regression (1) is reported in the summary step, artifacts must upload first
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-result
+          path: result.json
+          retention-days: 90
+
+      - uses: actions/upload-artifact@v4
+        if: failure() || success()
+        with:
+          name: eval-logs
+          path: |
+            eval.log
+            serve.log
+          retention-days: 30
+
+      - name: report
+        if: always()
+        run: |
+          {
+            echo "## Nightly eval $(date +%Y-%m-%d)"
+            echo
+            if [ -f result.json ]; then
+              echo '```json'
+              python3 .github/workflows/eval_summary.py result.json 2>/dev/null || echo "(result.json present but summary failed to render)"
+              echo '```'
+            fi
+            case "$exit_code" in
+              0) echo "verdict: **ok**";;
+              1) echo "verdict: **regression vs baseline** — see eval-logs artifact";;
+              *) echo "verdict: **infra/error** (exit $exit_code)";;
+            esac
+          } >> "$GITHUB_STEP_SUMMARY"
+          # Regression exits the job red so it shows up in the run list and
+          # any failure notifications; infra errors do too.
+          exit "${exit_code:-2}"
+
+      - name: stop gateway
+        if: always()
+        run: |
+          if [ -f serve.pid ]; then kill "$(cat serve.pid)" 2>/dev/null || true; fi
