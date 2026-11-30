@@ -1,0 +1,469 @@
+package tools
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/cloudwego/eino/components/tool/utils"
+)
+
+// GitHub pull-request toolchain: create, inspect, check CI, read and reply to
+// review comments. Uses the REST API directly so no `gh` CLI install is needed.
+// Auth comes from GITHUB_TOKEN or GH_TOKEN; the token is never logged or echoed.
+
+var githubAPIBase = "https://api.github.com" // overridable in tests
+
+func githubToken() string {
+	if t := os.Getenv("GITHUB_TOKEN"); t != "" {
+		return t
+	}
+	return os.Getenv("GH_TOKEN")
+}
+
+type ghError struct {
+	StatusCode int
+	Message    string
+}
+
+func (e *ghError) Error() string { return fmt.Sprintf("github: HTTP %d: %s", e.StatusCode, e.Message) }
+
+func githubRequest(ctx context.Context, method, path string, query url.Values, body any, out any) error {
+	token := githubToken()
+	if token == "" {
+		return fmt.Errorf("github: no token — set GITHUB_TOKEN or GH_TOKEN")
+	}
+	u := strings.TrimRight(githubAPIBase, "/") + path
+	if len(query) > 0 {
+		u += "?" + query.Encode()
+	}
+	var reader io.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		reader = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u, reader)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	client := &http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode >= 300 {
+		msg := string(data)
+		var parsed struct {
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(data, &parsed) == nil && parsed.Message != "" {
+			msg = parsed.Message
+		}
+		if len(msg) > 400 {
+			msg = msg[:400]
+		}
+		return &ghError{StatusCode: resp.StatusCode, Message: msg}
+	}
+	if out != nil {
+		if err := json.Unmarshal(data, out); err != nil {
+			return fmt.Errorf("github: decode response: %w", err)
+		}
+	}
+	return nil
+}
+
+func normalizeRepo(repo string) (string, error) {
+	repo = strings.TrimSpace(repo)
+	repo = strings.TrimPrefix(repo, "https://github.com/")
+	repo = strings.TrimSuffix(repo, ".git")
+	repo = strings.Trim(repo, "/")
+	parts := strings.Split(repo, "/")
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return "", fmt.Errorf("github: repo must be owner/name, got %q", repo)
+	}
+	return repo, nil
+}
+
+func truncateRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n]) + "…"
+}
+
+// ---------- github_create_pr ----------
+
+type githubCreatePRInput struct {
+	Repo  string `json:"repo" jsonschema:"required,description=owner/name of the repository"`
+	Title string `json:"title" jsonschema:"required"`
+	Body  string `json:"body,omitempty"`
+	Head  string `json:"head" jsonschema:"required,description=branch containing the changes"`
+	Base  string `json:"base,omitempty" jsonschema:"description=target branch, default main"`
+	Draft bool   `json:"draft,omitempty"`
+}
+
+type githubCreatePROutput struct {
+	Number  int    `json:"number"`
+	URL     string `json:"url"`
+	HTMLURL string `json:"html_url"`
+	State   string `json:"state"`
+	Error   string `json:"error,omitempty"`
+}
+
+func registerGitHubTools(r *Registry) error {
+	if err := registerGitHubCreatePR(r); err != nil {
+		return err
+	}
+	if err := registerGitHubViewPR(r); err != nil {
+		return err
+	}
+	if err := registerGitHubPRChecks(r); err != nil {
+		return err
+	}
+	if err := registerGitHubPRComments(r); err != nil {
+		return err
+	}
+	if err := registerGitHubReplyPR(r); err != nil {
+		return err
+	}
+	return nil
+}
+
+func registerGitHubCreatePR(r *Registry) error {
+	t, err := utils.InferTool("github_create_pr",
+		"Create a GitHub pull request. Requires GITHUB_TOKEN or GH_TOKEN in the environment. Returns the PR number and URL.",
+		func(ctx context.Context, in githubCreatePRInput) (githubCreatePROutput, error) {
+			repo, err := normalizeRepo(in.Repo)
+			if err != nil {
+				return githubCreatePROutput{Error: err.Error()}, nil
+			}
+			base := in.Base
+			if base == "" {
+				base = "main"
+			}
+			payload := map[string]any{
+				"title": in.Title,
+				"body":  in.Body,
+				"head":  in.Head,
+				"base":  base,
+				"draft": in.Draft,
+			}
+			var pr struct {
+				Number  int    `json:"number"`
+				URL     string `json:"url"`
+				HTMLURL string `json:"html_url"`
+				State   string `json:"state"`
+			}
+			if err := githubRequest(ctx, http.MethodPost, "/repos/"+repo+"/pulls", nil, payload, &pr); err != nil {
+				return githubCreatePROutput{Error: err.Error()}, nil
+			}
+			return githubCreatePROutput{Number: pr.Number, URL: pr.URL, HTMLURL: pr.HTMLURL, State: pr.State}, nil
+		})
+	if err != nil {
+		return err
+	}
+	r.AddTool(t)
+	return nil
+}
+
+// ---------- github_view_pr ----------
+
+type githubViewPRInput struct {
+	Repo   string `json:"repo" jsonschema:"required,description=owner/name"`
+	Number int    `json:"number" jsonschema:"required"`
+}
+
+type githubViewPROutput struct {
+	Number      int    `json:"number"`
+	Title       string `json:"title"`
+	State       string `json:"state"`
+	Draft       bool   `json:"draft"`
+	Mergeable   string `json:"mergeable"`
+	HeadSHA     string `json:"head_sha"`
+	HeadRef     string `json:"head_ref"`
+	BaseRef     string `json:"base_ref"`
+	HTMLURL     string `json:"html_url"`
+	Body        string `json:"body,omitempty"`
+	Comments    int    `json:"comments"`
+	RevComments int    `json:"review_comments"`
+	Error       string `json:"error,omitempty"`
+}
+
+func registerGitHubViewPR(r *Registry) error {
+	t, err := utils.InferTool("github_view_pr",
+		"View a GitHub pull request: state, mergeability, head SHA, comment counts.",
+		func(ctx context.Context, in githubViewPRInput) (githubViewPROutput, error) {
+			repo, err := normalizeRepo(in.Repo)
+			if err != nil {
+				return githubViewPROutput{Error: err.Error()}, nil
+			}
+			var pr struct {
+				Number      int    `json:"number"`
+				Title       string `json:"title"`
+				State       string `json:"state"`
+				Draft       bool   `json:"draft"`
+				HTMLURL     string `json:"html_url"`
+				Body        string `json:"body"`
+				Comments    int    `json:"comments"`
+				RevComments int    `json:"review_comments"`
+				Mergeable   *bool  `json:"mergeable"`
+				Head        struct {
+					SHA string `json:"sha"`
+					Ref string `json:"ref"`
+				} `json:"head"`
+				Base struct {
+					Ref string `json:"ref"`
+				} `json:"base"`
+			}
+			path := fmt.Sprintf("/repos/%s/pulls/%d", repo, in.Number)
+			if err := githubRequest(ctx, http.MethodGet, path, nil, nil, &pr); err != nil {
+				return githubViewPROutput{Error: err.Error()}, nil
+			}
+			mergeable := "unknown"
+			if pr.Mergeable != nil {
+				if *pr.Mergeable {
+					mergeable = "mergeable"
+				} else {
+					mergeable = "conflicting"
+				}
+			}
+			return githubViewPROutput{
+				Number: pr.Number, Title: pr.Title, State: pr.State, Draft: pr.Draft,
+				Mergeable: mergeable, HeadSHA: pr.Head.SHA, HeadRef: pr.Head.Ref,
+				BaseRef: pr.Base.Ref, HTMLURL: pr.HTMLURL, Body: truncateRunes(pr.Body, 2000),
+				Comments: pr.Comments, RevComments: pr.RevComments,
+			}, nil
+		})
+	if err != nil {
+		return err
+	}
+	r.AddTool(t)
+	return nil
+}
+
+// ---------- github_pr_checks ----------
+
+type githubPRChecksInput struct {
+	Repo   string `json:"repo" jsonschema:"required,description=owner/name"`
+	Number int    `json:"number" jsonschema:"required"`
+}
+
+type githubCheck struct {
+	Name       string `json:"name"`
+	Status     string `json:"status"`
+	Conclusion string `json:"conclusion,omitempty"`
+	HTMLURL    string `json:"html_url,omitempty"`
+}
+
+type githubPRChecksOutput struct {
+	HeadSHA   string        `json:"head_sha"`
+	Checks    []githubCheck `json:"checks"`
+	Pending   int           `json:"pending"`
+	Failing   int           `json:"failing"`
+	Succeeded int           `json:"succeeded"`
+	Error     string        `json:"error,omitempty"`
+}
+
+func registerGitHubPRChecks(r *Registry) error {
+	t, err := utils.InferTool("github_pr_checks",
+		"List CI check runs for a pull request's head commit, with counts of pending/failing/succeeded checks.",
+		func(ctx context.Context, in githubPRChecksInput) (githubPRChecksOutput, error) {
+			repo, err := normalizeRepo(in.Repo)
+			if err != nil {
+				return githubPRChecksOutput{Error: err.Error()}, nil
+			}
+			var pr struct {
+				Head struct {
+					SHA string `json:"sha"`
+				} `json:"head"`
+			}
+			if err := githubRequest(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/pulls/%d", repo, in.Number), nil, nil, &pr); err != nil {
+				return githubPRChecksOutput{Error: err.Error()}, nil
+			}
+			out := githubPRChecksOutput{HeadSHA: pr.Head.SHA}
+			var runs struct {
+				CheckRuns []struct {
+					Name       string `json:"name"`
+					Status     string `json:"status"`
+					Conclusion string `json:"conclusion"`
+					HTMLURL    string `json:"html_url"`
+				} `json:"check_runs"`
+			}
+			q := url.Values{"per_page": {"100"}}
+			err = githubRequest(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/commits/%s/check-runs", repo, pr.Head.SHA), q, nil, &runs)
+			if err != nil {
+				return githubPRChecksOutput{Error: err.Error()}, nil
+			}
+			for _, c := range runs.CheckRuns {
+				out.Checks = append(out.Checks, githubCheck{Name: c.Name, Status: c.Status, Conclusion: c.Conclusion, HTMLURL: c.HTMLURL})
+				switch {
+				case c.Status != "completed":
+					out.Pending++
+				case c.Conclusion == "success" || c.Conclusion == "neutral" || c.Conclusion == "skipped":
+					out.Succeeded++
+				default:
+					out.Failing++
+				}
+			}
+			return out, nil
+		})
+	if err != nil {
+		return err
+	}
+	r.AddTool(t)
+	return nil
+}
+
+// ---------- github_pr_comments ----------
+
+type githubPRCommentsInput struct {
+	Repo   string `json:"repo" jsonschema:"required,description=owner/name"`
+	Number int    `json:"number" jsonschema:"required"`
+}
+
+type githubComment struct {
+	ID        int64  `json:"id"`
+	Kind      string `json:"kind"` // "issue" (conversation) or "review" (inline on diff)
+	Author    string `json:"author"`
+	Body      string `json:"body"`
+	Path      string `json:"path,omitempty"`
+	Line      int    `json:"line,omitempty"`
+	Created   string `json:"created_at"`
+	InReplyTo int64  `json:"in_reply_to,omitempty"`
+	HTMLURL   string `json:"html_url,omitempty"`
+}
+
+type githubPRCommentsOutput struct {
+	Comments []githubComment `json:"comments"`
+	Count    int             `json:"count"`
+	Error    string          `json:"error,omitempty"`
+}
+
+func registerGitHubPRComments(r *Registry) error {
+	t, err := utils.InferTool("github_pr_comments",
+		"List conversation and inline review comments on a pull request, oldest first.",
+		func(ctx context.Context, in githubPRCommentsInput) (githubPRCommentsOutput, error) {
+			repo, err := normalizeRepo(in.Repo)
+			if err != nil {
+				return githubPRCommentsOutput{Error: err.Error()}, nil
+			}
+			out := githubPRCommentsOutput{}
+			q := url.Values{"per_page": {"100"}}
+			var issueComments []struct {
+				ID        int64  `json:"id"`
+				Body      string `json:"body"`
+				HTMLURL   string `json:"html_url"`
+				CreatedAt string `json:"created_at"`
+				User      struct {
+					Login string `json:"login"`
+				} `json:"user"`
+			}
+			if err := githubRequest(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/issues/%d/comments", repo, in.Number), q, nil, &issueComments); err != nil {
+				return githubPRCommentsOutput{Error: err.Error()}, nil
+			}
+			for _, c := range issueComments {
+				out.Comments = append(out.Comments, githubComment{
+					ID: c.ID, Kind: "issue", Author: c.User.Login,
+					Body: truncateRunes(c.Body, 2000), Created: c.CreatedAt, HTMLURL: c.HTMLURL,
+				})
+			}
+			var reviewComments []struct {
+				ID          int64  `json:"id"`
+				Body        string `json:"body"`
+				Path        string `json:"path"`
+				Line        int    `json:"line"`
+				CreatedAt   string `json:"created_at"`
+				InReplyToID int64  `json:"in_reply_to_id"`
+				HTMLURL     string `json:"html_url"`
+				User        struct {
+					Login string `json:"login"`
+				} `json:"user"`
+			}
+			if err := githubRequest(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/pulls/%d/comments", repo, in.Number), q, nil, &reviewComments); err != nil {
+				return githubPRCommentsOutput{Error: err.Error()}, nil
+			}
+			for _, c := range reviewComments {
+				out.Comments = append(out.Comments, githubComment{
+					ID: c.ID, Kind: "review", Author: c.User.Login, Path: c.Path, Line: c.Line,
+					Body: truncateRunes(c.Body, 2000), Created: c.CreatedAt,
+					InReplyTo: c.InReplyToID, HTMLURL: c.HTMLURL,
+				})
+			}
+			out.Count = len(out.Comments)
+			return out, nil
+		})
+	if err != nil {
+		return err
+	}
+	r.AddTool(t)
+	return nil
+}
+
+// ---------- github_reply_pr_comment ----------
+
+type githubReplyPRInput struct {
+	Repo      string `json:"repo" jsonschema:"required,description=owner/name"`
+	Number    int    `json:"number" jsonschema:"required"`
+	Body      string `json:"body" jsonschema:"required"`
+	CommentID int64  `json:"comment_id,omitempty" jsonschema:"description=ID of a review comment to reply to in-thread; omit to post a top-level conversation comment"`
+}
+
+type githubReplyPROutput struct {
+	ID      int64  `json:"id"`
+	HTMLURL string `json:"html_url"`
+	Error   string `json:"error,omitempty"`
+}
+
+func registerGitHubReplyPR(r *Registry) error {
+	t, err := utils.InferTool("github_reply_pr_comment",
+		"Reply to a pull request: either in-thread to an inline review comment (pass comment_id) or as a top-level conversation comment.",
+		func(ctx context.Context, in githubReplyPRInput) (githubReplyPROutput, error) {
+			repo, err := normalizeRepo(in.Repo)
+			if err != nil {
+				return githubReplyPROutput{Error: err.Error()}, nil
+			}
+			var resp struct {
+				ID      int64  `json:"id"`
+				HTMLURL string `json:"html_url"`
+			}
+			if in.CommentID != 0 {
+				path := fmt.Sprintf("/repos/%s/pulls/%d/comments/%d/replies", repo, in.Number, in.CommentID)
+				if err := githubRequest(ctx, http.MethodPost, path, nil, map[string]any{"body": in.Body}, &resp); err != nil {
+					return githubReplyPROutput{Error: err.Error()}, nil
+				}
+			} else {
+				path := fmt.Sprintf("/repos/%s/issues/%d/comments", repo, in.Number)
+				if err := githubRequest(ctx, http.MethodPost, path, nil, map[string]any{"body": in.Body}, &resp); err != nil {
+					return githubReplyPROutput{Error: err.Error()}, nil
+				}
+			}
+			return githubReplyPROutput{ID: resp.ID, HTMLURL: resp.HTMLURL}, nil
+		})
+	if err != nil {
+		return err
+	}
+	r.AddTool(t)
+	return nil
+}

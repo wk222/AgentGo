@@ -464,10 +464,10 @@ func (winAccessibility) Tree(t UITarget, maxDepth int) (string, []UINode, error)
 func (winAccessibility) Act(t UITarget, maxDepth int, sel UISelector, act UIAction, value string, expect *UINode) (UINode, string, error) {
 	maxDepth = clampDepth(maxDepth)
 	var (
-		found   UINode
-		note    string
-		actErr  error
-		hit     bool
+		found    UINode
+		note     string
+		actErr   error
+		hit      bool
 		mismatch *UINode
 	)
 	err := session(t, func(auto, root comObj, _ string) (int, error) {
@@ -514,15 +514,6 @@ func (winAccessibility) Act(t UITarget, maxDepth int, sel UISelector, act UIActi
 		return *mismatch, "", staleNodeError(*expect, *mismatch)
 	}
 	return found, note, actErr
-}
-
-// staleNodeError names what changed between the tree the model read and the
-// live one, so the next call can be aimed at the right control.
-func staleNodeError(expect, got UINode) *Error {
-	what := func(n UINode) string { return fmt.Sprintf("%s %q", n.Role, oneLine(n.Name, 60)) }
-	return NewError(CodeStaleObservation,
-		"element id %d was %s when the tree was read and is %s now; nothing was actuated",
-		expect.ID, what(expect), what(got))
 }
 
 func doAction(el comObj, n UINode, act UIAction, value string) (string, error) {

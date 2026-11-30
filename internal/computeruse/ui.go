@@ -204,3 +204,12 @@ func formatTree(title string, nodes []UINode, f *frame) string {
 	}
 	return b.String()
 }
+
+// staleNodeError names what changed between the tree the model read and the
+// live one, so the next call can be aimed at the right control.
+func staleNodeError(expect, got UINode) *Error {
+	what := func(n UINode) string { return fmt.Sprintf("%s %q", n.Role, oneLine(n.Name, 60)) }
+	return NewError(CodeStaleObservation,
+		"element id %d was %s when the tree was read and is %s now; nothing was actuated",
+		expect.ID, what(expect), what(got))
+}

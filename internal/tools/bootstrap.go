@@ -40,6 +40,9 @@ func Bootstrap(ctx context.Context, r *Registry, workspaceRoot string) error {
 	if err := registerReadEvidence(r); err != nil {
 		return err
 	}
+	if err := registerGitHubTools(r); err != nil {
+		return err
+	}
 
 	// Auto load standard MCP config files (e.g. mcp_servers.json / agentgo_mcp.json)
 	AutoLoadMCPServers(ctx, r, workspaceRoot)
