@@ -3,7 +3,7 @@
 // the foot. Every task has a menu: the "⋯" on its row, or a right-click.
 import { computed, defineComponent, nextTick, ref, watch } from 'vue'
 import {
-  Archive, ArchiveRestore, CalendarClock, ChevronRight, Ellipsis, LoaderCircle, Moon, PanelLeftClose, Pencil, Pin, PinOff,
+  Archive, ArchiveRestore, CalendarClock, ChevronRight, Ellipsis, FileDown, LoaderCircle, Moon, PanelLeftClose, Pencil, Pin, PinOff,
   Plug, Search, Settings, Sparkles, SquarePen, Sun, Trash2,
 } from 'lucide-vue-next'
 import { sessionIdOf, sessionTitle, type Session } from '@agentgo/stores/useChat'
@@ -83,8 +83,9 @@ export default defineComponent({
       const task = tasks.value.find(s => sessionIdOf(s) === id)
       const title = task ? sessionTitle(task) : '这个任务'
       const del: TaskMenuEntry = { key: 'delete', label: '删除', Icon: Trash2, danger: true, run: () => { void actions.remove(id, title) } }
+      const exportIt: TaskMenuEntry = { key: 'export', label: '导出对话', Icon: FileDown, run: () => { void actions.exportTask(id) } }
       if (taskMeta.isArchived(id)) {
-        return [{ key: 'restore', label: '取消归档', Icon: ArchiveRestore, run: () => taskMeta.restore(id) }, 'divider', del]
+        return [{ key: 'restore', label: '取消归档', Icon: ArchiveRestore, run: () => taskMeta.restore(id) }, exportIt, 'divider', del]
       }
       const pinned = taskMeta.isPinned(id)
       const busy = Boolean(badges.value[id])
@@ -92,6 +93,7 @@ export default defineComponent({
         { key: 'pin', label: pinned ? '取消置顶' : '置顶', Icon: pinned ? PinOff : Pin, run: () => (pinned ? taskMeta.unpin(id) : taskMeta.pin(id)) },
         { key: 'rename', label: '重命名', Icon: Pencil, run: () => mate.startRename(id) },
         { key: 'archive', label: '归档', Icon: Archive, hint: busy ? '任务进行中，暂时不能归档' : '', disabled: busy, run: () => actions.archive(id, title) },
+        exportIt,
         'divider',
         del,
       ]
