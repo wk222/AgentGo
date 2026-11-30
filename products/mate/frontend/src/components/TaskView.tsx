@@ -1,7 +1,7 @@
 // The task page: a header with the task's name and state, the conversation (the shared transcript:
 // messages, tool cards, approvals, questions), and the composer docked at the bottom.
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ArrowDown, BookmarkPlus, CircleAlert, Ellipsis, GitFork, LoaderCircle, PanelLeft, PanelRight, PanelRightClose, Pencil, Sparkles, Trash2 } from 'lucide-vue-next'
+import { ArrowDown, BookmarkPlus, CircleAlert, Ellipsis, FileDown, GitFork, LoaderCircle, PanelLeft, PanelRight, PanelRightClose, Pencil, Sparkles, Trash2 } from 'lucide-vue-next'
 import { wailsCall } from '@agentgo/shared/wails'
 import FlowChatTranscript, { extractThinking } from '@agentgo/features/chat/FlowChatTranscript'
 import { useChatContext } from '@agentgo/features/chat/chatContext'
@@ -182,6 +182,9 @@ export default defineComponent({
                       </MenuItem>
                       <MenuItem label="分叉成新任务" hint="复制整段对话，各走各的" onSelect={() => { menuOpen.value = false; actions.fork() }}>
                         {{ icon: () => <GitFork size={15} /> }}
+                      </MenuItem>
+                      <MenuItem label="导出对话" hint="存成一个文件，方便留档或发给同事" disabled={messages.value.length === 0} onSelect={() => { menuOpen.value = false; void actions.exportTask(ctx.sessionId) }}>
+                        {{ icon: () => <FileDown size={15} /> }}
                       </MenuItem>
                       <MenuItem label="存为技能" hint="把这次做成功的流程固定下来" disabled={busy.value || messages.value.length === 0} onSelect={saveAsSkill}>
                         {{ icon: () => <BookmarkPlus size={15} /> }}

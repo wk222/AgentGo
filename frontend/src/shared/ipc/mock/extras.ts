@@ -3,7 +3,7 @@
 // 只在 localhost 预览（没有 Wails）时生效，不影响真实后端。演示 ID 都以 demo- 开头，
 // 这样不会和预览里真跑起来的审批 / 会话混在一起。状态存在 localStorage，刷新后还在；
 // 清掉 agentgo-preview-extras 即可复位。
-import { readJSON, writeJSON } from './state'
+import { getMockSessions, readJSON, writeJSON } from './state'
 import { getMockMemories, saveMockMemories } from './data'
 import { mockPrograms } from './programs'
 
@@ -158,6 +158,31 @@ export function mockExtras(method: string, params: any[]): unknown {
       // 只接管「读当前分支」这一条，让预览里切完分支后重新读取得到的是新分支，和真实环境一致。
       if (!String(params[0] || '').includes('git branch --show-current')) return NOT_HANDLED
       return { success: true, stdout: load().branch + '\n', stderr: '', exit_code: 0, preview: true }
+    }
+    case 'SearchSessions': {
+      // Same rules as the backend: user and assistant text only, ASCII case ignored, one hit per conversation, newest first.
+      const query = String(params[0] || '').trim()
+      if (!query) return { success: true, query: '', hits: [] }
+      const q = query.toLowerCase()
+      const limit = Math.min(100, Math.max(1, Number(params[1]) || 30))
+      const hits: any[] = []
+      for (const s of [...getMockSessions()].sort((a: any, b: any) => String(b.updated_at).localeCompare(String(a.updated_at)))) {
+        const found = (s.messages || []).filter((m: any) => (m.role === 'user' || m.role === 'assistant')
+          && (!m.type || m.type === 'text') && String(m.content || '').toLowerCase().includes(q))
+        if (!found.length) continue
+        const m: any = found[found.length - 1]
+        const text = String(m.content).replace(/\s+/g, ' ')
+        const at = text.toLowerCase().indexOf(q)
+        const from = Math.max(0, at - 24)
+        const to = Math.min(text.length, at + q.length + 56)
+        hits.push({
+          session_id: s.id, title: s.title, message_id: String(m.id || ''), role: m.role, matches: found.length,
+          snippet: `${from > 0 ? '…' : ''}${text.slice(from, to)}${to < text.length ? '…' : ''}`,
+          created_at: Math.floor(Date.parse(String(s.updated_at)) / 1000) || 0,
+        })
+        if (hits.length >= limit) break
+      }
+      return { success: true, query, hits }
     }
     case 'WorkspaceGitCheckout': {
       const want = String(params[0] || '')

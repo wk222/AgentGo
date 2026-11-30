@@ -467,6 +467,18 @@ export interface SessionExport {
   messages: number
 }
 
+/** One conversation that mentions the searched words (Go: sessions.SearchHit): the newest matching message, cut around the match. */
+export interface SessionSearchHit {
+  session_id: string
+  title: string
+  message_id: string
+  role: string
+  snippet: string
+  /** How many messages in the conversation contain the words. */
+  matches: number
+  created_at: number
+}
+
 /** 操作确认方式（Go: governance.ControlMode）：strict 最谨慎，open 改文件不再逐次询问。 */
 export type ControlMode = 'strict' | 'balanced' | 'open'
 

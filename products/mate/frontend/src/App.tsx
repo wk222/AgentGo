@@ -4,6 +4,7 @@
 // reads, wired the same way AgentGo's own shell does it, minus the IDE parts.
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
 import UiHost from '@agentgo/shared/ui/UiHost'
+import SessionExportDialog from '@agentgo/features/chat/SessionExportDialog'
 import { notify } from '@agentgo/shared/ui/notify'
 import { wailsCall } from '@agentgo/shared/wails'
 import { provideChatContext } from '@agentgo/features/chat/chatContext'
@@ -198,6 +199,7 @@ export default defineComponent({
     return () => (
       <div class={['mt-root', ui.sidebarOpen && 'with-sidebar', showPanel.value && 'with-panel']}>
         <UiHost />
+        <SessionExportDialog />
         {ui.sidebarOpen && <Sidebar />}
         {ui.sidebarOpen && <div class="mt-scrim" aria-hidden="true" onClick={() => { ui.sidebarOpen = false }} />}
         <main class="mt-main" data-file-drop-target="chat" {...drop.handlers}>

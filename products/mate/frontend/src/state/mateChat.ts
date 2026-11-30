@@ -2,6 +2,7 @@
 // provide/inject, next to the ChatContext the shared transcript reads.
 import { inject, provide } from 'vue'
 import type { useChat } from '@agentgo/stores/useChat'
+import { exportSession } from '@agentgo/stores/sessionExport'
 import { confirmDialog, notify } from '@agentgo/shared/ui/notify'
 import { useComposer } from './useComposer'
 import { useMate } from './useMate'
@@ -92,5 +93,14 @@ export function useTaskActions(chat: Chat) {
 
   const fork = () => { void chat.forkSession() }
 
-  return { startNew, open, remove, rename, archive, fork }
+  /** Save a task's conversation as a file. The result (where it is, a download button) is the export dialog's to show. */
+  const exportTask = async (id: string) => {
+    try {
+      await exportSession(id)
+    } catch (e) {
+      notify.error(`导出失败：${(e as Error)?.message || e}`)
+    }
+  }
+
+  return { startNew, open, remove, rename, archive, fork, exportTask }
 }

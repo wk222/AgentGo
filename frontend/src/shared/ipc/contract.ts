@@ -3,7 +3,7 @@
 // wailsCall 才会给出参数/返回类型检查。未登记的方法仍可用旧签名调用（返回 unknown）。
 import type {
   APITestResult, AgentPackExportReply, AgentPackImportReply, AgentPackInspectReply, AgentPackManifestReply, AgentPackImportResultReply, AppInfo, ArtifactRecord, BrowserFrameReply, BrowserSettingsReply, CallTraceEvent, BackgroundTask, CapabilityGrant, ChannelStatus, CompletionReply, ConfigEntry, DiagnosticsExport, DiagnosticsSnapshot, ExpertInfo, ExpertListReply, ForkSessionReply, FrictionReply, GovernanceAuditReply, GovernancePolicyReply, HooksStatus, IMLoginState, IMSaveRequest, IMStatus, KanbanBoardReply, KanbanTaskReply, MCPConnectorList, MCPConnectorRequest, MCPTestResult, MemoryContradiction, MemoryRecord, NewSessionWithExpertReply, PackItemReply, PathGrantRevokeReply, PathGrantsReply, PatternRuleItem, SessionExpertReply,
-  MemoryTreeNode, MemoryTreeOverview, MemoryGraphData, ApplyTruthReply, ContextReport, FeatureFlagsReply, FlowgramReply, LLMConfigReply, Reply, ResolveApplyTruthReply, SessionExport, SessionSummary, TerminalInfo,
+  MemoryTreeNode, MemoryTreeOverview, MemoryGraphData, ApplyTruthReply, ContextReport, FeatureFlagsReply, FlowgramReply, LLMConfigReply, Reply, ResolveApplyTruthReply, SessionExport, SessionSearchHit, SessionSummary, TerminalInfo,
   RunningWork, TruthResolution, UsageSummary, WorkflowDefinition, WorkspaceEntry, WorkspaceInfoReply,
 } from './types'
 import type { FileSearchResult, GitStatusItem, WorkspaceReviewChange } from '../../features/workspace/types'
@@ -63,6 +63,8 @@ export interface IpcContract {
   // 重命名：返回清理后（单行、≤80 字）实际保存的标题；导出：生成 Markdown，url 可下载，filename 是建议的保存名
   RenameSession: M<[sessionID: string, title: string], Reply<{ id?: string; title?: string }>>
   ExportSession: M<[sessionID: string], Reply<Partial<SessionExport>>>
+  // 在所有对话的文字里找词（用户和助理说过的话，不含工具输出）：每个对话一条，最近的在前；空词返回空列表
+  SearchSessions: M<[query: string, limit?: number], Reply<{ query?: string; hits?: SessionSearchHit[] }>>
   // 分叉：把整条对话（消息、模型上下文、模式、计划任务）复制成一条新对话，原对话不动；
   // 原对话正在运行或停在审批上时拒绝（success=false, busy=true）。title 为空则自动取「原标题（分叉）」
   ForkSession: M<[sessionID: string, title: string], Reply<ForkSessionReply>>
