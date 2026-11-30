@@ -22,9 +22,9 @@ func withGitHubStub(t *testing.T, handler http.HandlerFunc) {
 
 func TestNormalizeRepo(t *testing.T) {
 	cases := map[string]string{
-		"wk222/AgentGo":                          "wk222/AgentGo",
-		"https://github.com/wk222/AgentGo":       "wk222/AgentGo",
-		"https://github.com/wk222/AgentGo.git":   "wk222/AgentGo",
+		"wk222/AgentGo":                        "wk222/AgentGo",
+		"https://github.com/wk222/AgentGo":     "wk222/AgentGo",
+		"https://github.com/wk222/AgentGo.git": "wk222/AgentGo",
 	}
 	for in, want := range cases {
 		got, err := normalizeRepo(in)

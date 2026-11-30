@@ -196,19 +196,19 @@ type githubViewPRInput struct {
 }
 
 type githubViewPROutput struct {
-	Number    int    `json:"number"`
-	Title     string `json:"title"`
-	State     string `json:"state"`
-	Draft     bool   `json:"draft"`
-	Mergeable string `json:"mergeable"`
-	HeadSHA   string `json:"head_sha"`
-	HeadRef   string `json:"head_ref"`
-	BaseRef   string `json:"base_ref"`
-	HTMLURL   string `json:"html_url"`
-	Body      string `json:"body,omitempty"`
-	Comments  int    `json:"comments"`
-	RevComments int  `json:"review_comments"`
-	Error     string `json:"error,omitempty"`
+	Number      int    `json:"number"`
+	Title       string `json:"title"`
+	State       string `json:"state"`
+	Draft       bool   `json:"draft"`
+	Mergeable   string `json:"mergeable"`
+	HeadSHA     string `json:"head_sha"`
+	HeadRef     string `json:"head_ref"`
+	BaseRef     string `json:"base_ref"`
+	HTMLURL     string `json:"html_url"`
+	Body        string `json:"body,omitempty"`
+	Comments    int    `json:"comments"`
+	RevComments int    `json:"review_comments"`
+	Error       string `json:"error,omitempty"`
 }
 
 func registerGitHubViewPR(r *Registry) error {
@@ -220,16 +220,16 @@ func registerGitHubViewPR(r *Registry) error {
 				return githubViewPROutput{Error: err.Error()}, nil
 			}
 			var pr struct {
-				Number   int    `json:"number"`
-				Title    string `json:"title"`
-				State    string `json:"state"`
-				Draft    bool   `json:"draft"`
-				HTMLURL  string `json:"html_url"`
-				Body     string `json:"body"`
-				Comments int    `json:"comments"`
-				RevComments int `json:"review_comments"`
-				Mergeable *bool  `json:"mergeable"`
-				Head     struct {
+				Number      int    `json:"number"`
+				Title       string `json:"title"`
+				State       string `json:"state"`
+				Draft       bool   `json:"draft"`
+				HTMLURL     string `json:"html_url"`
+				Body        string `json:"body"`
+				Comments    int    `json:"comments"`
+				RevComments int    `json:"review_comments"`
+				Mergeable   *bool  `json:"mergeable"`
+				Head        struct {
 					SHA string `json:"sha"`
 					Ref string `json:"ref"`
 				} `json:"head"`
@@ -344,15 +344,15 @@ type githubPRCommentsInput struct {
 }
 
 type githubComment struct {
-	ID       int64  `json:"id"`
-	Kind     string `json:"kind"` // "issue" (conversation) or "review" (inline on diff)
-	Author   string `json:"author"`
-	Body     string `json:"body"`
-	Path     string `json:"path,omitempty"`
-	Line     int    `json:"line,omitempty"`
-	Created  string `json:"created_at"`
-	InReplyTo int64 `json:"in_reply_to,omitempty"`
-	HTMLURL  string `json:"html_url,omitempty"`
+	ID        int64  `json:"id"`
+	Kind      string `json:"kind"` // "issue" (conversation) or "review" (inline on diff)
+	Author    string `json:"author"`
+	Body      string `json:"body"`
+	Path      string `json:"path,omitempty"`
+	Line      int    `json:"line,omitempty"`
+	Created   string `json:"created_at"`
+	InReplyTo int64  `json:"in_reply_to,omitempty"`
+	HTMLURL   string `json:"html_url,omitempty"`
 }
 
 type githubPRCommentsOutput struct {
@@ -372,11 +372,11 @@ func registerGitHubPRComments(r *Registry) error {
 			out := githubPRCommentsOutput{}
 			q := url.Values{"per_page": {"100"}}
 			var issueComments []struct {
-				ID     int64  `json:"id"`
-				Body   string `json:"body"`
-				HTMLURL string `json:"html_url"`
+				ID        int64  `json:"id"`
+				Body      string `json:"body"`
+				HTMLURL   string `json:"html_url"`
 				CreatedAt string `json:"created_at"`
-				User   struct {
+				User      struct {
 					Login string `json:"login"`
 				} `json:"user"`
 			}
@@ -390,14 +390,14 @@ func registerGitHubPRComments(r *Registry) error {
 				})
 			}
 			var reviewComments []struct {
-				ID     int64  `json:"id"`
-				Body   string `json:"body"`
-				Path   string `json:"path"`
-				Line   int    `json:"line"`
-				CreatedAt string `json:"created_at"`
-				InReplyToID int64 `json:"in_reply_to_id"`
-				HTMLURL string `json:"html_url"`
-				User   struct {
+				ID          int64  `json:"id"`
+				Body        string `json:"body"`
+				Path        string `json:"path"`
+				Line        int    `json:"line"`
+				CreatedAt   string `json:"created_at"`
+				InReplyToID int64  `json:"in_reply_to_id"`
+				HTMLURL     string `json:"html_url"`
+				User        struct {
 					Login string `json:"login"`
 				} `json:"user"`
 			}
