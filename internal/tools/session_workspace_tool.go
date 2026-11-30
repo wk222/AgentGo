@@ -40,7 +40,7 @@ func SetSessionWorkspaceHandler(h SessionWorkspaceHandler) {
 }
 
 type sessionWorkspaceInput struct {
-	Action string `json:"action" jsonschema:"description='status' (am I in a fork)\, 'diff' (my changes vs the shared workspace)\, 'merge' (apply my changes back and close the fork) or 'discard' (drop the fork without merging)"`
+	Action string `json:"action" jsonschema:"description='status' (am I in a fork)\\, 'diff' (my changes vs the shared workspace)\\, 'merge' (apply my changes back and close the fork) or 'discard' (drop the fork without merging)"`
 }
 
 type sessionWorkspaceOutput struct {
