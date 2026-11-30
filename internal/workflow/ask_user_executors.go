@@ -21,13 +21,18 @@ func (e *AskUserNodeExecutor) Execute(ctx context.Context, n Node, input, last s
 	if prompt == "" {
 		prompt = strings.TrimSpace(last)
 	}
+	wasInterrupted, hasState, saved := compose.GetInterruptState[askUserState](ctx)
+	// On resume the node runs again with the data it had when it paused, which is not the previous node's output:
+	// after a restart `last` is empty. The prompt that was shown is in the saved state, so use that instead of failing.
+	if prompt == "" && wasInterrupted && hasState {
+		prompt = strings.TrimSpace(saved.Prompt)
+	}
 	if prompt == "" {
 		return "", fmt.Errorf("ask_user node %s: prompt required", n.ID)
 	}
 	if rc.CheckPointStore == nil {
 		return "", fmt.Errorf("ask_user node %s: checkpoint store required (enable AGENTGO_WORKFLOW_CHECKPOINT)", n.ID)
 	}
-	wasInterrupted, hasState, _ := compose.GetInterruptState[askUserState](ctx)
 	if wasInterrupted && hasState {
 		if isResume, hasData, rd := compose.GetResumeContext[waitResumeData](ctx); isResume && hasData && rd.Payload != "" {
 			return rd.Payload, nil

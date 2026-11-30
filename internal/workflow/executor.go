@@ -236,6 +236,10 @@ func CompileToCompose(ctx context.Context, def Definition, rc *RunContext, compi
 			if state == nil {
 				state = &WorkflowState{OriginalInput: rc.Input, Vars: rc.Vars}
 			}
+			// A node resumed from a checkpoint can arrive with an empty state; the run's own input is still known.
+			if state.OriginalInput == "" {
+				state.OriginalInput = rc.Input
+			}
 			stepID := uuid.NewString()
 			stepInput := state.LastOutput
 			if stepInput == "" {
