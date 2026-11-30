@@ -191,6 +191,8 @@ func (rt *Runtime) featurePlugins() []plugin.Plugin {
 		optionalPlugin("session-message", nil, []string{svcAgent}, nil, func(c *plugin.Context) error {
 			tools.SetSessionMessageHandler(rt)
 			c.Effect("unset session message handler", func() { tools.SetSessionMessageHandler(nil) })
+			tools.SetSessionWorkspaceHandler(rt)
+			c.Effect("unset session workspace handler", func() { tools.SetSessionWorkspaceHandler(nil) })
 			tools.SetConversationHandler(rt)
 			c.Effect("unset conversation handler", func() { tools.SetConversationHandler(nil) })
 			return nil

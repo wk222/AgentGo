@@ -32,7 +32,9 @@ var (
 		"startup execution canvas (focused|balanced|deep)")
 	WorkspaceRoot = newStr("AGENTGO_WORKSPACE_ROOT", "", GroupAgent,
 		"workspace directory the agent works in (overrides the remembered one)")
-	Workspace = newStr("AGENTGO_WORKSPACE", "", GroupAgent, "workspace used by memory journaling hooks")
+	Workspace         = newStr("AGENTGO_WORKSPACE", "", GroupAgent, "workspace used by memory journaling hooks")
+	SessionWorkspaces = newBool("AGENTGO_SESSION_WORKSPACES", false, GroupAgent,
+		"run each session in a private copy-on-write workspace fork (see workspace/cow.go); edits merge back on demand")
 
 	DisableAgentsMD = newBool("AGENTGO_DISABLE_AGENTSMD", false, GroupAgent, "do not inject AGENTS.md files")
 	AgentsMDParents = newBool("AGENTGO_AGENTSMD_PARENTS", true, GroupAgent,
@@ -228,7 +230,7 @@ var (
 		"let write/edit put credential-looking text into files (off: such writes are refused)")
 	OverwriteBackup = newBool("AGENTGO_OVERWRITE_BACKUP", true, GroupSandbox,
 		"copy a file's previous content to <workspace>/.agentgo/overwrite-backups before write/edit replaces it")
-	TurnCheckpoints = newBool("AGENTGO_CHECKPOINTS", true, GroupSandbox,		"keep the workspace's files as they were before each turn, in memory (lost on restart), so a turn can be rolled back; files over 8 MB and folders such as .git and node_modules are not covered")
+	TurnCheckpoints = newBool("AGENTGO_CHECKPOINTS", true, GroupSandbox, "keep the workspace's files as they were before each turn, in memory (lost on restart), so a turn can be rolled back; files over 8 MB and folders such as .git and node_modules are not covered")
 
 	// OS-level confinement of execute_bash (Linux Landlock+seccomp, macOS Seatbelt,
 	// Windows Low-integrity token).
