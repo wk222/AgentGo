@@ -120,7 +120,7 @@ type githubCreatePRInput struct {
 	Title string `json:"title" jsonschema:"required"`
 	Body  string `json:"body,omitempty"`
 	Head  string `json:"head" jsonschema:"required,description=branch containing the changes"`
-	Base  string `json:"base,omitempty,description=target branch, default main"`
+	Base  string `json:"base,omitempty" jsonschema:"description=target branch, default main"`
 	Draft bool   `json:"draft,omitempty"`
 }
 
@@ -427,7 +427,7 @@ type githubReplyPRInput struct {
 	Repo      string `json:"repo" jsonschema:"required,description=owner/name"`
 	Number    int    `json:"number" jsonschema:"required"`
 	Body      string `json:"body" jsonschema:"required"`
-	CommentID int64  `json:"comment_id,omitempty,description=ID of a review comment to reply to in-thread; omit to post a top-level conversation comment"`
+	CommentID int64  `json:"comment_id,omitempty" jsonschema:"description=ID of a review comment to reply to in-thread; omit to post a top-level conversation comment"`
 }
 
 type githubReplyPROutput struct {
