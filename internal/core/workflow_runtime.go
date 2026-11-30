@@ -246,6 +246,12 @@ func (r *WorkflowRuntime) Resume(ctx context.Context, workflowID, checkPointID, 
 	rc := r.RunContextWithCallbacks(workflowID, r.ToolCallbacks())
 	rc.RunID = runID
 	rc.CheckPointID = strings.TrimSpace(checkPointID)
+	// The resumed graph does not carry the run's original input; nodes after the pause still need it.
+	if r.Store != nil {
+		if runRec, getErr := r.Store.GetRun(runID); getErr == nil {
+			rc.Input = runRec.Input
+		}
+	}
 	rc.SignalWait = func(ctx context.Context, name string, timeout time.Duration) (string, error) {
 		return bus.Wait(ctx, runID, name, timeout)
 	}
