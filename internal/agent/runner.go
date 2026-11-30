@@ -100,6 +100,7 @@ type Runner struct {
 	heartbeat          *HeartbeatManager
 	usageTracer        *ledger.ModelUsageTracer
 	keyMgr             *APIKeyManager
+	forkReg            *workspace.ForkRegistry
 }
 
 func NewRunner(mem memory.Engine, ws *workspace.ContextMiddleware, queue *governance.ApprovalQueue, policy governance.Policy, toolReg *tools.Registry, cpStore adk.CheckPointStore, dataDir, workspaceRoot string, capBus *capability.Bus) *Runner {
@@ -138,6 +139,14 @@ func NewRunner(mem memory.Engine, ws *workspace.ContextMiddleware, queue *govern
 		kernel = sessions.NewSessionKernel(workspaceRoot, 8, 45)
 	}
 
+	// Per-session copy-on-write workspaces (opt-in): each session edits its own
+	// fork of the shared root and merges back on demand, so parallel sessions
+	// never see each other's half-finished edits.
+	var forkReg *workspace.ForkRegistry
+	if config.SessionWorkspaces.On() && strings.TrimSpace(workspaceRoot) != "" && dataDir != "" {
+		forkReg = workspace.NewForkRegistry(workspaceRoot, workspace.ForksParentDir(dataDir))
+	}
+
 	r := &Runner{
 		memMW:              NewMemoryMiddleware(mem),
 		wsMW:               ws,
@@ -150,6 +159,7 @@ func NewRunner(mem memory.Engine, ws *workspace.ContextMiddleware, queue *govern
 		dataDir:            dataDir,
 		workspaceRoot:      workspaceRoot,
 		sessionKernel:      kernel,
+		forkReg:            forkReg,
 		runControl:         NewRunControl(),
 		capBus:             capBus,
 		bgCoord:            bgCoord,
@@ -713,6 +723,7 @@ func (r *Runner) run(ctx context.Context, cfg LLMSettings, sessionID, userText s
 	// armor-break continuation behind it) saw DefaultSessionMode and could never
 	// reach the reverse profile's armor break. See TestArmorBreakSeesReverseProfile.
 	runCtx = r.withSessionMode(BindRunContext(runCtx, sessionID), sessionID)
+	runCtx = r.withSessionWorkspace(runCtx, sessionID)
 	EmitTrace(runCtx, "start", "Runner", "run", "开始处理")
 
 	if r.runControl != nil {
@@ -735,6 +746,47 @@ func (r *Runner) run(ctx context.Context, cfg LLMSettings, sessionID, userText s
 	}
 	EmitTrace(runCtx, "error", "Runner", "adk", err.Error())
 	return nil, err
+}
+
+// withSessionWorkspace binds the session's copy-on-write workspace fork onto the
+// run context, allocating one on first use. Workspace tools then transparently
+// operate inside the fork (see tools.WithSessionWorkspace); failures to allocate
+// fall back to the shared root — the fork registry remembers and does not retry
+// every turn.
+func (r *Runner) withSessionWorkspace(ctx context.Context, sessionID string) context.Context {
+	if r.forkReg == nil {
+		return ctx
+	}
+	clean := strings.TrimSpace(strings.TrimPrefix(sessionID, "agentic:"))
+	if clean == "" {
+		return ctx
+	}
+	fork, err := r.forkReg.ForkFor(clean)
+	if err != nil {
+		EmitTrace(ctx, "error", "Runner", "session_workspace", err.Error())
+		return ctx
+	}
+	if fork == nil {
+		return ctx
+	}
+	return tools.WithSessionWorkspace(ctx, fork.Dir)
+}
+
+// SessionWorkspaceFork exposes the session's fork to the bridge layer (merge
+// and status tooling). Nil when the feature is off or unallocated.
+func (r *Runner) SessionWorkspaceFork(sessionID string) *workspace.COWFork {
+	if r.forkReg == nil {
+		return nil
+	}
+	clean := strings.TrimSpace(strings.TrimPrefix(sessionID, "agentic:"))
+	return r.forkReg.Peek(clean)
+}
+
+// ForgetSessionWorkspace drops the in-memory fork handle after a merge or discard.
+func (r *Runner) ForgetSessionWorkspace(sessionID string) {
+	if r.forkReg != nil {
+		r.forkReg.Forget(strings.TrimSpace(strings.TrimPrefix(sessionID, "agentic:")))
+	}
 }
 
 // continuingTurnKey marks a context whose runs continue a turn that is already under way (a repair of a cut-off

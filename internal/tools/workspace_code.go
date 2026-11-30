@@ -87,8 +87,8 @@ type createWorkspaceFileInput struct {
 func registerWorkspaceCodeTools(r *Registry, workspaceRoot string) error {
 	readTool, err := utils.InferTool("read_workspace_file",
 		"Read a bounded line range from a text file inside the workspace. Use before editing; request additional ranges when needed.",
-		func(_ context.Context, in readWorkspaceFileInput) (readWorkspaceFileOutput, error) {
-			return readWorkspaceFile(workspaceRoot, in)
+		func(ctx context.Context, in readWorkspaceFileInput) (readWorkspaceFileOutput, error) {
+			return readWorkspaceFile(workspaceRootFor(ctx, workspaceRoot), in)
 		})
 	if err != nil {
 		return err
@@ -97,8 +97,8 @@ func registerWorkspaceCodeTools(r *Registry, workspaceRoot string) error {
 
 	searchTool, err := utils.InferTool("search_workspace",
 		"Search source files in the workspace with literal text or regex. Returns bounded path/line previews and skips generated dependency directories.",
-		func(_ context.Context, in searchWorkspaceInput) (searchWorkspaceOutput, error) {
-			return searchWorkspace(workspaceRoot, in)
+		func(ctx context.Context, in searchWorkspaceInput) (searchWorkspaceOutput, error) {
+			return searchWorkspace(workspaceRootFor(ctx, workspaceRoot), in)
 		})
 	if err != nil {
 		return err
@@ -107,8 +107,8 @@ func registerWorkspaceCodeTools(r *Registry, workspaceRoot string) error {
 
 	replaceTool, err := utils.InferTool("replace_workspace_text",
 		"Precisely edit an existing workspace text file by replacing exact old_text. Read the file first. The call fails on stale or ambiguous text unless replace_all is true. Requires approval in balanced control mode.",
-		func(_ context.Context, in replaceWorkspaceTextInput) (workspaceMutationOutput, error) {
-			return replaceWorkspaceText(workspaceRoot, in)
+		func(ctx context.Context, in replaceWorkspaceTextInput) (workspaceMutationOutput, error) {
+			return replaceWorkspaceText(workspaceRootFor(ctx, workspaceRoot), in)
 		})
 	if err != nil {
 		return err
@@ -117,8 +117,8 @@ func registerWorkspaceCodeTools(r *Registry, workspaceRoot string) error {
 
 	createTool, err := utils.InferTool("create_workspace_file",
 		"Create a new text file inside the workspace. It never overwrites an existing file. Requires approval in balanced control mode.",
-		func(_ context.Context, in createWorkspaceFileInput) (workspaceMutationOutput, error) {
-			return createWorkspaceFile(workspaceRoot, in)
+		func(ctx context.Context, in createWorkspaceFileInput) (workspaceMutationOutput, error) {
+			return createWorkspaceFile(workspaceRootFor(ctx, workspaceRoot), in)
 		})
 	if err != nil {
 		return err
@@ -128,7 +128,7 @@ func registerWorkspaceCodeTools(r *Registry, workspaceRoot string) error {
 	changesTool, err := utils.InferTool("get_workspace_changes",
 		getWorkspaceChangesDescription,
 		func(ctx context.Context, in getWorkspaceChangesInput) (getWorkspaceChangesOutput, error) {
-			return getWorkspaceChanges(ctx, workspaceRoot, in)
+			return getWorkspaceChanges(ctx, workspaceRootFor(ctx, workspaceRoot), in)
 		})
 	if err != nil {
 		return err
