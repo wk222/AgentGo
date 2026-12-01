@@ -11,6 +11,7 @@ import { provideChatContext } from '@agentgo/features/chat/chatContext'
 import { provideArtifactViewer } from '@agentgo/features/chat/artifactActions'
 import { parseArtifact } from '@agentgo/features/chat/artifactModel'
 import { provideToolNamer } from '@agentgo/features/chat/toolDisplay'
+import { provideExploreStrategy } from '@agentgo/features/chat/exploreStrategy'
 import { useChat } from '@agentgo/stores/useChat'
 import { useLlmSettings } from '@agentgo/stores/useLlmSettings'
 import { useRunningWork } from '@agentgo/stores/useRunningWork'
@@ -18,6 +19,7 @@ import { useSessionMode } from '@agentgo/stores/useSessionMode'
 import { useWorkspace } from '@agentgo/stores/useWorkspace'
 import { collectArtifacts } from './models/artifactsModel'
 import { panelTabsFor } from './models/browserPanel'
+import { exploreTitle, isReadOnlyCall } from './models/exploreModel'
 import { previewKind } from './models/previewModel'
 import { toolLabel } from './models/progressModel'
 import { hasConversation } from './models/transcript'
@@ -51,6 +53,8 @@ export default defineComponent({
     provideChat(chat)
     // Tool cards say "读取文件", not "read_file".
     provideToolNamer(toolLabel)
+    // A run of reads folds into one line, "读取了 3 份资料"; a step that writes, runs or asks never does.
+    provideExploreStrategy({ isExplore: isReadOnlyCall, title: exploreTitle })
     // A delivered file's card in the conversation opens it in the right panel.
     provideArtifactViewer({ canOpen: r => previewKind(r.name) !== 'none', open: r => mate.openPreview(r) })
 
