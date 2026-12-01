@@ -165,6 +165,23 @@ func EmitNotice(em Emitter, kind, text string, extra map[string]any) bool {
 	return ok
 }
 
+// SummaryEmitter is the third optional extension of Emitter (same rule: only add).
+type SummaryEmitter interface {
+	// ToolResultWithSummary is ToolResult plus payload.summary: one line for the person watching, saying what the
+	// call found. Consumers that do not know the field ignore it, as they ignore any field they do not know.
+	ToolResultWithSummary(id, name, output, summary string, isError bool)
+}
+
+// EmitToolResult emits a tool_result event with a summary when there is one and em can carry it; otherwise it
+// is the plain ToolResult, so an emitter without the extension loses only the summary.
+func EmitToolResult(em Emitter, id, name, output, summary string, isError bool) {
+	if se, ok := em.(SummaryEmitter); ok && summary != "" {
+		se.ToolResultWithSummary(id, name, output, summary, isError)
+		return
+	}
+	em.ToolResult(id, name, output, isError)
+}
+
 // EmitBlock emits a block event; it reports false when em cannot carry blocks.
 func EmitBlock(em Emitter, t EventType, b ContentBlock) bool {
 	be, ok := em.(BlockEmitter)

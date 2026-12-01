@@ -9,6 +9,10 @@ import (
 type ToolResult struct {
 	Content string
 	IsError bool
+	// Summary is one line for the person watching, saying what the call found ("3 处匹配，分布在 2 个文件").
+	// The tool fills it from the numbers it already has, so it is exact; nothing reads it back out of Content.
+	// It goes to the screen only: the model sees Content.
+	Summary string
 }
 
 // Tool is one callable code tool, independent of any agent framework. Schema

@@ -110,6 +110,8 @@ export default defineComponent({
     content: { type: String, default: '' },
     status: { type: String, default: 'completed' },
     sessionId: { type: String, default: '' },
+    // What the call found, in one line, as the engine counted it ("3 处匹配，分布在 2 个文件"). Empty for a tool that gives none.
+    summary: { type: String, default: '' },
   },
   setup(props) {
     const isExpanded = ref(false)
@@ -197,6 +199,10 @@ export default defineComponent({
               <span class="tool-call-name" title={props.toolName}>{nameOf(props.toolName)}</span>
               {argSummary && (
                 <code class="tool-call-arg-summary" title={argSummary}>{argSummary}</code>
+              )}
+              {/* A result line is only for a call that went well; a failed one says "失败" on its own pill. */}
+              {props.summary && isSuccess && (
+                <span class="tool-call-result-summary" title={props.summary}>{props.summary}</span>
               )}
               {diff && (diff.added > 0 || diff.removed > 0) && (
                 <span class="tool-diff-stat-group" title={`新增 ${diff.added} 行 / 删除 ${diff.removed} 行`}>

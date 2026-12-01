@@ -68,15 +68,16 @@ export function mockEngine(sessionID: string, text: string, resumed = false) {
   }
   // 含"读取资料"：先连续读几份、搜一次，再写一个文件——用来在浏览器里验证"只读步骤折叠、写入不折叠"。
   if (!resumed && text.includes('读取资料')) {
-    const steps: Array<[string, string, string]> = [
-      ['code_view', '{"path":"D:\\\\资料\\\\季度报告.docx"}', '季度报告 …'],
-      ['read_xlsx', '{"path":"D:\\\\资料\\\\销售明细.xlsx"}', '销售明细 …'],
-      ['code_grep', '{"pattern":"营收增长"}', '3 处匹配'],
-      ['code_write', '{"path":"D:\\\\资料\\\\摘要.md","content":"摘要"}', '已写入'],
+    // 第四项是摘要，措辞与引擎一致；read_xlsx 与 code_write 故意不带——不是每个工具都有摘要。
+    const steps: Array<[string, string, string, string]> = [
+      ['code_view', '{"path":"D:\\\\资料\\\\季度报告.docx"}', '季度报告 …', '共 12 行'],
+      ['read_xlsx', '{"path":"D:\\\\资料\\\\销售明细.xlsx"}', '销售明细 …', ''],
+      ['code_grep', '{"pattern":"营收增长"}', '3 matches in 2 files', '3 处匹配，分布在 2 个文件'],
+      ['code_write', '{"path":"D:\\\\资料\\\\摘要.md","content":"摘要"}', '已写入', ''],
     ]
-    steps.forEach(([name, args, output], i) => {
+    steps.forEach(([name, args, output, summary], i) => {
       later(100 + i * 60, () => emit('tool_call', { id: `preview-read-${i}`, name, arguments: args }))
-      later(130 + i * 60, () => emit('tool_result', { id: `preview-read-${i}`, name, output, is_error: false }))
+      later(130 + i * 60, () => emit('tool_result', { id: `preview-read-${i}`, name, output, is_error: false, ...(summary ? { summary } : {}) }))
     })
   } else {
     later(100, () => emit('tool_call', { id: 'preview-inspect', name: 'preview_inspect', arguments: '{"fixture":true}' }))

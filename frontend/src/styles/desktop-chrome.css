@@ -585,6 +585,14 @@
   max-width: 220px;
 }
 
+/* What the call found ("3 处匹配，分布在 2 个文件"): plain text, so it reads as a result and not as an argument. */
+.tool-call-result-summary {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
 .tool-status-pill {
   display: inline-flex;
   align-items: center;

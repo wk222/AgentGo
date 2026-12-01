@@ -1018,6 +1018,8 @@ export function useChat() {
       if (item) {
         item.content = p.output
         item.status = p.is_error ? 'error' : 'success'
+        // The engine's one-line account of what the call found ("3 处匹配，分布在 2 个文件"), when the tool gave one.
+        if (typeof p.summary === 'string' && p.summary) item.meta = { ...item.meta, summary: p.summary }
         if (!p.is_error && foreground) projectToolToStage(item.toolName, item.arguments, true)
       }
     } else if (event.type === 'approval_request') {

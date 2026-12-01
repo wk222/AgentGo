@@ -441,6 +441,7 @@ export default defineComponent({
                               arguments={msg.arguments}
                               content={msg.content}
                               status={msg.status}
+                              summary={msg.meta?.summary}
                             />
                           ))}
                         </div>
@@ -750,6 +751,7 @@ export default defineComponent({
                       arguments={msg.arguments}
                       content={msg.content}
                       status={msg.status}
+                      summary={msg.meta?.summary}
                       sessionId={chat.sessionId}
                     />
                   </div>
