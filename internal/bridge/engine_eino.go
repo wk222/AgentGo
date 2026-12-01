@@ -63,9 +63,21 @@ func (r reasoningEvents) ReasoningDelta(delta string) { r.em.Reasoning(delta) }
 // toolEvents adapts the agent's per-run ToolObserver to engine events.
 type toolEvents struct{ em engine.Emitter }
 
+// The summary extension is found by a type assertion at run time, so a slip in the method's signature would not fail
+// to build: it would quietly turn the summaries off. These lines make it fail to build instead.
+var (
+	_ agent.ToolObserver        = toolEvents{}
+	_ agent.SummaryToolObserver = toolEvents{}
+)
+
 func (t toolEvents) ToolStarted(id, name, args string) { t.em.ToolCall(id, name, args) }
 func (t toolEvents) ToolFinished(id, name, output string, isErr bool) {
 	t.em.ToolResult(id, name, output, isErr)
+}
+
+// ToolFinishedWithSummary is ToolFinished for a call that left a one-line summary (agent.SummaryToolObserver).
+func (t toolEvents) ToolFinishedWithSummary(id, name, output, summary string, isErr bool) {
+	engine.EmitToolResult(t.em, id, name, output, summary, isErr)
 }
 
 // sendResultToEngine converts the legacy result into the unified shape and

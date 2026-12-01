@@ -96,7 +96,26 @@ func (t *fsTools) view(ctx context.Context, sessionID, callID string, a viewArgs
 	if t.opts.OnRead != nil {
 		t.opts.OnRead(ctx, path)
 	}
-	return okResult(renderSlice(path, skip, lines, more)), nil
+	res := okResult(renderSlice(path, skip, lines, more))
+	res.Summary = viewSummary(skip, len(lines), more)
+	return res, nil
+}
+
+// viewSummary says what a view call showed, from the numbers it counted. A slice from the top of a file that
+// ends within it is the whole file, so it says how long the file is; any other slice says which lines, and
+// whether the file goes on after them.
+func viewSummary(skip, shown int, more bool) string {
+	switch {
+	case shown == 0 && skip > 0:
+		return "已到文件末尾"
+	case shown == 0:
+		return "文件是空的"
+	case skip == 0 && !more:
+		return fmt.Sprintf("共 %d 行", shown)
+	case more:
+		return fmt.Sprintf("第 %d–%d 行，后面还有", skip+1, skip+shown)
+	}
+	return fmt.Sprintf("第 %d–%d 行，到文件末尾", skip+1, skip+shown)
 }
 
 // renderSlice lays out the lines as "<number><TAB><text>" under a header that

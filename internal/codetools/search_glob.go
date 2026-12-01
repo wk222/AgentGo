@@ -77,7 +77,7 @@ func (s *searcher) glob(ctx context.Context, sessionID, callID string, a globArg
 	defer cancel()
 	files, truncated := s.findFiles(ctx, walkRoot, rest)
 	if len(files) == 0 {
-		return toolOK(fmt.Sprintf("No files match %q under %s.", a.Pattern, filepath.ToSlash(walkRoot)))
+		return withSummary(toolOK(fmt.Sprintf("No files match %q under %s.", a.Pattern, filepath.ToSlash(walkRoot))), globSummary(0, false))
 	}
 
 	var b strings.Builder
@@ -90,7 +90,7 @@ func (s *searcher) glob(ctx context.Context, sessionID, callID string, a globArg
 		b.WriteString(filepath.ToSlash(f))
 		b.WriteByte('\n')
 	}
-	return toolOK(b.String())
+	return withSummary(toolOK(b.String()), globSummary(len(files), truncated))
 }
 
 // anchorGlob moves the literal leading folders of a pattern into the search

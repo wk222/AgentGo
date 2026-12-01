@@ -125,6 +125,8 @@ func (a *einoAdapter) InvokableRun(ctx context.Context, argsJSON string, _ ...ei
 	if res.IsError {
 		return "ERROR: " + res.Content, nil
 	}
+	// The tool's one-line account for the screen goes round the string return: the agent loop sees Content only.
+	coderuntime.ReportSummary(ctx, res.Summary)
 	if strings.TrimSpace(res.Content) == "" && a.tool.Name == "lsp_diagnostics" {
 		return emptyDiagnostics, nil
 	}

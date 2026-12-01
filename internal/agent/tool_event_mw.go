@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"agentgo/internal/coderuntime"
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/compose"
@@ -56,6 +57,8 @@ func (m *ToolCallEventMiddleware) WrapInvokableToolCall(
 		if obs != nil {
 			obs.ToolStarted(callID, toolName, args)
 		}
+		// The tool may leave a one-line summary of what it found; it comes back through this call's own slot.
+		innerCtx, summary := coderuntime.WithSummarySlot(innerCtx)
 		result, err := endpoint(innerCtx, args, opts...)
 		if err != nil && isPauseSignal(err) {
 			// The tool stopped the run to wait for the user (ask_user): a pause,
@@ -77,11 +80,21 @@ func (m *ToolCallEventMiddleware) WrapInvokableToolCall(
 				EmitTrace(innerCtx, "end", "Tool", toolName, "")
 			}
 			if obs != nil {
-				obs.ToolFinished(callID, toolName, result, failed)
+				finishTool(obs, callID, toolName, result, summary.Text(), failed)
 			}
 		}
 		return result, err
 	}, nil
+}
+
+// finishTool reports a finished call. A call with a summary goes through SummaryToolObserver when the observer
+// takes it, so the screen gets the result and the summary in one event; otherwise it is the plain ToolFinished.
+func finishTool(obs ToolObserver, callID, name, output, summary string, failed bool) {
+	if so, ok := obs.(SummaryToolObserver); ok && summary != "" {
+		so.ToolFinishedWithSummary(callID, name, output, summary, failed)
+		return
+	}
+	obs.ToolFinished(callID, name, output, failed)
 }
 
 // inBandErrorPrefix starts the result of a code tool that failed: the adapter in internal/codetools returns the

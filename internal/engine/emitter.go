@@ -26,9 +26,10 @@ type emitter struct {
 }
 
 var (
-	_ Emitter       = (*emitter)(nil)
-	_ BlockEmitter  = (*emitter)(nil)
-	_ NoticeEmitter = (*emitter)(nil)
+	_ Emitter        = (*emitter)(nil)
+	_ BlockEmitter   = (*emitter)(nil)
+	_ NoticeEmitter  = (*emitter)(nil)
+	_ SummaryEmitter = (*emitter)(nil)
 )
 
 func newEmitter(sink EventSink, runID, sessionID, engine string) *emitter {
@@ -123,11 +124,19 @@ func (e *emitter) ToolCall(id, name, args string) {
 // ToolResult normalizes an empty output once, for every engine: an empty tool
 // message is dropped downstream and the next model request fails with HTTP 400.
 func (e *emitter) ToolResult(id, name, output string, isError bool) {
+	e.ToolResultWithSummary(id, name, output, "", isError)
+}
+
+// ToolResultWithSummary is ToolResult that also carries the call's one-line summary, when it has one.
+func (e *emitter) ToolResultWithSummary(id, name, output, summary string, isError bool) {
 	p := map[string]any{"id": id, "name": name, "is_error": isError}
 	out, empty := NormalizeToolOutput(output)
 	p["output"] = out
 	if empty {
 		p["empty"] = true
+	}
+	if summary != "" {
+		p["summary"] = summary
 	}
 	e.emit(EventToolResult, p)
 }
