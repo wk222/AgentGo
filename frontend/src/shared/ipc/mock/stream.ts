@@ -66,11 +66,25 @@ export function mockEngine(sessionID: string, text: string, resumed = false) {
     later(40, () => emit('reasoning', { delta: '先看一下界面现状，' }))
     later(70, () => emit('reasoning', { delta: '再决定要不要调用工具。' }))
   }
-  later(100, () => emit('tool_call', { id: 'preview-inspect', name: 'preview_inspect', arguments: '{"fixture":true}' }))
-  later(230, () => {
-    if (!resumed) applyMockTurnEdits(text)
-    emit('tool_result', { id: 'preview-inspect', name: 'preview_inspect', output: '界面预览模拟结果，未执行真实工具。', is_error: false })
-  })
+  // 含"读取资料"：先连续读几份、搜一次，再写一个文件——用来在浏览器里验证"只读步骤折叠、写入不折叠"。
+  if (!resumed && text.includes('读取资料')) {
+    const steps: Array<[string, string, string]> = [
+      ['code_view', '{"path":"D:\\\\资料\\\\季度报告.docx"}', '季度报告 …'],
+      ['read_xlsx', '{"path":"D:\\\\资料\\\\销售明细.xlsx"}', '销售明细 …'],
+      ['code_grep', '{"pattern":"营收增长"}', '3 处匹配'],
+      ['code_write', '{"path":"D:\\\\资料\\\\摘要.md","content":"摘要"}', '已写入'],
+    ]
+    steps.forEach(([name, args, output], i) => {
+      later(100 + i * 60, () => emit('tool_call', { id: `preview-read-${i}`, name, arguments: args }))
+      later(130 + i * 60, () => emit('tool_result', { id: `preview-read-${i}`, name, output, is_error: false }))
+    })
+  } else {
+    later(100, () => emit('tool_call', { id: 'preview-inspect', name: 'preview_inspect', arguments: '{"fixture":true}' }))
+    later(230, () => {
+      if (!resumed) applyMockTurnEdits(text)
+      emit('tool_result', { id: 'preview-inspect', name: 'preview_inspect', output: '界面预览模拟结果，未执行真实工具。', is_error: false })
+    })
+  }
   const pending = !resumed && text.includes('审批')
   const answer = pending ? '预览检查完成，下一步等待你的审批。' : resumed
     ? '审批续跑的模拟文本已逐步返回，界面恢复完成。' : '统一事件流已连接。这是浏览器预览模拟回复，尚未调用真实模型或修改文件。'

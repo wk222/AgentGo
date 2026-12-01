@@ -6,6 +6,7 @@ import { notify, confirmDialog } from '../../shared/ui/notify'
 import { useChatContext } from './chatContext'
 import { useTurnRollback } from './useTurnRollback'
 import { useToolNamer } from './toolDisplay'
+import { useExploreStrategy } from './exploreStrategy'
 import { patternFromApproval } from './approvalPattern'
 import { approvalDisplayText } from './approvalDisplay'
 export { approvalDisplayText } from './approvalDisplay'
@@ -146,7 +147,7 @@ export interface TurnItem {
   elapsedMs?: number
 }
 
-export function buildTranscriptAndTurns(messages: Message[]): {
+export function buildTranscriptAndTurns(messages: Message[], isExplore: (msg: Message) => boolean = isExploreToolMessage): {
   segments: TranscriptSegment[]
   turns: TurnItem[]
 } {
@@ -193,10 +194,10 @@ export function buildTranscriptAndTurns(messages: Message[]): {
     }
 
     // Group 2+ consecutive read-only explore tool calls into an ExploreCapsule
-    if (isExploreToolMessage(msg)) {
+    if (isExplore(msg)) {
       const group: Array<{ msg: Message; index: number }> = [{ msg, index: i }]
       let j = i + 1
-      while (j < messages.length && isExploreToolMessage(messages[j])) {
+      while (j < messages.length && isExplore(messages[j])) {
         group.push({ msg: messages[j], index: j })
         if (turns.length > 0) {
           turns[turns.length - 1].hasTools = true
@@ -247,7 +248,7 @@ function finishTurnActions(turn: TurnItem | undefined, calls: Array<{ toolName?:
   turn.removed = a.removed
 }
 
-function summarizeExploreGroup(items: Array<{ msg: Message; index: number }>): {
+function summarizeExploreGroup(items: Array<{ msg: Message; index: number }>, titleOf?: (items: Message[]) => string): {
   title: string
   runningCount: number
   toolBadges: string[]
@@ -276,8 +277,10 @@ function summarizeExploreGroup(items: Array<{ msg: Message; index: number }>): {
   if (otherCount > 0) parts.push(`探测 ${otherCount} 次`)
 
   const detail = parts.length > 0 ? `（${parts.join(' · ')}）` : ''
+  // A product that provided its own wording (exploreStrategy.ts) says it in its own words.
+  const own = titleOf ? titleOf(items.map(x => x.msg)) : ''
   return {
-    title: `已连续探索 ${items.length} 步上下文${detail}`,
+    title: own || `已连续探索 ${items.length} 步上下文${detail}`,
     runningCount,
     toolBadges: Array.from(badgeSet).slice(0, 4),
   }
@@ -311,6 +314,7 @@ export default defineComponent({
     const chat = useChatContext()
     const rollback = useTurnRollback(chat)
     const nameOf = useToolNamer()
+    const exploreStrategy = useExploreStrategy()
     const expandedExploreKeys = ref<Record<string, boolean>>({})
     const expandedSubagentKeys = ref<Record<string, boolean>>({})
     const questionInput = ref<Record<string, string>>({})
@@ -370,7 +374,7 @@ export default defineComponent({
         : [...list, value]
     }
 
-    const parsed = computed(() => buildTranscriptAndTurns(props.messages))
+    const parsed = computed(() => buildTranscriptAndTurns(props.messages, exploreStrategy?.isExplore))
 
     // 回合底部的动作摘要与用时。只在最后一个回合结束后显示：正在跑的回合还没
     // 做完，这时给一个数字反而会误导（"改了 1 处"而实际还在改）。
@@ -405,7 +409,7 @@ export default defineComponent({
             {segments.map((seg) => {
               if (seg.kind === 'explore_group') {
                 const isExpanded = !!expandedExploreKeys.value[seg.key]
-                const summary = summarizeExploreGroup(seg.messages)
+                const summary = summarizeExploreGroup(seg.messages, exploreStrategy?.title)
                 return (
                   <div key={seg.key} class="msg-row assistant tool-call-row">
                     <div class={['flowchat-explore-capsule', isExpanded && 'expanded', summary.runningCount > 0 && 'running']}>
