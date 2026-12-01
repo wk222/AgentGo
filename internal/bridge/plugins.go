@@ -133,6 +133,7 @@ func (s *AppService) initPlugins() {
 	register(rekitPlugin(s.rekitEnv()))
 	register(processAppsPlugin(s.rt))
 	register(visionocrPlugin(s.visionocrEnv()))
+	register(visionAdvisorPlugin(s.visionocrEnv()))
 	// Tools described in tools.json. Registered after the built-in tool plugins so a declaration cannot
 	// occupy a name first; a collision is rejected by the registry and reported in the status view.
 	if s.rt != nil {

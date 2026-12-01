@@ -97,10 +97,16 @@ func RegisterVisionAdvisorTool(r *Registry, workspaceRoot string) error {
 				height = cfg.Height
 			}
 
-			// 2. If a multimodal vision LLM is wired up, delegate to it
+			// 2. If a multimodal vision LLM is wired up, delegate to it. A wired
+			// backend that fails is an error in the output, never the offline
+			// fallback: the fallback has not seen the image, and presenting it as
+			// analysis would be a lie the agent then builds on.
 			if globalVisionAnalyzer != nil {
 				analysis, callErr := globalVisionAnalyzer(ctx, path, in.Prompt, scenario)
-				if callErr == nil && analysis != "" {
+				if callErr != nil {
+					return visionAdvisorOutput{Success: false, FilePath: path, Scenario: scenario, Error: fmt.Sprintf("vision backend failed: %v", callErr)}, nil
+				}
+				if analysis != "" {
 					return visionAdvisorOutput{
 						Success:  true,
 						FilePath: path,
@@ -111,11 +117,12 @@ func RegisterVisionAdvisorTool(r *Registry, workspaceRoot string) error {
 						Summary:  analysis,
 					}, nil
 				}
+				return visionAdvisorOutput{Success: false, FilePath: path, Scenario: scenario, Error: "vision backend returned an empty analysis"}, nil
 			}
 
 			// 3. Built-in structured response (offline/standard inspection)
 			var summary strings.Builder
-			fmt.Fprintf(&summary, "【视觉顾问分析报告】\n")
+			fmt.Fprintf(&summary, "【未配置视觉模型——以下只是文件元数据，不是图像分析】\n")
 			fmt.Fprintf(&summary, "文件: %s (大小: %d 字节, 格式: %s, 尺寸: %dx%d)\n", filepath.Base(path), fi.Size(), format, width, height)
 			fmt.Fprintf(&summary, "分析模式: %s\n", scenario)
 			if in.Prompt != "" {
