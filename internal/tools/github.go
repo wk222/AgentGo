@@ -148,6 +148,9 @@ func registerGitHubTools(r *Registry) error {
 	if err := registerGitHubReplyPR(r); err != nil {
 		return err
 	}
+	if err := registerGitHubActionsLogs(r); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -271,6 +274,7 @@ type githubPRChecksInput struct {
 }
 
 type githubCheck struct {
+	ID         int64  `json:"id"`
 	Name       string `json:"name"`
 	Status     string `json:"status"`
 	Conclusion string `json:"conclusion,omitempty"`
@@ -305,6 +309,7 @@ func registerGitHubPRChecks(r *Registry) error {
 			out := githubPRChecksOutput{HeadSHA: pr.Head.SHA}
 			var runs struct {
 				CheckRuns []struct {
+					ID         int64  `json:"id"`
 					Name       string `json:"name"`
 					Status     string `json:"status"`
 					Conclusion string `json:"conclusion"`
@@ -317,7 +322,7 @@ func registerGitHubPRChecks(r *Registry) error {
 				return githubPRChecksOutput{Error: err.Error()}, nil
 			}
 			for _, c := range runs.CheckRuns {
-				out.Checks = append(out.Checks, githubCheck{Name: c.Name, Status: c.Status, Conclusion: c.Conclusion, HTMLURL: c.HTMLURL})
+				out.Checks = append(out.Checks, githubCheck{ID: c.ID, Name: c.Name, Status: c.Status, Conclusion: c.Conclusion, HTMLURL: c.HTMLURL})
 				switch {
 				case c.Status != "completed":
 					out.Pending++
@@ -466,4 +471,122 @@ func registerGitHubReplyPR(r *Registry) error {
 	}
 	r.AddTool(t)
 	return nil
+}
+
+// ---------- github_actions_logs ----------
+
+type githubActionsLogsInput struct {
+	Repo    string `json:"repo" jsonschema:"required,description=owner/name"`
+	CheckID int64  `json:"check_id" jsonschema:"required,description=check run id from github_pr_checks"`
+	Tail    int    `json:"tail,omitempty" jsonschema:"description=how many lines from the end of the log to return (default 120\, max 400)"`
+}
+
+type githubActionsLogsOutput struct {
+	CheckID   int64  `json:"check_id"`
+	Name      string `json:"name,omitempty"`
+	LogTail   string `json:"log_tail"`
+	Truncated bool   `json:"truncated"`
+	Error     string `json:"error,omitempty"`
+}
+
+func registerGitHubActionsLogs(r *Registry) error {
+	t, err := utils.InferTool("github_actions_logs",
+		"Fetch the tail of a failing CI check's log so you can see the actual error. Pass check_id from github_pr_checks. The failing step and its error are usually in the final hundred lines.",
+		func(ctx context.Context, in githubActionsLogsInput) (githubActionsLogsOutput, error) {
+			repo, err := normalizeRepo(in.Repo)
+			if err != nil {
+				return githubActionsLogsOutput{Error: err.Error()}, nil
+			}
+			tail := in.Tail
+			if tail <= 0 {
+				tail = 120
+			}
+			if tail > 400 {
+				tail = 400
+			}
+			// The check-run detail names the producing job in html_url (.../job/<id>).
+			var run struct {
+				Name    string `json:"name"`
+				HTMLURL string `json:"html_url"`
+			}
+			if err := githubRequest(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/check-runs/%d", repo, in.CheckID), nil, nil, &run); err != nil {
+				return githubActionsLogsOutput{Error: err.Error()}, nil
+			}
+			out := githubActionsLogsOutput{CheckID: in.CheckID, Name: run.Name}
+			jobID := jobIDFromHTMLURL(run.HTMLURL)
+			if jobID == 0 {
+				out.Error = "check run does not map to a GitHub Actions job"
+				return out, nil
+			}
+			logText, err := githubJobLog(ctx, repo, jobID)
+			if err != nil {
+				out.Error = err.Error()
+				return out, nil
+			}
+			logText = strings.ReplaceAll(logText, "\r\n", "\n")
+			lines := strings.Split(logText, "\n")
+			// Strip the runner's timestamps ("2026-11-30T21:50:21.2942587Z rest") for readability.
+			for i, ln := range lines {
+				if idx := strings.IndexByte(ln, ' '); idx > 0 && len(ln) > 28 && len(ln) > idx && ln[4] == '-' {
+					lines[i] = ln[idx+1:]
+				}
+			}
+			if len(lines) > tail {
+				out.Truncated = true
+				lines = lines[len(lines)-tail:]
+			}
+			out.LogTail = strings.Join(lines, "\n")
+			return out, nil
+		})
+	if err != nil {
+		return err
+	}
+	r.AddTool(t)
+	return nil
+}
+
+func jobIDFromHTMLURL(u string) int64 {
+	idx := strings.LastIndex(u, "/job/")
+	if idx < 0 {
+		return 0
+	}
+	var id int64
+	for _, c := range u[idx+len("/job/"):] {
+		if c < '0' || c > '9' {
+			break
+		}
+		id = id*10 + int64(c-'0')
+	}
+	return id
+}
+
+// githubJobLog downloads a job log. The API answers with a redirect to a signed
+// blob URL that needs no auth; Go's client drops the Authorization header on
+// that cross-host redirect, which is exactly right here.
+func githubJobLog(ctx context.Context, repo string, jobID int64) (string, error) {
+	token := githubToken()
+	if token == "" {
+		return "", fmt.Errorf("github: no token — set GITHUB_TOKEN or GH_TOKEN")
+	}
+	u := strings.TrimRight(githubAPIBase, "/") + fmt.Sprintf("/repos/%s/actions/jobs/%d/logs", repo, jobID)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	client := &http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return "", fmt.Errorf("github: log download HTTP %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
 }
