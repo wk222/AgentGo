@@ -478,7 +478,7 @@ func registerGitHubReplyPR(r *Registry) error {
 type githubActionsLogsInput struct {
 	Repo    string `json:"repo" jsonschema:"required,description=owner/name"`
 	CheckID int64  `json:"check_id" jsonschema:"required,description=check run id from github_pr_checks"`
-	Tail    int    `json:"tail,omitempty" jsonschema:"description=how many lines from the end of the log to return (default 120\, max 400)"`
+	Tail    int    `json:"tail,omitempty" jsonschema:"description=how many lines from the end of the log to return (default 120\\, max 400)"`
 }
 
 type githubActionsLogsOutput struct {
