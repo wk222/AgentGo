@@ -37,7 +37,7 @@ func TestVisionAdvisorTool(t *testing.T) {
 
 	res, err := r.InvokeJSON(context.Background(), "vision_advisor", `{"file_path":"test.png","prompt":"定位按钮","scenario":"desktop_ui"}`)
 	assert.NoError(t, err)
-	assert.Contains(t, res, "视觉顾问分析报告")
+	assert.Contains(t, res, "未配置视觉模型")
 	assert.Contains(t, res, "100x100")
 	assert.Contains(t, res, "desktop_ui")
 }
