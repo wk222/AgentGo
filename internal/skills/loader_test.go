@@ -16,7 +16,7 @@ var officeSkills = []string{
 }
 
 // otherBuiltins are the built-in skills that do not belong to the office group.
-var otherBuiltins = []string{"agentgo-doctor", "architect-agentgo", "batch-work", "browser-capture", "document-qa", "git-pr-workflow", "go-agentgo", "mcp-connect", "process-app", "resume-tailor", "self-extend", "skill-writer", "test-agentgo", "webpage-builder", "writing-email", "writing-plain"}
+var otherBuiltins = []string{"agentgo-doctor", "architect-agentgo", "batch-work", "browser-capture", "document-qa", "git-pr-workflow", "go-agentgo", "mcp-connect", "process-app", "resume-tailor", "self-verify", "self-extend", "skill-writer", "test-agentgo", "webpage-builder", "writing-email", "writing-plain"}
 
 func allBuiltins() []string {
 	return append(append([]string{}, officeSkills...), otherBuiltins...)
