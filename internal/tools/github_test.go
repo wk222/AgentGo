@@ -114,3 +114,56 @@ func TestGitHubMissingToken(t *testing.T) {
 		t.Errorf("expected token error, got %s", res)
 	}
 }
+
+func TestJobIDFromHTMLURL(t *testing.T) {
+	cases := map[string]int64{
+		"https://github.com/wk222/AgentGo/actions/runs/4652/job/142209028451": 142209028451,
+		"https://github.com/x/y/actions/runs/1/job/99?check_suite_focus=true": 99,
+		"https://github.com/x/y/pull/42":                                      0,
+		"":                                                                    0,
+	}
+	for in, want := range cases {
+		if got := jobIDFromHTMLURL(in); got != want {
+			t.Errorf("jobIDFromHTMLURL(%q) = %d, want %d", in, got, want)
+		}
+	}
+}
+
+func TestGitHubActionsLogsTail(t *testing.T) {
+	withGitHubStub(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.Contains(r.URL.Path, "/check-runs/555"):
+			fmt.Fprint(w, `{"name":"build","html_url":"https://github.com/a/b/actions/runs/1/job/777"}`)
+		case strings.Contains(r.URL.Path, "/actions/jobs/777/logs"):
+			w.Header().Set("Content-Type", "text/plain")
+			var b strings.Builder
+			for i := 1; i <= 200; i++ {
+				fmt.Fprintf(&b, "2026-11-30T21:50:21.2942587Z line %d\n", i)
+			}
+			fmt.Fprint(w, b.String())
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+		}
+	})
+	r := NewRegistry()
+	if err := registerGitHubActionsLogs(r); err != nil {
+		t.Fatal(err)
+	}
+	res, err := r.InvokeJSON(context.Background(), "github_actions_logs", `{"repo":"a/b","check_id":555,"tail":10}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res, "line 200") {
+		t.Errorf("tail missing final line: %s", res)
+	}
+	if strings.Contains(res, "line 100") {
+		t.Errorf("tail leaked earlier lines: %s", res[:400])
+	}
+	if !strings.Contains(res, `"truncated":true`) {
+		t.Errorf("expected truncated flag: %s", res[:200])
+	}
+	if strings.Contains(res, "2026-11-30T") {
+		t.Errorf("timestamps should be stripped: %s", res[:300])
+	}
+}
