@@ -125,7 +125,8 @@ func browsercontrolPlugin(env browserEnv) (plugin.Plugin, bool) {
 					spec.Mutating, spec.Risk = true, governance.RiskMedium
 				}
 				c.Effect("declare:"+name, tools.Declare(spec))
-				reg.AddTool(t)
+				// The person watching gets a one line summary of what the agent did out there ("打开了「球队战绩」").
+				reg.AddTool(withBrowserSummary(name, t))
 				c.Contribute("tool", name, func() { reg.RemoveTool(name) })
 			}
 			log.Printf("[browsercontrol] %d tools, browser %s", len(ts), exe)
