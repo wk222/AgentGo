@@ -16,6 +16,7 @@ import (
 	"github.com/cloudwego/eino/components/tool"
 
 	"agentgo/internal/admin"
+	"agentgo/internal/armorbreak"
 	"agentgo/internal/capability"
 	"agentgo/internal/config"
 	"agentgo/internal/governance"
@@ -72,7 +73,7 @@ type Runner struct {
 	modelViewAudit ModelViewAuditor
 	// armorGrants remembers which conversations approved armor-break (see armor_grant.go). A
 	// zero value works, so a rig-built Runner does not need construction.
-	armorGrants        armorSessionGrants
+	armorGrants        armorbreak.SessionGrants
 	modeMu             sync.RWMutex
 	defaultSessionMode SessionMode
 	sessionModes       map[string]SessionMode

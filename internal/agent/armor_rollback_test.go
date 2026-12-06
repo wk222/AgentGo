@@ -62,7 +62,7 @@ func TestArmorRollbackMiddlewareAppliesOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !spec.applied.Load() {
+	if !spec.Applied() {
 		t.Fatal("middleware must record that it applied the rollback")
 	}
 	joined := ""
