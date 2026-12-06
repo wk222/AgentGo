@@ -8,6 +8,7 @@ import (
 
 	"agentgo/internal/agent"
 	"agentgo/internal/config"
+	"agentgo/internal/governance"
 )
 
 // LLMConfig mirrors PyBot llm_config (OpenAI-compatible endpoint).
@@ -101,6 +102,19 @@ func loadAppConfig(dataDir string) (LLMConfig, GovernanceConfig, WorkspaceConfig
 		}
 		if stored.Governance.ControlMode != "" {
 			gov.ControlMode = stored.Governance.ControlMode
+		}
+		if len(stored.Governance.Surfaces) > 0 {
+			clean := make(map[string]string, len(stored.Governance.Surfaces))
+			for name, mode := range stored.Governance.Surfaces {
+				s := governance.Surface(strings.TrimSpace(name))
+				m := strings.TrimSpace(strings.ToLower(mode))
+				if governance.ValidSurface(s) && (m == "strict" || m == "balanced" || m == "open") {
+					clean[string(s)] = m
+				}
+			}
+			if len(clean) > 0 {
+				gov.Surfaces = clean
+			}
 		}
 		if stored.Workspace.Root != "" {
 			ws.Root = stored.Workspace.Root

@@ -86,3 +86,47 @@ func TestThePolicyReplyDescribesSurfaces(t *testing.T) {
 		t.Errorf("hostShell should name example tools: %v", examples)
 	}
 }
+
+// Per-surface overrides persisted to config.json must survive a cold reload
+// (restart), ignoring any invalid keys/modes while preserving valid ones.
+func TestSurfacesSurviveColdConfigReload(t *testing.T) {
+	rt := boot(t)
+	svc := &AppService{rt: rt}
+
+	if out := svc.SetGovernanceControlMode("open"); out["success"] != true {
+		t.Fatalf("set mode failed: %+v", out)
+	}
+	if out := svc.SetGovernanceSurfaces(map[string]string{
+		string(governance.SurfaceFileEdit):  string(governance.ControlStrict),
+		string(governance.SurfaceHostShell): string(governance.ControlBalanced),
+	}); out["success"] != true {
+		t.Fatalf("set surfaces failed: %+v", out)
+	}
+
+	_, loadedGov, _ := loadAppConfig(rt.dataDir)
+	if loadedGov.ControlMode != "open" {
+		t.Fatalf("loaded control_mode = %q, want open", loadedGov.ControlMode)
+	}
+	if loadedGov.Surfaces[string(governance.SurfaceFileEdit)] != "strict" {
+		t.Fatalf("loaded fileEdit = %q, want strict (all: %+v)", loadedGov.Surfaces[string(governance.SurfaceFileEdit)], loadedGov.Surfaces)
+	}
+	if loadedGov.Surfaces[string(governance.SurfaceHostShell)] != "balanced" {
+		t.Fatalf("loaded hostShell = %q, want balanced (all: %+v)", loadedGov.Surfaces[string(governance.SurfaceHostShell)], loadedGov.Surfaces)
+	}
+
+	// Corrupt/unknown entries on disk must be filtered out while valid entries survive.
+	if err := saveAppConfig(rt.dataDir, rt.llm, GovernanceConfig{
+		ControlMode: "open",
+		Surfaces: map[string]string{
+			string(governance.SurfaceFileEdit): "STRICT",
+			"unknownSurface":                   "strict",
+			string(governance.SurfaceComputer): "invalid_mode",
+		},
+	}, WorkspaceConfig{Root: rt.workspace}); err != nil {
+		t.Fatalf("saveAppConfig: %v", err)
+	}
+	_, filteredGov, _ := loadAppConfig(rt.dataDir)
+	if len(filteredGov.Surfaces) != 1 || filteredGov.Surfaces[string(governance.SurfaceFileEdit)] != "strict" {
+		t.Fatalf("filtered surfaces = %+v, want only fileEdit=strict", filteredGov.Surfaces)
+	}
+}
