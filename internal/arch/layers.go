@@ -27,6 +27,7 @@ var PackageLayer = map[string]Layer{
 	"config":                          LayerFoundation, // typed AGENTGO_* runtime settings (single read point); stdlib only
 	"event":                           LayerFoundation,
 	"governance":                      LayerSystems,
+	"armorbreak":                      LayerSystems, // refusal-recovery policy, detection, ephemeral memories & session grants; stdlib, config and governance only
 	"memory":                          LayerSystems,
 	"capability":                      LayerSystems,
 	"checkpoint":                      LayerSystems,

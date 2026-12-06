@@ -8,6 +8,8 @@ import (
 
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/schema"
+
+	"agentgo/internal/armorbreak"
 )
 
 // A model view is what the model sees on its next call, which is not the same as the durable
@@ -311,7 +313,7 @@ func continuationFromContext(ctx context.Context) bool {
 	if ctx == nil {
 		return false
 	}
-	if _, ok := ctx.Value(armorNudgeCtxKey{}).(struct{}); ok {
+	if armorbreak.IsNudgeContext(ctx) {
 		return true
 	}
 	if _, ok := ctx.Value(promiseNudgeCtxKey{}).(struct{}); ok {

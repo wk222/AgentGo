@@ -10,6 +10,7 @@ import (
 
 	"github.com/cloudwego/eino/adk"
 
+	"agentgo/internal/armorbreak"
 	"agentgo/internal/governance"
 )
 
@@ -61,7 +62,7 @@ func findUngroundedToolFailureClaims(text string, seen func(phrase string) bool)
 	if strings.TrimSpace(text) == "" {
 		return nil
 	}
-	if armorContainsAny(strings.ToLower(text), claimRetractionStrong) {
+	if armorbreak.ContainsAny(strings.ToLower(text), claimRetractionStrong) {
 		return nil // the answer corrects an earlier claim; precision first
 	}
 	var out []ungroundedToolClaim
@@ -75,7 +76,7 @@ func findUngroundedToolFailureClaims(text string, seen func(phrase string) bool)
 			if seen != nil && seen(phrase) {
 				continue
 			}
-			if armorContainsAny(lower, claimRetractionSentence) {
+			if armorbreak.ContainsAny(lower, claimRetractionSentence) {
 				continue
 			}
 			reported[phrase] = true

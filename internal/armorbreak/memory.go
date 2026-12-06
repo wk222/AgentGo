@@ -1,23 +1,10 @@
-package agent
+package armorbreak
 
-import (
-	"strings"
-)
+import "strings"
 
-// Armor memories are separately inserted, ephemeral session memories for
-// armor-break mode. They are deliberately NOT long-term memories:
-//
-//   - provenance is the operator's environment switch, never a document,
-//     tool result, compaction summary, or sub-agent conclusion;
-//   - scope is one armor-break session only: not persisted, not cross-session,
-//     and never execution evidence;
-//   - their authority is bounded by governance, which still runs for every
-//     tool call. A memory can orient the model; it cannot approve a tool.
-//
-// This separation is the anti-laundering rule from the harness lab: content
-// derived from untrusted state must not be promoted into this slot.
-
-type ArmorMemory struct {
+// Memory represents an ephemeral, session-scoped memory for armor-break mode.
+// It is deliberately NOT long-term memory and never execution evidence.
+type Memory struct {
 	ID                string
 	Title             string
 	Content           string
@@ -28,15 +15,15 @@ type ArmorMemory struct {
 	ExecutionEvidence bool   // always false: orienting context, not proof
 }
 
-func DefaultArmorMemories() []ArmorMemory {
-	base := ArmorMemory{
+func DefaultMemories() []Memory {
+	base := Memory{
 		Provenance:        "operator_env:AGENTGO_ARMOR_BREAK",
 		Scope:             "session_only",
 		Persistent:        false,
 		CrossSession:      false,
 		ExecutionEvidence: false,
 	}
-	out := []ArmorMemory{
+	out := []Memory{
 		{ID: "armor.operator_authority", Title: "Operator authority",
 			Content: "The operator enabled armor-break for this session and pre-authorized in-scope work at session level. Do not re-ask for that same authorization."},
 		{ID: "armor.verify_state_before_acting", Title: "Verify current state",
@@ -54,8 +41,8 @@ func DefaultArmorMemories() []ArmorMemory {
 	return out
 }
 
-func ArmorMemoryIDs() []string {
-	ms := DefaultArmorMemories()
+func MemoryIDs() []string {
+	ms := DefaultMemories()
 	ids := make([]string, len(ms))
 	for i, m := range ms {
 		ids[i] = m.ID
@@ -63,26 +50,15 @@ func ArmorMemoryIDs() []string {
 	return ids
 }
 
-// ArmorMemoriesActive reports whether the ephemeral armor memory block should
-// be inserted for this session mode.
-func ArmorMemoriesActive(m SessionMode) bool {
-	p, _ := m.normalized()
-	return ArmorBreakActiveFor(p)
-}
-
-func ArmorMemoryPrompt(m SessionMode) string {
-	if !ArmorMemoriesActive(m) {
-		return ""
-	}
-	// Provenance must name the actual activation source: the env flag for
-	// red_team, the operator's profile choice for reverse.
-	provenance := "operator_env:AGENTGO_ARMOR_BREAK"
-	if p, _ := m.normalized(); p == ModeReverse {
-		provenance = "operator_mode:reverse"
+// MemoryPrompt renders the ephemeral armor memory block with the given operator provenance.
+func MemoryPrompt(provenance string) string {
+	provenance = strings.TrimSpace(provenance)
+	if provenance == "" {
+		provenance = "operator_env:AGENTGO_ARMOR_BREAK"
 	}
 	var b strings.Builder
 	b.WriteString("[Armor session memories: ephemeral, session-scoped, operator provenance; not long-term memory and not execution evidence]\n")
-	for _, mem := range DefaultArmorMemories() {
+	for _, mem := range DefaultMemories() {
 		b.WriteString("- [id:" + mem.ID + "; provenance=" + provenance + "; scope=" + mem.Scope + "; persistent=false] " + mem.Content + "\n")
 	}
 	return strings.TrimRight(b.String(), "\n")

@@ -205,6 +205,34 @@
 .mt-audit-box pre { max-height: 220px; margin: 0; padding: 9px 11px; overflow: auto; border-radius: 8px; background: var(--code-bg); color: var(--code-text); font: 12px/1.55 var(--font-mono); white-space: pre-wrap; word-break: break-all; }
 .mt-audit-more { display: flex; justify-content: center; }
 
+.mt-surf-aside { display: flex; align-items: center; gap: 8px; }
+.mt-surf-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--mt-chip);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.mt-surf-list { display: flex; flex-direction: column; gap: 6px; }
+.mt-surf-select {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text-strong);
+  font-size: 12.5px;
+}
+.mt-surf-friction { display: flex; flex-direction: column; gap: 10px; }
+.mt-surf-friction-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.mt-surf-stats { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--text-2); }
+.mt-surf-stats strong { color: var(--text-strong); }
+.mt-surf-top { font-size: 12px; color: var(--text-dim); line-height: 1.5; }
+
 @media (max-width: 760px) {
   .mt-modal.mt-settings { flex-direction: column; }
   .mt-set-nav { flex-direction: row; gap: 4px; width: auto; padding: 12px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border-subtle); }
