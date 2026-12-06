@@ -6,9 +6,9 @@ import { isSectionId, type SectionId } from '../models/settingsModel'
 import { featureOn, product } from '../product'
 
 export type Theme = 'light' | 'dark'
-export type PanelTab = 'artifacts' | 'progress' | 'browser' | 'overview'
+export type PanelTab = 'files' | 'browser' | 'terminal' | 'artifacts' | 'progress' | 'overview'
 /** What fills the middle column. Settings is not a page: it opens over whichever page is showing. */
-export type Page = 'main' | 'schedule' | 'experts' | 'connectors'
+export type Page = 'main' | 'proactive' | 'schedule' | 'apps' | 'experts' | 'connectors' | 'extensions' | 'memory'
 
 const THEME_KEY = 'mate-theme'
 const UI_KEY = 'mate-ui.v1'
@@ -25,7 +25,7 @@ function readSaved(): Saved {
 }
 
 /** The right-panel tabs this product turns on (product.json "features"). */
-export const panelTabs: PanelTab[] = (['artifacts', 'progress', 'browser', 'overview'] as const).filter(t => featureOn(t))
+export const panelTabs: PanelTab[] = (['files', 'browser', 'terminal', 'artifacts', 'progress', 'overview'] as const).filter(t => featureOn(t))
 
 const saved = readSaved()
 
@@ -45,6 +45,9 @@ function initialTheme(): Theme {
 
 const ui = reactive({
   page: 'main' as Page,
+  activeApp: '',
+  paletteOpen: false,
+  paletteQuery: '',
   settingsOpen: false,
   /** The section settings shows (and reopens at). Not saved. */
   settingsSection: 'general' as SectionId,
@@ -54,6 +57,8 @@ const ui = reactive({
   panelTab: (panelTabs.includes(saved.tab as PanelTab) ? saved.tab : panelTabs[0]) as PanelTab,
   /** The delivered file open in the panel's "产物" tab (null shows the file list). Belongs to the open task; not saved. */
   preview: null as null | ArtifactRecord,
+  /** The workspace file open in the panel's "文件" tab (null shows the directory list). Not saved. */
+  filePreview: null as null | ArtifactRecord,
   /** The preview column's width when the person dragged it (0 = the usual width), and whether it is expanded. */
   previewWidth: typeof saved.previewWidth === 'number' && saved.previewWidth > 0 ? saved.previewWidth : 0,
   previewWide: false,
@@ -138,9 +143,29 @@ export function useMate() {
     openPage: (page: Page) => {
       if (page !== 'main' && !featureOn(page)) return
       ui.page = page
+      if (page !== 'apps') ui.activeApp = ''
       ui.settingsOpen = false
       // Where the sidebar floats over the page, choosing something is how it gets out of the way.
       if (isNarrow()) ui.sidebarOpen = false
+    },
+    /** Open an Agent Application directly inside the micro-apps page. */
+    openApp: (name: string) => {
+      if (!featureOn('apps') || !name) return
+      ui.activeApp = name
+      ui.page = 'apps'
+      ui.settingsOpen = false
+      if (isNarrow()) ui.sidebarOpen = false
+    },
+    closeApp: () => {
+      ui.activeApp = ''
+    },
+    openPalette: (initialQuery = '') => {
+      ui.paletteQuery = initialQuery
+      ui.paletteOpen = true
+    },
+    closePalette: () => {
+      ui.paletteOpen = false
+      ui.paletteQuery = ''
     },
   }
 }

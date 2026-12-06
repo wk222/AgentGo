@@ -87,6 +87,10 @@ func (m *completionGateMiddleware) AfterModelRewriteState(ctx context.Context, s
 			return ctx, state, nil // said it already about this very thing
 		}
 	}
+	// The gate just caught an unfinished answer before the person had to. That
+	// is a correction the runtime discovered on its own, so it is worth
+	// recording even though nobody complained.
+	observeGate(SessionIDFromContext(ctx), string(ev.Kind), evidenceKey(ev))
 	args, _ := json.Marshal(map[string]string{"notice": gateNotice(ev, tag)})
 	cp := *reply
 	cp.ToolCalls = []schema.ToolCall{{

@@ -16,8 +16,9 @@ import (
 // Options names the folders user and workspace experts are read from. An empty
 // name is skipped, and so is a folder that does not exist.
 type Options struct {
-	UserDir      string // <data folder>/experts
-	WorkspaceDir string // <workspace>/.agentgo/experts
+	UserDir      string   // <data folder>/experts
+	WorkspaceDir string   // <workspace>/.agentgo/experts
+	ExtraDirs    []string // directories contributed by extension packs
 	// HasTool says whether the running program offers a tool. When it is set, an
 	// official expert whose key tool is missing is left out; nil assumes every tool is there.
 	HasTool func(name string) bool
@@ -46,6 +47,13 @@ func Load(opts Options) Catalog {
 	c.Warnings = append(c.Warnings, warns...)
 	for _, e := range official {
 		put(e)
+	}
+	for _, extraDir := range opts.ExtraDirs {
+		list, warns := loadDir(extraDir, SourceExtension)
+		c.Warnings = append(c.Warnings, warns...)
+		for _, e := range list {
+			put(e)
+		}
 	}
 	for _, d := range []struct {
 		dir string

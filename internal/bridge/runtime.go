@@ -20,9 +20,11 @@ import (
 	"agentgo/internal/governance"
 	"agentgo/internal/ideruntime"
 	"agentgo/internal/kanban"
+	"agentgo/internal/matrixcore"
 	"agentgo/internal/memory"
 	"agentgo/internal/notifyprefs"
 	"agentgo/internal/plugin"
+	"agentgo/internal/proactive"
 	"agentgo/internal/scheduler"
 	"agentgo/internal/sessions"
 	"agentgo/internal/skills"
@@ -36,29 +38,49 @@ import (
 )
 
 type Runtime struct {
-	engineRouter     *engine.Router      // runtime-owned; shared by all transports
-	codetools        coderuntime.Toolbox // current workspace toolbox, published by its plugin
-	mu               sync.RWMutex
-	dataDir          string
-	workspace        string
-	llm              LLMConfig
-	governanceCfg    GovernanceConfig
-	memStore         *memory.SQLiteStore
-	mem              memory.Engine
-	approvals        *governance.ApprovalQueue
-	wsMiddleware     *workspace.ContextMiddleware
-	sessions         *sessions.Store
-	agentRunner      *agent.Runner
-	toolReg          *tools.Registry
-	capBus           *capability.Bus
-	kanban           *kanban.Store
-	pending          *core.PendingStore
-	resuming         resumeTracker      // turns being carried on after an approval, for GetRunningWork
-	relay            core.ApprovalRelay // decisions on approvals, for surfaces waiting on another surface
-	taskHub          *taskhub.Hub
-	sched            *scheduler.Store
-	notifyPrefs      *notifyprefs.Store // when not to disturb the person, and which pushes they want
-	notifyPrefsOnce  sync.Once
+	engineRouter  *engine.Router      // runtime-owned; shared by all transports
+	codetools     coderuntime.Toolbox // current workspace toolbox, published by its plugin
+	mu            sync.RWMutex
+	dataDir       string
+	workspace     string
+	llm           LLMConfig
+	governanceCfg GovernanceConfig
+	memStore      *memory.SQLiteStore
+	mem           memory.Engine
+	approvals     *governance.ApprovalQueue
+	wsMiddleware  *workspace.ContextMiddleware
+	sessions      *sessions.Store
+	agentRunner   *agent.Runner
+	toolReg       *tools.Registry
+	capBus        *capability.Bus
+	kanban        *kanban.Store
+	pending       *core.PendingStore
+	resuming      resumeTracker      // turns being carried on after an approval, for GetRunningWork
+	relay         core.ApprovalRelay // decisions on approvals, for surfaces waiting on another surface
+	taskHub       *taskhub.Hub
+	sched         *scheduler.Store
+	// matrixKernel bounds and records capability-bus follow-ups. Built on first
+	// use; nil means this runtime never wired it (tests, CLI).
+	matrixKernel     *matrixcore.Kernel
+	matrixKernelOnce sync.Once
+	// proactive collects the corrections this runtime already records and, in
+	// shadow mode, turns repeats into candidates. Nil when the feature is off.
+	proactive           *proactiveLoop
+	proactiveOnce       sync.Once
+	proactiveMu         sync.RWMutex
+	onProactiveUpdated  func()
+	lastDesktopActivity atomic.Int64
+	proactiveForks      *workspace.ForkRegistry
+	proactiveForksOnce  sync.Once
+	worldEngine         *proactive.WorldEngine
+	worldOnce           sync.Once
+	userModel           *proactive.UserModelStore
+	userModelOnce       sync.Once
+	observerMu          sync.Mutex
+	observerStop        context.CancelFunc
+	observerRunning     atomic.Bool
+	notifyPrefs         *notifyprefs.Store // when not to disturb the person, and which pushes they want
+	notifyPrefsOnce     sync.Once
 	schedRunner      *scheduler.Runner
 	triggers         *trigger.Engine
 	threads          *threadsub.Store                 // external thread keys → the session that follows them
@@ -66,6 +88,9 @@ type Runtime struct {
 	convCreateRate   rateWindow                       // limits conversation_create per sender and overall
 	userHooks        atomic.Pointer[userhooks.Engine] // empty when AGENTGO_USER_HOOKS=0 or the plugin is stopped; use hooksEngine()
 	skillLoader      *skills.Loader
+	extraSkillDirs      []string
+	extraExpertDirs     []string
+	extraProactiveRules []proactive.ExtensionProactiveRule
 	wfStore          *workflow.Store
 	cpStore          *checkpoint.SQLiteStore
 	wfExec           func(ctx context.Context, workflowID, input string) (string, error)

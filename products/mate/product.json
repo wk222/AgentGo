@@ -4,7 +4,7 @@
   "tagline": "你的办公搭档",
   "dataFolderName": "mate",
   "window": { "title": "Work Partner", "width": 1360, "height": 880, "minWidth": 980, "minHeight": 640 },
-  "brand": { "accent": "#2f53a8", "mark": "W", "palette": "harbor" },
+  "brand": { "accent": "#b85a3a", "mark": "W", "palette": "paper" },
   "home": {
     "greeting": "今天想让我做点什么？",
     "placeholder": "描述你的任务，或把文件拖进来……",
@@ -21,7 +21,7 @@
     { "id": "open", "label": "不再询问", "hint": "建工具、派子智能体、访问工作区外也不再逐次确认；执行命令和用管理员权限仍会问。只在可信环境使用" }
   ],
   "defaults": { "mode": "standard", "permission": "balanced", "scene": "office" },
-  "features": { "artifacts": true, "progress": true, "browser": true, "overview": true, "settings": true, "schedule": true, "experts": true, "channels": true, "connectors": true, "programs": true },
+  "features": { "artifacts": true, "progress": true, "files": true, "browser": true, "terminal": true, "overview": true, "settings": true, "proactive": true, "schedule": true, "workflows": true, "apps": true, "experts": true, "channels": true, "connectors": true, "programs": true, "extensions": true, "memory": true },
   "skills": {
     "hide": ["office", "agentgo-doctor", "mcp-connect", "skill-writer", "self-extend", "process-app", "architect-agentgo", "go-agentgo", "test-agentgo", "git-pr-workflow", "self-verify"],
     "labels": [

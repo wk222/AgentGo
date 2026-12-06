@@ -221,7 +221,7 @@ func (h *ACPBridgeHandler) TerminalQuickFix(command, output string, exitCode int
 	return h.appService.TerminalQuickFix(command, output, exitCode, cwd), nil
 }
 
-// GenerateCompletion generates inline code completion (Ghost Text) for CodeFuse / OpenSumi.
+// GenerateCompletion generates inline code completion (Ghost Text) for ACP / inline completion clients.
 func (h *ACPBridgeHandler) GenerateCompletion(prefix, suffix, language string) (map[string]any, error) {
 	return h.appService.GenerateCompletion(prefix, suffix, language), nil
 }

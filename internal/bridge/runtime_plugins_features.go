@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"agentgo/internal/acpclient"
+	"agentgo/internal/agent"
 	"agentgo/internal/applog"
 	"agentgo/internal/config"
 	"agentgo/internal/gateway"
@@ -28,7 +30,7 @@ import (
 // newDistillScheduler builds the periodic memory distillation job. Its scope
 // and cadence follow the agent's session mode, read each time it runs.
 func newDistillScheduler(rt *Runtime) *memory.DistillScheduler {
-	return memory.NewDistillScheduler(rt.hybrid.Pipeline(),
+	s := memory.NewDistillScheduler(rt.hybrid.Pipeline(),
 		nil, // Discover actual session scopes; mode is cadence policy only.
 		func() int {
 			if ar := rt.agentRunner; ar != nil {
@@ -37,6 +39,10 @@ func newDistillScheduler(rt *Runtime) *memory.DistillScheduler {
 			return 24
 		},
 	)
+	s.SetOnDistilled(func(ctx context.Context, scope string) {
+		rt.syncMemoryToUserModel(ctx, scope)
+	})
+	return s
 }
 
 func (rt *Runtime) featurePlugins() []plugin.Plugin {
@@ -81,6 +87,36 @@ func (rt *Runtime) featurePlugins() []plugin.Plugin {
 			if ar := rt.agentRunner; ar != nil && config.Watchdog.On() {
 				ar.StartWatchdog(rt.reportStall)
 			}
+			// The completion gate knows an answer was wrong before a person had
+			// to say so. Route it into the proactive loop when that is on; the
+			// callback is a no-op otherwise.
+			if rt.proactiveEnabled() {
+				agent.SetGateObserver(func(sessionID, kind, evidence string) {
+					rt.ObserveGateHit(sessionID, kind, evidence)
+				})
+			} else {
+				// The observer is process-global. A boot with the feature off
+				// must not inherit the closure of an earlier runtime.
+				agent.SetGateObserver(nil)
+			}
+			if ar := rt.agentRunner; ar != nil && ar.Heartbeat() != nil {
+				hb := ar.Heartbeat()
+				eff := rt.ProactiveSettings()
+				if eff.Enabled && eff.OpenLoopsEnabled {
+					cfg := hb.GetConfig()
+					if !cfg.Active {
+						cfg.Active = true
+						_ = hb.UpdateConfig(cfg)
+					}
+					hb.Start()
+					c.Effect("stop heartbeat", hb.Stop)
+				} else if hb.GetConfig().Active {
+					hb.Start()
+					c.Effect("stop heartbeat", hb.Stop)
+				}
+			}
+			rt.syncProactiveObserver()
+			c.Effect("stop proactive observer", rt.StopProactiveObserver)
 			return c.Provide(svcTaskHub, hub)
 		}),
 
@@ -275,6 +311,15 @@ func (rt *Runtime) featurePlugins() []plugin.Plugin {
 				termSvc.OnTerminalExit(func(termID string, exitCode int) {
 					if eventsOn() {
 						emitEvent("terminal:exit", map[string]any{"term_id": termID, "exit_code": exitCode})
+					}
+					if exitCode != 0 {
+						st := rt.ProactiveSettings()
+						if st.Enabled && !st.IsPaused(storeNow()) {
+							diff := rt.world().ApplyExternalSignal("terminal_exit", "terminal", termID, fmt.Sprintf("终端 %s 异常退出 (exit=%d)", termID, exitCode), true, storeNow())
+							if diff.Significant {
+								go rt.runStateDiscoveryPass(diff)
+							}
+						}
 					}
 				})
 				if rt.workspaceFS != nil {

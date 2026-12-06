@@ -12,10 +12,21 @@ import (
 // DistillScheduler processes durable learning work and discovers real episode
 // scopes. A profile name is a policy, never a session storage key.
 type DistillScheduler struct {
-	pipeline *Pipeline
-	scopeFn  func() string
-	hoursFn  func() int
-	mu       sync.Mutex
+	pipeline    *Pipeline
+	scopeFn     func() string
+	hoursFn     func() int
+	onDistilled func(ctx context.Context, scope string)
+	mu          sync.Mutex
+}
+
+// SetOnDistilled registers a callback invoked after a scope is successfully distilled.
+func (s *DistillScheduler) SetOnDistilled(fn func(ctx context.Context, scope string)) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.onDistilled = fn
+	s.mu.Unlock()
 }
 
 func NewDistillScheduler(p *Pipeline, scopeFn func() string, hoursFn func() int) *DistillScheduler {
@@ -95,6 +106,9 @@ func (s *DistillScheduler) tick(ctx context.Context) {
 		if _, err = s.pipeline.Distill(ctx, scope, 30); err != nil {
 			log.Print("[memory] session distillation deferred")
 			continue
+		}
+		if s.onDistilled != nil {
+			s.onDistilled(ctx, scope)
 		}
 		if err = s.pipeline.store.SetPipelineState(ctx, "heuristic-distill:"+scope, time.Now().Unix()); err != nil {
 			log.Print("[memory] cannot persist distillation cadence")

@@ -42,13 +42,25 @@ type Manager struct {
 	factory  adapterFactory
 	load     func() (*channel.Config, error)
 
-	mu      sync.Mutex
-	running map[string]*instance // adapterID → 实例
-	chats   map[string]*chatState
-	denied  map[string]time.Time // 未授权提示的限频
-	cancel  context.CancelFunc
-	parent  context.Context // 第一次 Start 传入的上下文，Reload 用它重新启动
-	wg      sync.WaitGroup
+	mu              sync.Mutex
+	running         map[string]*instance // adapterID → 实例
+	chats           map[string]*chatState
+	denied          map[string]time.Time // 未授权提示的限频
+	lastSession     string               // 最近一次授权交互的 IM 会话 ID，供离座时主动中继使用
+	inboundObserver func(adapterID, chatID, sessionID, text string)
+	cancel          context.CancelFunc
+	parent          context.Context // 第一次 Start 传入的上下文，Reload 用它重新启动
+	wg              sync.WaitGroup
+}
+
+// SetInboundObserver registers a callback notified on every permitted, non-empty inbound message.
+func (m *Manager) SetInboundObserver(fn func(adapterID, chatID, sessionID, text string)) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.inboundObserver = fn
+	m.mu.Unlock()
 }
 
 type instance struct {
@@ -256,6 +268,14 @@ func (m *Manager) handle(ctx context.Context, inst *instance, ev channel.Inbound
 		m.rejectOnce(inst, ev)
 		return
 	}
+	st := m.chat(inst, ev.ChatID)
+	st.mu.Lock()
+	gen := st.gen
+	st.mu.Unlock()
+	m.mu.Lock()
+	m.lastSession = SessionID(inst.id, ev.ChatID, gen)
+	m.mu.Unlock()
+
 	text := strings.TrimSpace(ev.Text)
 	if ev.ButtonID != "" {
 		text = buttonCommand(ev.ButtonID)
@@ -272,6 +292,12 @@ func (m *Manager) handle(ctx context.Context, inst *instance, ev channel.Inbound
 	}
 	if text == "" {
 		return
+	}
+	m.mu.Lock()
+	obs := m.inboundObserver
+	m.mu.Unlock()
+	if obs != nil {
+		obs(inst.id, ev.ChatID, SessionID(inst.id, ev.ChatID, gen), text)
 	}
 	if strings.HasPrefix(text, "/") {
 		if m.command(ctx, inst, ev, text) {

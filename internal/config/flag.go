@@ -135,6 +135,9 @@ func (f Bool) Set(on bool) {
 	}
 }
 
+// Clear removes any explicit override so the flag returns to its profile/default behavior.
+func (f Bool) Clear() { _ = os.Unsetenv(f.info.Name) }
+
 // SetDefault applies a launcher default unless the user already set the flag.
 func (f Bool) SetDefault(on bool) {
 	if on {

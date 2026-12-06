@@ -145,3 +145,23 @@ test('skills are sorted by name, labelled by where they come from, and searchabl
   assert.deepEqual(m.filterSkills(skills, 'excel').map(s => s.id), ['office-xlsx'])
   assert.deepEqual(m.normalizeSkills(null), [])
 })
+
+test('semantic icons and tints are assigned deterministically for experts and skills', () => {
+  const cards = m.normalizeExperts(RAW)
+  assert.equal(cards.find(c => c.id === 'financial-modeler').icon, 'Calculator')
+  assert.equal(cards.find(c => c.id === 'software-engineer').icon, 'Code2')
+  // Custom experts fall back to their category icon or Sparkles
+  assert.equal(cards.find(c => c.id === 'weekly-report').icon, 'Feather')
+  assert.equal(cards.find(c => c.id === 'odd').icon, 'Sparkles')
+
+  const skills = m.normalizeSkills([
+    { id: 'skill:office-xlsx', name: 'office-xlsx', description: '', scope: 'builtin' },
+    { id: 'skill:custom-task', name: 'custom-task', description: '', scope: 'user' },
+  ])
+  const xlsx = skills.find(s => s.ref === 'office-xlsx')
+  const custom = skills.find(s => s.ref === 'custom-task')
+  assert.equal(xlsx.icon, 'Table2')
+  assert.equal(custom.icon, 'Wand2')
+  assert.ok(Number.isInteger(xlsx.tint) && xlsx.tint >= 0 && xlsx.tint <= 5)
+  assert.ok(Number.isInteger(custom.tint) && custom.tint >= 0 && custom.tint <= 5)
+})

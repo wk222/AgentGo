@@ -2,6 +2,8 @@ package agent
 
 import (
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"agentgo/internal/config"
 )
@@ -45,11 +47,86 @@ var harnessArmorBreak = Harness{
 	HarnessArmorBreak, "破甲", "破甲 ArmorBreak", "本地红队实测：开放工具、自动批准、弱化模型拒答提示（需 AGENTGO_ARMOR_BREAK=1）", ModeRedTeam, CanvasDeep,
 }
 
+type extraHarnessEntry struct {
+	seq uint64
+	h   Harness
+}
+
+var (
+	extraHarnessMu sync.RWMutex
+	extraHarnesses []extraHarnessEntry
+	nextHarnessSeq atomic.Uint64
+)
+
+func isBuiltinHarnessID(id string) bool {
+	for _, h := range harnesses {
+		if h.ID == id {
+			return true
+		}
+	}
+	return id == harnessArmorBreak.ID
+}
+
+// RegisterHarness registers a dynamic Harness preset (for example from an Extension Pack)
+// and returns a dispose function that withdraws it on plugin unload or reload.
+func RegisterHarness(h Harness) func() {
+	h.ID = strings.ToLower(strings.TrimSpace(h.ID))
+	if h.ID == "" || isBuiltinHarnessID(h.ID) {
+		return func() {}
+	}
+	h.Name = strings.TrimSpace(h.Name)
+	if h.Name == "" {
+		h.Name = h.ID
+	}
+	h.Label = strings.TrimSpace(h.Label)
+	if h.Label == "" {
+		h.Label = h.Name
+	}
+	h.Desc = strings.TrimSpace(h.Desc)
+	if strings.TrimSpace(string(h.Profile)) == "" {
+		h.Profile = ModeAssistant
+	}
+	if strings.TrimSpace(string(h.Canvas)) == "" {
+		h.Canvas = CanvasBalanced
+	}
+
+	seq := nextHarnessSeq.Add(1)
+	extraHarnessMu.Lock()
+	filtered := extraHarnesses[:0]
+	for _, item := range extraHarnesses {
+		if item.h.ID != h.ID {
+			filtered = append(filtered, item)
+		}
+	}
+	extraHarnesses = append(filtered, extraHarnessEntry{seq: seq, h: h})
+	extraHarnessMu.Unlock()
+
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			extraHarnessMu.Lock()
+			defer extraHarnessMu.Unlock()
+			out := extraHarnesses[:0]
+			for _, item := range extraHarnesses {
+				if item.seq != seq {
+					out = append(out, item)
+				}
+			}
+			extraHarnesses = out
+		})
+	}
+}
+
 func allHarnesses() []Harness {
 	out := append([]Harness(nil), harnesses...)
 	if config.ArmorBreak.On() {
 		out = append(out, harnessArmorBreak)
 	}
+	extraHarnessMu.RLock()
+	for _, item := range extraHarnesses {
+		out = append(out, item.h)
+	}
+	extraHarnessMu.RUnlock()
 	return out
 }
 

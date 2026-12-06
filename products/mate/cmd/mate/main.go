@@ -65,6 +65,7 @@ func main() {
 		targetURL = "http://127.0.0.1:" + port
 		log.Println("[Mate] 开发模式，窗口指向", targetURL)
 	}
+	bridge.SetDesktopBaseURL(targetURL)
 
 	appService := bridge.NewAppService(rt)
 	bundled := application.BundledAssetFileServer(mate.Assets())
@@ -95,12 +96,22 @@ func main() {
 		MinWidth:               cfg.Window.MinWidth,
 		MinHeight:              cfg.Window.MinHeight,
 		URL:                    targetURL,
+		Frameless:              true,
+		BackgroundColour:       application.NewRGB(244, 241, 234),
 		OpenInspectorOnStartup: dev,
 		DevToolsEnabled:        true,
 		// WebView2 then hands us the real paths of files dropped on the composer.
 		EnableFileDrop: true,
+		Windows: application.WindowsWindow{
+			DisableFramelessWindowDecorations: false,
+		},
+		Mac: application.MacWindow{
+			TitleBar:                application.MacTitleBarHiddenInset,
+			InvisibleTitleBarHeight: 36,
+		},
 	})
 	bridge.ForwardFileDrops(win)
+	setupSystemTray(app, win, rt, appService, cfg.ProductName)
 
 	if err := app.Run(); err != nil {
 		fatal("桌面窗口无法打开（常见原因：缺少 WebView2 运行时；可改用浏览器版 mate-web）", err, true)

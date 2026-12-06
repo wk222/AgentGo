@@ -1,6 +1,7 @@
 // Reads the file a preview shows from the same-origin URL its record carries (the copy the task delivered).
 // One read per file; a read in flight is dropped when the file changes or the viewer goes away.
 import { computed, onBeforeUnmount, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
+import { wailsCall } from '@agentgo/shared/wails'
 import type { ArtifactRecord } from '@agentgo/shared/ipc/types'
 import { decodeText, mimeOf } from '../models/previewModel'
 
@@ -11,7 +12,16 @@ function explain(e: unknown): string {
   return /failed to fetch|networkerror/i.test(text) ? '读取文件失败，请检查连接后重试' : text
 }
 
-/** The bytes of the delivered file. */
+function decodeDataURLBytes(dataUrl: string): ArrayBuffer {
+  const comma = dataUrl.indexOf(',')
+  const b64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl
+  const bin = atob(b64)
+  const out = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i)
+  return out.buffer
+}
+
+/** The bytes of the delivered file (or a workspace file loaded via workspace:<relPath>). */
 export function useFileBytes(record: () => ArtifactRecord): Ref<Loaded<ArrayBuffer>> {
   const data = shallowRef<Loaded<ArrayBuffer>>({ state: 'loading' })
   let seq = 0
@@ -20,10 +30,25 @@ export function useFileBytes(record: () => ArtifactRecord): Ref<Loaded<ArrayBuff
   const load = async () => {
     const mine = ++seq
     abort?.abort()
-    const ctl = (abort = new AbortController())
+    const url = record().url || ''
     data.value = { state: 'loading' }
+    if (url.startsWith('workspace:')) {
+      const rel = url.slice('workspace:'.length)
+      try {
+        const res = await wailsCall('WorkspaceReadBase64', rel)
+        if (mine !== seq) return
+        if (!res || res.success === false || typeof res.data_url !== 'string') {
+          throw new Error(String(res?.error || '读不到这个文件'))
+        }
+        data.value = { state: 'ready', value: decodeDataURLBytes(res.data_url) }
+      } catch (e) {
+        if (mine === seq) data.value = { state: 'error', message: explain(e) }
+      }
+      return
+    }
+    const ctl = (abort = new AbortController())
     try {
-      const res = await fetch(record().url, { signal: ctl.signal })
+      const res = await fetch(url, { signal: ctl.signal })
       if (!res.ok) throw new Error(res.status === 404 ? '这个文件已经不在交付目录里了' : `读取失败（${res.status}）`)
       const buf = await res.arrayBuffer()
       if (mine === seq) data.value = { state: 'ready', value: buf }

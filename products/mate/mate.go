@@ -143,7 +143,7 @@ type Case struct {
 var (
 	codeNameRE   = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 	controlModes = map[string]bool{"strict": true, "balanced": true, "open": true}
-	palettes     = map[string]bool{"harbor": true, "sage": true, "neutral": true}
+	palettes     = map[string]bool{"paper": true, "harbor": true, "sage": true, "neutral": true}
 )
 
 // Load parses and validates the embedded product.json.

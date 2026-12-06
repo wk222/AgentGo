@@ -2,7 +2,7 @@
 // drawn by the viewer for its kind (preview/). Files the panel cannot draw, or that are too large to read into the
 // page, say so and offer the download.
 import { computed, defineComponent, type PropType, type VNode } from 'vue'
-import { ArrowLeft, Copy, Download, Maximize2, Minimize2 } from 'lucide-vue-next'
+import { ArrowLeft, AtSign, Copy, Download, Maximize2, Minimize2 } from 'lucide-vue-next'
 import { copyToClipboard } from '@agentgo/shared/clipboard'
 import { notify } from '@agentgo/shared/ui/notify'
 import { formatBytes } from '@agentgo/features/settings/usageModel'
@@ -17,7 +17,11 @@ import XlsxView from './preview/XlsxView'
 
 export default defineComponent({
   name: 'MatePreview',
-  props: { record: { type: Object as PropType<ArtifactRecord>, required: true } },
+  props: {
+    record: { type: Object as PropType<ArtifactRecord>, required: true },
+    onBack: { type: Function as PropType<() => void>, default: undefined },
+    onReference: { type: Function as PropType<() => void>, default: undefined },
+  },
   setup(props) {
     const mate = useMate()
     const kind = computed(() => previewKind(props.record.name))
@@ -59,10 +63,11 @@ export default defineComponent({
     return () => {
       const r = props.record
       const { ui } = mate
+      const isWorkspace = r.url.startsWith('workspace:')
       return (
         <section class="mt-pv" aria-label={`预览：${r.title || r.name}`}>
           <header class="mt-pv-bar">
-            <button type="button" class="mt-icon-btn" title="返回文件列表" aria-label="返回文件列表" onClick={mate.closePreview}>
+            <button type="button" class="mt-icon-btn" title="返回文件列表" aria-label="返回文件列表" onClick={() => (props.onBack ? props.onBack() : mate.closePreview())}>
               <ArrowLeft size={17} />
             </button>
             <span class={['mt-ftype', 'sm', tag.value.kind]} aria-hidden="true">{tag.value.label}</span>
@@ -70,12 +75,19 @@ export default defineComponent({
               <strong title={r.path}>{r.title || r.name}</strong>
               <span>{r.title && r.title !== r.name ? `${r.name} · ` : ''}{formatBytes(r.size)}</span>
             </div>
+            {props.onReference && (
+              <button type="button" class="mt-btn" title="引用到输入框让搭档处理" onClick={() => props.onReference?.()}>
+                <AtSign size={12} />引用
+              </button>
+            )}
             <button type="button" class="mt-icon-btn" title="复制路径" aria-label="复制路径" onClick={() => { void copyPath() }}>
               <Copy size={16} />
             </button>
-            <a class="mt-icon-btn" title="下载" aria-label="下载" href={r.url} download={r.name} target="_blank" rel="noopener">
-              <Download size={16} />
-            </a>
+            {!isWorkspace && (
+              <a class="mt-icon-btn" title="下载" aria-label="下载" href={r.url} download={r.name} target="_blank" rel="noopener">
+                <Download size={16} />
+              </a>
+            )}
             <button
               type="button"
               class={['mt-icon-btn', ui.previewWide && 'on']}

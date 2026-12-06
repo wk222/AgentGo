@@ -154,7 +154,7 @@ func main() {
 		}
 	}
 
-	// 1. Check for ACP Server mode (stdio JSON-RPC 2.0 for OpenSumi / ACP Clients)
+	// 1. Check for ACP Server mode (stdio JSON-RPC 2.0 for ACP Clients)
 	if hasArg("--acp") || hasArg("acp") {
 		if err := bridge.ServeACP(context.Background(), rt, os.Stdin, os.Stdout); err != nil && err != io.EOF {
 			log.Fatalf("ACP server error: %v", err)
@@ -235,6 +235,7 @@ func main() {
 	})
 
 	bridge.ForwardFileDrops(win)
+	setupSystemTray(app, win, rt)
 
 	if err := app.Run(); err != nil {
 		fatalStart("桌面窗口无法打开（常见原因：缺少 WebView2 运行时；没有它的电脑请改用浏览器版 AgentGo-web.exe）", err)

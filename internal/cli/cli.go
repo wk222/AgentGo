@@ -77,6 +77,14 @@ Usage:
                                          --schemas adds each tool's parameter JSON Schema
   agentgo-cli friction [--days N]        how often it asked for approval and how long it waited
                                          (N=0 means all of it)
+  agentgo-cli matrix [--limit N] [--json]
+                                       what the App Matrix kernel admitted, refused and recorded;
+                                       refusals carry the rule that fired
+  agentgo-cli proactive [--days N] [--json] [--scan]
+                                       proactive shadow report: correction rate, repeated corrections,
+                                       candidate ledger, replay match rate and calibration;
+                                       --scan first runs one scan now (idempotent; the model pass
+                                       obeys its own hourly budget)
   agentgo-cli apps [--scan] [--json]
                                        inner apps (AAP) this runtime knows; --scan shows what the
                                        configured directories contain via agentgo-app.json
@@ -110,6 +118,7 @@ type options struct {
 	json     bool
 	schemas  bool
 	days     int
+	limit    int
 	dump     bool
 	initFile bool
 	scan     bool
@@ -129,6 +138,7 @@ func parseFlags(name string, args []string, errW io.Writer) (options, []string, 
 	fs.BoolVar(&o.json, "json", false, "")
 	fs.BoolVar(&o.schemas, "schemas", false, "")
 	fs.IntVar(&o.days, "days", 0, "")
+	fs.IntVar(&o.limit, "limit", 0, "")
 	fs.BoolVar(&o.dump, "dump", false, "")
 	fs.BoolVar(&o.initFile, "init", false, "")
 	fs.BoolVar(&o.scan, "scan", false, "")
@@ -160,7 +170,7 @@ func Main(args []string, env IO, open OpenFunc) int {
 	cmd := "chat"
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		switch args[0] {
-		case "chat", "tui", "run", "sessions", "plugins", "tools", "capabilities", "friction", "apps", "approvals", "approve", "deny":
+		case "chat", "tui", "run", "sessions", "plugins", "tools", "capabilities", "friction", "matrix", "proactive", "apps", "approvals", "approve", "deny":
 			cmd, args = args[0], args[1:]
 		default:
 			cmd = "run" // agentgo-cli "fix the bug"
@@ -233,6 +243,10 @@ func Main(args []string, env IO, open OpenFunc) int {
 		return listCapabilities(be, env, o.json, o.schemas)
 	case "friction":
 		return listFriction(be, env, o.json, o.days)
+	case "matrix":
+		return listMatrix(be, env, o.json, o.limit)
+	case "proactive":
+		return listProactive(be, env, o.json, o.days, o.scan)
 	case "apps":
 		return listApps(be, env, o.scan, o.json)
 	case "approvals":
@@ -635,6 +649,94 @@ func listFriction(be Backend, env IO, asJSON bool, days int) int {
 	doc, err := measurer.Friction(format, days)
 	if err != nil {
 		fmt.Fprintln(env.Err, "friction: "+err.Error())
+		return ExitError
+	}
+	fmt.Fprint(env.Out, doc)
+	if !strings.HasSuffix(doc, "\n") {
+		fmt.Fprintln(env.Out)
+	}
+	return ExitOK
+}
+
+// MatrixReporter is implemented by backends that keep the App Matrix ledger.
+// Separate from Backend so a test backend that only needs the chat loop does not
+// have to answer it; `agentgo-cli matrix` says so when it is missing.
+type MatrixReporter interface {
+	// MatrixLedger renders what the kernel admitted, refused and recorded.
+	// format is "json" or "text"; limit <= 0 shows everything kept.
+	MatrixLedger(format string, limit int) (string, error)
+}
+
+func listMatrix(be Backend, env IO, asJSON bool, limit int) int {
+	reporter, ok := be.(MatrixReporter)
+	if !ok {
+		fmt.Fprintln(env.Err, "this backend does not keep an App Matrix ledger")
+		return ExitError
+	}
+	format := "text"
+	if asJSON {
+		format = "json"
+	}
+	doc, err := reporter.MatrixLedger(format, limit)
+	if err != nil {
+		fmt.Fprintln(env.Err, "matrix: "+err.Error())
+		return ExitError
+	}
+	fmt.Fprint(env.Out, doc)
+	if !strings.HasSuffix(doc, "\n") {
+		fmt.Fprintln(env.Out)
+	}
+	return ExitOK
+}
+
+// ProactiveReporter is implemented by backends that collect proactive
+// observations. Separate from Backend so a test backend need not answer it.
+type ProactiveReporter interface {
+	// ProactiveReport renders the shadow report. format is "json" or "text";
+	// days <= 0 means a week.
+	ProactiveReport(format string, days int) (string, error)
+}
+
+// ProactiveScanner is implemented by backends that can run one scan on demand.
+// Separate from ProactiveReporter: reading a report must never be a reason for a
+// model call, so the report command only scans when asked to.
+type ProactiveScanner interface {
+	// ProactiveScan runs the deterministic pass and, when the budget and the
+	// switch allow, the model pass, and says what it did. It is idempotent.
+	ProactiveScan() (string, error)
+}
+
+func listProactive(be Backend, env IO, asJSON bool, days int, scan bool) int {
+	reporter, ok := be.(ProactiveReporter)
+	if !ok {
+		fmt.Fprintln(env.Err, "this backend does not collect proactive observations")
+		return ExitError
+	}
+	if days <= 0 {
+		days = 7
+	}
+	format := "text"
+	if asJSON {
+		format = "json"
+	}
+	if scan {
+		scanner, ok := be.(ProactiveScanner)
+		if !ok {
+			fmt.Fprintln(env.Err, "this backend cannot run a proactive scan")
+			return ExitError
+		}
+		// The scan's own account goes to stderr so `--json` output stays one
+		// parseable document on stdout.
+		msg, err := scanner.ProactiveScan()
+		if err != nil {
+			fmt.Fprintln(env.Err, "proactive --scan: "+err.Error())
+			return ExitError
+		}
+		fmt.Fprintln(env.Err, strings.TrimRight(msg, "\n"))
+	}
+	doc, err := reporter.ProactiveReport(format, days)
+	if err != nil {
+		fmt.Fprintln(env.Err, "proactive: "+err.Error())
 		return ExitError
 	}
 	fmt.Fprint(env.Out, doc)

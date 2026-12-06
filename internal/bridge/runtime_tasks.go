@@ -3,14 +3,33 @@ package bridge
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"strings"
+	"time"
 
 	"agentgo/internal/agent"
+	"agentgo/internal/matrixcore"
 	"agentgo/internal/taskhub"
 )
 
 func (r *Runtime) runBackgroundTask(ctx context.Context, t taskhub.Task, emit func(taskhub.Event)) error {
+	// The autonomous wake-up kinds pass the same kernel gate as capability
+	// events — one run per session, a bounded chain, a ledger line — only when
+	// the matrix family is on. "swarm" and manual starts stay ungated: a person
+	// asked for those.
+	if wakeKinds[t.Kind] && agent.MatrixAutoFollowupEnabled() {
+		gated, release, err := r.admitAutonomousWake(ctx, t)
+		if err != nil {
+			b, _ := json.Marshal(map[string]string{"error": err.Error()})
+			emit(taskhub.Event{Type: taskhub.EventError, Payload: string(b)})
+			return err
+		}
+		if release != nil {
+			ctx = gated
+			defer release()
+		}
+	}
 	emit(taskhub.Event{Type: taskhub.EventStatus, Payload: `{"status":"running"}`})
 	cfg := r.LLMConfig()
 	runner := r.AgentRunner()
@@ -74,23 +93,97 @@ func (r *Runtime) runBackgroundTask(ctx context.Context, t taskhub.Task, emit fu
 			}
 			_ = r.Sessions().AppendMessage(context.Background(), sid, "assistant", msg, "text", map[string]any{"source": t.Kind, "task_id": t.ID})
 		}
+		if ctx.Err() == nil && wakeKinds[t.Kind] {
+			if r.ProactiveSettings().WorkspaceSignals {
+				r.ObserveWorkspaceSignal(sid, t.ID, t.Kind+"_failed", err.Error(), nil)
+			}
+			if r.ProactiveSettings().Enabled {
+				r.world().ApplyAgentEvent(t.Kind+"_failed", sid, err.Error(), storeNow())
+			}
+			r.RouteAttention(AttentionEvent{
+				Source:    t.Kind,
+				Category:  "task_result",
+				Title:     fmt.Sprintf("后台任务失败 (%s)", scheduledTitle(t.Input)),
+				Body:      err.Error(),
+				SessionID: sid,
+				TaskID:    t.ID,
+				Priority:  "high",
+			})
+		}
 		b, _ := json.Marshal(map[string]string{"error": err.Error()})
 		emit(taskhub.Event{Type: taskhub.EventError, Payload: string(b)})
 		return err
 	}
-	if persist {
-		// The streamed deltas also carry raw tool output; prefer the model's final answer.
-		answer := full
-		if res != nil && strings.TrimSpace(res.Content) != "" {
-			answer = res.Content
+	answer := full
+	if res != nil && strings.TrimSpace(res.Content) != "" {
+		answer = res.Content
+	}
+	if persist && strings.TrimSpace(answer) != "" {
+		_ = r.Sessions().AppendMessage(context.Background(), sid, "assistant", answer, "text", map[string]any{"source": t.Kind, "task_id": t.ID})
+	}
+	if (t.Kind == "cron" || t.Kind == "trigger") && strings.TrimSpace(answer) != "" {
+		if r.ProactiveSettings().WorkspaceSignals {
+			r.ObserveWorkspaceSignal(sid, t.ID, t.Kind+"_done", answer, nil)
 		}
-		if strings.TrimSpace(answer) != "" {
-			_ = r.Sessions().AppendMessage(context.Background(), sid, "assistant", answer, "text", map[string]any{"source": t.Kind, "task_id": t.ID})
+		if r.ProactiveSettings().Enabled {
+			r.world().ApplyExternalSignal(t.Kind+"_done", t.Kind, scheduledTitle(t.Input), answer, false, storeNow())
 		}
+		r.RouteAttention(AttentionEvent{
+			Source:    t.Kind,
+			Category:  "task_result",
+			Title:     scheduledTitle(t.Input),
+			Body:      answer,
+			SessionID: sid,
+			TaskID:    t.ID,
+			Priority:  "normal",
+		})
 	}
 	b, _ := json.Marshal(map[string]string{"result": full})
 	emit(taskhub.Event{Type: taskhub.EventDone, Payload: string(b)})
 	return nil
+}
+
+// wakeKinds are the taskhub kinds nobody asked for right now: a schedule tick,
+// a trigger firing, a background result landing. "swarm" and manual starts are
+// missing on purpose: a person asked for those.
+var wakeKinds = map[string]bool{"cron": true, "trigger": true, "wake": true}
+
+// admitAutonomousWake runs one wake-up through the kernel: one run per
+// session, a bounded chain, a ledger line. The origin is per instance — a new
+// root every tick — so the budget bounds one episode's cascade, not the
+// schedule itself. The returned context carries the chain, so whatever the run
+// publishes is stamped with it and counts against the same budget.
+func (r *Runtime) admitAutonomousWake(ctx context.Context, t taskhub.Task) (context.Context, func(), error) {
+	k := r.matrixKernelFor()
+	root := matrixcore.Identity(matrixcore.Event{
+		Type: t.Kind, Source: t.ID, SessionID: t.SessionID,
+		Payload: map[string]string{"tick": fmt.Sprint(time.Now().UnixNano())},
+	})
+	o := matrixcore.Origin{RootID: root, Depth: 0}
+	ticket, err := k.Admit(t.SessionID, o)
+	if err != nil {
+		k.RecordRefusal(o, t.Kind, t.ID, t.SessionID, err)
+		return ctx, nil, err
+	}
+	_ = k.Ledger().Append(matrixcore.Record{
+		EventID: root, RootID: root,
+		EventType: t.Kind, Source: t.ID, SessionID: t.SessionID,
+		Tier: t.Kind, Outcome: matrixcore.OutcomeRan,
+		Extra: map[string]string{"input": truncateRunes(t.Input, 80)},
+	})
+	ctx = matrixcore.WithOrigin(ctx, o.Next())
+	ctx = r.withChainTokenObserver(ctx, o.RootID)
+	return ctx, ticket.Release, nil
+}
+
+// truncateRunes keeps one ledger line readable without storing a whole prompt
+// in it.
+func truncateRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n]) + "…"
 }
 
 // reportStall tells the user about a session the watchdog gave up on. It is

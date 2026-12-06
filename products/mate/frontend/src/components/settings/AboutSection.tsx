@@ -9,6 +9,7 @@ import { crashWhen, hostName, systemText, versionReport } from '../../models/abo
 import type { SectionId } from '../../models/settingsModel'
 import { product } from '../../product'
 import { SetCard, SetNote, SetRow } from './atoms'
+import BrandMark from '../BrandMark'
 
 export default defineComponent({
   name: 'MateSettingsAbout',
@@ -41,7 +42,7 @@ export default defineComponent({
         <>
           <SetCard>
             <div class="mt-about-head">
-              <span class="mt-about-mark" aria-hidden="true">{product.brand.mark}</span>
+              <BrandMark size="md" />
               <div>
                 <h3>{product.productName}</h3>
                 <p>版本 {i.version}</p>

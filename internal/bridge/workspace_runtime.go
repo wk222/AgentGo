@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"agentgo/internal/proactive"
 	"agentgo/internal/skills"
 	"agentgo/internal/tools"
 	"agentgo/internal/workspace"
@@ -187,21 +188,75 @@ func (r *Runtime) SetWorkspaceRoot(path string) (WorkspaceInfo, error) {
 	return buildWorkspaceInfo(abs), nil
 }
 
-// newSkillLoader reads the skills of a workspace plus the user-level folders.
-func newSkillLoader(workspaceRoot, dataDir string) *skills.Loader {
+// newSkillLoader reads the skills of a workspace plus the user-level folders and any active extension packs.
+func newSkillLoader(workspaceRoot, dataDir string, extraDirs ...string) *skills.Loader {
 	l := skills.NewLoader(workspaceRoot)
 	l.SetCredentialFile(filepath.Join(dataDir, skillCredentialsFile))
 	l.SetUsageFile(filepath.Join(dataDir, skillUsageFile))
-	l.SetSources(skills.DefaultSources(dataDir))
+	l.SetSources(buildSkillSources(dataDir, extraDirs))
 	l.Reload()
 	return l
+}
+
+func buildSkillSources(dataDir string, extraDirs []string) []skills.Source {
+	sources := skills.DefaultSources(dataDir)
+	for _, dir := range extraDirs {
+		if d := strings.TrimSpace(dir); d != "" {
+			sources = append(sources, skills.Source{Scope: "extension", Dir: d})
+		}
+	}
+	return sources
+}
+
+// SetExtensionDirs updates the extra skills & experts directories contributed by active Extension Packs
+// and reloads the skill loader cleanly.
+func (r *Runtime) SetExtensionDirs(skillDirs, expertDirs []string) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	r.extraSkillDirs = append([]string(nil), skillDirs...)
+	r.extraExpertDirs = append([]string(nil), expertDirs...)
+	l := r.skillLoader
+	dataDir := r.dataDir
+	r.mu.Unlock()
+
+	if l != nil {
+		l.SetSources(buildSkillSources(dataDir, skillDirs))
+		l.Reload()
+	}
+}
+
+// SetExtensionProactiveRules updates dynamic discovery rules contributed by active Extension Packs.
+func (r *Runtime) SetExtensionProactiveRules(rules []proactive.ExtensionProactiveRule) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	r.extraProactiveRules = append([]proactive.ExtensionProactiveRule(nil), rules...)
+	r.mu.Unlock()
+}
+
+// ExtensionProactiveRules returns a copy of active extension-contributed proactive discovery rules.
+func (r *Runtime) ExtensionProactiveRules() []proactive.ExtensionProactiveRule {
+	if r == nil {
+		return nil
+	}
+	r.mu.RLock()
+	out := append([]proactive.ExtensionProactiveRule(nil), r.extraProactiveRules...)
+	r.mu.RUnlock()
+	return out
 }
 
 // applyWorkspaceRoot updates the runtime-owned, workspace-scoped state.
 func (r *Runtime) applyWorkspaceRoot(abs string) error {
 	var err error
 	wsMW := workspace.NewContextMiddleware(abs)
-	loader := newSkillLoader(abs, r.dataDir)
+	r.mu.RLock()
+	extraSkills := append([]string(nil), r.extraSkillDirs...)
+	dataDir := r.dataDir
+	r.mu.RUnlock()
+	loader := newSkillLoader(abs, dataDir, extraSkills...)
 
 	r.mu.Lock()
 	r.workspace = abs

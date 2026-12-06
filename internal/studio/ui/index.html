@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>短剧镜头审批台</title>
+<style>
+  :root{--bg:#15171a;--panel:#1d2024;--line:#2c3036;--text:#e6e8eb;--dim:#8b929b;--ok:#4cc38a;--warn:#e6b450;--bad:#f0605d;--run:#5aa9ff;--acc:#d9a441}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;height:100vh;display:grid;grid-template-columns:320px 1fr;grid-template-rows:48px 1fr}
+  header{grid-column:1/3;display:flex;align-items:center;gap:16px;padding:0 18px;border-bottom:1px solid var(--line);background:var(--panel)}
+  header h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.04em}
+  header .who{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--dim)}
+  input,textarea,button{font:inherit;color:inherit}
+  input,textarea{background:#101215;border:1px solid var(--line);border-radius:6px;padding:6px 9px;width:100%}
+  input:focus,textarea:focus{outline:1px solid var(--acc);border-color:var(--acc)}
+  header input{width:130px}
+  button{background:#262a30;border:1px solid var(--line);border-radius:6px;padding:7px 14px;cursor:pointer}
+  button:hover{border-color:var(--dim)}
+  button.primary{background:var(--acc);border-color:var(--acc);color:#1a1405;font-weight:600}
+  button.danger{border-color:#7a3534;color:#f6a5a3}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  aside{border-right:1px solid var(--line);overflow:auto;background:var(--panel)}
+  aside .top{padding:10px;border-bottom:1px solid var(--line)}
+  .run{padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+  .run:hover{background:#23272c}
+  .run.sel{background:#2a2f36;box-shadow:inset 3px 0 0 var(--acc)}
+  .run .id{font-weight:600;word-break:break-all}
+  .run .meta{color:var(--dim);font-size:12px;display:flex;justify-content:space-between;margin-top:2px}
+  .badge{font-size:12px;padding:1px 8px;border-radius:10px;border:1px solid currentColor}
+  .paused{color:var(--warn)}.completed{color:var(--ok)}.failed{color:var(--bad)}
+  .running,.queued{color:var(--run)}.interrupted{color:var(--dim)}
+  main{overflow:auto;padding:18px 22px}
+  .empty{color:var(--dim);margin-top:80px;text-align:center}
+  .grid{display:grid;grid-template-columns:minmax(240px,320px) 1fr;gap:22px;align-items:start}
+  video{width:100%;max-height:70vh;background:#000;border-radius:8px}
+  img.sheet{width:100%;border-radius:8px;border:1px solid var(--line);display:block}
+  h2{font-size:16px;margin:0 0 4px}
+  .sub{color:var(--dim);margin-bottom:14px;word-break:break-all}
+  pre{white-space:pre-wrap;background:#101215;border:1px solid var(--line);border-radius:8px;padding:12px;margin:12px 0;font:13px/1.6 Consolas,"Microsoft YaHei UI",monospace}
+  .box{border:1px solid var(--line);border-radius:8px;padding:14px;background:var(--panel);margin-top:14px}
+  .row{display:flex;gap:10px;margin-top:10px}
+  .err{color:var(--bad);margin-top:8px;white-space:pre-wrap}
+  details{margin-top:14px;color:var(--dim)} details pre{color:var(--text)}
+  dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;width:min(640px,92vw);padding:18px}
+  dialog::backdrop{background:#000a}
+  label{display:block;color:var(--dim);margin:10px 0 4px}
+  textarea{min-height:240px;font:13px/1.5 Consolas,monospace}
+</style>
+</head>
+<body>
+<header>
+  <h1>短剧镜头审批台</h1>
+  <span style="color:var(--dim)">出片 → 质检 → 人看 → 入库</span>
+  <div class="who">审批人 <input id="by" placeholder="你的名字"></div>
+</header>
+<aside>
+  <div class="top"><button class="primary" id="newBtn" style="width:100%">＋ 新建镜头</button></div>
+  <div id="list"></div>
+</aside>
+<main id="main"><div class="empty">从左边选一条，或新建一个镜头。</div></main>
+
+<dialog id="dlg">
+  <h2>新建镜头</h2>
+  <label>运行编号（只能用一次，不能含 \ / : * ? " &lt; &gt; |）</label>
+  <input id="newId" placeholder="例如 shot03-v1">
+  <label>镜头单（JSON）</label>
+  <textarea id="newTicket"></textarea>
+  <div class="err" id="newErr"></div>
+  <div class="row" style="justify-content:flex-end">
+    <button id="newCancel">取消</button><button class="primary" id="newGo">提交（会真的调用视频服务）</button>
+  </div>
+</dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const STATUS = {queued:'排队中',running:'生成中',paused:'待审批',completed:'已完成',failed:'失败',interrupted:'已中断'};
+const TEMPLATE = {project:"taihang_s1e1",shot_id:"shotXX_name",first_frame:"D:\\AI短剧\\videos\\series1_ep1\\pub\\w2.jpg",
+  prompt:"竖屏写实纪实短视频……画面内不出现任何字幕或文字，画面底部三分之一保持干净。",duration_s:10,ratio:"9:16",provider:"muse",model:"muse-video",expect_dogs:1};
+let selected = null, runs = [];
+$('#by').value = localStorage.getItem('studio_by') || '';
+$('#by').addEventListener('input', e => localStorage.setItem('studio_by', e.target.value.trim()));
+
+async function api(path, opt) {
+  const r = await fetch(path, opt);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function refresh() {
+  runs = await api('/api/runs');
+  $('#list').innerHTML = runs.map(r => {
+    let t = {}; try { t = JSON.parse(r.ticket) } catch {}
+    return `<div class="run ${r.run_id===selected?'sel':''}" data-id="${esc(r.run_id)}">
+      <div class="id">${esc(r.run_id)}</div>
+      <div class="meta"><span>${esc(t.shot_id||'')}</span><span class="badge ${r.status}">${STATUS[r.status]||r.status}</span></div></div>`;
+  }).join('') || '<div class="empty" style="margin-top:30px">还没有镜头</div>';
+  document.querySelectorAll('.run').forEach(el => el.onclick = () => { selected = el.dataset.id; show(); refresh(); });
+  if (selected) show();
+}
+
+let shownKey = '';
+async function show() {
+  let v; try { v = await api('/api/runs/' + encodeURIComponent(selected)); } catch (e) { $('#main').innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  const key = JSON.stringify([v.status, v.updated_at, v.clip_url]);
+  if (key === shownKey && !$('#main').dataset.dirty) return;   // do not rebuild the page (and reset the video) when nothing changed
+  shownKey = key;
+  let t = {}; try { t = JSON.parse(v.ticket) } catch {}
+  const waiting = v.status === 'paused';
+  $('#main').innerHTML = `
+    <h2>${esc(v.run_id)} <span class="badge ${v.status}">${STATUS[v.status]||v.status}</span></h2>
+    <div class="sub">${esc(t.project)} / ${esc(t.shot_id)} · ${esc(t.duration_s)} 秒 · ${esc(t.model)}</div>
+    ${v.error ? `<div class="err">${esc(v.error)}</div>` : ''}
+    <div class="grid">
+      <div>${v.clip_url ? `<video src="${v.clip_url}" controls loop playsinline></video>` : '<div class="empty" style="margin-top:20px">还没有成片</div>'}</div>
+      <div>
+        ${v.sheet_url ? `<img class="sheet" src="${v.sheet_url}" alt="联系表">` : ''}
+        ${v.review ? `<pre>${esc(v.review)}</pre>` : ''}
+        ${waiting ? `<div class="box">
+            <b>你的判断</b>
+            <div style="color:var(--dim);margin-top:4px">重点看：嘴有没有持续开合、狗像不像参考图、有没有字幕、四脚是否着地。自动质检看不出嘴型。</div>
+            <input id="reason" placeholder="退回原因（退回时必填）" style="margin-top:10px">
+            <div class="row"><button class="primary" id="ok">通过并入库</button><button class="danger" id="no">退回</button></div>
+            <div class="err" id="ansErr"></div></div>` : ''}
+        ${(v.status==='failed'||v.status==='interrupted') ? `<div class="row"><button id="retry">重试（不会重复提交已提交的视频任务）</button></div>` : ''}
+        ${v.status==='completed' ? `<pre>${esc(v.output)}</pre>` : ''}
+      </div>
+    </div>
+    <details><summary>镜头单</summary><pre>${esc(JSON.stringify(t,null,2))}</pre></details>`;
+  if (waiting) {
+    const answer = async decision => {
+      const by = $('#by').value.trim(), reason = $('#reason').value.trim();
+      if (!by) { $('#ansErr').textContent = '请先在右上角填写审批人名字'; return; }
+      if (decision === 'reject' && !reason) { $('#ansErr').textContent = '退回请写原因'; return; }
+      try { await api(`/api/runs/${encodeURIComponent(selected)}/answer`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({decision, by, reason})}); shownKey=''; refresh(); }
+      catch (e) { $('#ansErr').textContent = e.message; }
+    };
+    $('#ok').onclick = () => answer('approve');
+    $('#no').onclick = () => answer('reject');
+  }
+  if ($('#retry')) $('#retry').onclick = async () => { await api(`/api/runs/${encodeURIComponent(selected)}/retry`, {method:'POST'}); shownKey=''; refresh(); };
+}
+
+$('#newBtn').onclick = () => { $('#newTicket').value = JSON.stringify(TEMPLATE, null, 2); $('#newErr').textContent = ''; $('#dlg').showModal(); };
+$('#newCancel').onclick = () => $('#dlg').close();
+$('#newGo').onclick = async () => {
+  let ticket; try { ticket = JSON.parse($('#newTicket').value) } catch (e) { $('#newErr').textContent = '镜头单不是合法 JSON：' + e.message; return; }
+  try {
+    const r = await api('/api/runs', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({run_id: $('#newId').value.trim(), ticket})});
+    selected = r.run_id; $('#dlg').close(); shownKey=''; refresh();
+  } catch (e) { $('#newErr').textContent = e.message; }
+};
+
+refresh();
+// While something is queued or running, look again every few seconds; otherwise stay quiet.
+setInterval(() => { if (runs.some(r => r.status === 'queued' || r.status === 'running')) refresh(); }, 4000);
+</script>
+</body>
+</html>

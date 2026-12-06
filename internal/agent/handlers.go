@@ -27,9 +27,6 @@ func (r *Runner) BuildADKHandlers(ctx context.Context, chatModel model.ToolCalli
 		handlers = append(handlers, NewModelViewMiddleware(r))
 	}
 	handlers = append(handlers, execution.errors)
-	if r.paradigm != nil {
-		handlers = append(handlers, NewParadigmMiddleware(r.paradigm))
-	}
 	if r.wsMW != nil {
 		handlers = append(handlers, r.wsMW)
 	}

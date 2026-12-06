@@ -87,8 +87,8 @@
   --shadow-xl: 0 18px 48px rgba(16, 16, 20, 0.18);
 
   /* layout */
-  --sb-width: 264px;
-  --rp-width: 344px;
+  --sb-width: 256px;
+  --rp-width: 368px;
 
   /* Mate's own */
   --mt-primary: #18181b;
@@ -162,7 +162,130 @@
 }
 
 /*
- * The "harbor" palette (product.json brand.palette, the default): cool paper and ink-blue. The surfaces carry a
+ * The "paper" palette (product.json brand.palette, default): warm alabaster outer frame,
+ * crisp warm-white inset sheet, deep espresso ink for primary actions, and restrained
+ * terracotta accents. Every colour read by Mate or shared CSS resolves cleanly in light and dark.
+ */
+:root[data-palette='paper'] {
+  --bg: #f4f1ea;
+  --main-bg: #fcfbf8;
+  --editor-bg: #fcfbf8;
+  --sidebar: #f4f1ea;
+  --surface: #ffffff;
+  --surface-1: #f6f3ec;
+  --surface-2: #ece7dd;
+  --surface-hover: rgba(38, 32, 24, 0.045);
+  --hover-bg: rgba(38, 32, 24, 0.065);
+  --topbar-bg: rgba(252, 251, 248, 0.86);
+  --input-bg: #ffffff;
+
+  --border: rgba(38, 32, 24, 0.085);
+  --border2: rgba(38, 32, 24, 0.15);
+  --border-subtle: rgba(38, 32, 24, 0.055);
+  --border-muted: rgba(38, 32, 24, 0.085);
+  --border-strong: rgba(38, 32, 24, 0.26);
+
+  --text: #2b2723;
+  --text-2: #5c554c;
+  --text-3: #968e83;
+  --text-dim: #787066;
+  --text-strong: #171411;
+
+  --accent: #b85a3a;
+  --accent-hover: #a04b2e;
+  --accent-soft: rgba(184, 90, 58, 0.15);
+  --accent-bg: rgba(184, 90, 58, 0.085);
+  --accent-bg-strong: rgba(184, 90, 58, 0.16);
+  --accent-text: #a34b2d;
+  --link: #a34b2d;
+  --focus-ring: rgba(184, 90, 58, 0.24);
+
+  --code-bg: #f5f2eb;
+  --code-text: #38322b;
+  --user-bubble-bg: #f0ece2;
+  --user-bubble-border: rgba(38, 32, 24, 0.06);
+  --user-bubble-text: #211e1a;
+
+  --error: #c93b3b;
+  --success: #1f7a52;
+  --warning: #b56a12;
+  --info: #6d655b;
+
+  --shadow-sm: 0 1px 2px rgba(28, 22, 14, 0.04), 0 2px 8px rgba(28, 22, 14, 0.03);
+  --shadow-md: 0 4px 16px rgba(28, 22, 14, 0.06), 0 1px 3px rgba(28, 22, 14, 0.04);
+  --shadow-lg: 0 12px 32px rgba(28, 22, 14, 0.1);
+  --shadow-xl: 0 20px 48px rgba(28, 22, 14, 0.15);
+
+  --mt-primary: #221f1b;
+  --mt-primary-hover: #36312b;
+  --mt-primary-fg: #fcfbf8;
+  --mt-card: #ffffff;
+  --mt-card-hover: #faf8f4;
+  --mt-chip: rgba(38, 32, 24, 0.06);
+  --mt-select: #e9e3d7;
+}
+
+:root.dark[data-palette='paper'] {
+  --bg: #151412;
+  --main-bg: #1c1a17;
+  --editor-bg: #1c1a17;
+  --sidebar: #151412;
+  --surface: #23201c;
+  --surface-1: #282520;
+  --surface-2: #322e28;
+  --surface-hover: rgba(245, 238, 226, 0.055);
+  --hover-bg: rgba(245, 238, 226, 0.085);
+  --topbar-bg: rgba(28, 26, 23, 0.86);
+  --input-bg: #23201c;
+
+  --border: rgba(245, 238, 226, 0.09);
+  --border2: rgba(245, 238, 226, 0.16);
+  --border-subtle: rgba(245, 238, 226, 0.055);
+  --border-muted: rgba(245, 238, 226, 0.09);
+  --border-strong: rgba(245, 238, 226, 0.28);
+
+  --text: #eae5dc;
+  --text-2: #b8b0a4;
+  --text-3: #857e73;
+  --text-dim: #9c9488;
+  --text-strong: #f8f5ef;
+
+  --accent: #df8666;
+  --accent-hover: #eba085;
+  --accent-soft: rgba(223, 134, 102, 0.2);
+  --accent-bg: rgba(223, 134, 102, 0.12);
+  --accent-bg-strong: rgba(223, 134, 102, 0.22);
+  --accent-text: #e89779;
+  --link: #e89779;
+  --focus-ring: rgba(223, 134, 102, 0.32);
+
+  --code-bg: #24211d;
+  --code-text: #ddd6cb;
+  --user-bubble-bg: #2a2621;
+  --user-bubble-border: rgba(245, 238, 226, 0.06);
+  --user-bubble-text: #ece7de;
+
+  --error: #eb6f6f;
+  --success: #4cc38a;
+  --warning: #e5a247;
+  --info: #b8b0a4;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.5);
+  --shadow-xl: 0 22px 52px rgba(0, 0, 0, 0.6);
+
+  --mt-primary: #eee9e0;
+  --mt-primary-hover: #ffffff;
+  --mt-primary-fg: #171411;
+  --mt-card: #221f1b;
+  --mt-card-hover: #282420;
+  --mt-chip: rgba(245, 238, 226, 0.085);
+  --mt-select: #2d2923;
+}
+
+/*
+ * The "harbor" palette (available if product.json selects it): cool paper and ink-blue. The surfaces carry a
  * faint blue-grey tint so nothing is pure white or pure black, and the main action is a deep, quiet blue.
  * Dark needs the longer selector so it beats the light block, and so every name the light block sets is set
  * again there (a name missed there would leak the light value into dark mode).

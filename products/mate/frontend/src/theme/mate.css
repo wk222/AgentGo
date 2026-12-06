@@ -19,17 +19,17 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .mt-mark {
   display: inline-grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  background: var(--mt-primary);
-  color: var(--mt-primary-fg);
-  font-size: 13px;
-  font-weight: 700;
+  width: 26px;
+  height: 26px;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border));
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-strong);
+  box-shadow: var(--shadow-sm);
   line-height: 1;
   flex: none;
 }
-.mt-mark.lg { width: 46px; height: 46px; border-radius: 14px; font-size: 23px; }
+.mt-mark.lg { width: 46px; height: 46px; border-radius: 14px; }
 
 .mt-icon-btn {
   position: relative;

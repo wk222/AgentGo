@@ -5,6 +5,8 @@ import type {
   APITestResult, AgentPackExportReply, AgentPackImportReply, AgentPackInspectReply, AgentPackManifestReply, AgentPackImportResultReply, AppInfo, ArtifactRecord, BrowserFrameReply, BrowserSettingsReply, CallTraceEvent, BackgroundTask, CapabilityGrant, ChannelStatus, CompletionReply, ConfigEntry, DiagnosticsExport, DiagnosticsSnapshot, ExpertInfo, ExpertListReply, ForkSessionReply, FrictionReply, GovernanceAuditReply, GovernancePolicyReply, HooksStatus, IMLoginState, IMSaveRequest, IMStatus, KanbanBoardReply, KanbanTaskReply, MCPConnectorList, MCPConnectorRequest, MCPTestResult, MemoryContradiction, MemoryRecord, NewSessionWithExpertReply, PackItemReply, PathGrantRevokeReply, PathGrantsReply, PatternRuleItem, SessionExpertReply,
   MemoryTreeNode, MemoryTreeOverview, MemoryGraphData, ApplyTruthReply, ContextReport, FeatureFlagsReply, FlowgramReply, LLMConfigReply, Reply, ResolveApplyTruthReply, SessionExport, SessionSearchHit, SessionSummary, TerminalInfo,
   RunningWork, TruthResolution, UsageSummary, WorkflowDefinition, WorkspaceEntry, WorkspaceInfoReply,
+  ProactiveSettings, ProactiveSettingsReply, ProactiveInboxReply, ActiveWatchesReply, ProactiveReportDTO, ProactiveDelivery, ProactiveMuteRule,
+  ProactiveWorldStateReply, ProactiveSystemOverviewReply, AdminDurableTaskDTO, AdminStepTrace, ArmorBreakStatusReply, ExtensionPackListReply, ExtensionPackOpReply, ExtensionRegistryReply, ExportExtensionPackReply, UnifiedCapabilityHubReply, UserPropositionDTO,
 } from './types'
 import type { FileSearchResult, GitStatusItem, WorkspaceReviewChange } from '../../features/workspace/types'
 import type { ApprovalRow, QuestionRow } from '../../features/tasks/pendingModel'
@@ -82,6 +84,7 @@ export interface IpcContract {
   GetSessionModeForSession: M<[sessionID: string], Reply>
   SetSessionMode: M<[profile: string, canvas: string], Reply>
   SetSessionModeForSession: M<[sessionID: string, profile: string, canvas: string], Reply>
+  SetSessionHarness: M<[sessionID: string, harnessID: string], Reply>
   StopSession: M<[sessionID: string], Reply>
   CancelEngineSession: M<[sessionID: string], Reply>
   CancelEngineRun: M<[runID: string], Reply>
@@ -149,6 +152,16 @@ export interface IpcContract {
   ListPlugins: M<[], PluginStatusItem[]>
   PluginGraph: M<[], PluginGraphReply>
   PluginDump: M<[], PluginDumpReply>
+  GetArmorBreakStatus: M<[], ArmorBreakStatusReply>
+  SetArmorBreakConfig: M<[mode: 'auto' | 'on' | 'off', confirm: boolean], ArmorBreakStatusReply>
+  ListExtensionPacks: M<[], ExtensionPackListReply>
+  InstallExtensionPack: M<[source: string, subdir?: string], ExtensionPackOpReply>
+  SetExtensionPackEnabled: M<[id: string, enabled: boolean], ExtensionPackOpReply>
+  UninstallExtensionPack: M<[id: string], ExtensionPackOpReply>
+  ReloadExtensionPacks: M<[], ExtensionPackListReply>
+  ListExtensionRegistry: M<[source: string], ExtensionRegistryReply>
+  ExportExtensionPack: M<[reqJSON: string], ExportExtensionPackReply>
+  GetUnifiedCapabilityHub: M<[], UnifiedCapabilityHubReply>
   // 重载 = 重启该插件和依赖它的插件（失败的也会重试）；停止 = 停掉它和依赖它的，直到再次重载。
   // 都只改当前进程，重启后以清单为准。
   // 没人点的审批 / 没人答的提问：换会话或重开窗口后，对话看上去卡住，其实在等它们。
@@ -164,8 +177,11 @@ export interface IpcContract {
   UpsertSubagent: M<[defJSON: string], Reply<{ subagent?: SubagentDef }>>
   DeleteSubagent: M<[idOrName: string], Reply>
   SeedSubagents: M<[], Reply<{ seeded?: number }>>
+  RunSwarm: M<[sessionID: string, topic: string, agentIDsJSON: string], Reply<{ summary?: string; session_id?: string }>>
+  StartSwarmTask: M<[sessionID: string, topic: string, agentIDsJSON: string], Reply<{ task_id?: string; session_id?: string }>>
   ReloadPlugin: M<[name: string], Reply<{ status?: PluginStatusItem }>>
   StopPlugin: M<[name: string], Reply<{ status?: PluginStatusItem }>>
+  SetPluginEnabled: M<[name: string, enabled: boolean], Reply<{ enabled?: boolean; persisted?: boolean; status?: PluginStatusItem }>>
   // 浏览器设置：浏览器程序路径（非 Chrome/Edge 时，如奇安信）+ 允许打开的内网主机；保存后立即生效，不用重启
   GetBrowserFrame: M<[lastKey: string], BrowserFrameReply>
   // 同事在“浏览器”页签的地址栏里自己打开网页（没写 http/https 时自动补）；内网主机视为他同意并记住
@@ -223,11 +239,15 @@ export interface IpcContract {
   StartBackgroundTask: M<[kind: string, sessionID: string, prompt: string], Reply>
   CancelBackgroundTask: M<[taskID: string], Reply>
   GetRunningWork: M<[], RunningWork>
-  ListAdminTasks: M<[limit: number, offset: number], Reply[]>
+  ListAdminTasks: M<[limit: number, offset: number], AdminDurableTaskDTO[]>
+  CreateAdminDurableTask: M<[goal: string], Reply<{ id?: string; goal?: string; steps?: string[]; status?: string }>>
+  GetAdminTaskTraces: M<[taskID: string], AdminStepTrace[]>
   PauseAdminTask: M<[taskID: string], Reply>
   ResumeAdminTask: M<[taskID: string], Reply>
   CancelAdminTask: M<[taskID: string], Reply>
   RetryAdminTask: M<[taskID: string], Reply>
+  TakeOverAdminTask: M<[taskID: string, humanResult: string], Reply>
+  DiagnoseAdminTask: M<[taskID: string], string>
   ListCapabilityGrants: M<[kind: string], CapabilityGrant[]>
   TransitionCapabilityGrant: M<[id: string, status: string], void>
   VerifyCapabilityGrant: M<[id: string, result: string], void>
@@ -308,7 +328,13 @@ export interface IpcContract {
   MemoryDistill: M<[scope: string], Reply>
   MemoryFeedback: M<[id: string, signal: string], Reply>
   MemoryGC: M<[], Reply>
-  MemoryRecallQA: M<[query: string, scope: string, modality: string, limit: number], Reply>
+  MemoryRecallQA: M<[query: string, scope: string, modality: string, limit: number], Reply<{
+    query?: string
+    elapsed_ms?: number
+    count?: number
+    prompt?: string
+    records?: Array<MemoryRecord & { rank?: number; estimated_score?: number; why?: string }>
+  }>>
   DetectMemoryContradictions: M<[newFact: string, scope: string], MemoryContradiction[]>
   ResolveMemoryTruth: M<[factAID: string, factBID: string], TruthResolution>
   ResolveAndApplyMemoryTruth: M<[factAID: string, factBID: string], ResolveApplyTruthReply>
@@ -336,10 +362,53 @@ export interface IpcContract {
   GetWorkflowRun: M<[runID: string], Reply<{ run?: RunRow; steps?: StepRow[] | null }>>
   SaveWorkflow: M<[def: WorkflowDefinition], Reply>
   RunWorkflow: M<[workflowID: string, input: string], Reply>
+  ResumeWorkflow: M<[workflowID: string, checkPointID: string, interruptID: string, resumeJSON: string], Reply>
   GetWorkflowFlowgram: M<[workflowID: string], FlowgramReply>
   SaveWorkflowFlowgram: M<[workflowID: string, flowgramJSON: string], Reply>
   EnsureWorkflowHappyPath: M<[], Reply>
   OpenWorkflowWindow: M<[workflowID: string], Reply>
+
+  // 主动式智能体与注意力收件箱
+  GetProactiveSettings: M<[], ProactiveSettingsReply>
+  SaveProactiveSettings: M<[payloadJSON: string], ProactiveSettingsReply>
+  SetProactiveControl: M<[action: string, minutes: number, preset: string], Reply<{ settings?: ProactiveSettings; paused?: boolean; paused_until?: number; observer_running?: boolean }>>
+  ListProactiveInbox: M<[limit: number, includeHandled: boolean], ProactiveInboxReply>
+  ActOnProactiveItem: M<[id: string, action: string, note: string], Reply<{
+    item?: ProactiveDelivery
+    workflow_id?: string
+    workflow_name?: string
+    workflow_output?: string
+    job_id?: string
+    job_spec?: string
+    app_name?: string
+    session_id?: string
+    expert_id?: string
+    open_app?: string
+    task_id?: string
+    admin_task_id?: string
+    fork_dir?: string
+  }>>
+  UnmuteProactivePattern: M<[key: string], Reply<{ muted?: ProactiveMuteRule[] }>>
+  TriggerProactiveScan: M<[], Reply<{ unread?: number; new_pattern?: number; new_model?: number }>>
+  GetProactiveReport: M<[days: number], ProactiveReportDTO>
+  ListActiveWatches: M<[], ActiveWatchesReply>
+  PingDesktopActivity: M<[], Reply<{ at?: number }>>
+  GetProactiveWorldState: M<[], ProactiveWorldStateReply>
+  GetProactiveSystemOverview: M<[], ProactiveSystemOverviewReply>
+  MatrixKernelLedger: M<[format: string, limit: number], string>
+  ExportEvolvedAgentPack: M<[title: string], Reply<{ path?: string; extpack_path?: string; workflow_count?: number; app_count?: number }>>
+  ManageUserProposition: M<[id: string, action: string], Reply<{ user_model?: { updated_at?: number; propositions: UserPropositionDTO[] } }>>
+
+  // 桌面窗口控制与伴随态（无边框窗口 / Spotlight 胶囊 / 轻提醒）
+  GetWindowState: M<[], { desktop: boolean; maximized: boolean }>
+  WindowMinimize: M<[], Reply>
+  WindowToggleMaximize: M<[], Reply<{ maximized?: boolean }>>
+  WindowClose: M<[], Reply>
+  ToggleSpotlightWindow: M<[], Reply<{ visible?: boolean }>>
+  HideAuxWindow: M<[name: string], Reply>
+  FocusMainWindow: M<[page: string], Reply>
+  ShowAmbientToast: M<[deliveryID: string], Reply>
+  GenerateDailyBrief: M<[kind: string], Reply<{ created?: boolean; reason?: string; item?: ProactiveDelivery }>>
 }
 
 export type IpcMethod = keyof IpcContract

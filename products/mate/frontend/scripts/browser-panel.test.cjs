@@ -20,11 +20,12 @@ test('a small drag of the column edge does not re-lay the page out', () => {
   assert.equal(viewportMoved(a, { width: 900, height: 830 }), true)
 })
 
-test('the home screen offers the browser tab only, a task offers all of them', () => {
+test('the home screen offers workspace tabs only, a task offers all of them', () => {
   const all = ['artifacts', 'progress', 'browser', 'overview']
   assert.deepEqual(panelTabsFor(all, true), ['browser'])
+  assert.deepEqual(panelTabsFor(['files', 'browser', 'terminal', 'artifacts', 'progress', 'overview'], true), ['files', 'browser', 'terminal'])
   assert.deepEqual(panelTabsFor(all, false), all)
-  assert.deepEqual(panelTabsFor(['artifacts', 'progress'], true), [], 'a product without the browser has nothing to show on home')
+  assert.deepEqual(panelTabsFor(['artifacts', 'progress'], true), [], 'a product without workspace tabs has nothing to show on home')
   assert.equal(activePanelTab(['browser'], 'progress'), 'browser', 'a saved tab that is not on offer gives way')
   assert.equal(activePanelTab(all, 'progress'), 'progress')
 })

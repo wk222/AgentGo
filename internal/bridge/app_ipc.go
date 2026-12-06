@@ -529,6 +529,9 @@ func (s *AppService) SteerSession(sessionID, instruction string) map[string]any 
 		return map[string]any{"success": false, "error": "agent runner unavailable"}
 	}
 	if runner.SteerSessionRun(sessionID, instruction) {
+		// A steer is the person redirecting the agent mid-run: the strongest
+		// correction signal there is, and it costs no new permission to keep.
+		s.rt.ObserveSteer(sessionID, instruction)
 		applog.IPC("SteerSession", "queued steer for session=%s: %q", sessionID, instruction)
 		if s.eventsOn() {
 			s.emit("chat:steered", map[string]any{

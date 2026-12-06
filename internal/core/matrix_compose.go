@@ -42,6 +42,11 @@ type MatrixOrchestrator struct {
 	TraceContext func(ctx context.Context, sessionID string) context.Context
 	// RegisterPause records a coordinator run that stopped for approval.
 	RegisterPause func(res *agent.RunResult, ev capability.Event, prompt string)
+	// GateSupervisor, when set, is asked before the summarize step runs the
+	// coordinator: that step takes the coordinator session, which another
+	// autonomous run may already hold. It returns how to release the session
+	// and whether the tier may run at all.
+	GateSupervisor func(ctx context.Context) (release func(), admitted bool)
 }
 
 // Run orchestrates one capability event.
@@ -230,7 +235,12 @@ func (m *MatrixOrchestrator) summarizeNode(ctx context.Context, st *MatrixState)
 	defer cancel()
 	llm := m.LLM
 	matrixMode := agent.SessionMode{Profile: agent.ModeAppMatrix, Canvas: agent.CanvasDeep}
-	if agent.MatrixSupervisorEnabled() && strings.TrimSpace(llm.APIKey) != "" {
+	// The coordinator tier takes the coordinator session, which another
+	// autonomous run may already hold. Ask the gate first; refused means the
+	// Generate fallback below, not a silent checkpoint clobber.
+	release, admitted := m.admitSupervisor(cctx)
+	defer release()
+	if admitted && agent.MatrixSupervisorEnabled() && strings.TrimSpace(llm.APIKey) != "" {
 		sctx := agent.WithSessionMode(
 			m.traceContext(cctx, agent.MatrixCoordinatorSession),
 			matrixMode,
@@ -265,6 +275,15 @@ func (m *MatrixOrchestrator) summarizeNode(ctx context.Context, st *MatrixState)
 		out.Summary = res.Content
 	}
 	return &out, nil
+}
+
+// admitSupervisor asks GateSupervisor, when one is wired, before the summarize
+// step touches the coordinator session. No gate: the direct call (tests).
+func (m *MatrixOrchestrator) admitSupervisor(ctx context.Context) (func(), bool) {
+	if m.GateSupervisor == nil {
+		return func() {}, true
+	}
+	return m.GateSupervisor(ctx)
 }
 
 func (m *MatrixOrchestrator) traceContext(ctx context.Context, sessionID string) context.Context {

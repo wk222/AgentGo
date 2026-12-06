@@ -11,6 +11,7 @@
   padding: 0 12px 0 16px;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--topbar-bg);
+  backdrop-filter: blur(10px);
 }
 .mt-task-titlebox { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; }
 .mt-task-name { margin: 0; overflow: hidden; color: var(--text-strong); font-size: 14.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }

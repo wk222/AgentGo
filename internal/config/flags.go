@@ -137,6 +137,35 @@ var (
 		"compose tier; unset follows MATRIX_AUTO_FOLLOWUP")
 	MatrixEmitEvents = newBool("AGENTGO_MATRIX_EMIT_EVENTS", false, GroupMatrix,
 		"emit sub-agent internal events; unset follows MATRIX_AUTO_FOLLOWUP")
+
+	// Kernel limits. These bound the loop, not the model: a coordinator that
+	// publishes work faster than it finishes it would otherwise keep waking
+	// itself. All are off until someone turns AUTO_FOLLOWUP on.
+	MatrixMaxDepth = newInt("AGENTGO_MATRIX_MAX_DEPTH", 1, GroupMatrix,
+		"how many follow-up generations a capability event may trigger (0 = only direct events)")
+	MatrixDedupSecs = newInt("AGENTGO_MATRIX_DEDUP_SECS", 600, GroupMatrix,
+		"window in which the same capability event is not run twice")
+	MatrixLedger = newBool("AGENTGO_MATRIX_LEDGER", true, GroupMatrix,
+		"append one line per admitted or refused capability event to <dataDir>/matrix/ledger.jsonl")
+
+	// Proactive observation. Off by default: an always-on observer is a
+	// decision a person makes. Shadow mode only — candidates are recorded and
+	// never shown until the numbers say delivery is worth it.
+	Proactive = newBool("AGENTGO_PROACTIVE", false, GroupMatrix,
+		"collect corrections (steers, refused approvals, rollbacks) and record proactive candidates in shadow mode; nothing is shown")
+	// Off by default and separate from the switch above: this one spends model
+	// tokens (one call per hour at most, and only after new corrections), the
+	// other costs nothing. The model proposes, the judge decides, and every
+	// proposal is recorded and never shown.
+	ProactiveLLM = newBool("AGENTGO_PROACTIVE_LLM", false, GroupMatrix,
+		"let the configured model propose proactive candidates from recent corrections (at most one call per hour, only after new corrections); shadow mode, nothing is shown")
+
+	// Per-chain budgets. They bound one cascade's width: a coordinator that
+	// publishes several distinct events still meets a wall. Zero = unlimited.
+	MatrixMaxRunsPerChain = newInt("AGENTGO_MATRIX_MAX_RUNS_PER_CHAIN", 4, GroupMatrix,
+		"runs one follow-up chain may admit before the kernel refuses its next event (0 = unlimited)")
+	MatrixMaxTokensPerChain = newInt("AGENTGO_MATRIX_MAX_TOKENS_PER_CHAIN", 2000000, GroupMatrix,
+		"model tokens one follow-up chain may spend before the kernel refuses its next event (0 = unlimited)")
 )
 
 // --- gateway / hosts -------------------------------------------------------
