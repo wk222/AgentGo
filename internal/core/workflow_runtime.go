@@ -225,7 +225,7 @@ func (r *WorkflowRuntime) Execute(ctx context.Context, workflowID, input string)
 	}
 
 	if err == nil && r.Bus != nil {
-		r.Bus.PublishWorkflowDone(agent.SessionIDFromContext(ctx), workflowID, out)
+		r.Bus.PublishWorkflowDone(ctx, agent.SessionIDFromContext(ctx), workflowID, out)
 	}
 	return out, err
 }

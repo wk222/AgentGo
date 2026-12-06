@@ -2,18 +2,19 @@
 
 .mt-composer {
   position: relative;
-  border: 1px solid var(--border2);
-  border-radius: 18px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
   background: var(--surface);
   box-shadow: var(--shadow-sm);
   transition: border-color 0.15s, box-shadow 0.15s;
 }
+.mt-composer:hover { border-color: var(--border2); }
 .mt-composer:focus-within {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--border2));
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  box-shadow: 0 0 0 3px var(--focus-ring), var(--shadow-md);
 }
 .mt-composer.home { box-shadow: var(--shadow-md); }
-.mt-composer.task { border-radius: 16px; }
+.mt-composer.task { border-radius: 18px; }
 
 /* what a starter case says it needs */
 .mt-need {

@@ -39,6 +39,7 @@ type Source string
 
 const (
 	SourceOfficial  Source = "official"  // ships inside the program
+	SourceExtension Source = "extension" // loaded from installed extension packs
 	SourceUser      Source = "user"      // <data folder>/experts
 	SourceWorkspace Source = "workspace" // <workspace>/.agentgo/experts
 )

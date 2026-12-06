@@ -78,6 +78,9 @@ type Runner struct {
 	sessionModes       map[string]SessionMode
 	expertMu           sync.RWMutex
 	expertResolver     ExpertResolver
+	promptSecMu        sync.RWMutex
+	promptSecSeq       int64
+	promptSections     []registeredPromptSection
 	queue              *governance.ApprovalQueue
 	policy             governance.Policy
 	toolReg            *tools.Registry
@@ -96,7 +99,6 @@ type Runner struct {
 	bgCoord            *BackgroundTaskCoordinator
 	bgWake             *bgWake
 	watchdog           *Watchdog
-	paradigm           *ParadigmEngine
 	heartbeat          *HeartbeatManager
 	usageTracer        *ledger.ModelUsageTracer
 	keyMgr             *APIKeyManager
@@ -106,18 +108,6 @@ type Runner struct {
 func NewRunner(mem memory.Engine, ws *workspace.ContextMiddleware, queue *governance.ApprovalQueue, policy governance.Policy, toolReg *tools.Registry, cpStore adk.CheckPointStore, dataDir, workspaceRoot string, capBus *capability.Bus) *Runner {
 	sm := EnvSessionMode()
 	bgCoord, _ := NewBackgroundTaskCoordinator(workspaceRoot, dataDir)
-
-	paradigmPath := filepath.Join(workspaceRoot, "PARADIGM.yaml")
-	if _, err := os.Stat(paradigmPath); os.IsNotExist(err) && dataDir != "" {
-		paradigmPath = filepath.Join(dataDir, "PARADIGM.yaml")
-	}
-	aliases := map[string]string{
-		"@RULES":  filepath.Join(workspaceRoot, "RULES.md"),
-		"@SOUL":   filepath.Join(workspaceRoot, "SOUL.md"),
-		"@MEMORY": filepath.Join(workspaceRoot, "MEMORY.md"),
-		"@GOAL":   filepath.Join(workspaceRoot, "GOAL.md"),
-	}
-	pe := NewParadigmEngine(paradigmPath, aliases)
 
 	usageDir := filepath.Join(dataDir, "tracker", "model_usage")
 	tracer := ledger.NewModelUsageTracer(usageDir, 60*time.Second)
@@ -163,7 +153,6 @@ func NewRunner(mem memory.Engine, ws *workspace.ContextMiddleware, queue *govern
 		runControl:         NewRunControl(),
 		capBus:             capBus,
 		bgCoord:            bgCoord,
-		paradigm:           pe,
 		heartbeat:          hb,
 		usageTracer:        tracer,
 		keyMgr:             DefaultKeyManager(),
@@ -231,14 +220,6 @@ func (r *Runner) Close() error {
 		return r.usageTracer.Close()
 	}
 	return nil
-}
-
-// Paradigm returns the declarative execution paradigm engine.
-func (r *Runner) Paradigm() *ParadigmEngine {
-	if r == nil {
-		return nil
-	}
-	return r.paradigm
 }
 
 // Heartbeat returns the autonomous idle-driven heartbeat manager.
@@ -561,7 +542,8 @@ func (r *Runner) withSessionMode(ctx context.Context, sessionID string) context.
 		ctx = context.Background()
 	}
 	ctx = WithSessionMode(ctx, r.modeForRun(ctx, sessionID))
-	return withExpertBlock(ctx, r.expertBlockFor(sessionID))
+	ctx = withExpertBlock(ctx, r.expertBlockFor(sessionID))
+	return withPromptSectionsBlock(ctx, r.PromptSectionsBlock(sessionID))
 }
 
 func (r *Runner) maxIterationsFor(ctx context.Context) int {

@@ -2,11 +2,11 @@
 //
 // The engine side is the shared chat store (useChat) and the ChatContext the shared transcript
 // reads, wired the same way AgentGo's own shell does it, minus the IDE parts.
-import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import UiHost from '@agentgo/shared/ui/UiHost'
 import SessionExportDialog from '@agentgo/features/chat/SessionExportDialog'
 import { notify } from '@agentgo/shared/ui/notify'
-import { wailsCall } from '@agentgo/shared/wails'
+import { wailsCall, wailsCallUrgent, waitForWailsEvents } from '@agentgo/shared/wails'
 import { provideChatContext } from '@agentgo/features/chat/chatContext'
 import { provideArtifactViewer } from '@agentgo/features/chat/artifactActions'
 import { parseArtifact } from '@agentgo/features/chat/artifactModel'
@@ -14,6 +14,8 @@ import { provideToolNamer } from '@agentgo/features/chat/toolDisplay'
 import { provideExploreStrategy } from '@agentgo/features/chat/exploreStrategy'
 import { useChat } from '@agentgo/stores/useChat'
 import { useLlmSettings } from '@agentgo/stores/useLlmSettings'
+import { loadGeneratedPages } from '@agentgo/stores/generatedPages'
+import { useProactive } from '@agentgo/stores/useProactive'
 import { useRunningWork } from '@agentgo/stores/useRunningWork'
 import { useSessionMode } from '@agentgo/stores/useSessionMode'
 import { useWorkspace } from '@agentgo/stores/useWorkspace'
@@ -23,27 +25,43 @@ import { exploreTitle, isReadOnlyCall } from './models/exploreModel'
 import { previewKind } from './models/previewModel'
 import { toolLabel } from './models/progressModel'
 import { hasConversation } from './models/transcript'
+import { featureOn } from './product'
 import { provideChat, useTaskActions } from './state/mateChat'
 import { panelTabs, useMate } from './state/useMate'
 import { useFileDrop } from './state/useFileDrop'
 import { usePermission } from './state/usePermission'
+import AppsPage from './components/AppsPage'
+import CommandPalette from './components/CommandPalette'
 import ConnectorsPage from './components/ConnectorsPage'
 import ExpertsPage from './components/ExpertsPage'
+import ExtensionsPage from './components/ExtensionsPage'
 import HomeView from './components/HomeView'
+import MemoryPage from './components/MemoryPage'
+import ProactivePage from './components/ProactivePage'
 import RightPanel from './components/RightPanel'
 import SchedulePage from './components/SchedulePage'
 import SettingsView from './components/SettingsLazy'
 import Sidebar from './components/Sidebar'
+import SpotlightView from './components/SpotlightView'
+import AmbientToastView from './components/AmbientToastView'
 import TaskView from './components/TaskView'
+import WindowChrome from './components/WindowChrome'
 
 export default defineComponent({
   name: 'MateApp',
   setup() {
+    const viewKind = typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('view') || ''
+      : ''
+    if (viewKind === 'spotlight') return () => <SpotlightView />
+    if (viewKind === 'toast') return () => <AmbientToastView />
+
     const chat = useChat()
     const mode = useSessionMode()
     const llm = useLlmSettings()
     const ws = useWorkspace()
     const running = useRunningWork()
+    const proactive = useProactive()
     const perm = usePermission()
     const mate = useMate()
     const drop = useFileDrop()
@@ -146,7 +164,13 @@ export default defineComponent({
     watch(chat.sessionId, id => { void mode.load(id) })
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
+      if (e.defaultPrevented) return
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'Space' && desktopWindow.value) {
+        e.preventDefault()
+        void wailsCallUrgent('ToggleSpotlightWindow', 3000).catch(() => {})
+        return
+      }
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
       const k = e.key.toLowerCase()
       if (k === 'n') { e.preventDefault(); actions.startNew() }
       else if (k === 'b') { e.preventDefault(); mate.toggleSidebar() }
@@ -154,14 +178,74 @@ export default defineComponent({
       else if (k === ',') { e.preventDefault(); mate.openSettings() }
       else if (k === 'k') {
         e.preventDefault()
-        ui.sidebarOpen = true
-        void nextTick(() => document.querySelector<HTMLInputElement>('.mt-search input')?.focus())
+        if (ui.paletteOpen) mate.closePalette()
+        else mate.openPalette('')
       }
+    }
+
+    let unsubProactive: (() => void) | null = null
+    let unsubNavigate: (() => void) | null = null
+    const desktopWindow = ref(false)
+    const maximized = ref(false)
+    let winResizeTimer: ReturnType<typeof setTimeout> | undefined
+    const refreshWindowState = async () => {
+      try {
+        const st = await wailsCallUrgent('GetWindowState', 3000)
+        desktopWindow.value = Boolean(st?.desktop)
+        maximized.value = Boolean(st?.maximized)
+      } catch {
+        desktopWindow.value = false
+        maximized.value = false
+      }
+    }
+    const toggleMaximize = () => {
+      void wailsCallUrgent('WindowToggleMaximize', 3000)
+        .then(res => {
+          if (typeof res?.maximized === 'boolean') maximized.value = res.maximized
+        })
+        .catch(() => {})
+    }
+    const onWinResize = () => {
+      if (!desktopWindow.value) return
+      if (winResizeTimer !== undefined) clearTimeout(winResizeTimer)
+      winResizeTimer = setTimeout(() => { void refreshWindowState() }, 120)
+    }
+    let lastActivityPing = 0
+    const pingActivity = () => {
+      const now = Date.now()
+      if (now - lastActivityPing < 60000) return
+      lastActivityPing = now
+      void wailsCall('PingDesktopActivity').catch(() => {})
     }
 
     onMounted(async () => {
       window.addEventListener('keydown', onKey)
+      window.addEventListener('resize', onWinResize, { passive: true })
+      window.addEventListener('pointerdown', pingActivity, { passive: true })
+      window.addEventListener('keydown', pingActivity, { passive: true })
+      void refreshWindowState()
       running.start()
+      void proactive.refresh()
+      if (featureOn('apps')) void loadGeneratedPages()
+      pingActivity()
+
+      void waitForWailsEvents().then(ev => {
+        if (!ev?.On) return
+        const u1 = ev.On('proactive:updated', () => { void proactive.refresh() })
+        const u2 = ev.On('ui:navigate', (payload: any) => {
+          const target = String(typeof payload === 'string' ? payload : payload?.data || '').trim()
+          if (target.startsWith('session:')) {
+            void actions.open(target.slice('session:'.length))
+          } else if (target === 'inbox' || target === 'proactive') {
+            mate.openPage('proactive')
+          } else if (target === 'schedule' || target === 'apps' || target === 'experts' || target === 'connectors' || target === 'extensions' || target === 'memory' || target === 'main') {
+            mate.openPage(target)
+          }
+        })
+        if (typeof u1 === 'function') unsubProactive = u1
+        if (typeof u2 === 'function') unsubNavigate = u2
+      })
+
       // In parallel; one failing only affects itself.
       const settings = Promise.allSettled([ws.refresh(), llm.load(), perm.load()])
       try {
@@ -178,44 +262,63 @@ export default defineComponent({
 
     onBeforeUnmount(() => {
       window.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', onWinResize)
+      if (winResizeTimer !== undefined) clearTimeout(winResizeTimer)
+      window.removeEventListener('pointerdown', pingActivity)
+      window.removeEventListener('keydown', pingActivity)
+      unsubProactive?.()
+      unsubNavigate?.()
       running.stop()
       chat.cleanup()
     })
 
     // The home screen stands in for an empty conversation.
     const isHome = computed(() => !hasConversation(chat.messages.value, chat.sessionLoading.value))
-    // Ctrl+J: fold the right column away or bring it out; from the home screen it comes out on the browser.
+    // Ctrl+J: fold the right column away or bring it out; from the home screen it opens files if available else browser.
     const toggleRightColumn = () => {
-      if (isHome.value && !ui.panelOpen) mate.showPanel('browser')
-      else mate.togglePanel()
+      if (isHome.value && !ui.panelOpen) {
+        const homeTabs = panelTabsFor(panelTabs, true)
+        const preferred = homeTabs.includes(ui.panelTab) ? ui.panelTab : (homeTabs[0] || 'browser')
+        mate.showPanel(preferred)
+      } else {
+        mate.togglePanel()
+      }
     }
     // The right column is on the home screen too, but only with the browser (no task yet, so no files or progress).
     const showPanel = computed(() => ui.panelOpen && ui.page === 'main' && panelTabsFor(panelTabs, isHome.value).length > 0)
 
     // What the middle column shows: a page (scheduled tasks, experts and skills, chat apps) or the task screens.
     const body = () => {
+      if (ui.page === 'proactive') return <ProactivePage />
       if (ui.page === 'schedule') return <SchedulePage />
+      if (ui.page === 'apps') return <AppsPage />
       if (ui.page === 'experts') return <ExpertsPage />
       if (ui.page === 'connectors') return <ConnectorsPage />
+      if (ui.page === 'extensions') return <ExtensionsPage />
+      if (ui.page === 'memory') return <MemoryPage />
       return isHome.value ? <HomeView /> : <TaskView />
     }
 
     return () => (
-      <div class={['mt-root', ui.sidebarOpen && 'with-sidebar', showPanel.value && 'with-panel']}>
-        <UiHost />
-        <SessionExportDialog />
-        {ui.sidebarOpen && <Sidebar />}
-        {ui.sidebarOpen && <div class="mt-scrim" aria-hidden="true" onClick={() => { ui.sidebarOpen = false }} />}
-        <main class="mt-main" data-file-drop-target="chat" {...drop.handlers}>
-          {body()}
-          {drop.dragging.value && ui.page === 'main' && (
-            <div class="mt-drop" aria-hidden="true">
-              <div class="mt-drop-card">松开鼠标，把文件交给我</div>
-            </div>
-          )}
-        </main>
-        {showPanel.value && <RightPanel browserOnly={isHome.value} />}
-        {ui.settingsOpen && <SettingsView />}
+      <div class={['mt-root', desktopWindow.value && 'has-chrome', ui.sidebarOpen && 'with-sidebar', showPanel.value && 'with-panel']}>
+        {desktopWindow.value && <WindowChrome maximized={maximized.value} onToggleMaximize={toggleMaximize} />}
+        <div class="mt-shell">
+          <UiHost />
+          <SessionExportDialog />
+          {ui.sidebarOpen && <Sidebar />}
+          {ui.sidebarOpen && <div class="mt-scrim" aria-hidden="true" onClick={() => { ui.sidebarOpen = false }} />}
+          <main class="mt-main" data-file-drop-target="chat" {...drop.handlers}>
+            {body()}
+            {drop.dragging.value && ui.page === 'main' && (
+              <div class="mt-drop" aria-hidden="true">
+                <div class="mt-drop-card">松开鼠标，把文件交给我</div>
+              </div>
+            )}
+          </main>
+          {showPanel.value && <RightPanel browserOnly={isHome.value} />}
+          {ui.settingsOpen && <SettingsView />}
+          {ui.paletteOpen && <CommandPalette />}
+        </div>
       </div>
     )
   },

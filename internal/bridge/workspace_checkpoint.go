@@ -147,6 +147,12 @@ func (s *AppService) RollbackToTurn(sessionID, checkpointID string) map[string]a
 		})
 	}
 	out := map[string]any{"success": len(res.Failed) == 0, "result": res, "undo_checkpoint_id": res.UndoID}
+	if res.Restored+res.Recreated+res.Deleted > 0 {
+		// Undone work is the clearest statement a person can make that the
+		// previous turn was wrong. The proactive loop keeps it: this is a
+		// correction the runtime produces anyway, and it costs nothing to note.
+		rt.ObserveRollback(sessionID, id)
+	}
 	if n := len(res.Failed); n > 0 {
 		out["error"] = fmt.Sprintf("%d file(s) could not be written back", n)
 	}

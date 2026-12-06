@@ -236,6 +236,29 @@ func parseEvent(where, event string, raw json.RawMessage) ([]Hook, []Problem) {
 	return out, problems
 }
 
+// Merge combines multiple parsed hook configs into one, preserving event order
+// and capping each event at MaxHooksPerEvent.
+func Merge(configs ...Config) Config {
+	merged := make(map[string][]Hook)
+	for _, cfg := range configs {
+		for _, event := range Events {
+			hs := cfg.For(event)
+			if len(hs) == 0 {
+				continue
+			}
+			cur := merged[event]
+			for _, h := range hs {
+				if len(cur) >= MaxHooksPerEvent {
+					break
+				}
+				cur = append(cur, h)
+			}
+			merged[event] = cur
+		}
+	}
+	return Config{hooks: merged}
+}
+
 func buildHook(where, event, matcherText string, m matcher, rh rawHook) (Hook, []Problem, bool) {
 	var problems []Problem
 	if t := strings.TrimSpace(rh.Type); t != "" && t != "command" {

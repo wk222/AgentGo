@@ -1,5 +1,11 @@
 package capability
 
+import (
+	"context"
+
+	"agentgo/internal/matrixcore"
+)
+
 const (
 	EventWorkflowDone       = "workflow.done"
 	EventToolCompiled       = "tool.compiled"
@@ -42,10 +48,18 @@ func (b *Bus) Publish(ev Event) {
 }
 
 // PublishWorkflowDone broadcasts workflow output for app_matrix consumers.
-func (b *Bus) PublishWorkflowDone(sessionID, workflowID, output string) {
+//
+// The ctx says which follow-up chain the workflow ran in: one started by a
+// matrix-governed coordinator stamps the event with that chain, so the kernel
+// can tell the loop's own output from a person's workflow and bound how many
+// generations it may trigger. A plain human-driven run has no chain to belong
+// to, stamps nothing, and the event starts a chain of its own.
+func (b *Bus) PublishWorkflowDone(ctx context.Context, sessionID, workflowID, output string) {
+	payload := map[string]string{"output": output}
+	payload = matrixcore.StampOrigin(matrixcore.OriginFrom(ctx), payload)
 	b.Publish(Event{
 		Type: EventWorkflowDone, Source: workflowID, SessionID: sessionID,
-		Payload: map[string]string{"output": output},
+		Payload: payload,
 	})
 }
 

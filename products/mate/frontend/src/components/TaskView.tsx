@@ -201,8 +201,8 @@ export default defineComponent({
                 <button
                   type="button"
                   class={['mt-icon-btn', ui.panelOpen && 'on']}
-                  title="任务详情 (Ctrl+J)"
-                  aria-label="任务详情"
+                  title="随手工作台：文件 / 浏览器 / 终端 / 产物 (Ctrl+J)"
+                  aria-label="随手工作台"
                   aria-pressed={ui.panelOpen}
                   onClick={mate.togglePanel}
                 >

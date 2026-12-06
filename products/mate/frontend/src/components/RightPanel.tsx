@@ -1,30 +1,44 @@
-// Right column: what this task produced (files), how far it is (progress) and how it runs
-// (overview). Shown on the task page; folded away with the button in the task header.
-// A delivered file opened from "产物" (or from its card in the conversation) takes the column over as a preview,
-// which can be dragged wider or expanded.
-import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Maximize2, Minimize2, PanelRightClose } from 'lucide-vue-next'
-import { activePanelTab, panelTabsFor } from '../models/browserPanel'
-import { buildSteps } from '../models/progressModel'
-import { previewBounds, previewWidth } from '../models/previewModel'
-import { panelTabs, useMate, type PanelTab } from '../state/useMate'
+// Right column ("Context Dock"): 1-click switcher across Workspace Files, Web Browser, Interactive Terminal,
+// Task Artifacts, Progress, and Overview — usable on both the Home screen and inside active tasks.
+import { computed, defineAsyncComponent, defineComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import {
+  ChevronDown, FolderOpen, Globe, Info, ListTodo, Maximize2, Minimize2, Package, PanelRightClose, SquareTerminal,
+} from 'lucide-vue-next'
 import { useChatContext } from '@agentgo/features/chat/chatContext'
+import { activePanelTab, panelTabsFor } from '../models/browserPanel'
+import { previewBounds, previewWidth } from '../models/previewModel'
+import { buildSteps } from '../models/progressModel'
+import { panelTabs, useMate, type PanelTab } from '../state/useMate'
 import { useOutputs } from '../state/useOutputs'
 import ArtifactsTab from './ArtifactsTab'
 import BrowserTab from './BrowserTab'
+import FilesTab from './FilesTab'
 import OverviewTab from './OverviewTab'
+import { MenuItem, Popover } from './Popover'
 import PreviewPane from './PreviewPane'
 import ProgressTab from './ProgressTab'
 
-const LABELS: Record<PanelTab, string> = { artifacts: '产物', progress: '进度', browser: '浏览器', overview: '概览' }
+const LazyTerminalTab = defineAsyncComponent(() => import('./TerminalTab'))
+
+const META: Record<PanelTab, { label: string; hint: string; Icon: typeof FolderOpen }> = {
+  files: { label: '文件', hint: '浏览工作文件夹、预览文档并 @ 引用', Icon: FolderOpen },
+  browser: { label: '浏览器', hint: '实时画面、人工接管与网址访问', Icon: Globe },
+  terminal: { label: '终端', hint: '交互式命令行，同步工作目录', Icon: SquareTerminal },
+  artifacts: { label: '产物', hint: '本任务交付与修改过的文件', Icon: Package },
+  progress: { label: '进度', hint: '执行计划与每一步调用明细', Icon: ListTodo },
+  overview: { label: '概览', hint: '当前任务设置与一键撤回改动', Icon: Info },
+}
+
+const WORKSPACE_QUICK: PanelTab[] = ['files', 'browser', 'terminal']
+
 /** The sidebar's width (tokens.css --sb-width) and the window width below which it floats over the page instead (shell.css). */
-const SIDEBAR = 264
+const SIDEBAR = 256
 const NARROW = 860
 
 export default defineComponent({
   name: 'MatePanel',
   props: {
-    /** On the home screen there is no task: the column offers the browser only. */
+    /** On the home screen there is no task: offer workspace tabs (files, browser, terminal). */
     browserOnly: { type: Boolean, default: false },
   },
   setup(props) {
@@ -32,6 +46,8 @@ export default defineComponent({
     const ctx = useChatContext()
     const outputs = useOutputs()
     const running = computed(() => buildSteps(ctx.messages).filter(s => s.status === 'running' || s.status === 'waiting').length)
+    const menuOpen = ref(false)
+    const termMounted = ref(false)
 
     const viewport = ref(window.innerWidth)
     const onResize = () => { viewport.value = window.innerWidth }
@@ -44,19 +60,26 @@ export default defineComponent({
       return 0
     }
 
-    // A preview belongs to the task it was opened in, and goes when its file is removed.
+    // Artifact preview belongs to the task it was opened in; workspace filePreview persists across task switches.
     watch(() => ctx.sessionId, () => mate.closePreview())
     watch(() => outputs.artifacts.value, list => {
       const open = mate.ui.preview
       if (open && list.find(a => a.id === open.id)?.status === 'removed') mate.closePreview()
     })
 
-    const sidebarWidth = () => (mate.ui.sidebarOpen && viewport.value > NARROW ? SIDEBAR : 0)
-    // A page is drawn small in a narrow column, so on the browser tab the column starts as wide as it goes; dragging its
-    // edge sets another width, and going back to the usual one (double-click, Enter) means the widest again.
     const tabs = () => panelTabsFor(panelTabs, props.browserOnly)
     const currentTab = () => activePanelTab(tabs(), mate.ui.panelTab)
-    const columnWide = () => mate.ui.previewWide || (currentTab() === 'browser' && mate.ui.previewWidth <= 0)
+
+    watch(currentTab, t => {
+      if (t === 'terminal') termMounted.value = true
+    }, { immediate: true })
+
+    const sidebarWidth = () => (mate.ui.sidebarOpen && viewport.value > NARROW ? SIDEBAR : 0)
+    const columnWide = () => {
+      const t = currentTab()
+      const filePv = t === 'files' && mate.ui.filePreview !== null
+      return mate.ui.previewWide || filePv || ((t === 'browser' || t === 'terminal') && mate.ui.previewWidth <= 0)
+    }
     const columnWidth = () => previewWidth(mate.ui.previewWidth, columnWide(), viewport.value, sidebarWidth())
 
     // Dragging the left edge sets the width; double-click puts it back to the usual one.
@@ -89,8 +112,6 @@ export default defineComponent({
       mate.ui.previewWidth = 0
       mate.ui.previewWide = false
     }
-    // The same from the keyboard (the "window splitter" pattern): ← wider, → narrower (Shift: bigger steps), Home widest,
-    // End narrowest, Enter back to the usual width.
     const nudge = (e: KeyboardEvent) => {
       const { ui } = mate
       if (e.key === 'Enter') {
@@ -108,23 +129,36 @@ export default defineComponent({
       ui.previewWidth = Math.round(Math.min(bounds.max, Math.max(bounds.min, next)))
     }
 
+    const pickTab = (t: PanelTab) => {
+      mate.ui.panelTab = t
+      menuOpen.value = false
+    }
+
     return () => {
       const { ui } = mate
+      const list = tabs()
       const tab = currentTab()
-      const previewing = ui.preview !== null && tab === 'artifacts'
-      // A web page needs room as much as a preview does: the column widens (and can be dragged) on that tab too.
-      const onBrowser = tab === 'browser'
-      const wide = previewing || onBrowser
-      const maxed = onBrowser && ui.browserMax
+      const meta = META[tab]
+      const ActiveIcon = meta.Icon
+      const artPreviewing = tab === 'artifacts' && ui.preview !== null
+      const filePreviewing = tab === 'files' && ui.filePreview !== null
+      const isTerm = tab === 'terminal'
+      const flush = artPreviewing || filePreviewing || isTerm
+      const canResize = artPreviewing || filePreviewing || tab === 'browser' || tab === 'terminal' || (tab === 'files' && ui.previewWidth > 0)
+      const canMax = tab === 'files' || tab === 'browser' || tab === 'terminal'
+      const maxed = canMax && ui.browserMax
       const width = columnWidth()
       const bounds = previewBounds(viewport.value, sidebarWidth())
+      const quickList = list.filter(t => WORKSPACE_QUICK.includes(t))
+      const n = count(tab)
+
       return (
         <aside
-          class={['mt-panel', wide && 'previewing', maxed && 'maximized', resizing.value && 'resizing']}
-          style={wide ? { width: `${width}px` } : undefined}
-          aria-label="任务详情"
+          class={['mt-panel', canResize && 'previewing', maxed && 'maximized', resizing.value && 'resizing']}
+          style={canResize ? { width: `${width}px` } : undefined}
+          aria-label="随手工作台"
         >
-          {wide && !maxed && (
+          {!maxed && (
             <div
               class="mt-resizer"
               role="separator"
@@ -141,41 +175,98 @@ export default defineComponent({
             />
           )}
           <div class="mt-panel-head">
-            <div class="mt-tabs" role="tablist">
-              {tabs().map(t => (
-                <button
-                  key={t}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === t}
-                  class={['mt-tab', tab === t && 'active']}
-                  onClick={() => { ui.panelTab = t }}
-                >
-                  {LABELS[t]}
-                  {count(t) > 0 && <span class="mt-tab-count">{count(t)}</span>}
-                </button>
-              ))}
+            <div class="mt-dock-left">
+              <Popover open={menuOpen.value} placement="bottom" align="start" width={248} onClose={() => { menuOpen.value = false }}>
+                {{
+                  trigger: () => (
+                    <button
+                      type="button"
+                      class={['mt-dock-picker', menuOpen.value && 'open']}
+                      aria-haspopup="menu"
+                      aria-expanded={menuOpen.value}
+                      onClick={() => { menuOpen.value = !menuOpen.value }}
+                    >
+                      <ActiveIcon size={15} />
+                      <span>{meta.label}</span>
+                      {n > 0 && <em class="mt-tab-count">{n}</em>}
+                      <ChevronDown size={13} class="mt-dock-caret" />
+                    </button>
+                  ),
+                  default: () => (
+                    <>
+                      {list.map(t => {
+                        const m = META[t]
+                        const Icon = m.Icon
+                        const cnt = count(t)
+                        return (
+                          <MenuItem
+                            key={t}
+                            label={cnt > 0 ? `${m.label} (${cnt})` : m.label}
+                            hint={m.hint}
+                            selected={tab === t}
+                            onSelect={() => pickTab(t)}
+                          >
+                            {{ icon: () => <Icon size={15} /> }}
+                          </MenuItem>
+                        )
+                      })}
+                    </>
+                  ),
+                }}
+              </Popover>
+
+              {quickList.length > 1 && (
+                <div class="mt-dock-quick" role="group" aria-label="快速切换工具">
+                  {quickList.map(t => {
+                    const m = META[t]
+                    const Icon = m.Icon
+                    const on = tab === t
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        class={['mt-dock-qbtn', on && 'on']}
+                        title={`切换到${m.label}`}
+                        aria-label={`切换到${m.label}`}
+                        aria-pressed={on}
+                        onClick={() => pickTab(t)}
+                      >
+                        <Icon size={14} />
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
             </div>
+
             <div class="mt-panel-actions">
-              {onBrowser && (
+              {canMax && (
                 <button
-                  type="button" class="mt-icon-btn" aria-pressed={maxed}
-                  title={maxed ? '还原（回到任务旁边）' : '放大到整个窗口，页面更大更清楚'}
-                  aria-label={maxed ? '还原浏览器大小' : '放大浏览器'}
+                  type="button"
+                  class="mt-icon-btn"
+                  aria-pressed={maxed}
+                  title={maxed ? '还原（回到任务旁边）' : `放大${meta.label}视图`}
+                  aria-label={maxed ? `还原${meta.label}视图` : `放大${meta.label}视图`}
                   onClick={() => { ui.browserMax = !ui.browserMax }}
                 >
                   {maxed ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
                 </button>
               )}
-              <button type="button" class="mt-icon-btn" title="收起面板" aria-label="收起面板" onClick={mate.togglePanel}>
+              <button type="button" class="mt-icon-btn" title="收起面板 (Ctrl+J)" aria-label="收起面板" onClick={mate.togglePanel}>
                 <PanelRightClose size={17} />
               </button>
             </div>
           </div>
-          <div class={['mt-panel-body', previewing && 'flush']} role="tabpanel">
+          <div class={['mt-panel-body', flush && 'flush']} role="tabpanel">
+            {tab === 'files' && <FilesTab />}
+            {tab === 'browser' && <BrowserTab />}
+            {termMounted.value && (
+              <div class="mt-term-keep" v-show={isTerm}>
+                <LazyTerminalTab active={isTerm} />
+              </div>
+            )}
             {tab === 'artifacts' && (ui.preview ? <PreviewPane record={ui.preview} /> : <ArtifactsTab outputs={outputs} />)}
             {tab === 'progress' && <ProgressTab />}
-            {tab === 'browser' && <BrowserTab />}
             {tab === 'overview' && <OverviewTab />}
           </div>
         </aside>

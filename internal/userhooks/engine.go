@@ -119,6 +119,7 @@ type Engine struct {
 
 	mu       sync.Mutex
 	cfg      Config
+	extra    Config
 	sig      fileSig
 	checked  time.Time
 	loadedAt time.Time
@@ -217,17 +218,43 @@ func (e *Engine) Status() Status {
 		st.LoadedAt = e.loadedAt.Format(time.RFC3339)
 	}
 	for _, event := range Events {
-		for _, h := range e.cfg.For(event) {
+		for _, h := range e.allForLocked(event) {
 			st.Hooks = append(st.Hooks, HookInfo{
 				Event: event, Matcher: h.Matcher, Command: h.Command,
 				TimeoutS: int(h.Timeout.Seconds() + 0.5), OnFailure: h.OnFailure,
 			})
 		}
+		extraN := len(e.extra.For(event))
+		st.Counts[event] += extraN
+		st.Total += extraN
 	}
 	for i := len(e.runs) - 1; i >= 0; i-- {
 		st.Recent = append(st.Recent, e.runs[i])
 	}
 	return st
+}
+
+// SetExtraHooks replaces the dynamically contributed hooks (e.g. from Extension Packs).
+// Pass a zero Config{} to withdraw them.
+func (e *Engine) SetExtraHooks(cfg Config) {
+	if e == nil {
+		return
+	}
+	e.mu.Lock()
+	e.extra = cfg
+	e.mu.Unlock()
+}
+
+func (e *Engine) allForLocked(event string) []Hook {
+	base := e.cfg.For(event)
+	ext := e.extra.For(event)
+	if len(base) == 0 && len(ext) == 0 {
+		return nil
+	}
+	out := make([]Hook, 0, len(base)+len(ext))
+	out = append(out, base...)
+	out = append(out, ext...)
+	return out
 }
 
 // Has reports whether any hook is configured for the event, so a caller can
@@ -239,7 +266,7 @@ func (e *Engine) Has(event string) bool {
 	e.refresh(false)
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return len(e.cfg.For(event)) > 0
+	return len(e.cfg.For(event))+len(e.extra.For(event)) > 0
 }
 
 // Fire runs the hooks that apply to ev, in the order the file lists them, and
@@ -285,7 +312,7 @@ func (e *Engine) Fire(ctx context.Context, ev Event) Outcome {
 // pick selects the hooks of ev's event that apply to its tool.
 func (e *Engine) pick(ev Event) []Hook {
 	e.mu.Lock()
-	hooks := e.cfg.For(ev.Name)
+	hooks := e.allForLocked(ev.Name)
 	e.mu.Unlock()
 	if len(hooks) == 0 || !isToolEvent(ev.Name) {
 		return hooks

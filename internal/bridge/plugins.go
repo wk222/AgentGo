@@ -138,6 +138,7 @@ func (s *AppService) initPlugins() {
 	// occupy a name first; a collision is rejected by the registry and reported in the status view.
 	if s.rt != nil {
 		register(declaredtoolsPlugin(s.rt.DataDir()))
+		register(extpacksPlugin(s.rt))
 	}
 	for _, buildPrivate := range privatePluginBuilders {
 		register(buildPrivate(s.rt))

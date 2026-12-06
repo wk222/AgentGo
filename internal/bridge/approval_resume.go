@@ -98,6 +98,17 @@ func (rt *Runtime) registerPending(sessionID, userText string, p *agent.PendingA
 	if why := rt.approvalReason(p.ApprovalID); why != "" {
 		prompt = why
 	}
+	rt.RouteAttention(AttentionEvent{
+		Source:     "approval",
+		Category:   "approval_policy",
+		Title:      "操作等待确认：" + p.ToolName,
+		Body:       prompt,
+		SessionID:  sessionID,
+		Priority:   "high",
+		ApprovalID: approvalID,
+		ToolName:   p.ToolName,
+		Arguments:  p.Arguments,
+	})
 	return ChatMessageDTO{
 		Role: "assistant", Type: "approval", ApprovalID: p.ApprovalID,
 		ToolName: p.ToolName, Arguments: p.Arguments, Status: "pending",
@@ -147,6 +158,10 @@ func (rt *Runtime) resumeAgent(ctx context.Context, pr core.PendingRun, resume *
 		return nil, errors.New("该审批没有对应的检查点，无法恢复")
 	}
 	if pr.ResumeKind == "matrix" {
+		// The pause was holding the session so a second capability event could
+		// not overwrite the checkpoint this resume needs. Free it after the
+		// resumed run, not before: the checkpoint is still in use until then.
+		defer rt.resumeMatrixEvent()
 		return runner.ResumeMatrixSupervisor(ctx, rt.AgentLLMSettings(), pr.SessionID, pr.InterruptID, resume)
 	}
 	return runner.ContinueAfterApproval(ctx, rt.AgentLLMSettings(), pr.SessionID, pr.InterruptID, pr.ToolName, pr.Arguments, true)
@@ -203,6 +218,12 @@ func (s *AppService) decideApproval(ctx context.Context, approvalID string, appr
 		return out, nil
 	}
 	resume, pr := dec.Resume, dec.Run
+	// A refusal is the person looking at what the agent was about to do and
+	// saying no. That is a correction, and the proactive loop keeps it: it is
+	// the highest-signal input the runtime produces without any new permission.
+	if !approved && dec.Found {
+		s.rt.ObserveApprovalRejected(pr.SessionID, approvalID, pr.ToolName, note)
+	}
 	if s.eventsOn() {
 		s.emit("approval:resolved", map[string]any{
 			"approval_id": approvalID,

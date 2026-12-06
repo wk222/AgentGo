@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"agentgo/internal/im"
 	"agentgo/internal/tools"
 	"agentgo/internal/trigger"
 	"agentgo/internal/workflow"
@@ -17,6 +18,9 @@ import (
 // in the original session, with the event attached so the agent knows what happened.
 func (r *Runtime) fireTrigger(_ context.Context, t trigger.Trigger, ev trigger.Event) error {
 	evJSON, _ := json.Marshal(ev.Detail)
+	if r.ProactiveSettings().Enabled {
+		r.world().ApplyExternalSignal("trigger_fired", string(t.Kind), nonEmptyStr(t.Title, t.ID), string(evJSON), false, time.Now())
+	}
 	switch t.Action {
 	case trigger.ActionWakeSession:
 		if r.taskHub == nil {
@@ -28,7 +32,22 @@ func (r *Runtime) fireTrigger(_ context.Context, t trigger.Trigger, ev trigger.E
 			b.WriteString("\n\n")
 		}
 		fmt.Fprintf(&b, "[事件触发 %s · %s] %s", t.ID, t.Kind, evJSON)
-		_, err := r.taskHub.Start("trigger", t.SessionID, b.String())
+		// Honor quiet hours for IM-bound sessions: archive quietly in Desktop Inbox instead of waking phone.
+		if _, _, isIM := im.ParseSessionID(t.SessionID); isIM {
+			if until, held := r.notifyPrefsStore().Get().QuietUntil(time.Now()); held {
+				r.RouteAttention(AttentionEvent{
+					Source:    "trigger",
+					Category:  "task_result",
+					Title:     nonEmptyStr(t.Title, "静默时段触发器已拦截"),
+					Body:      fmt.Sprintf("已延后至 %s 后通知：\n%s", until.Format("15:04"), b.String()),
+					SessionID: t.SessionID,
+					Priority:  "low",
+				})
+				return nil
+			}
+		}
+		input := withPushPreference(b.String(), r.notifyPrefsStore().Get().Note)
+		_, err := r.taskHub.Start("trigger", t.SessionID, input)
 		return err
 	case trigger.ActionEmitSignal:
 		workflow.DefaultSignalBus().Emit(t.RunID, t.Signal, string(evJSON))

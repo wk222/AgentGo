@@ -9,13 +9,7 @@
 !internal/skills/builtin/**/*.md
 # 官方专家同理（internal/experts/builtin.go 的 go:embed）
 !internal/experts/builtin/*.md
-# OpenSumi 本地参考（不提交 GitHub）
-frontend-opensumi/
-opensumi-reference/
 frontend-legacy/
-scripts/build-electron.*
-configs/opensumi*
-docs/opensumi*
 
 # Wails 构建临时文件
 *.syso

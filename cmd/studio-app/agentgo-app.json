@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "name": "short-drama-studio",
+  "description": "短剧镜头生产线：用首帧图和提示词让 muse 出 10 秒镜头，自动抽帧质检，再交给人审批入库。可提交镜头、查看进度、重试中断的镜头。审批通过/退回只能由人在审批台（http://127.0.0.1:17920）里做，不提供给智能体。",
+  "kind": "process",
+  "base_url": "http://127.0.0.1:17920",
+  "health": "/health",
+  "timeout_seconds": 30,
+  "actions": [
+    {
+      "name": "list_runs",
+      "method": "GET",
+      "path": "/api/runs",
+      "description": "列出所有镜头运行及状态（queued/running/paused 待审批/completed/failed/interrupted）。"
+    },
+    {
+      "name": "get_run",
+      "method": "POST",
+      "path": "/api/get",
+      "read_only": true,
+      "description": "查看一个镜头运行的详情。body: {\"run_id\": \"...\"}。返回状态、质检文字、成片和联系表地址。"
+    },
+    {
+      "name": "submit_shot",
+      "method": "POST",
+      "path": "/api/submit",
+      "mutating": true,
+      "risk": "high",
+      "description": "提交一个镜头，会真实调用视频服务（占用账号额度、约 90 秒）。body: {\"run_id\": \"唯一编号\", \"ticket\": {project, shot_id, first_frame(首帧图本地路径), prompt(必须含“不出现字幕/文字”声明), duration_s(≤10), ratio, provider, model, expect_dogs}}。提示词预检不过会在出片前就失败，不花钱。"
+    },
+    {
+      "name": "retry_run",
+      "method": "POST",
+      "path": "/api/retry",
+      "mutating": true,
+      "risk": "medium",
+      "description": "重试 failed 或 interrupted 的镜头；已提交的视频任务按内容复用，不会重复提交。body: {\"run_id\": \"...\"}。"
+    }
+  ],
+  "start": {
+    "command": ["D:\\AI短剧\\.cache\\studio-app.exe", "-root", "D:\\AI短剧\\studio"],
+    "ready_seconds": 20
+  }
+}

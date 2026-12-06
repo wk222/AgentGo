@@ -91,7 +91,7 @@ func (s *AppService) TerminalQuickFix(command, output string, exitCode int, cwd 
 	}
 }
 
-// GenerateCompletion generates inline code completion (Ghost Text) for OpenSumi / Monaco.
+// GenerateCompletion generates inline code completion (Ghost Text) for Monaco inline completion.
 func (s *AppService) GenerateCompletion(prefix, suffix, language string) map[string]any {
 	if strings.TrimSpace(prefix) == "" {
 		return map[string]any{"items": []any{}}

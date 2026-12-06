@@ -53,6 +53,7 @@ func (s *AppService) wailsSink() engine.EventSink {
 // (status/token/tool_call/.../done). engineID may be empty for the default.
 func (s *AppService) RunEngine(engineID, sessionID, input string, images []string) map[string]any {
 	sessionID = strings.TrimSpace(sessionID)
+	s.rt.RecordDesktopActivity()
 	runID := s.rt.engineRouter.NewRunID()
 	if s.rt.runTrack != nil {
 		s.rt.runTrack.Begin(sessionID, "RunEngine")
@@ -81,6 +82,32 @@ func (s *AppService) RunEngineSync(engineID, sessionID, input string, images []s
 	}, sink)
 }
 
+// observeTurnOutcome tells the proactive loop how a finished turn ended and
+// gives it a chance to scan. A failure the caller caused by cancelling (the
+// stop button) is not a failure of the agent and is not recorded as one. It is
+// a no-op while the feature is off, and the scan it may start runs in the
+// background: nothing here can slow or break the turn.
+func (rt *Runtime) observeTurnOutcome(parent context.Context, req engine.RunRequest, res engine.RunResult) {
+	if res.Error != "" && parent.Err() == nil {
+		rt.ObserveTaskFailed(req.SessionID, req.RunID)
+		if rt.ProactiveSettings().Enabled {
+			rt.world().ApplyAgentEvent("turn_failed", req.SessionID, res.Error, storeNow())
+		}
+	}
+	rt.ObserveTurnEnded(req.SessionID, req.RunID)
+	var replyText strings.Builder
+	for _, m := range res.Messages {
+		if m.Role == "assistant" && strings.TrimSpace(m.Content) != "" {
+			if replyText.Len() > 0 {
+				replyText.WriteString("\n")
+			}
+			replyText.WriteString(m.Content)
+		}
+	}
+	rt.extractAndSyncOpenLoops(req.SessionID, req.RunID, req.Input, replyText.String())
+	rt.proactiveMaybeScan()
+}
+
 // runEngineTurn preserves the desktop adapter's internal call surface.
 func (s *AppService) runEngineTurn(parent context.Context, req engine.RunRequest, sink engine.EventSink) engine.RunResult {
 	return s.rt.runEngineTurn(parent, req, sink)
@@ -95,9 +122,22 @@ func (rt *Runtime) runEngineTurn(parent context.Context, req engine.RunRequest, 
 	if req.RunID == "" {
 		req.RunID = rt.engineRouter.NewRunID()
 	}
+	// A turn is observed here, at the funnel every transport shares (desktop
+	// IPC, the streaming path, the gateway, IM channels). Recording at one
+	// transport instead misses the rest: the desktop's streaming path never
+	// reached the single call site this used to have.
+	if req.SessionID != "" {
+		rt.ObserveUserAsked(req.SessionID, req.RunID, req.Input)
+	}
 	parent = governance.WithExecutionID(parent, req.RunID)
 	ctx, cancel := context.WithTimeout(parent, engineRunTimeout)
 	defer cancel()
+
+	if r := rt.AgentRunner(); r != nil && r.Heartbeat() != nil {
+		hb := r.Heartbeat()
+		hb.SetIdle(false)
+		defer hb.SetIdle(true)
+	}
 
 	// File the workspace under this turn first, so its id is stored with the user
 	// message and reaches the client in the "started" event.
@@ -134,6 +174,7 @@ func (rt *Runtime) runEngineTurn(parent context.Context, req engine.RunRequest, 
 		transcriptOf(rt).Finish(req.SessionID, reply)
 		// Commit point: only now is the transcript complete for this run.
 		rt.commitRunWith(req.SessionID, res.RunID, res, nil)
+		rt.observeTurnOutcome(parent, req, res)
 	}
 	if sink != nil {
 		for _, ev := range completion {

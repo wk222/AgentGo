@@ -20,6 +20,13 @@ func (rt *Runtime) imPlugins() []plugin.Plugin {
 			}
 			im.SetDataDir(rt.dataDir)
 			mgr := im.NewManager(NewRuntimeGateway(rt, rt.gatewayBroker))
+			mgr.SetInboundObserver(func(adapterID, chatID, sessionID, text string) {
+				st := rt.ProactiveSettings()
+				if !st.Enabled || st.IsPaused(storeNow()) {
+					return
+				}
+				rt.world().ApplyExternalSignal("im_message", adapterID, sessionID, text, false, storeNow())
+			})
 			n, err := mgr.Start(context.Background())
 			if err != nil {
 				return err

@@ -24,12 +24,16 @@ const (
 	convCreateAllLimit    = 30
 )
 
-// expertOptions says where the user's and the workspace's experts live.
+// expertOptions says where the user's, workspace's, and active extension packs' experts live.
 func (r *Runtime) expertOptions() experts.Options {
 	r.mu.RLock()
 	data, ws := r.dataDir, r.workspace
+	extraDirs := append([]string(nil), r.extraExpertDirs...)
 	r.mu.RUnlock()
-	o := experts.Options{HasTool: r.hasTool}
+	o := experts.Options{
+		HasTool:   r.hasTool,
+		ExtraDirs: extraDirs,
+	}
 	if strings.TrimSpace(data) != "" {
 		o.UserDir = filepath.Join(data, "experts")
 	}

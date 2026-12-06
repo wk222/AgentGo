@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"agentgo/internal/agent"
 	"agentgo/internal/capability"
 )
 
@@ -78,5 +79,30 @@ func TestMatrixPlanUsesModelJSONWhenAvailable(t *testing.T) {
 	st, err := m.Run(context.Background(), capability.Event{Type: "workflow.done"})
 	if err != nil || st.Summary != "w9:go" {
 		t.Fatalf("state=%+v err=%v", st, err)
+	}
+}
+
+// The summarize step asks the gate before its coordinator tier takes the
+// coordinator session, and releases the session when the summarize is over.
+func TestSummarizeAsksTheGateBeforeTheSupervisorTier(t *testing.T) {
+	t.Setenv("AGENTGO_MATRIX_SUPERVISOR", "1")
+	released := false
+	m := &MatrixOrchestrator{
+		Runner: &agent.Runner{}, // the supervisor tier runs and fails on the missing checkpoint store
+		LLM:    agent.LLMSettings{APIKey: "k", Model: "m"},
+		GateSupervisor: func(context.Context) (func(), bool) {
+			return func() { released = true }, true
+		},
+	}
+	st := &MatrixState{Event: capability.Event{Type: "workflow.done", Source: "wf"}, PlanInput: "p"}
+	out, err := m.summarizeNode(context.Background(), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !released {
+		t.Fatal("the gate's release was never called")
+	}
+	if !strings.Contains(out.Error, "checkpoint store unavailable") {
+		t.Fatalf("the supervisor tier did not run; error = %q", out.Error)
 	}
 }

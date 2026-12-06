@@ -122,15 +122,22 @@ type LoadResult struct {
 // bad entry must not remove the others, which is the same rule the plugin host follows for a failed
 // plugin.
 func Load(dataDir string) LoadResult {
-	result := LoadResult{Problems: map[string]string{}}
 	path := ToolsPath(dataDir)
 	m, err := LoadTools(path)
 	if err != nil {
 		// A broken file is reported as one problem rather than as zero tools with no reason.
-		result.Problems["(file)"] = err.Error()
-		return result
+		return LoadResult{Problems: map[string]string{"(file)": err.Error()}}
 	}
-	result.Source = m.Source
+	return CompileManifest(m)
+}
+
+// CompileManifest validates and compiles an in-memory ToolsManifest using the same governance
+// checks as Load. Used by both tools.json and composable extension packs.
+func CompileManifest(m ToolsManifest) LoadResult {
+	result := LoadResult{
+		Problems: map[string]string{},
+		Source:   m.Source,
+	}
 
 	problems, dups := ValidateManifest(m.Tools)
 	for name, why := range problems {

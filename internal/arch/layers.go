@@ -36,10 +36,6 @@ var PackageLayer = map[string]Layer{
 	"externalcontent":                 LayerSystems,
 	"sandbox":                         LayerSystems,
 	"coderuntime":                     LayerSystems,
-	"compose":                         LayerSystems,
-	"compose/lifecycle":               LayerSystems,
-	"compose/reconciler":              LayerSystems,
-	"compose/service":                 LayerSystems,
 	"ledger":                          LayerSystems,
 	"spill":                           LayerSystems,
 	"ideruntime":                      LayerSystems,
@@ -72,6 +68,8 @@ var PackageLayer = map[string]Layer{
 	"workflow":                        LayerAssets,
 	"apps":                            LayerAssets,
 	"declaredtool":                    LayerAssets, // tools described in a file (an HTTP call or an argv), governed like built-in ones; imports governance only, the bridge plugin loads them
+	"extpack":                         LayerAssets, // composable extension packs (tools, hooks, prompt sections, experts, skills) installed into <data dir>/extensions
+	"studio":                          LayerAssets, // slice/media workflow host and ffmpeg helpers
 	"agentpack":                       LayerAssets,
 	"kanban":                          LayerAssets,
 	"taskhub":                         LayerAssets,
@@ -92,6 +90,8 @@ var PackageLayer = map[string]Layer{
 	"computeruse":                     LayerFoundation, // screen, mouse, keyboard and UI Automation behind the computer_use tool; stdlib, x/sys and processutil only
 	"redact":                          LayerFoundation, // hides credentials in text that leaves the process; stdlib only
 	"artifact":                        LayerFoundation, // checked, versioned delivery of files the agent made; stdlib only
+	"proactive":                       LayerFoundation, // proactive observation, judgement, delivery ladder and calibration; stdlib only
+	"matrixcore":                      LayerFoundation, // deterministic admission gate and chain budget for autonomous runs; stdlib only
 	"im":                              LayerSystems,    // chat-app bridge: allowlist, sessions, commands, approvals over gateway
 	"imchannel":                       LayerFoundation, // chat-app adapters ported from octo-agent (MIT); no agentgo imports outside this tree
 	"imchannel/datahome":              LayerFoundation,

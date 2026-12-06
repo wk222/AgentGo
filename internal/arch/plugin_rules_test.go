@@ -22,6 +22,11 @@ var concretePlugins = []string{
 	// to enforce that by accident, this list is the explicit rule.
 	"agentgo/internal/docchunk",
 	"agentgo/internal/visionocr",
+	// Keep core Harness clean: domain toolkits & pack loaders must only be wired by bridge.
+	"agentgo/internal/rekit",
+	"agentgo/internal/browsercontrol",
+	"agentgo/internal/extpack",
+	"agentgo/internal/studio",
 }
 
 // contractOnlyStdlib packages are contracts or the host itself; they may not
@@ -84,8 +89,11 @@ func TestConcretePluginsAreOnlyReachedThroughTheAssembly(t *testing.T) {
 		for _, imp := range imps {
 			for _, plug := range concretePlugins {
 				if imp == plug || strings.HasPrefix(imp, plug+"/") {
-					// Developer tools that exercise one plugin on its own.
-					if !strings.HasPrefix(rel, "cmd/smoketest/") {
+					// Developer tools & dedicated domain shells that exercise one plugin on its own.
+					if !strings.HasPrefix(rel, "cmd/smoketest/") &&
+						!strings.HasPrefix(rel, "cmd/agentgo-re/") &&
+						!strings.HasPrefix(rel, "cmd/studio-app/") &&
+						!strings.HasPrefix(rel, "cmd/studio-slice/") {
 						bad = append(bad, rel+" imports "+imp)
 					}
 				}

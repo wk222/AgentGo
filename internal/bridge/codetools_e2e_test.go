@@ -82,7 +82,7 @@ func TestE2EEinoAgentFixesCodeWithCodetools(t *testing.T) {
 	var mu sync.Mutex
 	counts := map[engine.EventType]int{}
 	sink := engine.SinkFunc(func(e engine.Event) { mu.Lock(); counts[e.Type]++; mu.Unlock() })
-	res := s.RunEngineSync(EinoEngineID, "codetools-e2e", 
+	res := s.RunEngineSync(EinoEngineID, "codetools-e2e",
 		"工作区根目录下的 main.go 有编译错误。请使用 lsp_ 和 code_ 开头的代码工具先定位错误,再做最小改动修复它。修复后用 lsp_diagnostics 确认没有错误,然后简短汇报。", nil, sink)
 
 	mu.Lock()

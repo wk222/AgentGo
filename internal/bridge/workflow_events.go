@@ -23,6 +23,17 @@ func (r *Runtime) recordWorkflowEvent(e workflow.Event) {
 				ID: e.ID, RunID: e.RunID, NodeID: e.NodeID, NodeType: e.NodeType,
 				Status: "failed", Input: e.Input, Error: e.Error, UpdatedAt: e.Timestamp,
 			})
+			if r.ProactiveSettings().Enabled {
+				r.world().ApplyExternalSignal("workflow_error", "workflow", e.NodeID, e.Error, true, storeNow())
+			}
+			r.RouteAttention(AttentionEvent{
+				Source:   "workflow",
+				Category: "task_result",
+				Title:    "工作流节点失败 (" + e.NodeID + ")",
+				Body:     e.Error,
+				TaskID:   e.RunID,
+				Priority: "high",
+			})
 		}
 	}
 	if e.Type == "notify" || e.NodeType == "notify" {
@@ -34,5 +45,13 @@ func (r *Runtime) recordWorkflowEvent(e workflow.Event) {
 				"message": e.Input,
 			})
 		}
+		r.RouteAttention(AttentionEvent{
+			Source:   "workflow",
+			Category: "task_result",
+			Title:    "工作流通知 (" + e.NodeID + ")",
+			Body:     e.Input,
+			TaskID:   e.RunID,
+			Priority: "normal",
+		})
 	}
 }

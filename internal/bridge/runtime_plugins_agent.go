@@ -85,6 +85,34 @@ func (rt *Runtime) agentPlugins() []plugin.Plugin {
 				adminRunner := admin.NewAdminRunner(adminStore, runner)
 				rt.adminRunner = adminRunner
 				adminRunner.SubscribeRuntimeHeal(bus)
+				adminRunner.SetEventObserver(func(ev admin.TaskEvent) {
+					switch ev.Status {
+					case admin.StatusCompleted:
+						if rt.ProactiveSettings().Enabled {
+							rt.world().ApplyExternalSignal("durable_done", "admin", ev.Goal, ev.Output, false, storeNow())
+						}
+						rt.RouteAttention(AttentionEvent{
+							Source:   "durable",
+							Category: "task_result",
+							Title:    "长程任务已完成：" + truncateRunes(ev.Goal, 48),
+							Body:     ev.Output,
+							TaskID:   ev.TaskID,
+							Priority: "normal",
+						})
+					case admin.StatusFailed:
+						if rt.ProactiveSettings().Enabled {
+							rt.world().ApplyExternalSignal("durable_failed", "admin", ev.Goal, ev.Error, true, storeNow())
+						}
+						rt.RouteAttention(AttentionEvent{
+							Source:   "durable",
+							Category: "task_result",
+							Title:    "长程任务需人工介入：" + truncateRunes(ev.Goal, 48),
+							Body:     ev.Error,
+							TaskID:   ev.TaskID,
+							Priority: "high",
+						})
+					}
+				})
 
 				runner.SetLLMProvider(llmSettingsFrom(model))
 				runner.SetAdminRunner(adminRunner)

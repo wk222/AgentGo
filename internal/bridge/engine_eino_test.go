@@ -19,8 +19,10 @@ func (r *recEmitter) ToolCall(string, string, string)         {}
 func (r *recEmitter) ToolResult(string, string, string, bool) {}
 func (r *recEmitter) FileChange(string, string, string, string) {
 }
-func (r *recEmitter) ApprovalRequest(id, tool, _, _ string) { r.approvals = append(r.approvals, id+":"+tool) }
-func (r *recEmitter) Error(string)                          {}
+func (r *recEmitter) ApprovalRequest(id, tool, _, _ string) {
+	r.approvals = append(r.approvals, id+":"+tool)
+}
+func (r *recEmitter) Error(string) {}
 
 var _ engine.Emitter = (*recEmitter)(nil)
 

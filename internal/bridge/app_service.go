@@ -82,6 +82,13 @@ func NewAppService(rt *Runtime) *AppService {
 // startTaskEvents forwards background task events to the UI event stream.
 // Desktop builds call it from ServiceStartup, the web shell calls it directly.
 func (s *AppService) startTaskEvents() {
+	if s.rt != nil {
+		s.rt.SetProactiveUpdatedHook(func() {
+			if s.eventsOn() {
+				s.emit("proactive:updated", map[string]any{"at": time.Now().Unix()})
+			}
+		})
+	}
 	if s.rt.taskHub != nil {
 		s.rt.taskHub.AddEmitter(func(taskID string, ev taskhub.Event) {
 			if s.eventsOn() {
@@ -345,8 +352,7 @@ func (s *AppService) ResolveApprovalAsync(approvalID string, approved bool, note
 }
 
 // SendMessage runs workspace + memory + ReAct/LLM.
-func (s *AppService) SendMessage(userText string) SendMessageResult {
-	return s.SendMessageWithSession("desktop", strings.TrimSpace(userText), nil)
+func (s *AppService) SendMessage(userText string) SendMessageResult {	return s.SendMessageWithSession("desktop", strings.TrimSpace(userText), nil)
 }
 
 // OpenWorkflowWindow opens a new independent desktop window for the Workflow Flowgram editor.

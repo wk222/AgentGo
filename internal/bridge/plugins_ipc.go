@@ -1,6 +1,16 @@
 package bridge
 
-import "agentgo/internal/plugin"
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"agentgo/internal/agent"
+	"agentgo/internal/config"
+	"agentgo/internal/plugin"
+)
 
 // Plugins exposes the plugin host (nil-safe accessors live on AppService).
 func (s *AppService) Plugins() *plugin.Host { return s.plugins }
@@ -83,4 +93,130 @@ func (s *AppService) PluginDump() map[string]any {
 		out["manifest_error"] = err.Error()
 	}
 	return out
+}
+
+// SetPluginEnabled stops or reloads an optional built-in plugin and persists the
+// enabled/disabled choice in <dataDir>/config.json (plugins.disabled) so it survives restart.
+func (s *AppService) SetPluginEnabled(name string, enabled bool) map[string]any {
+	name = strings.TrimSpace(name)
+	if s == nil || s.plugins == nil {
+		return map[string]any{"success": false, "error": "plugin host unavailable"}
+	}
+	if name == "" {
+		return map[string]any{"success": false, "error": "plugin name required"}
+	}
+	var opErr error
+	if enabled {
+		opErr = s.plugins.Reload(name)
+	} else {
+		opErr = s.plugins.Stop(name)
+	}
+	if opErr != nil {
+		return map[string]any{"success": false, "error": opErr.Error()}
+	}
+
+	persisted := false
+	if s.rt != nil && strings.TrimSpace(s.rt.DataDir()) != "" {
+		if err := persistPluginDisabled(configPath(s.rt.DataDir()), name, !enabled); err == nil {
+			persisted = true
+		}
+	}
+	st, _ := s.plugins.Status(name)
+	return map[string]any{
+		"success":   true,
+		"enabled":   enabled,
+		"persisted": persisted,
+		"status":    st,
+	}
+}
+
+func persistPluginDisabled(cfgFile, pluginName string, disable bool) error {
+	doc := map[string]any{}
+	if raw, err := os.ReadFile(cfgFile); err == nil && len(raw) > 0 {
+		_ = json.Unmarshal(raw, &doc)
+	}
+	pluginsObj, _ := doc["plugins"].(map[string]any)
+	if pluginsObj == nil {
+		pluginsObj = map[string]any{}
+	}
+	var disabled []string
+	if rawList, ok := pluginsObj["disabled"].([]any); ok {
+		for _, v := range rawList {
+			if str, ok := v.(string); ok {
+				str = strings.TrimSpace(str)
+				if str != "" && !slices.Contains(disabled, str) {
+					disabled = append(disabled, str)
+				}
+			}
+		}
+	}
+	if disable {
+		if !slices.Contains(disabled, pluginName) {
+			disabled = append(disabled, pluginName)
+		}
+	} else {
+		filtered := make([]string, 0, len(disabled))
+		for _, item := range disabled {
+			if item != pluginName {
+				filtered = append(filtered, item)
+			}
+		}
+		disabled = filtered
+	}
+	pluginsObj["disabled"] = disabled
+	doc["plugins"] = pluginsObj
+	if err := os.MkdirAll(filepath.Dir(cfgFile), 0o755); err != nil {
+		return err
+	}
+	out, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(cfgFile, append(out, '\n'), 0o644)
+}
+
+// GetArmorBreakStatus reports current 破甲 (armor-break) activation mode and prompt-confirm setting.
+func (s *AppService) GetArmorBreakStatus() map[string]any {
+	mode := "auto"
+	if on, set := config.ArmorBreak.Lookup(); set {
+		if on {
+			mode = "on"
+		} else {
+			mode = "off"
+		}
+	}
+	confirm := config.ArmorConfirm.On()
+	currentProfile := ""
+	activeForCurrent := false
+	if s != nil && s.rt != nil {
+		if r := s.rt.AgentRunner(); r != nil {
+			sm := r.SessionMode()
+			currentProfile = string(sm.Profile)
+			activeForCurrent = sm.ArmorBreakActive()
+		}
+	}
+	return map[string]any{
+		"success":            true,
+		"name":               agent.ArmorBreakPluginName,
+		"visibility":         "public",
+		"mode":               mode,
+		"confirm":            confirm,
+		"current_profile":    currentProfile,
+		"active_for_current": activeForCurrent,
+		"reverse_active":     agent.ArmorBreakActiveFor(agent.ModeReverse),
+	}
+}
+
+// SetArmorBreakConfig updates 破甲 (armor-break) override mode (auto | on | off) and confirmation prompt behavior.
+func (s *AppService) SetArmorBreakConfig(mode string, confirm bool) map[string]any {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "on":
+		config.ArmorBreak.Set(true)
+	case "off":
+		config.ArmorBreak.Set(false)
+	default:
+		config.ArmorBreak.Clear()
+	}
+	config.ArmorConfirm.Set(confirm)
+	return s.GetArmorBreakStatus()
 }

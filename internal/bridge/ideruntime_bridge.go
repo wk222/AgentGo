@@ -28,7 +28,7 @@ func (s *AppService) FSStat(uri string) (*ideruntime.FileStat, error) {
 		}
 	}
 
-	// Fallback to real OS path for system directories (e.g. .opensumi, AppData, user home)
+	// Fallback to real OS path for system directories (e.g. AppData, user home)
 	localPath, pathErr := ideruntime.URIToPath(uri)
 	if pathErr == nil && localPath != "" {
 		info, statErr := os.Stat(localPath)
