@@ -214,8 +214,10 @@ func (s *AppService) SetArmorBreakConfig(mode string, confirm bool) map[string]a
 		config.ArmorBreak.Set(true)
 	case "off":
 		config.ArmorBreak.Set(false)
-	default:
+	case "auto":
 		config.ArmorBreak.Clear()
+	default:
+		return map[string]any{"success": false, "error": "mode must be auto, on, or off"}
 	}
 	config.ArmorConfirm.Set(confirm)
 	return s.GetArmorBreakStatus()

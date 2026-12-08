@@ -47,6 +47,7 @@ var PackageLayer = map[string]Layer{
 	"textenc":                         LayerFoundation, // bytes of a text file -> UTF-8 (BOM, UTF-16, GBK/GB18030); stdlib and x/text only
 	"shellcmd":                        LayerFoundation, // runs a command line through the platform shell and ends its process tree; stdlib only
 	"plugin":                          LayerFoundation, // plugin host: services, scopes, event middleware; stdlib only
+	"extension":                       LayerFoundation, // extension (mod) contract + registry the kernel assembles; stdlib and config only
 	"hostui":                          LayerFoundation, // browser launch + native folder dialog for the browser build; stdlib only
 	"pathgrant":                       LayerFoundation, // folders the user let a run reach outside its workspace; stdlib only
 	"hostgrant":                       LayerFoundation, // private-network hosts a person allowed the browser tools to open; stdlib only

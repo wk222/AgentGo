@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -462,4 +463,127 @@ func appSummaryDTO(a apps.InnerApp) map[string]any {
 		"kind":        a.Kind,
 		"enabled":     a.Enabled,
 	}
+}
+
+// ListExtensionServices returns runtime health statuses of background services managed by extensions.
+func (s *AppService) ListExtensionServices() map[string]any {
+	if s == nil || s.rt == nil {
+		return map[string]any{"success": false, "error": "runtime unavailable", "services": []extpack.ServiceStatus{}}
+	}
+	return map[string]any{
+		"success":  true,
+		"services": s.rt.ExtensionServiceStatuses(),
+	}
+}
+
+// RestartExtensionService restarts a managed background service declared by an installed extension.
+func (s *AppService) RestartExtensionService(packID, serviceID string) map[string]any {
+	if s == nil || s.rt == nil {
+		return map[string]any{"success": false, "error": "runtime unavailable"}
+	}
+	st, err := s.rt.RestartExtensionService(packID, serviceID)
+	if err != nil {
+		return map[string]any{"success": false, "error": err.Error(), "service": st}
+	}
+	return map[string]any{"success": true, "service": st}
+}
+
+// ListExtensionLLMPresets returns safe metadata for LLM provider presets contributed by extensions.
+func (s *AppService) ListExtensionLLMPresets() map[string]any {
+	if s == nil || s.rt == nil {
+		return map[string]any{"success": false, "error": "runtime unavailable", "presets": []map[string]any{}}
+	}
+	raw := s.rt.ExtensionLLMPresets()
+	out := make([]map[string]any, 0, len(raw))
+	for _, p := range raw {
+		hasKeySrc := strings.TrimSpace(p.Decl.APIKeyEnv) != "" ||
+			strings.TrimSpace(p.Decl.APIKeyFile) != "" ||
+			strings.TrimSpace(p.Decl.APIKeyURL) != ""
+		models := p.Decl.Models
+		if models == nil {
+			models = []string{}
+		}
+		out = append(out, map[string]any{
+			"pack_id":        p.PackID,
+			"id":             p.Decl.ID,
+			"name":           p.Decl.Name,
+			"description":    p.Decl.Description,
+			"api_base":       p.Decl.APIBase,
+			"default_model":  p.Decl.DefaultModel,
+			"models":         models,
+			"service_id":     p.Decl.ServiceID,
+			"has_key_source": hasKeySrc,
+		})
+	}
+	return map[string]any{
+		"success": true,
+		"presets": out,
+	}
+}
+
+// ApplyExtensionLLMPreset ensures any linked extension service is ready, resolves the preset's
+// API key on the backend without returning it to the UI, and saves the LLM config.
+func (s *AppService) ApplyExtensionLLMPreset(packID, presetID, modelOverride string) map[string]any {
+	if s == nil || s.rt == nil {
+		return map[string]any{"success": false, "error": "runtime unavailable"}
+	}
+	var found *extpack.ResolvedLLMPreset
+	for _, p := range s.rt.ExtensionLLMPresets() {
+		if p.PackID == strings.TrimSpace(packID) && p.Decl.ID == strings.TrimSpace(presetID) {
+			cp := p
+			found = &cp
+			break
+		}
+	}
+	if found == nil {
+		return map[string]any{"success": false, "error": fmt.Sprintf("未找到扩展模型预设 %s/%s", packID, presetID)}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if svcID := strings.TrimSpace(found.Decl.ServiceID); svcID != "" {
+		if err := s.rt.EnsureExtensionServiceReady(ctx, found.PackID, svcID, 12*time.Second); err != nil {
+			return map[string]any{"success": false, "error": err.Error()}
+		}
+	}
+	resolvedKey, err := extpack.ResolvePresetAPIKey(ctx, *found)
+	if err != nil {
+		return map[string]any{"success": false, "error": err.Error()}
+	}
+	model := strings.TrimSpace(modelOverride)
+	if model == "" {
+		model = strings.TrimSpace(found.Decl.DefaultModel)
+	}
+	if model == "" && len(found.Decl.Models) > 0 {
+		model = strings.TrimSpace(found.Decl.Models[0])
+	}
+	cur := s.rt.LLMConfig()
+	if resolvedKey == "" && sameURLHost(cur.APIBase, found.Decl.APIBase) {
+		resolvedKey = cur.APIKey
+	}
+	nextCfg := LLMConfig{
+		APIBase:         strings.TrimSpace(found.Decl.APIBase),
+		APIKey:          resolvedKey,
+		Model:           model,
+		FallbackModel:   cur.FallbackModel,
+		ContextWindow:   cur.ContextWindow,
+		MaxOutputTokens: cur.MaxOutputTokens,
+	}
+	if err := s.rt.SetLLMConfig(nextCfg); err != nil {
+		return map[string]any{"success": false, "error": err.Error()}
+	}
+	return map[string]any{
+		"success":     true,
+		"api_base":    nextCfg.APIBase,
+		"model":       nextCfg.Model,
+		"api_key_set": nextCfg.APIKey != "",
+	}
+}
+
+func sameURLHost(a, b string) bool {
+	ua, ea := url.Parse(strings.TrimSpace(a))
+	ub, eb := url.Parse(strings.TrimSpace(b))
+	if ea != nil || eb != nil || ua.Host == "" || ub.Host == "" {
+		return false
+	}
+	return strings.EqualFold(ua.Host, ub.Host)
 }

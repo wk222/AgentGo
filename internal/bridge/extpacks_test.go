@@ -1,6 +1,9 @@
 package bridge
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -157,5 +160,82 @@ func TestExtPacksLifecycleIPC(t *testing.T) {
 	listAfter := s.ListExtensionPacks()
 	if listAfter["total"] != 1 {
 		t.Fatalf("expected 1 pack after export+install, got %+v", listAfter)
+	}
+}
+
+func TestExtPackServiceAndLLMPresetIPC(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/health":
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("ok"))
+		case "/ui/api/accounts":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"accounts": []map[string]any{{"name": "main", "api_key": "sk-mock-loopback-key"}},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	dataDir := t.TempDir()
+	SetDataDir(dataDir)
+	t.Cleanup(func() { SetDataDir("") })
+
+	rt := &Runtime{
+		dataDir:     dataDir,
+		toolReg:     tools.NewRegistry(),
+		agentRunner: &agent.Runner{},
+	}
+	s := NewAppService(rt)
+	t.Cleanup(func() { s.Close() })
+
+	srcDir := t.TempDir()
+	manifest := `{
+  "schema_version": 1,
+  "id": "local-gateway-pack",
+  "name": "Local Gateway Pack",
+  "visibility": "private",
+  "services": [{
+    "id": "gw",
+    "name": "Mock Gateway",
+    "command": "nonexistent-should-adopt",
+    "health_url": "` + srv.URL + `/health"
+  }],
+  "llm_presets": [{
+    "id": "local-default",
+    "name": "Local Mock Model",
+    "api_base": "` + srv.URL + `/v1",
+    "default_model": "mock-ds4",
+    "models": ["mock-ds4", "mock-qwen"],
+    "api_key_url": "` + srv.URL + `/ui/api/accounts",
+    "service_id": "gw"
+  }]
+}`
+	if err := os.WriteFile(filepath.Join(srcDir, "extension.json"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if res := s.InstallExtensionPack(srcDir, ""); res["success"] != true {
+		t.Fatalf("InstallExtensionPack failed: %+v", res)
+	}
+
+	svcsRes := s.ListExtensionServices()
+	if svcsRes["success"] != true {
+		t.Fatalf("ListExtensionServices failed: %+v", svcsRes)
+	}
+
+	presetsRes := s.ListExtensionLLMPresets()
+	if presetsRes["success"] != true {
+		t.Fatalf("ListExtensionLLMPresets failed: %+v", presetsRes)
+	}
+
+	applyRes := s.ApplyExtensionLLMPreset("local-gateway-pack", "local-default", "mock-qwen")
+	if applyRes["success"] != true || applyRes["model"] != "mock-qwen" || applyRes["api_key_set"] != true {
+		t.Fatalf("ApplyExtensionLLMPreset failed: %+v", applyRes)
+	}
+	if cfg := rt.LLMConfig(); cfg.APIKey != "sk-mock-loopback-key" || cfg.Model != "mock-qwen" {
+		t.Fatalf("runtime LLM config mismatch: %+v", cfg)
 	}
 }

@@ -74,9 +74,13 @@ export default defineComponent({
     const quickWorkflows = computed(() => (hub.value?.workflows || []).slice(0, 3))
     const quickApps = computed(() => (hub.value?.apps || []).slice(0, 3))
 
-    const actLoop = async (id: string, action: 'adopt' | 'dismiss') => {
+    const actLoop = async (id: string, action: 'accept' | 'ignore') => {
       try {
-        await wailsCall('ActOnProactiveItem', id, action, '')
+        const res = await wailsCall('ActOnProactiveItem', id, action, '')
+        if (res?.success === false) {
+          notify.error(res.error || '操作失败')
+          return
+        }
         await loadHub()
       } catch (e: any) {
         notify.error(`操作失败：${e?.message || e}`)
@@ -256,10 +260,10 @@ export default defineComponent({
                       {item.reason && <span>{item.reason}</span>}
                     </div>
                     <div class="mt-cockpit-item-btns">
-                      <button type="button" class="mt-icon-btn" title="采用" aria-label="采用" onClick={() => void actLoop(item.id, 'adopt')}>
+                      <button type="button" class="mt-icon-btn" title="采用" aria-label="采用" onClick={() => void actLoop(item.id, 'accept')}>
                         <Check size={13} />
                       </button>
-                      <button type="button" class="mt-icon-btn" title="忽略" aria-label="忽略" onClick={() => void actLoop(item.id, 'dismiss')}>
+                      <button type="button" class="mt-icon-btn" title="忽略" aria-label="忽略" onClick={() => void actLoop(item.id, 'ignore')}>
                         <X size={13} />
                       </button>
                     </div>

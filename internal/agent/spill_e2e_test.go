@@ -86,3 +86,47 @@ func TestANoisyCommandIsReadableThroughItsPreviewAndTheSpill(t *testing.T) {
 	assert.False(t, strings.Contains(afterFetch, "unavailable in this session"), "the session that made the spill was refused its own lines")
 	assert.True(t, strings.Contains(afterFetch, "gods/pkg2000"), "the line the model asked for did not come back")
 }
+
+// Some models write a number as a string: {"limit_lines":"102"}. The tool takes an int, so the call used to fail
+// with a decode error, twice in a row in the run this is taken from, before the model tried a bare number. The
+// tool's own schema says integer, so a string that spells an integer there is read as that integer.
+func TestAModelThatWritesNumbersAsStringsCanStillReadASpill(t *testing.T) {
+	t.Setenv("AGENTGO_LLM_API", "chat")
+	declareSpillE2ETools()
+	text, _ := failingTestRun()
+
+	registry := tools.NewRegistry()
+	suite, err := utils.InferTool("run_suite", "Runs the test suite.", func(context.Context, struct{}) (suiteResult, error) {
+		return suiteResult{Stdout: text, ExitCode: 1}, nil
+	})
+	require.NoError(t, err)
+	registry.AddTool(suite)
+	_, db := testRuntimeStore(t, filepath.Join(t.TempDir(), "spill-strings.db"))
+	runner := contextEntryRunner(t, registry, db)
+
+	id := regexp.MustCompile(`spill_[0-9a-f]+`)
+	up := newFakeUpstream(t, func(body string) map[string]any {
+		switch toolResults(body) {
+		case 0:
+			return call("call-suite", "run_suite", "{}")
+		case 1:
+			args, _ := json.Marshal(map[string]any{"spill_id": id.FindString(body), "regex_filter": `pkg2000\b`, "offset_line": "1", "limit_lines": "5"})
+			return call("call-fetch", "fetch_spill_content", string(args))
+		default:
+			return say("done")
+		}
+	})
+	cfg := LLMSettings{APIBase: up.srv.URL + "/v1", APIKey: "test", Model: "spill-strings"}
+
+	_, err = runner.Generate(context.Background(), cfg, "sess-spill-strings", "run the suite and tell me what fails", nil)
+	require.NoError(t, err)
+
+	up.mu.Lock()
+	bodies := append([]string(nil), up.bodies...)
+	up.mu.Unlock()
+	require.GreaterOrEqual(t, len(bodies), 3, "the run stopped before the model saw what its fetch returned")
+
+	afterFetch := bodies[2]
+	assert.False(t, strings.Contains(afterFetch, "failed to unmarshal"), "the tool refused a number written as a string")
+	assert.True(t, strings.Contains(afterFetch, "gods/pkg2000"), "the line the model asked for did not come back")
+}

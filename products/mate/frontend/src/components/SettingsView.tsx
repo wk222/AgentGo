@@ -2,7 +2,7 @@
 // Each section is its own component under settings/. The dialog itself loads on first use (SettingsLazy.tsx).
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Activity, BellRing, Brain, Cpu, Globe, Info, ShieldCheck, SlidersHorizontal, UserRound, X } from 'lucide-vue-next'
-import { PrivateAccountCard } from '@agentgo/features/settings/privateExtensions'
+import { hasPrivateAccountCards } from '@agentgo/features/settings/privateExtensions'
 import { resolveSection, visibleSections, type SectionId } from '../models/settingsModel'
 import { useMate } from '../state/useMate'
 import '../theme/settings.css'
@@ -25,8 +25,8 @@ export default defineComponent({
   setup() {
     const mate = useMate()
     const { ui } = mate
-    // The account card is a local extension: without it there is no 账号 section.
-    const hasAccount = PrivateAccountCard !== null
+    // The account cards are local extensions: without any there is no 账号 section.
+    const hasAccount = hasPrivateAccountCards
     const sections = visibleSections(hasAccount)
     const current = computed(() => resolveSection(ui.settingsSection, hasAccount))
     const def = computed(() => sections.find(s => s.id === current.value) ?? sections[0])

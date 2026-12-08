@@ -104,8 +104,16 @@ func TestCallDispatch(t *testing.T) {
 	}{
 		{`{"method":"Sum","args":[2,3.5]}`, 200, 5.5},
 		{`{"method":"WithCtx","args":[21]}`, 200, 42.0},
-		{`{"method":"Many","args":["a","b","c"]}`, 200, "ab,c"},
-		{`{"method":"Many","args":["a"]}`, 200, "a"},
+		// Wails 把 variadic 当作一个 []T 参数：必须传数组，扁平写法与桌面版一样被拒绝。
+		{`{"method":"Many","args":["a",["b","c"]]}`, 200, "ab,c"},
+		{`{"method":"Many","args":["a",[]]}`, 200, "a"},
+		{`{"method":"Many","args":["a","b","c"]}`, 500, nil},
+		{`{"method":"Many","args":["a"]}`, 500, nil},
+		{`{"method":"Many","args":["a",""]}`, 500, nil},
+		// 参数个数必须与签名一致（Wails 同样如此），多了少了都不静默放过。
+		{`{"method":"Echo","args":[]}`, 500, nil},
+		{`{"method":"Sum","args":[2]}`, 500, nil},
+		{`{"method":"WithCtx","args":[]}`, 500, nil},
 		{`{"method":"Fail","args":[]}`, 500, nil},
 		{`{"method":"Boom","args":[]}`, 500, nil},
 		{`{"method":"Nope","args":[]}`, 404, nil},
@@ -122,6 +130,51 @@ func TestCallDispatch(t *testing.T) {
 		if tc.status == 200 && body["result"] != tc.want {
 			t.Errorf("%s: result %v want %v", tc.body, body["result"], tc.want)
 		}
+	}
+}
+
+// 报错文本与 Wails 桌面版逐字一致：前端自愈（frontend/src/shared/ipc/heal.ts）按这个文本识别“方法体运行之前的类型不符”。
+func TestCallErrorTextMatchesWailsBinding(t *testing.T) {
+	ts := newTestServer()
+	defer ts.Close()
+	c := authedClient(t, ts.URL)
+	cases := []struct{ body, want string }{
+		{`{"method":"Echo","args":[1]}`, "could not parse argument #0: json: cannot unmarshal number into Go value of type string"},
+		{`{"method":"Sum","args":[1,"2"]}`, "could not parse argument #1: json: cannot unmarshal string into Go value of type float64"},
+		{`{"method":"Many","args":["a","b"]}`, "could not parse argument #1: json: cannot unmarshal string into Go value of type []string"},
+		{`{"method":"Echo","args":[]}`, "Echo expects 1 arguments, got 0"},
+		{`{"method":"WithCtx","args":[1,2]}`, "WithCtx expects 1 arguments, got 2"},
+	}
+	for _, tc := range cases {
+		status, body := post(t, c, ts.URL+"/api/ipc/call", tc.body)
+		if status != 500 || body["error"] != tc.want {
+			t.Errorf("%s: status %d error %q want %q", tc.body, status, body["error"], tc.want)
+		}
+	}
+}
+
+// 类型不符必须发生在方法体执行之前：自愈靠这一点保证“重试没有副作用”。
+type countingService struct{ runs int }
+
+func (c *countingService) Record(label string, n int) string { c.runs++; return label }
+
+func TestParseFailureNeverRunsTheMethod(t *testing.T) {
+	svc := &countingService{}
+	d := newDispatcher(svc)
+	for _, args := range [][]json.RawMessage{
+		{json.RawMessage(`"x"`), json.RawMessage(`"not a number"`)}, // 第二个参数类型不符
+		{json.RawMessage(`"x"`)},                                    // 个数不符
+		{json.RawMessage(`"x"`), json.RawMessage(`1`), json.RawMessage(`2`)},
+	} {
+		if _, err := d.call(context.Background(), "Record", args); err == nil {
+			t.Fatalf("expected an error for %s", args)
+		}
+	}
+	if svc.runs != 0 {
+		t.Fatalf("method ran %d times despite argument errors", svc.runs)
+	}
+	if _, err := d.call(context.Background(), "Record", []json.RawMessage{json.RawMessage(`"ok"`), json.RawMessage(`1`)}); err != nil || svc.runs != 1 {
+		t.Fatalf("valid call: err=%v runs=%d", err, svc.runs)
 	}
 }
 

@@ -727,7 +727,8 @@ export function mockExtras(method: string, params: any[]): unknown {
     }
     case 'SetArmorBreakConfig': {
       const x = load() as any
-      const mode = params[0] === 'on' || params[0] === 'off' ? params[0] : 'auto'
+      if (params[0] !== 'auto' && params[0] !== 'on' && params[0] !== 'off') return { success: false, error: 'mode must be auto, on, or off' }
+      const mode = params[0]
       const confirm = Boolean(params[1])
       x.armorBreak = { mode, confirm }
       save(x)
@@ -754,6 +755,14 @@ export function mockExtras(method: string, params: any[]): unknown {
         enabled: packs.filter((p: any) => p.enabled).length,
       }
     }
+    case 'ListExtensionServices':
+      return { success: true, services: [] }
+    case 'RestartExtensionService':
+      return { success: true }
+    case 'ListExtensionLLMPresets':
+      return { success: true, presets: [] }
+    case 'ApplyExtensionLLMPreset':
+      return { success: true, api_base: '', model: String(params[2] || ''), api_key_set: true }
     case 'InstallExtensionPack': {
       const x = load() as any
       const packs = Array.isArray(x.extPacks) ? x.extPacks : []

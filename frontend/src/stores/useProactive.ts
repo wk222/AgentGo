@@ -20,6 +20,13 @@ const preferredTasksSection = ref<'inbox' | 'threads' | 'cron' | 'queue'>('inbox
 
 let inFlight: Promise<void> | null = null
 
+/** 与 Go 侧 SetProactiveControl 的枚举一致（清单 enums 段对拍，见 ipc-enums.test）。 */
+export type ProactiveControlAction = 'enable' | 'disable' | 'pause' | 'pause_tomorrow' | 'resume' | 'preset' | 'toggle_screen' | 'toggle_im' | 'toggle_tray'
+export type ProactivePreset = '' | 'observe' | 'prepare' | 'autonomous'
+
+/** 与 Go 侧 ActOnProactiveItem 的枚举一致（清单 enums 段对拍，见 ipc-enums.test）。 */
+export type ProactiveItemAction = 'accept' | 'apply_prepare' | 'run_task' | 'run_workflow' | 'spawn_expert' | 'open_app' | 'promote_workflow' | 'promote_cron' | 'promote_app' | 'start_durable_task' | 'ignore' | 'discard_prepare' | 'reject' | 'mute' | 'undo_autonomous'
+
 export function useProactive() {
   function applySettings(
     s: ProactiveSettings,
@@ -70,7 +77,7 @@ export function useProactive() {
     return inFlight
   }
 
-  async function control(action: string, minutes = 0, preset = ''): Promise<boolean> {
+  async function control(action: ProactiveControlAction, minutes = 0, preset: ProactivePreset = ''): Promise<boolean> {
     if (busy.value) return false
     busy.value = true
     try {

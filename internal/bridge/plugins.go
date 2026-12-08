@@ -7,6 +7,7 @@ import (
 
 	"agentgo/internal/capability"
 	"agentgo/internal/engine"
+	"agentgo/internal/extension"
 	"agentgo/internal/governance"
 	"agentgo/internal/plugin"
 )
@@ -142,6 +143,11 @@ func (s *AppService) initPlugins() {
 	}
 	for _, buildPrivate := range privatePluginBuilders {
 		register(buildPrivate(s.rt))
+	}
+	// Extensions (mods/) register themselves in internal/extension via their
+	// build-tagged blank imports; the kernel assembles whatever is present.
+	for _, ext := range extension.All() {
+		register(extensionPlugin(s.rt, ext))
 	}
 
 	// These first-party plugins join the host after the runtime already started it, so the manifest

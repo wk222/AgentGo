@@ -782,8 +782,8 @@ export async function mockCall(method: string, ...params: any[]): Promise<any> {
       return [{ id: 'job-memory-gc', title: 'Memory GC', spec: 'daily 03:00', status: 'active' }]
     case 'ListChannels':
       return [
-        { id: 'local', channel: 'Local Desktop', kind: 'desktop', state: 'connected' },
-        { id: 'preview', channel: 'Vite Preview', kind: 'browser', state: 'active' },
+        { kind: 'wechat', enabled: false, label: '微信', note: '需配置 token / app_id / app_secret' },
+        { kind: 'wecom', enabled: true, label: '企业微信', note: '预览数据' },
       ]
 
     case 'SetBrowserViewport':

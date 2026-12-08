@@ -4,6 +4,7 @@ import { computed, defineComponent, onMounted, reactive, ref, type PropType, typ
 import { ArrowRight, Eye, EyeOff, LoaderCircle, RotateCcw } from 'lucide-vue-next'
 import { wailsCall } from '@agentgo/shared/wails'
 import { confirmDialog, notify } from '@agentgo/shared/ui/notify'
+import type { ExtensionLLMPresetItem } from '@agentgo/shared/ipc/types'
 import { privateProviderLabel, PrivateAccountCard } from '@agentgo/features/settings/privateExtensions'
 import { useLlmSettings } from '@agentgo/stores/useLlmSettings'
 import {
@@ -30,12 +31,15 @@ export default defineComponent({
     const testing = ref(false)
     const outcome = ref<TestOutcome | null>(null)
     const models = ref<string[]>([])
+    const extPresets = ref<ExtensionLLMPresetItem[]>([])
+    const applyingPreset = ref('')
 
     const dirty = computed(() => isDirty(form, saved))
-    const busy = computed(() => saving.value || testing.value)
+    const busy = computed(() => saving.value || testing.value || Boolean(applyingPreset.value))
+    const activeExtPreset = computed(() => extPresets.value.find(p => p.api_base.replace(/\/+$/, '') === saved.base.replace(/\/+$/, '')))
     const activePreset = computed(() => PRESETS.find(p => p.id === presetOf(form.base)))
     const savedPreset = computed(() => PRESETS.find(p => p.id === presetOf(saved.base)))
-    const providerName = computed(() => privateProviderLabel(saved.base, saved.model) || savedPreset.value?.label || '自定义服务')
+    const providerName = computed(() => activeExtPreset.value?.name || privateProviderLabel(saved.base, saved.model) || savedPreset.value?.label || '自定义服务')
     const keyLine = computed(() => (!saved.keySet && savedPreset.value && !savedPreset.value.needsKey ? '本机模型无需密钥' : keyNote(saved.keySet, saved.keyHint)))
 
     const reset = () => {
@@ -45,12 +49,18 @@ export default defineComponent({
 
     const load = async () => {
       try {
-        const cfg = await wailsCall('GetLLMConfig')
+        const [cfg, extP] = await Promise.all([
+          wailsCall('GetLLMConfig'),
+          wailsCall('ListExtensionLLMPresets').catch(() => null),
+        ])
         if (!cfg || cfg.success === false) throw new Error(String(cfg?.error || '没有返回设置'))
         Object.assign(saved, {
           base: cfg.api_base || '', model: cfg.model || '', fallback: cfg.fallback_model || '',
           keySet: !!cfg.api_key_set, keyHint: cfg.api_key_hint || '',
         })
+        if (extP && Array.isArray(extP.presets)) {
+          extPresets.value = extP.presets
+        }
         reset()
         loadError.value = ''
       } catch (e) {
@@ -60,6 +70,28 @@ export default defineComponent({
       }
     }
     onMounted(load)
+
+    const applyExtPreset = async (p: ExtensionLLMPresetItem, modelOverride?: string) => {
+      if (busy.value) return
+      const key = `${p.pack_id}:${p.id}:${modelOverride || ''}`
+      applyingPreset.value = key
+      problem.value = ''
+      outcome.value = null
+      try {
+        const res = await wailsCall('ApplyExtensionLLMPreset', p.pack_id, p.id, modelOverride || p.default_model || '')
+        if (!res?.success) {
+          problem.value = String(res?.error || '应用扩展模型预设失败')
+          return
+        }
+        await load()
+        await llm.load()
+        notify.success(`已切换至「${p.name}」(${res.model || p.default_model || ''})`)
+      } catch (e) {
+        problem.value = `应用扩展预设失败：${(e as Error)?.message || e}`
+      } finally {
+        applyingPreset.value = ''
+      }
+    }
 
     const choose = (p: Preset) => {
       Object.assign(form, withPreset(form, p))
@@ -146,15 +178,46 @@ export default defineComponent({
             {outcome.value && <SetNote tone={outcome.value.ok ? 'ok' : 'err'}>{outcome.value.message}</SetNote>}
           </SetCard>
 
-          <SetCard title="模型服务" hint="点一个服务把常用参数填进下面的表单；其他兼容 OpenAI 接口的服务，直接填地址即可。">
+          <SetCard title="模型服务" hint="点一个服务把常用参数填进下面的表单；扩展通道预设支持一键自动连接与免手填密钥。">
             <div class="mt-chips">
+              {extPresets.value.map(ep => {
+                const isOn = activeExtPreset.value?.pack_id === ep.pack_id && activeExtPreset.value?.id === ep.id
+                return (
+                  <button
+                    key={`ext-${ep.pack_id}-${ep.id}`}
+                    type="button"
+                    class={['mt-chip', isOn && 'on']}
+                    title={ep.description || ep.api_base}
+                    disabled={busy.value}
+                    onClick={() => { void applyExtPreset(ep) }}
+                  >
+                    {ep.name} · 扩展
+                  </button>
+                )
+              })}
               {PRESETS.map(p => (
                 <button key={p.id} type="button" class={['mt-chip', activePreset.value?.id === p.id && 'on']} title={p.hint} disabled={busy.value} onClick={() => choose(p)}>
                   {p.label}
                 </button>
               ))}
             </div>
-            {activePreset.value && <p class="mt-set-sub">{activePreset.value.hint}</p>}
+            {activeExtPreset.value && activeExtPreset.value.models.length > 0 && (
+              <div class="mt-chips" style="margin-top:8px">
+                {activeExtPreset.value.models.map(m => (
+                  <button
+                    key={m}
+                    type="button"
+                    class={['mt-chip', saved.model === m && 'on']}
+                    disabled={busy.value}
+                    onClick={() => { void applyExtPreset(activeExtPreset.value!, m) }}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+            )}
+            {activeExtPreset.value?.description && <p class="mt-set-sub">{activeExtPreset.value.description}</p>}
+            {!activeExtPreset.value && activePreset.value && <p class="mt-set-sub">{activePreset.value.hint}</p>}
           </SetCard>
 
           <SetCard title="连接参数">{{

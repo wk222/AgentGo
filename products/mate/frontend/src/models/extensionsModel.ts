@@ -225,11 +225,15 @@ export interface PackContributionCounts {
   harnesses?: number
   subagents?: number
   proactive_rules?: number
+  services?: number
+  llm_presets?: number
 }
 
 export function summarizePackContributions(counts?: PackContributionCounts): string[] {
   if (!counts) return []
   const items: Array<[number | undefined, string]> = [
+    [counts.services, '后台服务'],
+    [counts.llm_presets, '模型预设'],
     [counts.tools, '工具'],
     [counts.hooks, '钩子'],
     [counts.prompt_sections, '提示词'],
@@ -249,4 +253,27 @@ export function summarizePackContributions(counts?: PackContributionCounts): str
     }
   }
   return out
+}
+
+export function filterPacksByTab<T extends { visibility?: string }>(packs: T[], tab: ExtensionTab): T[] {
+  if (tab === 'all') return packs
+  return packs.filter((p) => {
+    const isPriv = (p.visibility || '').toLowerCase() === 'private'
+    return tab === 'private' ? isPriv : !isPriv
+  })
+}
+
+export function serviceStateLabel(state?: string): { label: string; tone: 'ok' | 'warn' | 'err' | 'muted' } {
+  switch ((state || '').toLowerCase()) {
+    case 'running':
+      return { label: '运行中', tone: 'ok' }
+    case 'external':
+      return { label: '外部复用', tone: 'ok' }
+    case 'starting':
+      return { label: '启动中', tone: 'warn' }
+    case 'error':
+      return { label: '异常', tone: 'err' }
+    default:
+      return { label: '已停止', tone: 'muted' }
+  }
 }

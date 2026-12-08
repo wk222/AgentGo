@@ -2,16 +2,11 @@
 // method remain ordered; reads and interactive controls start immediately.
 import { SVC, loadRuntime } from './runtime'
 import { mockCall } from './mock/call'
+import { callWithHeal } from './heal'
 import type { IpcArgs, IpcMethod, IpcRet } from './contract'
 
 const ipcQueues = new Map<string, Promise<unknown>>()
 export function resetIpcQueue() { ipcQueues.clear() }
-
-function normalize(method: string, params: unknown[]): unknown[] {
- const out = [...params]
- if ((method === 'ResolveApproval' || method === 'ResolveApprovalAsync') && out.length === 3) out.push('')
- return out
-}
 
 type CancelableCall = { cancel?: () => unknown }
 
@@ -23,9 +18,12 @@ async function invoke(method: string, params: unknown[], timeoutMs: number): Pro
   const rt = await loadRuntime(Math.min(timeoutMs, 2500))
   if (expired) throw new Error(method + ' 等待运行时超时')
   if (rt?.Call?.ByName) {
-   const ret = rt.Call.ByName(SVC + '.' + method, ...params)
-   pending = ret
-   return await ret
+   // 绑定层在方法执行前就拒绝类型不符的实参：此时修正该实参重试一次没有副作用。
+   return await callWithHeal(method, params, (p) => {
+    const ret = rt.Call.ByName(SVC + '.' + method, ...p)
+    pending = ret
+    return ret
+   })
   }
   return mockCall(method, ...params)
  })()
@@ -118,7 +116,7 @@ function defaultTimeout(method: string): number {
 }
 
 function schedule(method: string, params: unknown[], timeoutMs: number): Promise<unknown> {
- const args = normalize(method, params)
+ const args = [...params]
  if (DIRECT_UI_METHODS.has(method) || /^(Get|List|Read|Search|Stat|Inspect)/.test(method)) {
   return invoke(method, args, timeoutMs)
  }
@@ -138,7 +136,7 @@ export async function wailsCall(method: string, ...params: unknown[]): Promise<u
 
 export function wailsCallUrgent<K extends IpcMethod>(method: K, timeoutMs: number, ...params: IpcArgs<K>): Promise<IpcRet<K>>
 export async function wailsCallUrgent(method: string, timeoutMs: number, ...params: unknown[]): Promise<unknown> {
- return invoke(method, normalize(method, params), timeoutMs)
+ return invoke(method, [...params], timeoutMs)
 }
 
 export function wailsCallWithTimeout<K extends IpcMethod>(method: K, timeoutMs: number, ...params: IpcArgs<K>): Promise<IpcRet<K>>

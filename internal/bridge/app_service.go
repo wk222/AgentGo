@@ -290,11 +290,7 @@ func (s *AppService) ListPendingApprovals() []ApprovalDTO {
 // ResolveApproval records the user's decision on a pending request and, when
 // approved, resumes the paused run. The work is done by resolveApproval; this is
 // the desktop binding.
-func (s *AppService) ResolveApproval(approvalID string, approved bool, note string, overrideArgs ...string) map[string]any {
-	var finalArgs string
-	if len(overrideArgs) > 0 {
-		finalArgs = overrideArgs[0]
-	}
+func (s *AppService) ResolveApproval(approvalID string, approved bool, note, finalArgs string) map[string]any {
 	return s.resolveApproval(context.Background(), approvalID, approved, note, "desktop_user", finalArgs)
 }
 
@@ -310,11 +306,7 @@ func (s *AppService) ResolveApproval(approvalID string, approved bool, note stri
 // engine events a fresh turn emits (tool calls, deltas, and a final chat:done).
 // A resumed run that fails reports that through those events; it cannot be
 // reported in this reply because the reply has already gone.
-func (s *AppService) ResolveApprovalAsync(approvalID string, approved bool, note string, overrideArgs ...string) map[string]any {
-	var finalArgs string
-	if len(overrideArgs) > 0 {
-		finalArgs = overrideArgs[0]
-	}
+func (s *AppService) ResolveApprovalAsync(approvalID string, approved bool, note, finalArgs string) map[string]any {
 	id := strings.TrimSpace(approvalID)
 	if id == "" {
 		return map[string]any{"success": false, "error": "approval id is required"}
@@ -352,7 +344,8 @@ func (s *AppService) ResolveApprovalAsync(approvalID string, approved bool, note
 }
 
 // SendMessage runs workspace + memory + ReAct/LLM.
-func (s *AppService) SendMessage(userText string) SendMessageResult {	return s.SendMessageWithSession("desktop", strings.TrimSpace(userText), nil)
+func (s *AppService) SendMessage(userText string) SendMessageResult {
+	return s.SendMessageWithSession("desktop", strings.TrimSpace(userText), nil)
 }
 
 // OpenWorkflowWindow opens a new independent desktop window for the Workflow Flowgram editor.

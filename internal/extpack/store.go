@@ -32,6 +32,8 @@ type ContributionCounts struct {
 	Harnesses      int `json:"harnesses"`
 	Subagents      int `json:"subagents"`
 	ProactiveRules int `json:"proactive_rules"`
+	Services       int `json:"services"`
+	LLMPresets     int `json:"llm_presets"`
 }
 
 // InstalledExtension is the frontend/IPC view of one extension pack on disk.
@@ -39,6 +41,7 @@ type InstalledExtension struct {
 	ID          string             `json:"id"`
 	Name        string             `json:"name"`
 	Version     string             `json:"version,omitempty"`
+	Visibility  string             `json:"visibility,omitempty"`
 	Description string             `json:"description,omitempty"`
 	Author      string             `json:"author,omitempty"`
 	Category    string             `json:"category,omitempty"`
@@ -113,9 +116,25 @@ type ActiveBundle struct {
 	Harnesses      []ResolvedHarness
 	Subagents      []ResolvedSubagent
 	ProactiveRules []ResolvedProactiveRule
+	Services       []ResolvedService
+	LLMPresets     []ResolvedLLMPreset
 	SkillDirs      []string
 	ExpertDirs     []string
 	PackCount      int
+}
+
+// ResolvedService holds a background service declaration with ${EXT_DIR} expanded.
+type ResolvedService struct {
+	PackID string
+	Decl   ServiceDecl
+	ExtDir string
+}
+
+// ResolvedLLMPreset holds a model provider preset declaration with ${EXT_DIR} expanded.
+type ResolvedLLMPreset struct {
+	PackID string
+	Decl   LLMPresetDecl
+	ExtDir string
 }
 
 type packRecord struct {
@@ -234,6 +253,7 @@ func (s *Store) List() ([]InstalledExtension, error) {
 			ID:          m.ID,
 			Name:        m.Name,
 			Version:     m.Version,
+			Visibility:  m.Visibility,
 			Description: m.Description,
 			Author:      m.Author,
 			Category:    m.Category,
@@ -574,6 +594,45 @@ func (s *Store) ActiveContributions() ActiveBundle {
 				Decl:   prDecl,
 			})
 		}
+		for _, svcDecl := range m.Services {
+			if strings.TrimSpace(svcDecl.ID) == "" || strings.TrimSpace(svcDecl.Command) == "" {
+				continue
+			}
+			sCopy := svcDecl
+			sCopy.Command = expandExtDir(sCopy.Command, item.Dir)
+			sCopy.Cwd = expandExtDir(sCopy.Cwd, item.Dir)
+			if len(sCopy.Args) > 0 {
+				args := make([]string, len(sCopy.Args))
+				for i, a := range sCopy.Args {
+					args[i] = expandExtDir(a, item.Dir)
+				}
+				sCopy.Args = args
+			}
+			if len(sCopy.Env) > 0 {
+				envCopy := make(map[string]string, len(sCopy.Env))
+				for k, v := range sCopy.Env {
+					envCopy[k] = expandExtDir(v, item.Dir)
+				}
+				sCopy.Env = envCopy
+			}
+			bundle.Services = append(bundle.Services, ResolvedService{
+				PackID: m.ID,
+				Decl:   sCopy,
+				ExtDir: item.Dir,
+			})
+		}
+		for _, lpDecl := range m.LLMPresets {
+			if strings.TrimSpace(lpDecl.ID) == "" || strings.TrimSpace(lpDecl.APIBase) == "" {
+				continue
+			}
+			pCopy := lpDecl
+			pCopy.APIKeyFile = expandExtDir(pCopy.APIKeyFile, item.Dir)
+			bundle.LLMPresets = append(bundle.LLMPresets, ResolvedLLMPreset{
+				PackID: m.ID,
+				Decl:   pCopy,
+				ExtDir: item.Dir,
+			})
+		}
 	}
 
 	if len(allTools) > 0 {
@@ -805,5 +864,7 @@ func inspectPack(packDir string, m Manifest) (ContributionCounts, []string) {
 	counts.Harnesses = len(m.Harnesses)
 	counts.Subagents = len(m.Subagents)
 	counts.ProactiveRules = len(m.ProactiveRules)
+	counts.Services = len(m.Services)
+	counts.LLMPresets = len(m.LLMPresets)
 	return counts, probs
 }

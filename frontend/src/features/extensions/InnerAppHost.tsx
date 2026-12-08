@@ -398,7 +398,7 @@ export default defineComponent({
         if (mf.export_policy !== 'open' && action !== 'info' && !actionNames.has(action)) {
           throw new Error(`inner app action is not exported: ${action}`)
         }
-        const r = await wailsCall('CallInnerAppSessionAPI', name, currentSession.session_id, currentSession.nonce, action, JSON.stringify(msg.payload || {}))
+        const r = await wailsCall('CallInnerAppSessionAPI', name, String(currentSession.session_id ?? ''), String(currentSession.nonce ?? ''), action, JSON.stringify(msg.payload || {}))
         source.postMessage({ type: 'agentgo:inner-app-api:result', id: msg.id, ok: r?.success !== false, result: r, session_id: currentSession.session_id }, '*')
       } catch (e: any) {
         source.postMessage({ type: 'agentgo:inner-app-api:result', id: msg.id, ok: false, error: e?.message || '调用失败' }, '*')

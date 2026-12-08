@@ -27,6 +27,12 @@ func (r *Runner) toolExecutionHandlers(ctx context.Context) toolExecutionHandler
 	}
 	if heal := NewADKToolHealMiddleware(); heal != nil {
 		h.calls = append(h.calls, heal)
+		// The registry's schemas, so a number sent as a string is read as one even for a tool toolsearch only
+		// hands over later, and on the plan-execute path, which has no BeforeAgent. BeforeAgent adds the tools
+		// that middlewares bring.
+		if m, ok := heal.(*ADKToolHealMiddleware); ok && r.toolReg != nil {
+			m.kinds.load(ctx, r.toolReg.GetAllTools())
+		}
 	}
 	if collect := newBGCollectMiddleware(r.bgWake); collect != nil {
 		h.calls = append(h.calls, collect)

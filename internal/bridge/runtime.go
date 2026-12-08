@@ -4,9 +4,11 @@ import (
 	"agentgo/internal/core"
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"agentgo/internal/admin"
 	"agentgo/internal/agent"
@@ -16,6 +18,7 @@ import (
 	"agentgo/internal/checkpoint"
 	"agentgo/internal/coderuntime"
 	"agentgo/internal/engine"
+	"agentgo/internal/extpack"
 	"agentgo/internal/gateway"
 	"agentgo/internal/governance"
 	"agentgo/internal/ideruntime"
@@ -91,6 +94,9 @@ type Runtime struct {
 	extraSkillDirs      []string
 	extraExpertDirs     []string
 	extraProactiveRules []proactive.ExtensionProactiveRule
+	extSvcMu            sync.RWMutex
+	extSvcMgr           *extpack.ServiceManager
+	extLLMPresets       []extpack.ResolvedLLMPreset
 	wfStore          *workflow.Store
 	cpStore          *checkpoint.SQLiteStore
 	wfExec           func(ctx context.Context, workflowID, input string) (string, error)
@@ -138,6 +144,94 @@ type Runtime struct {
 func (r *Runtime) Supervisor() *ideruntime.ProcessSupervisor    { return r.supervisor }
 func (r *Runtime) WorkspaceFS() *ideruntime.WorkspaceFS         { return r.workspaceFS }
 func (r *Runtime) TerminalService() *ideruntime.TerminalService { return r.terminalSvc }
+
+func (r *Runtime) ensureExtServiceManager() *extpack.ServiceManager {
+	r.extSvcMu.Lock()
+	defer r.extSvcMu.Unlock()
+	if r.extSvcMgr == nil {
+		logDir := ""
+		if r.dataDir != "" {
+			logDir = filepath.Join(r.dataDir, "logs")
+		}
+		r.extSvcMgr = extpack.NewServiceManager(logDir)
+	}
+	return r.extSvcMgr
+}
+
+func (r *Runtime) SyncExtensionServices(svcs []extpack.ResolvedService) {
+	if r == nil {
+		return
+	}
+	if len(svcs) == 0 {
+		r.StopExtensionServices()
+		return
+	}
+	r.ensureExtServiceManager().Sync(svcs)
+}
+
+func (r *Runtime) ExtensionServiceStatuses() []extpack.ServiceStatus {
+	if r == nil {
+		return []extpack.ServiceStatus{}
+	}
+	r.extSvcMu.RLock()
+	mgr := r.extSvcMgr
+	r.extSvcMu.RUnlock()
+	if mgr == nil {
+		return []extpack.ServiceStatus{}
+	}
+	return mgr.Statuses()
+}
+
+func (r *Runtime) RestartExtensionService(packID, svcID string) (extpack.ServiceStatus, error) {
+	if r == nil {
+		return extpack.ServiceStatus{}, fmt.Errorf("runtime unavailable")
+	}
+	return r.ensureExtServiceManager().Restart(packID, svcID)
+}
+
+func (r *Runtime) EnsureExtensionServiceReady(ctx context.Context, packID, svcID string, timeout time.Duration) error {
+	if r == nil {
+		return nil
+	}
+	r.extSvcMu.RLock()
+	mgr := r.extSvcMgr
+	r.extSvcMu.RUnlock()
+	if mgr == nil {
+		return nil
+	}
+	return mgr.EnsureReady(ctx, packID, svcID, timeout)
+}
+
+func (r *Runtime) StopExtensionServices() {
+	if r == nil {
+		return
+	}
+	r.extSvcMu.RLock()
+	mgr := r.extSvcMgr
+	r.extSvcMu.RUnlock()
+	if mgr != nil {
+		mgr.StopAll()
+	}
+}
+
+func (r *Runtime) SetExtensionLLMPresets(presets []extpack.ResolvedLLMPreset) {
+	if r == nil {
+		return
+	}
+	r.extSvcMu.Lock()
+	r.extLLMPresets = append([]extpack.ResolvedLLMPreset(nil), presets...)
+	r.extSvcMu.Unlock()
+}
+
+func (r *Runtime) ExtensionLLMPresets() []extpack.ResolvedLLMPreset {
+	if r == nil {
+		return nil
+	}
+	r.extSvcMu.RLock()
+	out := append([]extpack.ResolvedLLMPreset(nil), r.extLLMPresets...)
+	r.extSvcMu.RUnlock()
+	return out
+}
 func (r *Runtime) SearchService() *ideruntime.SearchService     { return r.searchSvc }
 func (r *Runtime) GitService() *ideruntime.GitService           { return r.gitSvc }
 

@@ -11,7 +11,7 @@ import type {
   ActiveWatchesReply, ProactiveDelivery, ProactiveMuteRule, ProactiveReportDTO, ProactiveSystemOverviewReply, ProactiveWorldStateReply,
 } from '@agentgo/shared/ipc/types'
 import { loadGeneratedPages } from '@agentgo/stores/generatedPages'
-import { useProactive } from '@agentgo/stores/useProactive'
+import { useProactive, type ProactiveControlAction } from '@agentgo/stores/useProactive'
 import {
   bindingMeta, countProactiveTabs, currentPreset, filterProactiveItems, formatRelTime, isAutonomousItem, isExpiredItem,
   isHabitPromoteItem, isHandledItem, PAUSE_OPTIONS, PROACTIVE_PRESETS, proactiveStatus, propCategoryLabel, sourceLabel,
@@ -107,7 +107,7 @@ export default defineComponent({
       () => { if (loaded.value) void load() },
     )
 
-    const runControl = async (action: string, minutes = 0, preset = '', msg = '') => {
+    const runControl = async (action: ProactiveControlAction, minutes = 0, preset: '' | ProactivePreset = '', msg = '') => {
       pauseMenuOpen.value = false
       const ok = await proactiveStore.control(action, minutes, preset)
       if (!ok) {

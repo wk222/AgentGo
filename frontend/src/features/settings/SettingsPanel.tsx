@@ -17,7 +17,7 @@ import PolicyAttestationCard from './PolicyAttestationCard'
 import HooksCard from './HooksCard'
 import IMCard from './IMCard'
 import ProactiveCard from './ProactiveCard'
-import { PrivateAccountCard, privateProviderLabel } from './privateExtensions'
+import { hasPrivateAccountCards, privateExtensions, privateProviderLabel } from './privateExtensions'
 
 type Theme = 'light' | 'dark'
 
@@ -99,7 +99,7 @@ export const SettingsPanel = defineComponent({
     brandMark: { type: String, default: 'a' },
   },
   setup(props) {
-    const section = ref<'account' | 'models' | 'agent' | 'appearance' | 'usage' | 'advanced'>(PrivateAccountCard ? 'account' : 'models')
+    const section = ref<'account' | 'models' | 'agent' | 'appearance' | 'usage' | 'advanced'>(hasPrivateAccountCards ? 'account' : 'models')
     const showKey = ref(false)
     const connection = ref<'idle' | 'ok' | 'error'>('idle')
     const saved = ref({ base: '', model: '', fallback: '' })
@@ -278,7 +278,7 @@ export const SettingsPanel = defineComponent({
       { id: 'usage', label: '用量与诊断', detail: 'Token 与排障', icon: Activity },
       { id: 'advanced', label: '高级配置', detail: '运行参数与覆盖', icon: SlidersHorizontal },
     ] as const
-    const navigation = allNavigation.filter(item => item.id !== 'account' || !!PrivateAccountCard)
+    const navigation = allNavigation.filter(item => item.id !== 'account' || hasPrivateAccountCards)
     const headings = {
       account: ['账号与工作空间', '连接企业账号，使用工作空间提供的模型。'],
       models: ['模型连接', '选择模型服务，并验证实际响应。'],
@@ -296,7 +296,7 @@ export const SettingsPanel = defineComponent({
           <div class="settings-heading"><div><div class="settings-breadcrumb">设置 / {navigation.find(n => n.id === section.value)?.label}</div><h2>{headings[section.value][0]}</h2><p>{headings[section.value][1]}</p></div><button class="settings-icon-button" title="刷新配置" aria-label="刷新配置" onClick={load}><RefreshCw size={16} /></button></div>
           <div class="settings-connection-summary"><span class={['settings-connection-icon', connection.value]}><PlugZap size={17} /></span><div><span>当前模型<span class="settings-provider-label">{providerName.value}</span></span><strong title={model.value}>{model.value || '尚未配置模型'}</strong></div><span class={['settings-health', connection.value]}><i />{connection.value === 'ok' ? '测试通过' : connection.value === 'error' ? '连接异常' : '待验证'}</span><button class="settings-text-action" disabled={testing.value || dirty.value || !model.value} onClick={testLLM}>{testing.value ? <LoaderCircle size={14} class="settings-spin" /> : <ArrowRight size={14} />}{testing.value ? '验证中' : '测试模型'}</button></div>
           {status.value && <div class={['settings-feedback', status.value.ok ? 'success' : 'error']} role="status">{status.value.ok ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}<span>{status.value.msg}</span></div>}
-          <div class="settings-section" style={{ display: section.value === 'account' ? '' : 'none' }}>{PrivateAccountCard && <PrivateAccountCard onConnected={() => { apiKey.value = ''; connection.value = 'idle'; void load(); props.onSaved?.() }} />}<div class="settings-inline-note"><Cpu size={15} /><span>使用其他模型服务？</span><button onClick={() => { section.value = 'models' }}>配置 API 连接<ArrowRight size={13} /></button></div></div>
+          <div class="settings-section" style={{ display: section.value === 'account' ? '' : 'none' }}>{privateExtensions.filter(e => e.Card).map((entry, i) => { const Card = entry.Card!; return <Card key={entry.meta?.pluginId || i} onConnected={() => { apiKey.value = ''; connection.value = 'idle'; void load(); props.onSaved?.() }} /> })}<div class="settings-inline-note"><Cpu size={15} /><span>使用其他模型服务？</span><button onClick={() => { section.value = 'models' }}>配置 API 连接<ArrowRight size={13} /></button></div></div>
           {section.value === 'models' && <div class="settings-section">
             <section class="settings-surface"><div class="settings-surface-heading"><div><h3>模型服务</h3><p>选择预设以填入连接参数，也可以使用自定义接口。</p></div>{hasDeepSeek.value && <span class="settings-soft-tag">已检测到 DeepSeek 密钥</span>}</div><div class="settings-providers">{PROVIDER_PRESETS.map((preset, index) => <button key={preset.id} class={['settings-provider', activePresetId.value === preset.id ? 'selected' : '']} disabled={saving.value} onClick={() => applyPreset(preset)}><span class={['settings-provider-symbol', 'provider-' + index]}>{preset.name.slice(0, 1)}</span><span><strong>{preset.name.replace(' Official', '').replace(' Local', '')}</strong><small>{preset.id === 'ollama' ? '本地运行' : preset.id === 'azure-luna' ? '企业网关' : 'API 连接'}</small></span>{activePresetId.value === preset.id && <Check size={14} />}</button>)}</div></section>
             <section class="settings-surface"><div class="settings-surface-heading"><div><h3>连接参数</h3><p>兼容 OpenAI 格式的接口。密钥留空会保留已保存的值。</p></div>{dirty.value && <span class="settings-unsaved">尚未保存</span>}</div><div class="settings-fields"><label class="settings-field wide"><span>API 地址</span><input value={apiBase.value} onInput={(e: any) => { apiBase.value = e.target.value }} placeholder="https://api.example.com/v1" spellcheck={false} /><small>填写服务商提供的 API Base URL。</small></label><label class="settings-field wide"><span>API 密钥<span class="settings-field-hint">{apiKeyHint.value || '未设置'}</span></span><div class="settings-secret-input"><input type={showKey.value ? 'text' : 'password'} value={apiKey.value} onInput={(e: any) => { apiKey.value = e.target.value }} placeholder="输入新密钥，留空保持不变" autocomplete="off" spellcheck={false} /><button type="button" aria-label={showKey.value ? '隐藏密钥' : '显示密钥'} onClick={() => { showKey.value = !showKey.value }}>{showKey.value ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label><label class="settings-field"><span>主模型</span><input value={model.value} onInput={(e: any) => { model.value = e.target.value }} placeholder="模型 ID" spellcheck={false} /></label><label class="settings-field"><span>备用模型<span class="settings-optional">可选</span></span><input value={fallbackModel.value} onInput={(e: any) => { fallbackModel.value = e.target.value }} placeholder="留空不使用备用模型" spellcheck={false} /></label></div><footer class="settings-surface-footer"><span>保存后可发送一次短请求，验证鉴权和模型响应。</span><div><button class="settings-secondary" disabled={testing.value || dirty.value} onClick={testLLM}>{testing.value ? <LoaderCircle size={14} class="settings-spin" /> : <PlugZap size={14} />}测试模型</button><button class="settings-primary" disabled={saving.value} onClick={saveLLM}>{saving.value ? <LoaderCircle size={14} class="settings-spin" /> : <Check size={14} />}{saving.value ? '保存中' : '保存连接'}</button></div></footer></section>

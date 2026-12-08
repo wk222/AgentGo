@@ -183,7 +183,7 @@ export default defineComponent({
       saveStatus.value = ''
       try {
         const doc = vueFlowToFlowgram(nodes.value, edges.value)
-        const r = await wailsCall('SaveWorkflowFlowgram', selectedWf.value.id, JSON.stringify(doc))
+        const r = await wailsCall('SaveWorkflowFlowgram', String(selectedWf.value.id), JSON.stringify(doc))
         if (r?.success) {
           dirty.value = false
           saveStatus.value = '已保存'
@@ -218,7 +218,7 @@ export default defineComponent({
       const t0 = performance.now()
       setAllNodesRunStatus('running')
       try {
-        const r = await wailsCall('RunWorkflow', selectedWf.value.id, wfInput.value || '')
+        const r = await wailsCall('RunWorkflow', String(selectedWf.value.id), wfInput.value || '')
         runDurationMs.value = Math.round(performance.now() - t0)
         if (r?.success) {
           runOutput.value = r.output || '执行完成'

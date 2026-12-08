@@ -85,14 +85,18 @@ func (s *AppService) GetProactiveSettings() map[string]any {
 	}
 }
 
+// saveProactiveReq 是 SaveProactiveSettings 的载荷：主动设置 + 通知偏好的三个可选字段。
+// 具名是为了让 IPC 契约清单能导出它的字段名（见 ipc_jsonparams_test.go），前端载荷拼错 key 才查得出来。
+type saveProactiveReq struct {
+	ProactiveSettings
+	QuietStart *string `json:"quiet_start"`
+	QuietEnd   *string `json:"quiet_end"`
+	Note       *string `json:"note"`
+}
+
 // SaveProactiveSettings saves both ProactiveSettings and NotifyPreferences from a JSON payload.
 func (s *AppService) SaveProactiveSettings(payloadJSON string) map[string]any {
-	var body struct {
-		ProactiveSettings
-		QuietStart *string `json:"quiet_start"`
-		QuietEnd   *string `json:"quiet_end"`
-		Note       *string `json:"note"`
-	}
+	var body saveProactiveReq
 	if err := json.Unmarshal([]byte(payloadJSON), &body); err != nil {
 		return map[string]any{"success": false, "error": "配置格式有误: " + err.Error()}
 	}

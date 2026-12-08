@@ -59,7 +59,10 @@ func (s *AppService) SaveWorkflowFlowgram(workflowID string, flowgramJSON string
 	}
 	var doc workflow.FlowgramDocument
 	if flowgramJSON != "" {
-		_ = json.Unmarshal([]byte(flowgramJSON), &doc)
+		// 解不开必须报错：吞掉错误会把一份空画布存下去，覆盖用户原来的工作流。
+		if err := json.Unmarshal([]byte(flowgramJSON), &doc); err != nil {
+			return map[string]any{"success": false, "error": "画布 JSON 无效: " + err.Error()}
+		}
 	}
 	if err := s.rt.wfStore.SaveFlowgram(workflowID, doc); err != nil {
 		return map[string]any{"success": false, "error": err.Error()}
