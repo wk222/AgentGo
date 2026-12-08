@@ -10,14 +10,14 @@ import {
 } from '@agentgo/features/settings/privateExtensions'
 import { dependentsOf } from '@agentgo/features/settings/pluginsModel'
 import type {
-  ArmorBreakStatusReply, CallTraceEvent, ExtensionPackItem, ExtensionRegistryEntry, HooksStatus, UnifiedCapabilityHubReply,
+  ArmorBreakStatusReply, CallTraceEvent, ExtensionPackItem, ExtensionRegistryEntry, ExtensionServiceStatus, HooksStatus, UnifiedCapabilityHubReply,
 } from '@agentgo/shared/ipc/types'
 import type { PluginStatusItem } from '@agentgo/shared/ipc/contract'
 import { confirmDialog, notify } from '@agentgo/shared/ui/notify'
 import { wailsCall } from '@agentgo/shared/wails'
 import { useLlmSettings } from '@agentgo/stores/useLlmSettings'
 import {
-  armorModeLabel, partitionExtensions, showSectionForTab, summarizePackContributions,
+  armorModeLabel, filterPacksByTab, partitionExtensions, serviceStateLabel, showSectionForTab, summarizePackContributions,
   type ClassifiedExtension, type ExtensionTab,
 } from '../models/extensionsModel'
 import { useExperts } from '../state/useExperts'
@@ -79,6 +79,8 @@ export default defineComponent({
     const nodes = ref<PluginStatusItem[]>([])
     const packs = ref<ExtensionPackItem[]>([])
     const packsDir = ref('')
+    const extServices = ref<ExtensionServiceStatus[]>([])
+    const busySvc = ref('')
     const registryEntries = ref<ExtensionRegistryEntry[]>([])
     const registryRepo = ref('')
     const hooksStatus = ref<HooksStatus | null>(null)
@@ -125,10 +127,11 @@ export default defineComponent({
     const load = async () => {
       loading.value = true
       try {
-        const [dump, ab, pk, reg, hs, ct] = await Promise.all([
+        const [dump, ab, pk, svcs, reg, hs, ct] = await Promise.all([
           wailsCall('PluginDump').catch(() => null),
           wailsCall('GetArmorBreakStatus').catch(() => null),
           wailsCall('ListExtensionPacks').catch(() => null),
+          wailsCall('ListExtensionServices').catch(() => null),
           wailsCall('ListExtensionRegistry', '').catch(() => null),
           wailsCall('GetHooksStatus').catch(() => null),
           wailsCall('GetCallTrace', '', '', '').catch(() => null),
@@ -142,6 +145,9 @@ export default defineComponent({
         if (pk && Array.isArray(pk.packs)) {
           packs.value = pk.packs
           packsDir.value = String(pk.dir || '')
+        }
+        if (svcs && Array.isArray(svcs.services)) {
+          extServices.value = svcs.services
         }
         if (reg && Array.isArray(reg.entries)) {
           registryEntries.value = reg.entries
@@ -223,15 +229,38 @@ export default defineComponent({
       partitioned.value.privateExts.filter(e => !matchedPrivateIds.value.has(e.name)),
     )
 
+    const restartExtService = async (svc: ExtensionServiceStatus) => {
+      const key = `${svc.pack_id}:${svc.id}`
+      if (busySvc.value) return
+      busySvc.value = key
+      try {
+        const res = await wailsCall('RestartExtensionService', svc.pack_id, svc.id)
+        if (!res?.success) {
+          notify.error(String(res?.error || '重启失败'))
+        } else {
+          notify.success(`后台服务「${svc.name}」已重启`)
+        }
+        await load()
+      } catch (e: any) {
+        notify.error(`重启失败：${e?.message || e}`)
+      } finally {
+        busySvc.value = ''
+      }
+    }
+
+    const privatePacks = computed(() => filterPacksByTab(packs.value, 'private'))
+    const publicPacks = computed(() => filterPacksByTab(packs.value, 'public'))
+    const visiblePacks = computed(() => filterPacksByTab(packs.value, visibleTab.value))
+
     const hasPrivateSection = computed(
-      () => privateExtensions.length > 0 || backendOnlyPrivateExts.value.length > 0,
+      () => privateExtensions.length > 0 || backendOnlyPrivateExts.value.length > 0 || privatePacks.value.length > 0,
     )
 
     const visibleTab = computed<ExtensionTab>(() => (hasPrivateSection.value ? tab.value : 'all'))
 
     const tabCounts = computed<Record<ExtensionTab, number>>(() => {
-      const privCount = privateExtensions.length + backendOnlyPrivateExts.value.length
-      const pubCount = 1 + packs.value.length + partitioned.value.publicExts.length
+      const privCount = privateExtensions.length + backendOnlyPrivateExts.value.length + privatePacks.value.length
+      const pubCount = 1 + publicPacks.value.length + partitioned.value.publicExts.length
       return {
         all: privCount + pubCount,
         public: pubCount,
@@ -463,10 +492,15 @@ export default defineComponent({
         <article key={pack.id} class={['mt-ext-card', !pack.enabled && 'off']}>
           <div class="mt-ext-card-head">
             <div class="mt-ext-card-title">
-              <span class="mt-ext-icon-tile public" aria-hidden="true">
+              <span class={['mt-ext-icon-tile', pack.visibility === 'private' ? 'private' : 'public']} aria-hidden="true">
                 <Icon size={16} strokeWidth={1.85} />
               </span>
               <strong>{pack.name}</strong>
+              {pack.visibility === 'private' && (
+                <span class="mt-ext-vis private">
+                  <Lock size={10} />私有
+                </span>
+              )}
               {pack.version && <em class="mt-tag soft">v{pack.version}</em>}
             </div>
             <div class="mt-ext-ctrl-row">
@@ -703,14 +737,65 @@ export default defineComponent({
               </section>
             )}
 
-            {/* Pluggable Extension Packs */}
-            {showSectionForTab('public', visibleTab.value) && (
+            {/* Extension-Managed Background Services */}
+            {extServices.value.length > 0 && (
               <section class="mt-ext-sec">
                 <h2 class="mt-sec">
-                  已装扩展包<em>{packs.value.length}</em>
+                  扩展托管后台服务<em>{extServices.value.length}</em>
+                </h2>
+                <div class="mt-ext-grid">
+                  {extServices.value.map(svc => {
+                    const st = serviceStateLabel(svc.state)
+                    const key = `${svc.pack_id}:${svc.id}`
+                    const busy = busySvc.value === key
+                    return (
+                      <article key={key} class="mt-ext-card">
+                        <div class="mt-ext-card-head">
+                          <div class="mt-ext-card-title">
+                            <span class="mt-ext-icon-tile public" aria-hidden="true">
+                              <Activity size={16} strokeWidth={1.85} />
+                            </span>
+                            <strong>{svc.name || svc.id}</strong>
+                          </div>
+                          <span class={['mt-pro-badge', st.tone === 'ok' ? 'ok' : st.tone === 'warn' || st.tone === 'err' ? 'warn' : '']}>
+                            {st.label}
+                          </span>
+                        </div>
+                        <p class="mt-ext-desc">
+                          {svc.description || `由扩展 ${svc.pack_id} 自动托管的本地后台服务`}
+                        </p>
+                        {svc.last_error && <div class="mt-ext-warn">{svc.last_error}</div>}
+                        <div class="mt-ext-foot">
+                          <code class="mt-ext-id">
+                            {svc.pack_id}
+                            {svc.pid ? ` · PID ${svc.pid}` : ''}
+                          </code>
+                          <div class="mt-ext-ctrl-row">
+                            {svc.web_ui_url && (
+                              <a class="mt-btn" href={svc.web_ui_url} target="_blank" rel="noreferrer">
+                                控制台
+                              </a>
+                            )}
+                            <button type="button" class="mt-btn" disabled={busy} onClick={() => void restartExtService(svc)}>
+                              {busy ? '重启中…' : '重启'}
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* Pluggable Extension Packs */}
+            {(visibleTab.value === 'all' || visibleTab.value === 'public' || privatePacks.value.length > 0) && (
+              <section class="mt-ext-sec">
+                <h2 class="mt-sec">
+                  已装扩展包<em>{visiblePacks.value.length}</em>
                 </h2>
 
-                {packs.value.length === 0 ? (
+                {visiblePacks.value.length === 0 ? (
                   <div class="mt-ext-pack-empty">
                     <span class="mt-ext-icon-tile public" aria-hidden="true">
                       <Blocks size={18} />
@@ -725,7 +810,7 @@ export default defineComponent({
                   </div>
                 ) : (
                   <div class="mt-ext-grid">
-                    {packs.value.map(renderPackCard)}
+                    {visiblePacks.value.map(renderPackCard)}
                   </div>
                 )}
                 {packsDir.value && (

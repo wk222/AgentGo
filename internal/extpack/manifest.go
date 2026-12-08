@@ -81,12 +81,42 @@ type ProactiveRuleDecl struct {
 	ExecutionPrompt string `json:"execution_prompt,omitempty"`
 }
 
+// ServiceDecl declares a local background daemon managed by the extension lifecycle.
+type ServiceDecl struct {
+	ID              string            `json:"id"`
+	Name            string            `json:"name,omitempty"`
+	Description     string            `json:"description,omitempty"`
+	Command         string            `json:"command"`
+	Args            []string          `json:"args,omitempty"`
+	Cwd             string            `json:"cwd,omitempty"`
+	Env             map[string]string `json:"env,omitempty"`
+	HealthURL       string            `json:"health_url,omitempty"`
+	WebUIURL        string            `json:"web_ui_url,omitempty"`
+	AutoStart       *bool             `json:"auto_start,omitempty"`
+	ReadyTimeoutSec int               `json:"ready_timeout_sec,omitempty"`
+}
+
+// LLMPresetDecl declares an OpenAI-compatible model provider preset contributed by an extension pack.
+type LLMPresetDecl struct {
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Description  string   `json:"description,omitempty"`
+	APIBase      string   `json:"api_base"`
+	DefaultModel string   `json:"default_model,omitempty"`
+	Models       []string `json:"models,omitempty"`
+	APIKeyEnv    string   `json:"api_key_env,omitempty"`
+	APIKeyFile   string   `json:"api_key_file,omitempty"`
+	APIKeyURL    string   `json:"api_key_url,omitempty"`
+	ServiceID    string   `json:"service_id,omitempty"`
+}
+
 // Manifest is the schema of extension.json inside an installable AgentGo Extension Pack.
 type Manifest struct {
 	SchemaVersion  int                         `json:"schema_version,omitempty"`
 	ID             string                      `json:"id"`
 	Name           string                      `json:"name"`
 	Version        string                      `json:"version,omitempty"`
+	Visibility     string                      `json:"visibility,omitempty"` // public | private
 	Description    string                      `json:"description,omitempty"`
 	Author         string                      `json:"author,omitempty"`
 	Category       string                      `json:"category,omitempty"`
@@ -102,6 +132,8 @@ type Manifest struct {
 	Harnesses      []HarnessDecl               `json:"harnesses,omitempty"`
 	Subagents      []SubagentDecl              `json:"subagents,omitempty"`
 	ProactiveRules []ProactiveRuleDecl         `json:"proactive_rules,omitempty"`
+	Services       []ServiceDecl               `json:"services,omitempty"`
+	LLMPresets     []LLMPresetDecl             `json:"llm_presets,omitempty"`
 	SkillsDir      string                      `json:"skills_dir,omitempty"`
 	ExpertsDir     string                      `json:"experts_dir,omitempty"`
 	WorkflowsDir   string                      `json:"workflows_dir,omitempty"`
@@ -137,6 +169,11 @@ func LoadManifest(dir string) (Manifest, error) {
 	}
 	if m.SchemaVersion == 0 {
 		m.SchemaVersion = 1
+	}
+	if strings.EqualFold(strings.TrimSpace(m.Visibility), "private") {
+		m.Visibility = "private"
+	} else {
+		m.Visibility = "public"
 	}
 	return m, nil
 }

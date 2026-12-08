@@ -188,7 +188,11 @@ func newRuntimeWith(dataDir string, adjust func([]plugin.Plugin) []plugin.Plugin
 // Close releases everything the runtime started: plugins stop dependents
 // first, so no consumer outlives the service it uses. Safe to call twice.
 func (rt *Runtime) Close() error {
-	if rt == nil || rt.host == nil {
+	if rt == nil {
+		return nil
+	}
+	rt.StopExtensionServices()
+	if rt.host == nil {
 		return nil
 	}
 	return rt.host.Shutdown()

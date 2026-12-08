@@ -65,7 +65,7 @@ export const AppsPanel = defineComponent({
       status.value = ''
       try {
         const r = await wailsCall('InvokeInnerApp', appName(app), 'health check from UI', '')
-        status.value = r?.success ? (r.content || '调用成功') : (r?.error || '调用失败')
+        status.value = r?.success ? (r.output || '调用成功') : (r?.error || '调用失败')
       } catch (e: any) { status.value = e?.message || '调用失败' }
     }
     const buildApp = async () => {

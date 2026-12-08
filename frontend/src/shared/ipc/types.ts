@@ -775,12 +775,12 @@ export interface WorkflowDefinition {
   [k: string]: unknown
 }
 
+// 与 Go 的 channels.ChannelStatus 的 json 字段逐一对应（ipc-shapes 对拍保证）。
 export interface ChannelStatus {
-  id: string
-  channel?: string
-  kind?: string
-  state?: string
-  [k: string]: unknown
+  kind: string
+  enabled: boolean
+  label: string
+  note: string
 }
 
 export interface TerminalInfo {
@@ -1113,12 +1113,15 @@ export interface ExtensionPackCounts {
   harnesses?: number
   subagents?: number
   proactive_rules?: number
+  services?: number
+  llm_presets?: number
 }
 
 export interface ExtensionPackItem {
   id: string
   name: string
   version?: string
+  visibility?: 'public' | 'private'
   description?: string
   author?: string
   category?: string
@@ -1148,6 +1151,58 @@ export interface ExtensionPackOpReply {
   id?: string
   enabled?: boolean
   pack?: ExtensionPackItem
+  error?: string
+}
+
+export interface ExtensionServiceStatus {
+  pack_id: string
+  id: string
+  name: string
+  description?: string
+  state: 'running' | 'external' | 'starting' | 'stopped' | 'error' | string
+  pid?: number
+  managed: boolean
+  health_url?: string
+  web_ui_url?: string
+  log_path?: string
+  last_error?: string
+}
+
+export interface ExtensionServicesReply {
+  success: boolean
+  services: ExtensionServiceStatus[]
+  error?: string
+}
+
+export interface ExtensionServiceOpReply {
+  success: boolean
+  service?: ExtensionServiceStatus
+  error?: string
+}
+
+export interface ExtensionLLMPresetItem {
+  pack_id: string
+  id: string
+  name: string
+  description?: string
+  api_base: string
+  default_model?: string
+  models: string[]
+  service_id?: string
+  has_key_source?: boolean
+}
+
+export interface ExtensionLLMPresetsReply {
+  success: boolean
+  presets: ExtensionLLMPresetItem[]
+  error?: string
+}
+
+export interface ApplyExtensionLLMPresetReply {
+  success: boolean
+  api_base?: string
+  model?: string
+  api_key_set?: boolean
   error?: string
 }
 

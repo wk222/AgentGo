@@ -1,0 +1,200 @@
+package bridge
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/cloudwego/eino/components/tool"
+
+	"agentgo/internal/extension"
+	"agentgo/internal/governance"
+	"agentgo/internal/plugin"
+	"agentgo/internal/tools"
+)
+
+// This file is the kernel's only extension wiring. Concrete extensions live
+// under mods/ and register themselves in internal/extension; adding one never
+// adds a file here (only a build-tagged blank import in mods_*.private.go).
+
+var runningExtensions sync.Map // extension id -> extension.Extension
+
+// extensionLLMConfigAccess is the slice of the brain service extensions use
+// through the host. It is resolved from the host at Apply time so extension
+// assembly never depends on the desktop facade.
+type extensionLLMConfigAccess interface {
+	GetLLMConfig() map[string]any
+	SetLLMConfig(apiBase, apiKey, model, fallbackModel string) map[string]any
+}
+
+func extensionPlugin(rt *Runtime, ext extension.Extension) (plugin.Plugin, bool) {
+	if rt == nil || ext == nil {
+		return plugin.Plugin{}, false
+	}
+	man := ext.Manifest()
+	if man.ID == "" || !extension.Enabled(man.ID) {
+		return plugin.Plugin{}, false
+	}
+	dataDir := rt.DataDir
+	return plugin.Plugin{
+		Name:   man.ID,
+		Inject: []string{svcTools},
+		Optional: []string{
+			svcBrain,
+		},
+		Apply: func(c *plugin.Context) error {
+			reg, err := plugin.Use[*tools.Registry](c, svcTools)
+			if err != nil {
+				return err
+			}
+			host := &extensionHost{rt: rt, dataDir: dataDir, reg: reg, ctx: c, id: man.ID}
+			if brain, err := plugin.Use[extensionLLMConfigAccess](c, svcBrain); err == nil {
+				host.brain = brain
+			} else {
+				log.Printf("[ext:%s] LLM config service unavailable, model binding disabled: %v", man.ID, err)
+			}
+			if err := ext.Start(context.Background(), host); err != nil {
+				host.close()
+				return err
+			}
+			runningExtensions.Store(man.ID, ext)
+			c.Effect("extension:"+man.ID, func() {
+				ext.Stop()
+				runningExtensions.CompareAndDelete(man.ID, ext)
+				host.close()
+			})
+			log.Printf("[ext:%s] running (%s)", man.ID, man.Label)
+			return nil
+		},
+	}, true
+}
+
+// extensionHost implements extension.Host for one running extension.
+type extensionHost struct {
+	rt      *Runtime
+	dataDir func() string
+	reg     *tools.Registry
+	ctx     *plugin.Context
+	brain   extensionLLMConfigAccess
+	id      string
+
+	mu         sync.Mutex
+	toolNames  []string
+	unregister []func()
+}
+
+func (h *extensionHost) DataRoot() string {
+	if h.dataDir == nil {
+		return ""
+	}
+	return h.dataDir()
+}
+
+func (h *extensionHost) DataDir() string {
+	root := h.DataRoot()
+	if root == "" {
+		return ""
+	}
+	return filepath.Join(root, "extensions", h.id)
+}
+
+func (h *extensionHost) Config(key, def string) string {
+	if v := strings.TrimSpace(os.Getenv(extension.EnvKey(h.id, key))); v != "" {
+		return v
+	}
+	return def
+}
+
+func (h *extensionHost) ConfigBool(key string, def bool) bool {
+	v := strings.TrimSpace(os.Getenv(extension.EnvKey(h.id, key)))
+	if v == "" {
+		return def
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return def
+	}
+	return b
+}
+
+func (h *extensionHost) BindLLM(baseURL, apiKey, model string) error {
+	if h.brain == nil {
+		return fmt.Errorf("模型配置服务不可用")
+	}
+	// model doubles as fallback: a stale fallback from another provider would 404 here.
+	res := h.brain.SetLLMConfig(baseURL, apiKey, model, model)
+	if ok, _ := res["success"].(bool); !ok {
+		return fmt.Errorf("SetLLMConfig failed: %v", res["error"])
+	}
+	return nil
+}
+
+func (h *extensionHost) CurrentLLM() (string, bool) {
+	if h.brain == nil {
+		return "", false
+	}
+	cur := h.brain.GetLLMConfig()
+	base, _ := cur["api_base"].(string)
+	keySet, _ := cur["api_key_set"].(bool)
+	return base, keySet
+}
+
+func (h *extensionHost) RegisterModelLimits(fn extension.ModelLimitsFunc) {
+	if fn == nil {
+		return
+	}
+	unreg := registerExtensionModelLimits(fn)
+	h.mu.Lock()
+	h.unregister = append(h.unregister, unreg)
+	h.mu.Unlock()
+}
+
+func (h *extensionHost) RegisterTool(name string, t any, mutating bool) error {
+	bt, ok := t.(tool.BaseTool)
+	if !ok {
+		return fmt.Errorf("extension tool %q has type %T, want tool.BaseTool", name, t)
+	}
+	info, err := bt.Info(context.Background())
+	if err != nil {
+		return err
+	}
+	if info.Name != name {
+		return fmt.Errorf("extension tool name mismatch: declared %q, tool says %q", name, info.Name)
+	}
+	risk := governance.RiskLow
+	if mutating {
+		risk = governance.RiskMedium
+	}
+	h.ctx.Effect("declare:"+name, tools.Declare(tools.Spec{
+		Name:     name,
+		Source:   "ext:" + h.id,
+		Static:   true,
+		Mutating: mutating,
+		Risk:     risk,
+	}))
+	h.reg.AddTool(bt)
+	h.ctx.Contribute("tool", name, func() { h.reg.RemoveTool(name) })
+	h.mu.Lock()
+	h.toolNames = append(h.toolNames, name)
+	h.mu.Unlock()
+	return nil
+}
+
+func (h *extensionHost) Logf(format string, args ...any) {
+	log.Printf("[ext:"+h.id+"] "+format, args...)
+}
+
+func (h *extensionHost) close() {
+	h.mu.Lock()
+	unreg := h.unregister
+	h.unregister = nil
+	h.mu.Unlock()
+	for _, fn := range unreg {
+		fn()
+	}
+}

@@ -223,9 +223,19 @@ func extpacksPlugin(rt *Runtime) (plugin.Plugin, bool) {
 				}
 			}
 
+			rt.SyncExtensionServices(bundle.Services)
+			c.Effect("stop-extpack-services", func() {
+				rt.StopExtensionServices()
+			})
+
+			rt.SetExtensionLLMPresets(bundle.LLMPresets)
+			c.Effect("clear-extpack-llm-presets", func() {
+				rt.SetExtensionLLMPresets(nil)
+			})
+
 			if bundle.PackCount > 0 {
-				log.Printf("[extpacks] %d pack(s) active: %d tools, %d hooks, %d prompt sections, %d workflows, %d apps, %d harnesses, %d subagents, %d proactive rules, %d skill dirs, %d expert dirs",
-					bundle.PackCount, len(bundle.Tools), bundle.Hooks.Count(), len(bundle.PromptSections), len(bundle.Workflows), len(bundle.Apps), len(bundle.Harnesses), len(bundle.Subagents), len(bundle.ProactiveRules), len(bundle.SkillDirs), len(bundle.ExpertDirs))
+				log.Printf("[extpacks] %d pack(s) active: %d tools, %d hooks, %d prompt sections, %d workflows, %d apps, %d harnesses, %d subagents, %d proactive rules, %d services, %d llm presets, %d skill dirs, %d expert dirs",
+					bundle.PackCount, len(bundle.Tools), bundle.Hooks.Count(), len(bundle.PromptSections), len(bundle.Workflows), len(bundle.Apps), len(bundle.Harnesses), len(bundle.Subagents), len(bundle.ProactiveRules), len(bundle.Services), len(bundle.LLMPresets), len(bundle.SkillDirs), len(bundle.ExpertDirs))
 			}
 			return nil
 		},

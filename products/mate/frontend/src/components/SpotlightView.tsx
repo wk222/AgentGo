@@ -3,6 +3,7 @@ import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref } 
 import { ArrowUpRight, BellRing, Check, CornerDownLeft, LayoutGrid, Sparkles, Workflow, X } from 'lucide-vue-next'
 import type { ProactiveDelivery } from '@agentgo/shared/ipc/types'
 import { wailsCall, wailsCallUrgent } from '@agentgo/shared/wails'
+import type { ProactiveItemAction } from '@agentgo/stores/useProactive'
 import { bindingMeta, formatRelTime, isHandledItem, sourceLabel } from '../models/proactiveModel'
 import BrandMark from './BrandMark'
 
@@ -67,7 +68,7 @@ export default defineComponent({
 
     const binding = computed(() => (topItem.value ? bindingMeta(topItem.value) : null))
 
-    const runTop = async (action: string) => {
+    const runTop = async (action: ProactiveItemAction) => {
       const it = topItem.value
       if (!it) return
       const res = await wailsCall('ActOnProactiveItem', it.id, action, '')

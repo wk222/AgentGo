@@ -6,7 +6,7 @@ import type {
   MemoryTreeNode, MemoryTreeOverview, MemoryGraphData, ApplyTruthReply, ContextReport, FeatureFlagsReply, FlowgramReply, LLMConfigReply, Reply, ResolveApplyTruthReply, SessionExport, SessionSearchHit, SessionSummary, TerminalInfo,
   RunningWork, TruthResolution, UsageSummary, WorkflowDefinition, WorkspaceEntry, WorkspaceInfoReply,
   ProactiveSettings, ProactiveSettingsReply, ProactiveInboxReply, ActiveWatchesReply, ProactiveReportDTO, ProactiveDelivery, ProactiveMuteRule,
-  ProactiveWorldStateReply, ProactiveSystemOverviewReply, AdminDurableTaskDTO, AdminStepTrace, ArmorBreakStatusReply, ExtensionPackListReply, ExtensionPackOpReply, ExtensionRegistryReply, ExportExtensionPackReply, UnifiedCapabilityHubReply, UserPropositionDTO,
+  ProactiveWorldStateReply, ProactiveSystemOverviewReply, AdminDurableTaskDTO, AdminStepTrace, ArmorBreakStatusReply, ExtensionPackListReply, ExtensionPackOpReply, ExtensionRegistryReply, ExportExtensionPackReply, ExtensionServicesReply, ExtensionServiceOpReply, ExtensionLLMPresetsReply, ApplyExtensionLLMPresetReply, UnifiedCapabilityHubReply, UserPropositionDTO,
 } from './types'
 import type { FileSearchResult, GitStatusItem, WorkspaceReviewChange } from '../../features/workspace/types'
 import type { ApprovalRow, QuestionRow } from '../../features/tasks/pendingModel'
@@ -66,7 +66,7 @@ export interface IpcContract {
   RenameSession: M<[sessionID: string, title: string], Reply<{ id?: string; title?: string }>>
   ExportSession: M<[sessionID: string], Reply<Partial<SessionExport>>>
   // 在所有对话的文字里找词（用户和助理说过的话，不含工具输出）：每个对话一条，最近的在前；空词返回空列表
-  SearchSessions: M<[query: string, limit?: number], Reply<{ query?: string; hits?: SessionSearchHit[] }>>
+  SearchSessions: M<[query: string, limit: number], Reply<{ query?: string; hits?: SessionSearchHit[] }>>
   // 分叉：把整条对话（消息、模型上下文、模式、计划任务）复制成一条新对话，原对话不动；
   // 原对话正在运行或停在审批上时拒绝（success=false, busy=true）。title 为空则自动取「原标题（分叉）」
   ForkSession: M<[sessionID: string, title: string], Reply<ForkSessionReply>>
@@ -96,10 +96,10 @@ export interface IpcContract {
   ImportChatFile: M<[name: string, base64Data: string], {success: boolean; path?: string; name?: string; bytes?: number; reused?: boolean; error?: string}>
 
   // 审批 / 交互
-  ResolveApproval: M<[approvalID: string, approved: boolean, note: string, overrideArgs?: string], Reply>
+  ResolveApproval: M<[approvalID: string, approved: boolean, note: string, finalArgs: string], Reply>
   // 记录决定后立即返回，续跑在后台进行并通过 engine:event / chat:done(resume=true) 报告。
   // 桌面端用这个：批准不再阻塞一次调用，界面也不必等 16 分钟超时才知道结果。
-  ResolveApprovalAsync: M<[approvalID: string, approved: boolean, note: string, overrideArgs?: string], Reply<{ accepted?: boolean }>>
+  ResolveApprovalAsync: M<[approvalID: string, approved: boolean, note: string, finalArgs: string], Reply<{ accepted?: boolean }>>
   // pattern：存成「同类命令」规则（工具 + 命令前缀，限当前工作区，重启后仍在）；不适合做规则的命令只批准本次（remembered 为空）
   ApproveAndRemember: M<[approvalID: string, scope: 'call' | 'tool' | 'pattern', note: string], Reply<{ remembered?: string; pattern?: string; remember_note?: string }>>
   ListPatternRules: M<[], Array<{ tool: string; prefix: string; workspace: string; created_at: string }>>
@@ -134,7 +134,7 @@ export interface IpcContract {
   GetFeatureFlags: M<[], FeatureFlagsReply>
   // 操作确认方式 strict / balanced / open：改文件、执行命令前要不要逐次询问（设置后立即对新的工具调用生效）
   GetGovernancePolicy: M<[], GovernancePolicyReply>
-  SetGovernanceControlMode: M<[mode: string], GovernancePolicyReply>
+  SetGovernanceControlMode: M<[mode: 'strict' | 'balanced' | 'open'], GovernancePolicyReply>
   // 按操作面覆盖档位（hostShell / fileEdit / computer / mcp / toolMutation / delegation / other）。
   // 传空对象表示全部跟随全局档位。未知的操作面或档位会被拒绝，不会被静默忽略。
   SetGovernanceSurfaces: M<[surfaces: Record<string, string>], GovernancePolicyReply>
@@ -155,12 +155,16 @@ export interface IpcContract {
   GetArmorBreakStatus: M<[], ArmorBreakStatusReply>
   SetArmorBreakConfig: M<[mode: 'auto' | 'on' | 'off', confirm: boolean], ArmorBreakStatusReply>
   ListExtensionPacks: M<[], ExtensionPackListReply>
-  InstallExtensionPack: M<[source: string, subdir?: string], ExtensionPackOpReply>
+  InstallExtensionPack: M<[source: string, subdir: string], ExtensionPackOpReply>
   SetExtensionPackEnabled: M<[id: string, enabled: boolean], ExtensionPackOpReply>
   UninstallExtensionPack: M<[id: string], ExtensionPackOpReply>
   ReloadExtensionPacks: M<[], ExtensionPackListReply>
   ListExtensionRegistry: M<[source: string], ExtensionRegistryReply>
   ExportExtensionPack: M<[reqJSON: string], ExportExtensionPackReply>
+  ListExtensionServices: M<[], ExtensionServicesReply>
+  RestartExtensionService: M<[packID: string, serviceID: string], ExtensionServiceOpReply>
+  ListExtensionLLMPresets: M<[], ExtensionLLMPresetsReply>
+  ApplyExtensionLLMPreset: M<[packID: string, presetID: string, modelOverride: string], ApplyExtensionLLMPresetReply>
   GetUnifiedCapabilityHub: M<[], UnifiedCapabilityHubReply>
   // 重载 = 重启该插件和依赖它的插件（失败的也会重试）；停止 = 停掉它和依赖它的，直到再次重载。
   // 都只改当前进程，重启后以清单为准。
@@ -168,7 +172,7 @@ export interface IpcContract {
   // 注意 ListPendingQuestions 的 DTO 没有 json 标签，字段是 ID / SessionID / Prompt。
   // 网关只由环境变量 AGENTGO_GATEWAY_ADDR / _PORT 决定，界面只读；清单只描述不授权。
   GetGatewayStatus: M<[], GatewayStatus>
-  GetCapabilityInventory: M<[format: string, withSchemas?: boolean], Reply<{ counts?: Record<string, number> }>>
+  GetCapabilityInventory: M<[format: 'json' | 'text', withSchemas: boolean], Reply<{ counts?: Record<string, number> }>>
   ListPendingApprovals: M<[], ApprovalRow[]>
   ListPendingQuestions: M<[], QuestionRow[]>
   DiscardPendingQuestion: M<[id: string], boolean>
@@ -371,9 +375,9 @@ export interface IpcContract {
   // 主动式智能体与注意力收件箱
   GetProactiveSettings: M<[], ProactiveSettingsReply>
   SaveProactiveSettings: M<[payloadJSON: string], ProactiveSettingsReply>
-  SetProactiveControl: M<[action: string, minutes: number, preset: string], Reply<{ settings?: ProactiveSettings; paused?: boolean; paused_until?: number; observer_running?: boolean }>>
+  SetProactiveControl: M<[action: 'enable' | 'disable' | 'pause' | 'pause_tomorrow' | 'resume' | 'preset' | 'toggle_screen' | 'toggle_im' | 'toggle_tray', minutes: number, preset: '' | 'observe' | 'prepare' | 'autonomous'], Reply<{ settings?: ProactiveSettings; paused?: boolean; paused_until?: number; observer_running?: boolean }>>
   ListProactiveInbox: M<[limit: number, includeHandled: boolean], ProactiveInboxReply>
-  ActOnProactiveItem: M<[id: string, action: string, note: string], Reply<{
+  ActOnProactiveItem: M<[id: string, action: 'accept' | 'apply_prepare' | 'run_task' | 'run_workflow' | 'spawn_expert' | 'open_app' | 'promote_workflow' | 'promote_cron' | 'promote_app' | 'start_durable_task' | 'ignore' | 'discard_prepare' | 'reject' | 'mute' | 'undo_autonomous', note: string], Reply<{
     item?: ProactiveDelivery
     workflow_id?: string
     workflow_name?: string
@@ -397,7 +401,7 @@ export interface IpcContract {
   GetProactiveSystemOverview: M<[], ProactiveSystemOverviewReply>
   MatrixKernelLedger: M<[format: string, limit: number], string>
   ExportEvolvedAgentPack: M<[title: string], Reply<{ path?: string; extpack_path?: string; workflow_count?: number; app_count?: number }>>
-  ManageUserProposition: M<[id: string, action: string], Reply<{ user_model?: { updated_at?: number; propositions: UserPropositionDTO[] } }>>
+  ManageUserProposition: M<[id: string, action: 'confirm' | 'delete'], Reply<{ user_model?: { updated_at?: number; propositions: UserPropositionDTO[] } }>>
 
   // 桌面窗口控制与伴随态（无边框窗口 / Spotlight 胶囊 / 轻提醒）
   GetWindowState: M<[], { desktop: boolean; maximized: boolean }>

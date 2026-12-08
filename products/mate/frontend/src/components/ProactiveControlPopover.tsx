@@ -3,7 +3,7 @@
 import { computed, defineComponent, ref } from 'vue'
 import { ArrowUpRight, PauseCircle, Play, Power, SlidersHorizontal } from 'lucide-vue-next'
 import { notify } from '@agentgo/shared/ui/notify'
-import { useProactive } from '@agentgo/stores/useProactive'
+import { useProactive, type ProactiveControlAction } from '@agentgo/stores/useProactive'
 import {
   currentPreset, PAUSE_OPTIONS, PROACTIVE_PRESETS, proactiveStatus, type PauseOption, type ProactivePreset,
 } from '../models/proactiveModel'
@@ -29,7 +29,7 @@ export default defineComponent({
       autonomousEnabled: proactive.autonomousEnabled.value,
     }))
 
-    const runControl = async (action: string, minutes = 0, preset = '', msg = '') => {
+    const runControl = async (action: ProactiveControlAction, minutes = 0, preset: '' | ProactivePreset = '', msg = '') => {
       const ok = await proactive.control(action, minutes, preset)
       if (!ok) {
         notify.error('切换主动搭档状态失败')

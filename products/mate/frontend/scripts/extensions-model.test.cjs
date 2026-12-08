@@ -8,6 +8,8 @@ const {
   showSectionForTab,
   armorModeLabel,
   summarizePackContributions,
+  filterPacksByTab,
+  serviceStateLabel,
 } = loadTs('src/models/extensionsModel.ts')
 
 test('classifyPlugin distinguishes private (via options or name), public, and core plugins', () => {
@@ -85,8 +87,27 @@ test('armorModeLabel maps auto/on/off cleanly', () => {
 
 test('summarizePackContributions formats non-zero contribution badges', () => {
   assert.deepEqual(
-    summarizePackContributions({ tools: 2, hooks: 1, prompt_sections: 1, experts: 0, skills: 3, workflows: 0 }),
-    ['2 工具', '1 钩子', '1 提示词', '3 技能'],
+    summarizePackContributions({ services: 1, llm_presets: 2, tools: 2, hooks: 1, prompt_sections: 1, experts: 0, skills: 3, workflows: 0 }),
+    ['1 后台服务', '2 模型预设', '2 工具', '1 钩子', '1 提示词', '3 技能'],
   )
   assert.deepEqual(summarizePackContributions({}), [])
+})
+
+test('filterPacksByTab separates private and public extension packs', () => {
+  const list = [
+    { id: 'pub-a', visibility: 'public' },
+    { id: 'priv-b', visibility: 'private' },
+    { id: 'default-c' },
+  ]
+  assert.deepEqual(filterPacksByTab(list, 'all').map((x) => x.id), ['pub-a', 'priv-b', 'default-c'])
+  assert.deepEqual(filterPacksByTab(list, 'public').map((x) => x.id), ['pub-a', 'default-c'])
+  assert.deepEqual(filterPacksByTab(list, 'private').map((x) => x.id), ['priv-b'])
+})
+
+test('serviceStateLabel maps service runtime states cleanly', () => {
+  assert.equal(serviceStateLabel('running').tone, 'ok')
+  assert.equal(serviceStateLabel('external').tone, 'ok')
+  assert.equal(serviceStateLabel('starting').tone, 'warn')
+  assert.equal(serviceStateLabel('error').tone, 'err')
+  assert.equal(serviceStateLabel('stopped').tone, 'muted')
 })

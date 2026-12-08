@@ -1,0 +1,10496 @@
+{
+ "enums": [
+  {
+   "method": "ManageUserProposition",
+   "param": "action",
+   "index": 1,
+   "values": [
+    "confirm",
+    "delete"
+   ]
+  },
+  {
+   "method": "SetGovernanceControlMode",
+   "param": "mode",
+   "index": 0,
+   "values": [
+    "strict",
+    "balanced",
+    "open"
+   ]
+  },
+  {
+   "method": "SetArmorBreakConfig",
+   "param": "mode",
+   "index": 0,
+   "values": [
+    "auto",
+    "on",
+    "off"
+   ]
+  },
+  {
+   "method": "GetCapabilityInventory",
+   "param": "format",
+   "index": 0,
+   "values": [
+    "json",
+    "text"
+   ],
+   "allowEmpty": true
+  },
+  {
+   "method": "SetProactiveControl",
+   "param": "action",
+   "index": 0,
+   "values": [
+    "enable",
+    "disable",
+    "pause",
+    "pause_tomorrow",
+    "resume",
+    "preset",
+    "toggle_screen",
+    "toggle_im",
+    "toggle_tray"
+   ]
+  },
+  {
+   "method": "SetProactiveControl",
+   "param": "preset",
+   "index": 2,
+   "values": [
+    "observe",
+    "prepare",
+    "autonomous"
+   ],
+   "allowEmpty": true,
+   "note": "仅 action=preset 时校验"
+  },
+  {
+   "method": "ActOnProactiveItem",
+   "param": "action",
+   "index": 1,
+   "values": [
+    "accept",
+    "apply_prepare",
+    "run_task",
+    "run_workflow",
+    "spawn_expert",
+    "open_app",
+    "promote_workflow",
+    "promote_cron",
+    "promote_app",
+    "start_durable_task",
+    "ignore",
+    "discard_prepare",
+    "reject",
+    "mute",
+    "undo_autonomous"
+   ]
+  }
+ ],
+ "events": {
+  "names": [
+   "a2ui:render",
+   "agent:trace",
+   "approval:pending",
+   "approval:resolved",
+   "ask:pending",
+   "chat:chunk",
+   "chat:done",
+   "chat:error",
+   "chat:paused",
+   "chat:steered",
+   "engine:event",
+   "files:dropped",
+   "matrix:paused",
+   "matrix:resumed",
+   "proactive:updated",
+   "task:event",
+   "terminal:data",
+   "terminal:exit",
+   "ui:navigate",
+   "workflow:notify",
+   "workflow:resumed",
+   "workspace:filesChanged"
+  ],
+  "engineTypes": [
+   "approval_request",
+   "audio_chunk",
+   "card",
+   "done",
+   "error",
+   "file_change",
+   "input_transcript",
+   "interrupted",
+   "notice",
+   "reasoning",
+   "status",
+   "token",
+   "tool_call",
+   "tool_result"
+  ],
+  "payloadKeys": [
+   "$recycle.bin",
+   ".cache",
+   ".git",
+   ".venv",
+   "Authorization",
+   "Bash",
+   "Edit",
+   "Glob",
+   "Grep",
+   "LS",
+   "MultiEdit",
+   "Read",
+   "WebSearch",
+   "Write",
+   "__pycache__",
+   "_eino_adk_runtime_generated_system_message",
+   "aborted",
+   "acceptance_rate",
+   "accepted",
+   "accepted_count",
+   "action",
+   "action_binding",
+   "action_input",
+   "action_target",
+   "actions",
+   "activate_skill",
+   "active",
+   "active_agent_runs",
+   "active_for_current",
+   "active_jobs",
+   "active_packs_count",
+   "active_prompt_titles",
+   "active_watches",
+   "actuators",
+   "added",
+   "addr",
+   "address",
+   "admin_task_id",
+   "admin_task_status",
+   "advice",
+   "after",
+   "agent_id",
+   "agent_ids",
+   "agent_ids_json",
+   "agent_name",
+   "agentgo.attachments_checked",
+   "agentgo.memory_context",
+   "agentgo.reason",
+   "agentic",
+   "agentic_message",
+   "agentsmd_mw",
+   "alloc_mb",
+   "answered",
+   "api_base",
+   "api_key",
+   "api_key_hint",
+   "api_key_set",
+   "app",
+   "app_count",
+   "app_id",
+   "app_name",
+   "app_names",
+   "appdata",
+   "applied",
+   "applied_count",
+   "applied_file",
+   "approval_id",
+   "approved",
+   "apps",
+   "apps_count",
+   "arch",
+   "architect",
+   "archived",
+   "args",
+   "arguments",
+   "armed_triggers",
+   "artifact",
+   "artifacts",
+   "ask",
+   "ask_user",
+   "at",
+   "attempt",
+   "attestation",
+   "author",
+   "automatic_tokens",
+   "autonomous_count",
+   "autonomous_date",
+   "autonomous_enabled",
+   "autonomous_limit",
+   "autonomous_today",
+   "available",
+   "available_tools",
+   "away_minutes",
+   "azure_api_base",
+   "azure_model",
+   "background_tasks",
+   "balanced",
+   "base64",
+   "base_url",
+   "before",
+   "block",
+   "board_id",
+   "branch",
+   "branches",
+   "browser_error",
+   "browser_url",
+   "browsercontrol",
+   "budget",
+   "budget_limit",
+   "build",
+   "build_inner_app_iteratively",
+   "bundle_dir",
+   "bundle_ok",
+   "busy",
+   "by_day",
+   "by_model",
+   "byte_count",
+   "bytes",
+   "cache_hit_rate",
+   "cached_tokens",
+   "calibration",
+   "call_id",
+   "calls",
+   "can_start",
+   "cancelled",
+   "canvas",
+   "category",
+   "chain",
+   "change",
+   "changes",
+   "channel",
+   "checkpoint",
+   "checkpoint_error",
+   "checkpoint_id",
+   "checkpoints",
+   "choices",
+   "chunk_preview",
+   "citation",
+   "clear_token",
+   "cleared",
+   "closed_open_loops",
+   "code",
+   "code_edit",
+   "code_multiedit",
+   "code_view",
+   "code_write",
+   "coder",
+   "command",
+   "completion_tokens",
+   "component",
+   "config_path",
+   "confirm",
+   "conflict_count",
+   "conflicts",
+   "connected",
+   "connectors",
+   "connectors_count",
+   "content",
+   "context_after",
+   "context_before",
+   "context_window",
+   "contributes",
+   "control_mode",
+   "count",
+   "counts",
+   "create",
+   "create_tool",
+   "create_tool_from_template",
+   "created",
+   "created_at",
+   "cron",
+   "crons",
+   "crons_count",
+   "current",
+   "current_profile",
+   "data",
+   "data_dir",
+   "data_json",
+   "data_url",
+   "date",
+   "days",
+   "db_path",
+   "declared",
+   "deep",
+   "default",
+   "default_model",
+   "degraded",
+   "deleted",
+   "delivered_to",
+   "delta",
+   "desc",
+   "description",
+   "desktop",
+   "detail",
+   "detected",
+   "diagnostic_count",
+   "diagnostics",
+   "diff",
+   "diff_ready",
+   "diff_summary",
+   "dir",
+   "direction",
+   "dirs",
+   "dirty_count",
+   "disabled",
+   "discarded",
+   "discovery_llm_last_at",
+   "display_name",
+   "distill_hours",
+   "distilled",
+   "draft_text",
+   "dropped",
+   "due_hint",
+   "duplicates",
+   "durable_tasks_active",
+   "duration",
+   "duration_ms",
+   "dynamic_python",
+   "echo_message",
+   "edges",
+   "edit",
+   "effective",
+   "effective_harness",
+   "effort",
+   "eino_skill_mw",
+   "elapsed_ms",
+   "empty",
+   "enable_subagent",
+   "enabled",
+   "enabled_crons",
+   "endpoints",
+   "engine",
+   "engine_runs",
+   "entries",
+   "env",
+   "env_keys",
+   "env_names",
+   "error",
+   "event_type",
+   "events",
+   "evidence",
+   "evolution",
+   "excerpts",
+   "executable",
+   "execute_dynamic_tool",
+   "execution_canvas",
+   "execution_prompt",
+   "exists",
+   "exit",
+   "exit_code",
+   "expert",
+   "expert_id",
+   "expert_ids",
+   "experts",
+   "experts_count",
+   "expires_at",
+   "explanation",
+   "exports",
+   "extension_packs",
+   "extpack_path",
+   "failed",
+   "fallback_model",
+   "field",
+   "file_path",
+   "filename",
+   "files",
+   "finish_reason",
+   "finished_at",
+   "fire_count",
+   "fixed_hosts",
+   "flowgram",
+   "focused",
+   "fork_dir",
+   "fork_open",
+   "fork_session_id",
+   "format",
+   "found",
+   "friction",
+   "from",
+   "from_env_key",
+   "full_result",
+   "function",
+   "gate",
+   "gen",
+   "generated_at",
+   "get_current_time",
+   "get_matrix_orchestration",
+   "git_root",
+   "go_version",
+   "goal",
+   "goroutines",
+   "governance",
+   "grants",
+   "graph",
+   "habit_app_names",
+   "habit_apps_count",
+   "habit_workflow_ids",
+   "habit_workflows_count",
+   "harness",
+   "harness_id",
+   "harness_label",
+   "harnesses",
+   "has_azure_luna",
+   "has_changes",
+   "has_deepseek",
+   "has_key_source",
+   "has_ui",
+   "hash",
+   "height",
+   "held_until",
+   "hierarchy",
+   "hint",
+   "hits",
+   "holders",
+   "host",
+   "html",
+   "http_code",
+   "http_sse_gateway",
+   "id",
+   "im_last_session",
+   "im_relay_enabled",
+   "im_running",
+   "im_running_count",
+   "im_target_session",
+   "image",
+   "images",
+   "imported",
+   "in_quiet_hours",
+   "incomplete_details",
+   "index",
+   "injected",
+   "injected_n",
+   "input",
+   "input_tokens",
+   "input_tokens_details",
+   "install_after",
+   "installed",
+   "instruction",
+   "interact_id",
+   "interrupt_id",
+   "interrupt_kind",
+   "interrupted",
+   "interval",
+   "interval_sec",
+   "inventory",
+   "invoke_app_capability",
+   "invoke_inner_app",
+   "invoke_subagent",
+   "is_dir",
+   "is_error",
+   "is_git",
+   "is_running",
+   "item",
+   "items",
+   "job",
+   "job_id",
+   "job_spec",
+   "job_status",
+   "journal",
+   "json",
+   "kanban_created",
+   "kanban_done_count",
+   "kanban_task_id",
+   "kanban_todo_count",
+   "keep_id",
+   "key",
+   "kind",
+   "known",
+   "label",
+   "language",
+   "last_error",
+   "last_run_at",
+   "last_status",
+   "level",
+   "limit",
+   "list_dynamic_tools",
+   "list_inner_app_files",
+   "list_inner_apps",
+   "list_matrix_orchestrations",
+   "list_pipelines",
+   "list_workspace_dir",
+   "llm",
+   "llm_cursor_at",
+   "llm_enabled",
+   "llm_last_at",
+   "log",
+   "log_file",
+   "log_path",
+   "manage_code_env",
+   "manage_python_env",
+   "manifest",
+   "manifest_error",
+   "manifest_missing",
+   "manifest_names",
+   "manifest_path",
+   "matrix",
+   "max_attempts",
+   "max_autonomous_per_day",
+   "max_chars",
+   "max_iterations",
+   "max_output_tokens",
+   "max_stage",
+   "max_tokens",
+   "maximized",
+   "media",
+   "median_wait_ms",
+   "memories_by_status",
+   "memory_enabled",
+   "memory_generation",
+   "message",
+   "message_count",
+   "message_index",
+   "messages",
+   "messages_after",
+   "messages_before",
+   "meta",
+   "metadata",
+   "metrics",
+   "mime",
+   "missing",
+   "modality",
+   "mode",
+   "mode_profile",
+   "model",
+   "model_calls",
+   "model_context_window",
+   "model_hint",
+   "model_ran",
+   "model_view",
+   "models",
+   "modes",
+   "modified",
+   "modified_content",
+   "more",
+   "more_matches_in_record",
+   "multiedit",
+   "mutating",
+   "muted",
+   "muted_key",
+   "name",
+   "new_model",
+   "new_pattern",
+   "next_cursor",
+   "next_offset",
+   "next_run_at",
+   "node",
+   "node_count",
+   "node_id",
+   "node_ids",
+   "node_modules",
+   "nodes",
+   "nonce",
+   "not_found",
+   "note",
+   "notice",
+   "notify_prefs",
+   "num_cpu",
+   "observer_running",
+   "offset",
+   "ok",
+   "omitted_source_span_records",
+   "open_app",
+   "open_loops",
+   "open_loops_count",
+   "open_loops_enabled",
+   "open_url",
+   "order",
+   "origin",
+   "original_content",
+   "os",
+   "os_version",
+   "output",
+   "output_dir",
+   "output_index",
+   "output_tokens",
+   "output_tokens_details",
+   "overrides",
+   "overview",
+   "overwrite",
+   "pack",
+   "pack_id",
+   "packs",
+   "page",
+   "parameters",
+   "parent_gone",
+   "parent_id",
+   "parent_title",
+   "partial",
+   "patches",
+   "path",
+   "pattern",
+   "patterns",
+   "paused",
+   "paused_manual",
+   "paused_until",
+   "payload",
+   "pending",
+   "pending_count",
+   "pending_inbox_count",
+   "percentage",
+   "permissions",
+   "persisted",
+   "phase",
+   "phrases",
+   "pid",
+   "pipeline_stages",
+   "plugin",
+   "plugins",
+   "policy",
+   "policy_snapshot",
+   "prepare_enabled",
+   "presets",
+   "preview",
+   "preview_handle",
+   "preview_limit_bytes",
+   "preview_origin",
+   "preview_port",
+   "preview_url",
+   "previous_crash",
+   "privacy_blocklist",
+   "private_hosts",
+   "proactive_enabled",
+   "problem",
+   "problems",
+   "profile",
+   "program files",
+   "program files (x86)",
+   "prompt",
+   "prompt_content",
+   "prompt_title",
+   "prompt_tokens",
+   "prompts",
+   "prompts_per_session",
+   "prop_ids",
+   "properties",
+   "propositions_count",
+   "proxy_set",
+   "query",
+   "question",
+   "quick_check",
+   "quiet_end",
+   "quiet_start",
+   "re",
+   "read_inner_app_file",
+   "ready",
+   "reason",
+   "reasoning",
+   "reasoning_tokens",
+   "recent_errors_count",
+   "record",
+   "record_id",
+   "records",
+   "reduction_trunc",
+   "refused_by",
+   "register_app",
+   "register_inner_app",
+   "register_matrix_node",
+   "register_matrix_orchestration",
+   "register_pipeline",
+   "register_workflow",
+   "rejected",
+   "rekit",
+   "remaining",
+   "remember_note",
+   "remembered",
+   "removed",
+   "render_ui",
+   "replacement",
+   "replay",
+   "repo_source",
+   "report",
+   "required",
+   "reserved_output_tokens",
+   "resolution",
+   "resolved",
+   "response",
+   "result",
+   "result_chars",
+   "result_summary",
+   "results",
+   "resume",
+   "resume_error",
+   "resumed",
+   "retries_507",
+   "reused",
+   "reverse-engineering",
+   "reverse_active",
+   "revision",
+   "revoked",
+   "risk",
+   "risk_level",
+   "role",
+   "rollback_target",
+   "root",
+   "rule_line",
+   "rules",
+   "run",
+   "run_id",
+   "run_matrix_orchestration",
+   "run_pipeline",
+   "run_swarm",
+   "run_uv_skill",
+   "run_workflow",
+   "running",
+   "save_matrix_orchestration",
+   "saved_bytes",
+   "scaffold_inner_app",
+   "scan",
+   "scheduler",
+   "scope",
+   "screen_observer",
+   "screen_observer_enabled",
+   "screen_ocr_enabled",
+   "seeded",
+   "segments",
+   "selected_text",
+   "sensors",
+   "seq",
+   "servers",
+   "service",
+   "service_id",
+   "services",
+   "session",
+   "session_count",
+   "session_id",
+   "session_ids",
+   "session_title",
+   "sessions",
+   "sessions_error",
+   "settings",
+   "sha256",
+   "since",
+   "size",
+   "size_bytes",
+   "skill_refs",
+   "skills",
+   "skills_loader",
+   "skip_ping",
+   "skipped",
+   "skipped_count",
+   "source",
+   "source_ids",
+   "source_spans_ref",
+   "source_state",
+   "spec",
+   "spill_id",
+   "spilled_bytes",
+   "spills",
+   "stage",
+   "staged",
+   "started_at",
+   "starters",
+   "stat",
+   "state",
+   "state_discovery_enabled",
+   "status",
+   "stderr",
+   "stdout",
+   "steered",
+   "steps",
+   "stoppable",
+   "store",
+   "strategy",
+   "stream",
+   "streaming",
+   "subagent",
+   "success",
+   "suggestedCommand",
+   "summary",
+   "summary_index",
+   "surface",
+   "surface_examples",
+   "surface_names",
+   "surfaces",
+   "sys_mb",
+   "system volume information",
+   "system_prompt",
+   "table_rows",
+   "tags",
+   "target_busy",
+   "target_path",
+   "task",
+   "task_id",
+   "task_kind",
+   "tasks",
+   "temperature",
+   "term_id",
+   "terminals",
+   "text",
+   "tick",
+   "time_zone",
+   "timeline_count",
+   "timestamp",
+   "timing_note",
+   "title",
+   "to",
+   "token",
+   "token_count",
+   "token_set",
+   "tokens",
+   "tokens_after",
+   "tokens_before",
+   "tokens_removed",
+   "tool",
+   "tool_call_id",
+   "tool_calls",
+   "tool_name",
+   "tools",
+   "tools_used_in_run",
+   "top_items",
+   "topic",
+   "topology_validate",
+   "total",
+   "totalFiles",
+   "totalMatches",
+   "total_chars",
+   "total_tokens",
+   "totals",
+   "tracked_runs",
+   "transport",
+   "tray_resident",
+   "trigger",
+   "triggers",
+   "triggers_count",
+   "truncated",
+   "truncation_log",
+   "ts",
+   "ttl_sec",
+   "turn_loop",
+   "turns",
+   "type",
+   "tz",
+   "unchanged",
+   "undo_checkpoint",
+   "undo_checkpoint_id",
+   "undo_supported",
+   "undone",
+   "unified_diff",
+   "unread",
+   "unstaged",
+   "untracked",
+   "update_inner_app_file",
+   "updated_at",
+   "uri",
+   "url",
+   "usage",
+   "user_dir",
+   "user_id",
+   "user_model",
+   "user_text",
+   "validate_matrix_orchestration",
+   "venv",
+   "verification",
+   "verify_inner_app",
+   "version",
+   "versions",
+   "view_source",
+   "visibility",
+   "visible",
+   "wait_seconds",
+   "waited_ms",
+   "waiting",
+   "wake",
+   "wal_size_bytes",
+   "warning",
+   "warnings",
+   "watch_mode",
+   "why",
+   "width",
+   "window",
+   "window_percent",
+   "windows",
+   "with_schemas",
+   "workflow",
+   "workflow_count",
+   "workflow_graph_tool",
+   "workflow_id",
+   "workflow_ids",
+   "workflow_name",
+   "workflow_output",
+   "workflow_store",
+   "workflows",
+   "workflows_count",
+   "workspace",
+   "workspace_dir",
+   "workspace_root",
+   "workspace_signals",
+   "world",
+   "world_updated_at",
+   "writable",
+   "write"
+  ]
+ },
+ "jsonParams": [
+  {
+   "method": "AnswerQuestion",
+   "param": "answerJSON",
+   "index": 1,
+   "free": "名字叫 JSON，实际是用户选的答案文本，原样作为 resumeData 交给被中断的运行"
+  },
+  {
+   "method": "ApplyMemoryTruthResolution",
+   "param": "resolutionJSON",
+   "index": 2,
+   "schema": {
+    "kind": "object",
+    "name": "TruthResolution",
+    "fields": {
+     "applied_record_id": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "explanation": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "merged_content": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "resolution": {
+      "kind": "scalar",
+      "name": "string"
+     }
+    }
+   }
+  },
+  {
+   "method": "CallInnerAppAPI",
+   "param": "payloadJSON",
+   "index": 2,
+   "free": "内部应用自定义 action 的载荷，原样转交"
+  },
+  {
+   "method": "CallInnerAppSessionAPI",
+   "param": "payloadJSON",
+   "index": 4,
+   "free": "内部应用自定义 action 的载荷，原样转交"
+  },
+  {
+   "method": "ExportExtensionPack",
+   "param": "reqJSON",
+   "index": 0,
+   "schema": {
+    "kind": "object",
+    "name": "exportPackReqDTO",
+    "fields": {
+     "app_names": {
+      "kind": "array",
+      "elem": {
+       "kind": "scalar",
+       "name": "string"
+      }
+     },
+     "author": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "category": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "description": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "expert_ids": {
+      "kind": "array",
+      "elem": {
+       "kind": "scalar",
+       "name": "string"
+      }
+     },
+     "id": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "install_after": {
+      "kind": "scalar",
+      "name": "bool"
+     },
+     "name": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "output_dir": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "prompt_content": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "prompt_title": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "skill_refs": {
+      "kind": "array",
+      "elem": {
+       "kind": "scalar",
+       "name": "string"
+      }
+     },
+     "version": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "workflow_ids": {
+      "kind": "array",
+      "elem": {
+       "kind": "scalar",
+       "name": "string"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "ExtensionCall",
+   "param": "payload",
+   "index": 2,
+   "free": "扩展自定义 action 的载荷，原样转交给扩展进程"
+  },
+  {
+   "method": "ExtensionVersions",
+   "param": "payload",
+   "index": 1,
+   "schema": {
+    "kind": "object",
+    "name": "VersionRequest",
+    "fields": {
+     "action": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "id": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "innerapps": {
+      "kind": "array",
+      "elem": {
+       "kind": "scalar",
+       "name": "string"
+      }
+     },
+     "skills": {
+      "kind": "array",
+      "elem": {
+       "kind": "scalar",
+       "name": "string"
+      }
+     },
+     "title": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "tools": {
+      "kind": "array",
+      "elem": {
+       "kind": "scalar",
+       "name": "string"
+      }
+     },
+     "workflows": {
+      "kind": "array",
+      "elem": {
+       "kind": "scalar",
+       "name": "string"
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "ResolveA2UIInteraction",
+   "param": "dataJSON",
+   "index": 2,
+   "free": "原样放进 InteractionResult.Data（[]byte），由 A2UI 组件自己约定结构，Go 这里不解码"
+  },
+  {
+   "method": "ResumeWorkflow",
+   "param": "resumeJSON",
+   "index": 3,
+   "free": "恢复数据的结构由被中断的工作流节点定义，原样交给工作流引擎"
+  },
+  {
+   "method": "RunSwarm",
+   "param": "agentIDsJSON",
+   "index": 2,
+   "schema": {
+    "kind": "array",
+    "elem": {
+     "kind": "scalar",
+     "name": "string"
+    }
+   }
+  },
+  {
+   "method": "SaveProactiveSettings",
+   "param": "payloadJSON",
+   "index": 0,
+   "schema": {
+    "kind": "object",
+    "name": "saveProactiveReq",
+    "fields": {
+     "autonomous_enabled": {
+      "kind": "scalar",
+      "name": "bool"
+     },
+     "away_minutes": {
+      "kind": "scalar",
+      "name": "int"
+     },
+     "enabled": {
+      "kind": "scalar",
+      "name": "bool"
+     },
+     "im_relay_enabled": {
+      "kind": "scalar",
+      "name": "bool"
+     },
+     "im_target_session": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "llm_enabled": {
+      "kind": "scalar",
+      "name": "bool"
+     },
+     "max_autonomous_per_day": {
+      "kind": "scalar",
+      "name": "int"
+     },
+     "max_stage": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "note": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "open_loops_enabled": {
+      "kind": "scalar",
+      "name": "bool"
+     },
+     "paused": {
+      "kind": "scalar",
+      "name": "bool"
+     },
+     "paused_until": {
+      "kind": "scalar",
+      "name": "int64"
+     },
+     "prepare_enabled": {
+      "kind": "scalar",
+      "name": "bool"
+     },
+     "privacy_blocklist": {
+      "kind": "array",
+      "elem": {
+       "kind": "scalar",
+       "name": "string"
+      }
+     },
+     "quiet_end": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "quiet_start": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "screen_observer_enabled": {
+      "kind": "scalar",
+      "name": "bool"
+     },
+     "screen_ocr_enabled": {
+      "kind": "scalar",
+      "name": "bool"
+     },
+     "state_discovery_enabled": {
+      "kind": "scalar",
+      "name": "bool"
+     },
+     "tray_resident": {
+      "kind": "scalar",
+      "name": "bool"
+     },
+     "workspace_signals": {
+      "kind": "scalar",
+      "name": "bool"
+     }
+    }
+   }
+  },
+  {
+   "method": "SaveWorkflowFlowgram",
+   "param": "flowgramJSON",
+   "index": 1,
+   "schema": {
+    "kind": "object",
+    "name": "FlowgramDocument",
+    "fields": {
+     "edges": {
+      "kind": "array",
+      "elem": {
+       "kind": "object",
+       "name": "FlowgramEdge",
+       "fields": {
+        "label": {
+         "kind": "scalar",
+         "name": "string"
+        },
+        "sourceNodeID": {
+         "kind": "scalar",
+         "name": "string"
+        },
+        "sourcePortID": {
+         "kind": "scalar",
+         "name": "string"
+        },
+        "targetNodeID": {
+         "kind": "scalar",
+         "name": "string"
+        },
+        "when": {
+         "kind": "scalar",
+         "name": "string"
+        }
+       }
+      }
+     },
+     "nodes": {
+      "kind": "array",
+      "elem": {
+       "kind": "object",
+       "name": "FlowgramNode",
+       "fields": {
+        "data": {
+         "kind": "map",
+         "elem": {
+          "kind": "any",
+          "name": "interface {}"
+         }
+        },
+        "id": {
+         "kind": "scalar",
+         "name": "string"
+        },
+        "meta": {
+         "kind": "object",
+         "fields": {
+          "position": {
+           "kind": "object",
+           "fields": {
+            "x": {
+             "kind": "scalar",
+             "name": "float64"
+            },
+            "y": {
+             "kind": "scalar",
+             "name": "float64"
+            }
+           }
+          }
+         }
+        },
+        "type": {
+         "kind": "scalar",
+         "name": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "method": "StartSwarmTask",
+   "param": "agentIDsJSON",
+   "index": 2,
+   "schema": {
+    "kind": "array",
+    "elem": {
+     "kind": "scalar",
+     "name": "string"
+    }
+   }
+  },
+  {
+   "method": "UpdateMemory",
+   "param": "recordJSON",
+   "index": 0,
+   "schema": {
+    "kind": "object",
+    "name": "Record",
+    "fields": {
+     "content": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "contradicted_by": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "created_at": {
+      "kind": "scalar",
+      "name": "int64"
+     },
+     "id": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "importance": {
+      "kind": "scalar",
+      "name": "float64"
+     },
+     "is_canonical": {
+      "kind": "scalar",
+      "name": "bool"
+     },
+     "last_recall_at": {
+      "kind": "scalar",
+      "name": "int64"
+     },
+     "metadata": {
+      "kind": "map",
+      "elem": {
+       "kind": "any",
+       "name": "interface {}"
+      }
+     },
+     "modality": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "recall_count": {
+      "kind": "scalar",
+      "name": "int"
+     },
+     "scope": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "source_trust": {
+      "kind": "scalar",
+      "name": "float64"
+     },
+     "status": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "supersedes_id": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "updated_at": {
+      "kind": "scalar",
+      "name": "int64"
+     }
+    }
+   }
+  },
+  {
+   "method": "UpsertSubagent",
+   "param": "defJSON",
+   "index": 0,
+   "schema": {
+    "kind": "object",
+    "name": "SubagentDef",
+    "fields": {
+     "created_at": {
+      "kind": "scalar",
+      "name": "int64"
+     },
+     "enabled": {
+      "kind": "scalar",
+      "name": "bool"
+     },
+     "id": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "model_hint": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "name": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "role": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "system_prompt": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "updated_at": {
+      "kind": "scalar",
+      "name": "int64"
+     }
+    }
+   }
+  }
+ ],
+ "methods": [
+  {
+   "name": "AcceptAllWorkspaceReview",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "remaining",
+    "success"
+   ]
+  },
+  {
+   "name": "AcceptWorkspaceReviewFile",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "remaining",
+    "success"
+   ]
+  },
+  {
+   "name": "ActOnProactiveItem",
+   "params": [
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "action",
+    "action_binding",
+    "action_input",
+    "action_target",
+    "admin_task_id",
+    "admin_task_status",
+    "app_id",
+    "app_name",
+    "applied_count",
+    "applied_file",
+    "conflict_count",
+    "distilled",
+    "draft_text",
+    "error",
+    "execution_prompt",
+    "expert_id",
+    "fork_dir",
+    "goal",
+    "id",
+    "item",
+    "job_id",
+    "job_spec",
+    "kanban_created",
+    "kanban_task_id",
+    "kind",
+    "muted_key",
+    "open_app",
+    "session_id",
+    "source",
+    "status",
+    "steps",
+    "success",
+    "task_id",
+    "undone",
+    "workflow_id",
+    "workflow_name",
+    "workflow_output"
+   ]
+  },
+  {
+   "name": "AnswerQuestion",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "approval_id",
+    "arguments",
+    "content",
+    "draft_text",
+    "error",
+    "interrupt_id",
+    "message",
+    "pending",
+    "prompt",
+    "question",
+    "session_id",
+    "status",
+    "success",
+    "task_id",
+    "timing_note",
+    "tool_name"
+   ]
+  },
+  {
+   "name": "AnswerQuestionTap",
+   "params": [
+    "string",
+    "string",
+    "any"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "approval_id",
+    "arguments",
+    "content",
+    "draft_text",
+    "error",
+    "interrupt_id",
+    "message",
+    "pending",
+    "prompt",
+    "question",
+    "session_id",
+    "status",
+    "success",
+    "task_id",
+    "timing_note",
+    "tool_name"
+   ]
+  },
+  {
+   "name": "AppListJSON",
+   "params": [],
+   "returns": "string",
+   "error": true
+  },
+  {
+   "name": "AppListText",
+   "params": [],
+   "returns": "string"
+  },
+  {
+   "name": "AppScan",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "dirs",
+    "error",
+    "found",
+    "problems",
+    "success",
+    "text"
+   ]
+  },
+  {
+   "name": "ApplyExtensionLLMPreset",
+   "params": [
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "api_base",
+    "api_key_set",
+    "error",
+    "model",
+    "success"
+   ]
+  },
+  {
+   "name": "ApplyMemoryTruthResolution",
+   "params": [
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "record",
+    "resolution",
+    "success"
+   ]
+  },
+  {
+   "name": "ApproveAndRemember",
+   "params": [
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "approval_id",
+    "approved",
+    "arguments",
+    "checkpoint_id",
+    "content",
+    "error",
+    "event_type",
+    "interrupt_id",
+    "interrupt_kind",
+    "interrupted",
+    "messages",
+    "output",
+    "pattern",
+    "prompt",
+    "remember_note",
+    "remembered",
+    "resolution",
+    "resume",
+    "resume_error",
+    "session_id",
+    "source",
+    "status",
+    "success",
+    "summary",
+    "tool_name",
+    "workflow_id",
+    "workflow_output"
+   ]
+  },
+  {
+   "name": "BeginWorkspaceReview",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "pending_count",
+    "resumed",
+    "skipped_count",
+    "success"
+   ]
+  },
+  {
+   "name": "BuildInnerAppIteratively",
+   "params": [
+    "string",
+    "string",
+    "string",
+    "string",
+    "string",
+    "string",
+    "int",
+    "bool"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "app_id",
+    "error",
+    "kind",
+    "success"
+   ]
+  },
+  {
+   "name": "CallInnerAppAPI",
+   "params": [
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "kind",
+    "meta",
+    "output",
+    "success"
+   ]
+  },
+  {
+   "name": "CallInnerAppSessionAPI",
+   "params": [
+    "string",
+    "string",
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "kind",
+    "meta",
+    "output",
+    "session_id",
+    "success"
+   ]
+  },
+  {
+   "name": "CancelA2UIInteraction",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "CancelAdminTask",
+   "params": [
+    "string"
+   ],
+   "error": true
+  },
+  {
+   "name": "CancelAgentRun",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "success"
+   ]
+  },
+  {
+   "name": "CancelBackgroundTask",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "CancelEngineRun",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "success"
+   ]
+  },
+  {
+   "name": "CancelEngineSession",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "cancelled",
+    "success"
+   ]
+  },
+  {
+   "name": "CancelWeixinLogin",
+   "params": [],
+   "returns": {
+    "fields": [
+     {
+      "name": "message",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "qr_data_url",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "status",
+      "shape": "string"
+     },
+     {
+      "name": "user_id",
+      "shape": "string",
+      "omitempty": true
+     }
+    ],
+    "kind": "object",
+    "name": "LoginState"
+   }
+  },
+  {
+   "name": "Capabilities",
+   "params": [],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "available",
+       "shape": "bool"
+      },
+      {
+       "name": "id",
+       "shape": "string"
+      },
+      {
+       "name": "plugins",
+       "shape": {
+        "elem": "string",
+        "kind": "array"
+       }
+      },
+      {
+       "name": "reason",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "title",
+       "shape": "string"
+      }
+     ],
+     "kind": "object",
+     "name": "Capability"
+    },
+    "kind": "array"
+   }
+  },
+  {
+   "name": "ClearCallTrace",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "success"
+   ]
+  },
+  {
+   "name": "ClearFinishedTrackedRuns",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "cleared",
+    "success"
+   ]
+  },
+  {
+   "name": "Close",
+   "params": []
+  },
+  {
+   "name": "CreateAdminDurableTask",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "goal",
+    "id",
+    "status",
+    "steps",
+    "success"
+   ]
+  },
+  {
+   "name": "CreateKanbanTask",
+   "params": [
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "id",
+    "success"
+   ]
+  },
+  {
+   "name": "CreateScheduledJob",
+   "params": [
+    "string",
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "job",
+    "success"
+   ]
+  },
+  {
+   "name": "CreateWorkspaceDir",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "path",
+    "success"
+   ]
+  },
+  {
+   "name": "CreateWorkspaceFile",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "path",
+    "success"
+   ]
+  },
+  {
+   "name": "DeclaredToolsStatus",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "duplicates",
+    "error",
+    "path",
+    "problems",
+    "source",
+    "success",
+    "tools"
+   ]
+  },
+  {
+   "name": "DeleteCapabilityGrant",
+   "params": [
+    "string"
+   ],
+   "error": true
+  },
+  {
+   "name": "DeleteOtherSessions",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "deleted",
+    "error",
+    "keep_id",
+    "success"
+   ]
+  },
+  {
+   "name": "DeleteScheduledJob",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "success"
+   ]
+  },
+  {
+   "name": "DeleteSession",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "id",
+    "success"
+   ]
+  },
+  {
+   "name": "DeleteSessionsBatch",
+   "params": [
+    {
+     "elem": "string",
+     "kind": "array"
+    }
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "deleted",
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "DeleteSessionsByTitle",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "deleted",
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "DeleteSubagent",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "DeleteWorkspacePath",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "path",
+    "success"
+   ]
+  },
+  {
+   "name": "DeprecateCapabilityGrant",
+   "params": [
+    "string",
+    "string"
+   ],
+   "error": true
+  },
+  {
+   "name": "DetectMemoryContradictions",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "existing_id",
+       "shape": "string"
+      },
+      {
+       "name": "explanation",
+       "shape": "string"
+      }
+     ],
+     "kind": "object",
+     "name": "Contradiction"
+    },
+    "kind": "array"
+   },
+   "error": true
+  },
+  {
+   "name": "DiagnoseAdminTask",
+   "params": [
+    "string"
+   ],
+   "returns": "string"
+  },
+  {
+   "name": "DiscardPendingQuestion",
+   "params": [
+    "string"
+   ],
+   "returns": "bool"
+  },
+  {
+   "name": "Engines",
+   "params": [],
+   "returns": {
+    "fields": null,
+    "kind": "object",
+    "name": "Router"
+   }
+  },
+  {
+   "name": "EnsureWorkflowHappyPath",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "id",
+    "message",
+    "name",
+    "success"
+   ]
+  },
+  {
+   "name": "ExecuteTerminalCommand",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "exit_code",
+    "stderr",
+    "stdout",
+    "success"
+   ]
+  },
+  {
+   "name": "ExportAgentPack",
+   "params": [
+    "string",
+    {
+     "elem": "string",
+     "kind": "array"
+    },
+    {
+     "elem": "string",
+     "kind": "array"
+    },
+    {
+     "elem": "string",
+     "kind": "array"
+    },
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "items",
+    "path",
+    "success"
+   ]
+  },
+  {
+   "name": "ExportDiagnostics",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "agentic_message",
+    "agentsmd_mw",
+    "api_base",
+    "api_key_set",
+    "background_tasks",
+    "build",
+    "data_dir",
+    "distill_hours",
+    "dynamic_python",
+    "eino_skill_mw",
+    "enable_subagent",
+    "error",
+    "executable",
+    "execution_canvas",
+    "fallback_model",
+    "files",
+    "generated_at",
+    "host",
+    "http_sse_gateway",
+    "log_file",
+    "memories_by_status",
+    "mode_profile",
+    "model",
+    "modified",
+    "name",
+    "num_cpu",
+    "path",
+    "proxy_set",
+    "quick_check",
+    "reduction_trunc",
+    "scheduler",
+    "sha256",
+    "size",
+    "size_bytes",
+    "skills_loader",
+    "success",
+    "table_rows",
+    "time_zone",
+    "turn_loop",
+    "url",
+    "wal_size_bytes",
+    "workflow_graph_tool",
+    "workflow_store",
+    "workspace_root"
+   ]
+  },
+  {
+   "name": "ExportEvolvedAgentPack",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "app_count",
+    "app_names",
+    "author",
+    "category",
+    "description",
+    "dir",
+    "error",
+    "extpack_path",
+    "id",
+    "installed",
+    "items",
+    "manifest",
+    "name",
+    "path",
+    "success",
+    "version",
+    "workflow_count",
+    "workflow_ids"
+   ]
+  },
+  {
+   "name": "ExportExtensionPack",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "dir",
+    "error",
+    "installed",
+    "manifest",
+    "success"
+   ]
+  },
+  {
+   "name": "ExportSession",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "filename",
+    "messages",
+    "name",
+    "path",
+    "size",
+    "success",
+    "url"
+   ]
+  },
+  {
+   "name": "ExtensionCall",
+   "params": [
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "browser_error",
+    "error",
+    "ok"
+   ]
+  },
+  {
+   "name": "ExtensionVersions",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "FSCopy",
+   "params": [
+    "string",
+    "string"
+   ],
+   "error": true
+  },
+  {
+   "name": "FSCreateDirectory",
+   "params": [
+    "string"
+   ],
+   "error": true
+  },
+  {
+   "name": "FSDelete",
+   "params": [
+    "string"
+   ],
+   "error": true
+  },
+  {
+   "name": "FSReadDirectory",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "is_dir",
+       "shape": "bool"
+      },
+      {
+       "name": "mod_time",
+       "shape": "int"
+      },
+      {
+       "name": "name",
+       "shape": "string"
+      },
+      {
+       "name": "size",
+       "shape": "int"
+      },
+      {
+       "name": "uri",
+       "shape": "string"
+      },
+      {
+       "name": "version",
+       "shape": "string"
+      }
+     ],
+     "kind": "object",
+     "name": "FileStat"
+    },
+    "kind": "array"
+   },
+   "error": true
+  },
+  {
+   "name": "FSReadText",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "error": true,
+   "mapKeys": [
+    "content",
+    "exists",
+    "stat",
+    "uri"
+   ]
+  },
+  {
+   "name": "FSRename",
+   "params": [
+    "string",
+    "string"
+   ],
+   "error": true
+  },
+  {
+   "name": "FSRoot",
+   "params": [],
+   "returns": {
+    "elem": "string",
+    "kind": "map"
+   }
+  },
+  {
+   "name": "FSStat",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "fields": [
+     {
+      "name": "is_dir",
+      "shape": "bool"
+     },
+     {
+      "name": "mod_time",
+      "shape": "int"
+     },
+     {
+      "name": "name",
+      "shape": "string"
+     },
+     {
+      "name": "size",
+      "shape": "int"
+     },
+     {
+      "name": "uri",
+      "shape": "string"
+     },
+     {
+      "name": "version",
+      "shape": "string"
+     }
+    ],
+    "kind": "object",
+    "name": "FileStat"
+   },
+   "error": true
+  },
+  {
+   "name": "FSWriteFile",
+   "params": [
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "fields": [
+     {
+      "name": "is_dir",
+      "shape": "bool"
+     },
+     {
+      "name": "mod_time",
+      "shape": "int"
+     },
+     {
+      "name": "name",
+      "shape": "string"
+     },
+     {
+      "name": "size",
+      "shape": "int"
+     },
+     {
+      "name": "uri",
+      "shape": "string"
+     },
+     {
+      "name": "version",
+      "shape": "string"
+     }
+    ],
+    "kind": "object",
+    "name": "FileStat"
+   },
+   "error": true
+  },
+  {
+   "name": "FixProblem",
+   "params": [
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "path",
+    "replacement",
+    "success",
+    "summary"
+   ]
+  },
+  {
+   "name": "FocusMainWindow",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "success"
+   ]
+  },
+  {
+   "name": "ForgetRememberedApprovals",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "success"
+   ]
+  },
+  {
+   "name": "ForkSession",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "busy",
+    "error",
+    "events",
+    "id",
+    "messages",
+    "parent_id",
+    "parent_title",
+    "session",
+    "success",
+    "tasks",
+    "warnings"
+   ]
+  },
+  {
+   "name": "GenerateCompletion",
+   "params": [
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "items"
+   ]
+  },
+  {
+   "name": "GenerateDailyBrief",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "created",
+    "draft_text",
+    "execution_prompt",
+    "item",
+    "reason",
+    "source_state",
+    "success"
+   ]
+  },
+  {
+   "name": "GenerateInlineEdit",
+   "params": [
+    "string",
+    "string",
+    "string",
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "path",
+    "replacement",
+    "success",
+    "summary"
+   ]
+  },
+  {
+   "name": "GetAdminTask",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "fields": [
+     {
+      "name": "created_at",
+      "shape": "int"
+     },
+     {
+      "name": "current_step",
+      "shape": "int"
+     },
+     {
+      "name": "goal",
+      "shape": "string"
+     },
+     {
+      "name": "id",
+      "shape": "string"
+     },
+     {
+      "name": "last_error",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "status",
+      "shape": "string"
+     },
+     {
+      "name": "steps",
+      "shape": {
+       "elem": "string",
+       "kind": "array"
+      }
+     },
+     {
+      "name": "updated_at",
+      "shape": "int"
+     }
+    ],
+    "kind": "object",
+    "name": "DurableTask"
+   },
+   "error": true
+  },
+  {
+   "name": "GetAdminTaskTraces",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "action",
+       "shape": "string"
+      },
+      {
+       "name": "created_at",
+       "shape": "int"
+      },
+      {
+       "name": "duration_ms",
+       "shape": "int"
+      },
+      {
+       "name": "error",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "input",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "output",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "step_index",
+       "shape": "int"
+      },
+      {
+       "name": "task_id",
+       "shape": "string"
+      }
+     ],
+     "kind": "object",
+     "name": "StepTrace"
+    },
+    "kind": "array"
+   },
+   "error": true
+  },
+  {
+   "name": "GetAgentRunStatus",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "hint",
+    "phase"
+   ]
+  },
+  {
+   "name": "GetAppInfo",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "arch",
+    "data_dir",
+    "go_version",
+    "host",
+    "os",
+    "os_version",
+    "previous_crash",
+    "tags",
+    "version"
+   ]
+  },
+  {
+   "name": "GetApprovalFriction",
+   "params": [
+    "int"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "answered",
+    "error",
+    "median_wait_ms",
+    "prompts",
+    "prompts_per_session",
+    "report",
+    "sessions",
+    "success",
+    "text",
+    "waited_ms"
+   ]
+  },
+  {
+   "name": "GetArmorBreakStatus",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "active_for_current",
+    "confirm",
+    "current_profile",
+    "mode",
+    "name",
+    "reverse_active",
+    "success",
+    "visibility"
+   ]
+  },
+  {
+   "name": "GetBrowserFrame",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "available",
+    "error",
+    "image",
+    "key",
+    "running",
+    "success",
+    "title",
+    "unchanged",
+    "url"
+   ]
+  },
+  {
+   "name": "GetBrowserSettings",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "detail",
+    "detected",
+    "effective",
+    "enabled",
+    "fixed_hosts",
+    "found",
+    "path",
+    "private_hosts",
+    "ready",
+    "state",
+    "success",
+    "window"
+   ]
+  },
+  {
+   "name": "GetCallTrace",
+   "params": [
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "enabled",
+    "events",
+    "sessions",
+    "success"
+   ]
+  },
+  {
+   "name": "GetCapabilityInventory",
+   "params": [
+    "string",
+    "bool"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "counts",
+    "error",
+    "format",
+    "inventory",
+    "json",
+    "success",
+    "text",
+    "with_schemas"
+   ]
+  },
+  {
+   "name": "GetConfigSnapshot",
+   "params": [],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "default",
+       "shape": "string"
+      },
+      {
+       "name": "doc",
+       "shape": "string"
+      },
+      {
+       "name": "group",
+       "shape": "string"
+      },
+      {
+       "name": "kind",
+       "shape": "string"
+      },
+      {
+       "name": "name",
+       "shape": "string"
+      },
+      {
+       "name": "secret",
+       "shape": "bool",
+       "omitempty": true
+      },
+      {
+       "name": "set",
+       "shape": "bool"
+      },
+      {
+       "name": "value",
+       "shape": "string"
+      }
+     ],
+     "kind": "object",
+     "name": "Entry"
+    },
+    "kind": "array"
+   }
+  },
+  {
+   "name": "GetContextReport",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "available",
+    "report",
+    "session_id",
+    "success"
+   ]
+  },
+  {
+   "name": "GetCreationCenter",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "available_tools",
+    "description",
+    "error",
+    "name",
+    "skills",
+    "success",
+    "versions"
+   ]
+  },
+  {
+   "name": "GetDiagnostics",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "data_dir",
+    "db_path",
+    "log_file",
+    "session_count",
+    "session_ids",
+    "sessions_error"
+   ]
+  },
+  {
+   "name": "GetExpert",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "available",
+    "category",
+    "error",
+    "expert",
+    "id",
+    "name",
+    "order",
+    "overrides",
+    "path",
+    "rules",
+    "skills",
+    "source",
+    "starters",
+    "success",
+    "summary"
+   ]
+  },
+  {
+   "name": "GetFeatureFlags",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "agentic_message",
+    "agentsmd_mw",
+    "background_tasks",
+    "distill_hours",
+    "dynamic_python",
+    "eino_skill_mw",
+    "enable_subagent",
+    "execution_canvas",
+    "http_sse_gateway",
+    "mode_profile",
+    "reduction_trunc",
+    "scheduler",
+    "skills_loader",
+    "turn_loop",
+    "workflow_graph_tool",
+    "workflow_store"
+   ]
+  },
+  {
+   "name": "GetGatewayStatus",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "addr",
+    "enabled",
+    "endpoints",
+    "note"
+   ]
+  },
+  {
+   "name": "GetGovernancePolicy",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "attestation",
+    "control_mode",
+    "error",
+    "modes",
+    "pipeline_stages",
+    "policy",
+    "success",
+    "surface_examples",
+    "surface_names",
+    "surfaces",
+    "workspace_root"
+   ]
+  },
+  {
+   "name": "GetHooksStatus",
+   "params": [],
+   "returns": {
+    "fields": [
+     {
+      "name": "counts",
+      "shape": {
+       "elem": "int",
+       "kind": "map"
+      }
+     },
+     {
+      "name": "disabled_reason",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "enabled",
+      "shape": "bool"
+     },
+     {
+      "name": "error",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "exists",
+      "shape": "bool"
+     },
+     {
+      "name": "hooks",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "command",
+          "shape": "string"
+         },
+         {
+          "name": "event",
+          "shape": "string"
+         },
+         {
+          "name": "matcher",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "on_failure",
+          "shape": "string"
+         },
+         {
+          "name": "timeout_s",
+          "shape": "int"
+         }
+        ],
+        "kind": "object",
+        "name": "HookInfo"
+       },
+       "kind": "array"
+      }
+     },
+     {
+      "name": "loaded_at",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "path",
+      "shape": "string"
+     },
+     {
+      "name": "problems",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "message",
+          "shape": "string"
+         },
+         {
+          "name": "where",
+          "shape": "string"
+         }
+        ],
+        "kind": "object",
+        "name": "Problem"
+       },
+       "kind": "array"
+      }
+     },
+     {
+      "name": "recent",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "at",
+          "shape": "string"
+         },
+         {
+          "name": "duration_ms",
+          "shape": "int"
+         },
+         {
+          "name": "event",
+          "shape": "string"
+         },
+         {
+          "name": "exit_code",
+          "shape": "int"
+         },
+         {
+          "name": "hook",
+          "shape": "string"
+         },
+         {
+          "name": "reason",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "result",
+          "shape": "string"
+         },
+         {
+          "name": "seq",
+          "shape": "int"
+         },
+         {
+          "name": "tool",
+          "shape": "string",
+          "omitempty": true
+         }
+        ],
+        "kind": "object",
+        "name": "Run"
+       },
+       "kind": "array"
+      }
+     },
+     {
+      "name": "sha256",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "total",
+      "shape": "int"
+     }
+    ],
+    "kind": "object",
+    "name": "Status"
+   }
+  },
+  {
+   "name": "GetIMStatus",
+   "params": [],
+   "returns": {
+    "fields": [
+     {
+      "name": "channels",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "allow_all",
+          "shape": "bool"
+         },
+         {
+          "name": "allow_from",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          }
+         },
+         {
+          "name": "enabled",
+          "shape": "bool"
+         },
+         {
+          "name": "fields",
+          "shape": {
+           "elem": "string",
+           "kind": "map"
+          }
+         },
+         {
+          "name": "logged_in",
+          "shape": "bool"
+         },
+         {
+          "name": "platform",
+          "shape": "string"
+         },
+         {
+          "name": "problems",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          },
+          "omitempty": true
+         },
+         {
+          "name": "running",
+          "shape": "bool"
+         },
+         {
+          "name": "secrets_set",
+          "shape": {
+           "elem": "bool",
+           "kind": "map"
+          }
+         }
+        ],
+        "kind": "object",
+        "name": "ChannelView"
+       },
+       "kind": "array"
+      }
+     },
+     {
+      "name": "config_path",
+      "shape": "string"
+     },
+     {
+      "name": "disabled",
+      "shape": "bool"
+     },
+     {
+      "name": "disabled_reason",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "error",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "platforms",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "fields",
+          "shape": {
+           "elem": {
+            "fields": [
+             {
+              "name": "hint",
+              "shape": "string",
+              "omitempty": true
+             },
+             {
+              "name": "key",
+              "shape": "string"
+             },
+             {
+              "name": "label",
+              "shape": "string"
+             },
+             {
+              "name": "secret",
+              "shape": "bool"
+             }
+            ],
+            "kind": "object",
+            "name": "FieldInfo"
+           },
+           "kind": "array"
+          }
+         },
+         {
+          "name": "help",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "id",
+          "shape": "string"
+         },
+         {
+          "name": "label",
+          "shape": "string"
+         },
+         {
+          "name": "qr_login",
+          "shape": "bool"
+         }
+        ],
+        "kind": "object",
+        "name": "PlatformInfo"
+       },
+       "kind": "array"
+      }
+     }
+    ],
+    "kind": "object",
+    "name": "AdminStatus"
+   }
+  },
+  {
+   "name": "GetInnerAppInfo",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "bundle_dir",
+    "bundle_ok",
+    "error",
+    "files",
+    "has_ui",
+    "manifest",
+    "success"
+   ]
+  },
+  {
+   "name": "GetInnerAppManifest",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "manifest",
+    "success"
+   ]
+  },
+  {
+   "name": "GetInnerAppPageHTML",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "app",
+    "error",
+    "html",
+    "success"
+   ]
+  },
+  {
+   "name": "GetLLMConfig",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "api_base",
+    "api_key_hint",
+    "api_key_set",
+    "azure_api_base",
+    "azure_model",
+    "fallback_model",
+    "has_azure_luna",
+    "has_deepseek",
+    "model"
+   ]
+  },
+  {
+   "name": "GetMemoryGraph",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "graph",
+    "success"
+   ]
+  },
+  {
+   "name": "GetMemoryGraphView",
+   "params": [
+    "string",
+    "string",
+    "string",
+    "int",
+    "string",
+    "int"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "graph",
+    "not_found",
+    "success"
+   ]
+  },
+  {
+   "name": "GetMemorySettings",
+   "params": [],
+   "returns": {
+    "fields": [
+     {
+      "name": "automatic_tokens",
+      "shape": "int"
+     },
+     {
+      "name": "hierarchy",
+      "shape": "bool"
+     },
+     {
+      "name": "total_tokens",
+      "shape": "int"
+     }
+    ],
+    "kind": "object",
+    "name": "MemorySettings"
+   }
+  },
+  {
+   "name": "GetMemoryTree",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "hierarchy",
+    "node",
+    "overview",
+    "success"
+   ]
+  },
+  {
+   "name": "GetProactiveReport",
+   "params": [
+    "int"
+   ],
+   "returns": {
+    "fields": [
+     {
+      "name": "actions",
+      "shape": {
+       "elem": "int",
+       "kind": "map"
+      }
+     },
+     {
+      "name": "calibration",
+      "shape": {
+       "fields": [
+        {
+         "name": "can",
+         "shape": {
+          "fields": [
+           {
+            "name": "brier",
+            "shape": "float"
+           },
+           {
+            "name": "buckets",
+            "shape": {
+             "elem": {
+              "fields": [
+               {
+                "name": "actual",
+                "shape": "float"
+               },
+               {
+                "name": "n",
+                "shape": "int"
+               },
+               {
+                "name": "predicted",
+                "shape": "float"
+               }
+              ],
+              "kind": "object",
+              "name": "Bucket"
+             },
+             "kind": "map"
+            }
+           },
+           {
+            "name": "n",
+            "shape": "int"
+           }
+          ],
+          "kind": "object",
+          "name": "Calibration"
+         }
+        },
+        {
+         "name": "can_labelled",
+         "shape": "int"
+        },
+        {
+         "name": "pending",
+         "shape": "int"
+        },
+        {
+         "name": "resolved",
+         "shape": "int"
+        },
+        {
+         "name": "want",
+         "shape": {
+          "fields": [
+           {
+            "name": "brier",
+            "shape": "float"
+           },
+           {
+            "name": "buckets",
+            "shape": {
+             "elem": {
+              "fields": [
+               {
+                "name": "actual",
+                "shape": "float"
+               },
+               {
+                "name": "n",
+                "shape": "int"
+               },
+               {
+                "name": "predicted",
+                "shape": "float"
+               }
+              ],
+              "kind": "object",
+              "name": "Bucket"
+             },
+             "kind": "map"
+            }
+           },
+           {
+            "name": "n",
+            "shape": "int"
+           }
+          ],
+          "kind": "object",
+          "name": "Calibration"
+         }
+        }
+       ],
+       "kind": "object",
+       "name": "Calibrations"
+      }
+     },
+     {
+      "name": "enabled",
+      "shape": "bool"
+     },
+     {
+      "name": "friction",
+      "shape": {
+       "fields": [
+        {
+         "name": "approval_rejections",
+         "shape": "int"
+        },
+        {
+         "name": "gate_hits",
+         "shape": "int"
+        },
+        {
+         "name": "per_turn",
+         "shape": "float"
+        },
+        {
+         "name": "rollbacks",
+         "shape": "int"
+        },
+        {
+         "name": "steers",
+         "shape": "int"
+        },
+        {
+         "name": "task_failures",
+         "shape": "int"
+        },
+        {
+         "name": "turns",
+         "shape": "int"
+        }
+       ],
+       "kind": "object",
+       "name": "Friction"
+      }
+     },
+     {
+      "name": "log",
+      "shape": "string"
+     },
+     {
+      "name": "metrics",
+      "shape": {
+       "fields": [
+        {
+         "name": "acceptance_rate",
+         "shape": "float"
+        },
+        {
+         "name": "accepted",
+         "shape": "int"
+        },
+        {
+         "name": "accuracy",
+         "shape": "float"
+        },
+        {
+         "name": "classes",
+         "shape": {
+          "elem": "int",
+          "kind": "map"
+         }
+        },
+        {
+         "name": "delivered",
+         "shape": "int"
+        },
+        {
+         "name": "ignored",
+         "shape": "int"
+        },
+        {
+         "name": "rejected",
+         "shape": "int"
+        },
+        {
+         "name": "unclassified",
+         "shape": "int"
+        }
+       ],
+       "kind": "object",
+       "name": "Metrics"
+      }
+     },
+     {
+      "name": "note",
+      "shape": "string"
+     },
+     {
+      "name": "patterns",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "count",
+          "shape": "int"
+         },
+         {
+          "name": "first_at",
+          "shape": "int"
+         },
+         {
+          "name": "ids",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          },
+          "omitempty": true
+         },
+         {
+          "name": "kind",
+          "shape": "string"
+         },
+         {
+          "name": "last_at",
+          "shape": "int"
+         },
+         {
+          "name": "objection",
+          "shape": "string"
+         },
+         {
+          "name": "sessions",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          }
+         },
+         {
+          "name": "signature",
+          "shape": "string"
+         }
+        ],
+        "kind": "object",
+        "name": "Pattern"
+       },
+       "kind": "array"
+      }
+     },
+     {
+      "name": "replay",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "Candidate",
+          "shape": {
+           "fields": [
+            {
+             "name": "action",
+             "shape": "string",
+             "omitempty": true
+            },
+            {
+             "name": "at",
+             "shape": "int"
+            },
+            {
+             "name": "can",
+             "shape": "float"
+            },
+            {
+             "name": "can_used",
+             "shape": "float",
+             "omitempty": true
+            },
+            {
+             "name": "category",
+             "shape": "string",
+             "omitempty": true
+            },
+            {
+             "name": "counterfactual",
+             "shape": "string"
+            },
+            {
+             "name": "evidence",
+             "shape": {
+              "elem": "string",
+              "kind": "array"
+             },
+             "omitempty": true
+            },
+            {
+             "name": "id",
+             "shape": "string"
+            },
+            {
+             "name": "key",
+             "shape": "string",
+             "omitempty": true
+            },
+            {
+             "name": "outcome",
+             "shape": "string",
+             "omitempty": true
+            },
+            {
+             "name": "payload",
+             "shape": {
+              "elem": "string",
+              "kind": "map"
+             },
+             "omitempty": true
+            },
+            {
+             "name": "reason",
+             "shape": "string",
+             "omitempty": true
+            },
+            {
+             "name": "session_id",
+             "shape": "string"
+            },
+            {
+             "name": "source",
+             "shape": "string",
+             "omitempty": true
+            },
+            {
+             "name": "stage",
+             "shape": "string"
+            },
+            {
+             "name": "task",
+             "shape": "string"
+            },
+            {
+             "name": "updated_at",
+             "shape": "int",
+             "omitempty": true
+            },
+            {
+             "name": "utility",
+             "shape": "float"
+            },
+            {
+             "name": "verdict",
+             "shape": "string"
+            },
+            {
+             "name": "verdict_note",
+             "shape": "string",
+             "omitempty": true
+            },
+            {
+             "name": "want",
+             "shape": "float"
+            },
+            {
+             "name": "want_used",
+             "shape": "float",
+             "omitempty": true
+            }
+           ],
+           "kind": "object",
+           "name": "Delivery"
+          }
+         },
+         {
+          "name": "LaterAsk",
+          "shape": {
+           "fields": [
+            {
+             "name": "at",
+             "shape": "int"
+            },
+            {
+             "name": "detail",
+             "shape": {
+              "elem": "string",
+              "kind": "map"
+             },
+             "omitempty": true
+            },
+            {
+             "name": "id",
+             "shape": "string"
+            },
+            {
+             "name": "kind",
+             "shape": "string"
+            },
+            {
+             "name": "session_id",
+             "shape": "string"
+            },
+            {
+             "name": "subject",
+             "shape": "string",
+             "omitempty": true
+            },
+            {
+             "name": "text",
+             "shape": "string",
+             "omitempty": true
+            },
+            {
+             "name": "turn_id",
+             "shape": "string",
+             "omitempty": true
+            }
+           ],
+           "kind": "object",
+           "name": "Observation"
+          }
+         },
+         {
+          "name": "MatchScore",
+          "shape": "float"
+         }
+        ],
+        "kind": "object",
+        "name": "Replay"
+       },
+       "kind": "array"
+      }
+     }
+    ],
+    "kind": "object",
+    "name": "ProactiveReport"
+   }
+  },
+  {
+   "name": "GetProactiveSettings",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "active_watches",
+    "armed_triggers",
+    "enabled_crons",
+    "im_last_session",
+    "im_running",
+    "notify_prefs",
+    "open_loops_count",
+    "settings",
+    "success"
+   ]
+  },
+  {
+   "name": "GetProactiveSystemOverview",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "acceptance_rate",
+    "accepted_count",
+    "actuators",
+    "apps_count",
+    "autonomous_limit",
+    "autonomous_today",
+    "browser_url",
+    "crons_count",
+    "durable_tasks_active",
+    "enabled",
+    "evolution",
+    "experts_count",
+    "gate",
+    "habit_app_names",
+    "habit_apps_count",
+    "habit_workflow_ids",
+    "habit_workflows_count",
+    "im_running_count",
+    "in_quiet_hours",
+    "kanban_done_count",
+    "kanban_todo_count",
+    "max_stage",
+    "observer_running",
+    "open_loops_count",
+    "paused",
+    "pending_inbox_count",
+    "propositions_count",
+    "recent_errors_count",
+    "screen_observer",
+    "sensors",
+    "state",
+    "success",
+    "timeline_count",
+    "triggers_count",
+    "workflows_count",
+    "workspace_signals",
+    "world_updated_at"
+   ]
+  },
+  {
+   "name": "GetProactiveWorldState",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "autonomous_limit",
+    "autonomous_today",
+    "observer_running",
+    "success",
+    "user_model",
+    "world"
+   ]
+  },
+  {
+   "name": "GetRunEvents",
+   "params": [
+    "string",
+    "int",
+    "int"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "events",
+    "run",
+    "session_id",
+    "success"
+   ]
+  },
+  {
+   "name": "GetRunningWork",
+   "params": [],
+   "returns": {
+    "fields": [
+     {
+      "name": "at",
+      "shape": "int"
+     },
+     {
+      "name": "items",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "count",
+          "shape": "int",
+          "omitempty": true
+         },
+         {
+          "name": "engine",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "id",
+          "shape": "string"
+         },
+         {
+          "name": "kind",
+          "shape": "string"
+         },
+         {
+          "name": "known",
+          "shape": "bool"
+         },
+         {
+          "name": "run_id",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "session_id",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "session_title",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "since",
+          "shape": "int",
+          "omitempty": true
+         },
+         {
+          "name": "source",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "state",
+          "shape": "string"
+         },
+         {
+          "name": "stoppable",
+          "shape": "bool"
+         },
+         {
+          "name": "task_id",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "task_kind",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "title",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "tool",
+          "shape": "string",
+          "omitempty": true
+         }
+        ],
+        "kind": "object",
+        "name": "RunningWorkItem"
+       },
+       "kind": "array"
+      }
+     },
+     {
+      "name": "running",
+      "shape": "int"
+     },
+     {
+      "name": "waiting",
+      "shape": "int"
+     }
+    ],
+    "kind": "object",
+    "name": "RunningWork"
+   }
+  },
+  {
+   "name": "GetRuntimeThreadOverview",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "active_agent_runs",
+    "alloc_mb",
+    "engine_runs",
+    "goroutines",
+    "is_running",
+    "session_title",
+    "sys_mb",
+    "terminals",
+    "tracked_runs"
+   ]
+  },
+  {
+   "name": "GetSessionExpert",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "available",
+    "category",
+    "error",
+    "expert",
+    "expert_id",
+    "id",
+    "missing",
+    "name",
+    "order",
+    "overrides",
+    "path",
+    "rules",
+    "session_id",
+    "skills",
+    "source",
+    "starters",
+    "success",
+    "summary"
+   ]
+  },
+  {
+   "name": "GetSessionMessages",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "choices",
+    "content",
+    "count",
+    "data",
+    "error",
+    "messages",
+    "resolved",
+    "role",
+    "session_id",
+    "status",
+    "type"
+   ]
+  },
+  {
+   "name": "GetSessionModeForSession",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "canvas",
+    "harness",
+    "max_iterations",
+    "profile",
+    "session_id",
+    "success"
+   ]
+  },
+  {
+   "name": "GetSkillContext",
+   "params": [
+    {
+     "elem": "string",
+     "kind": "array"
+    }
+   ],
+   "returns": "string"
+  },
+  {
+   "name": "GetSystemStatus",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "active_jobs",
+    "memory_enabled",
+    "mode",
+    "model",
+    "status",
+    "workspace"
+   ]
+  },
+  {
+   "name": "GetUnifiedCapabilityHub",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "active_packs_count",
+    "active_prompt_titles",
+    "active_watches",
+    "apps",
+    "armed_triggers",
+    "autonomous_enabled",
+    "canvas",
+    "category",
+    "connectors_count",
+    "description",
+    "effective_harness",
+    "enabled",
+    "enabled_crons",
+    "error",
+    "experts",
+    "extension_packs",
+    "harness_id",
+    "harness_label",
+    "harnesses",
+    "id",
+    "im_relay_enabled",
+    "items",
+    "kind",
+    "max_iterations",
+    "max_stage",
+    "metrics",
+    "muted",
+    "name",
+    "node_count",
+    "observer_running",
+    "open_loops",
+    "open_loops_count",
+    "paused",
+    "paused_manual",
+    "paused_until",
+    "prepare_enabled",
+    "proactive_enabled",
+    "profile",
+    "scope",
+    "screen_observer_enabled",
+    "skills",
+    "source",
+    "starters",
+    "success",
+    "summary",
+    "tray_resident",
+    "unread",
+    "workflows"
+   ]
+  },
+  {
+   "name": "GetUsageSummary",
+   "params": [
+    "int"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "by_day",
+    "by_model",
+    "days",
+    "error",
+    "from",
+    "success",
+    "to",
+    "totals"
+   ]
+  },
+  {
+   "name": "GetWeixinLoginState",
+   "params": [],
+   "returns": {
+    "fields": [
+     {
+      "name": "message",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "qr_data_url",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "status",
+      "shape": "string"
+     },
+     {
+      "name": "user_id",
+      "shape": "string",
+      "omitempty": true
+     }
+    ],
+    "kind": "object",
+    "name": "LoginState"
+   }
+  },
+  {
+   "name": "GetWindowState",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "desktop",
+    "maximized"
+   ]
+  },
+  {
+   "name": "GetWorkflowFlowgram",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "flowgram",
+    "success"
+   ]
+  },
+  {
+   "name": "GetWorkflowRun",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "run",
+    "steps",
+    "success"
+   ]
+  },
+  {
+   "name": "GetWorkspaceInfo",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "branch",
+    "dirty_count",
+    "git_root",
+    "is_git",
+    "name",
+    "preview_limit_bytes",
+    "root",
+    "success",
+    "warning",
+    "watch_mode",
+    "writable"
+   ]
+  },
+  {
+   "name": "GitCommit",
+   "params": [
+    "string"
+   ],
+   "error": true
+  },
+  {
+   "name": "GitDiff",
+   "params": [
+    "string",
+    "bool"
+   ],
+   "returns": "string",
+   "error": true
+  },
+  {
+   "name": "GitStage",
+   "params": [
+    {
+     "elem": "string",
+     "kind": "array"
+    }
+   ],
+   "error": true
+  },
+  {
+   "name": "GitStatus",
+   "params": [],
+   "returns": {
+    "fields": [
+     {
+      "name": "ahead",
+      "shape": "int"
+     },
+     {
+      "name": "behind",
+      "shape": "int"
+     },
+     {
+      "name": "branch",
+      "shape": "string"
+     },
+     {
+      "name": "has_conflicts",
+      "shape": "bool"
+     },
+     {
+      "name": "staged",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "file_path",
+          "shape": "string"
+         },
+         {
+          "name": "file_uri",
+          "shape": "string"
+         },
+         {
+          "name": "staged",
+          "shape": "string"
+         },
+         {
+          "name": "unstaged",
+          "shape": "string"
+         }
+        ],
+        "kind": "object",
+        "name": "GitFileChange"
+       },
+       "kind": "array"
+      }
+     },
+     {
+      "name": "unstaged",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "file_path",
+          "shape": "string"
+         },
+         {
+          "name": "file_uri",
+          "shape": "string"
+         },
+         {
+          "name": "staged",
+          "shape": "string"
+         },
+         {
+          "name": "unstaged",
+          "shape": "string"
+         }
+        ],
+        "kind": "object",
+        "name": "GitFileChange"
+       },
+       "kind": "array"
+      }
+     },
+     {
+      "name": "untracked",
+      "shape": {
+       "elem": "string",
+       "kind": "array"
+      }
+     },
+     {
+      "name": "upstream",
+      "shape": "string"
+     }
+    ],
+    "kind": "object",
+    "name": "GitStatusResult"
+   },
+   "error": true
+  },
+  {
+   "name": "GitUnstage",
+   "params": [
+    {
+     "elem": "string",
+     "kind": "array"
+    }
+   ],
+   "error": true
+  },
+  {
+   "name": "HideAuxWindow",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "success"
+   ]
+  },
+  {
+   "name": "ImportAgentPack",
+   "params": [
+    "string",
+    "bool",
+    "bool"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "result",
+    "success"
+   ]
+  },
+  {
+   "name": "ImportChatFile",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "bytes",
+    "error",
+    "name",
+    "path",
+    "reused",
+    "success"
+   ]
+  },
+  {
+   "name": "InspectAgentPack",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "manifest",
+    "success"
+   ]
+  },
+  {
+   "name": "InstallExtensionPack",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "Authorization",
+    "error",
+    "pack",
+    "success"
+   ]
+  },
+  {
+   "name": "InvokeInnerApp",
+   "params": [
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "kind",
+    "meta",
+    "output",
+    "success"
+   ]
+  },
+  {
+   "name": "LinkMemories",
+   "params": [
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "ListActiveEngineRuns",
+   "params": [],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "engine",
+       "shape": "string"
+      },
+      {
+       "name": "run_id",
+       "shape": "string"
+      },
+      {
+       "name": "session_id",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "started_at",
+       "shape": "string"
+      }
+     ],
+     "kind": "object",
+     "name": "ActiveRun"
+    },
+    "kind": "array"
+   }
+  },
+  {
+   "name": "ListActiveWatches",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "crons",
+    "id",
+    "next_run_at",
+    "open_loops",
+    "spec",
+    "success",
+    "title",
+    "total",
+    "triggers"
+   ]
+  },
+  {
+   "name": "ListAdminTasks",
+   "params": [
+    "int",
+    "int"
+   ],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "created_at",
+       "shape": "int"
+      },
+      {
+       "name": "current_step",
+       "shape": "int"
+      },
+      {
+       "name": "goal",
+       "shape": "string"
+      },
+      {
+       "name": "id",
+       "shape": "string"
+      },
+      {
+       "name": "last_error",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "status",
+       "shape": "string"
+      },
+      {
+       "name": "steps",
+       "shape": {
+        "elem": "string",
+        "kind": "array"
+       }
+      },
+      {
+       "name": "updated_at",
+       "shape": "int"
+      }
+     ],
+     "kind": "object",
+     "name": "DurableTask"
+    },
+    "kind": "array"
+   },
+   "error": true
+  },
+  {
+   "name": "ListBackgroundTasks",
+   "params": [
+    "int"
+   ],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "created_at",
+       "shape": "int"
+      },
+      {
+       "name": "error",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "id",
+       "shape": "string"
+      },
+      {
+       "name": "input",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "kind",
+       "shape": "string"
+      },
+      {
+       "name": "result",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "session_id",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "status",
+       "shape": "string"
+      },
+      {
+       "name": "updated_at",
+       "shape": "int"
+      }
+     ],
+     "kind": "object",
+     "name": "Task"
+    },
+    "kind": "array"
+   }
+  },
+  {
+   "name": "ListCapabilities",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": {
+     "elem": "any",
+     "kind": "map"
+    },
+    "kind": "array"
+   },
+   "mapKeys": [
+    "id",
+    "kind",
+    "metadata",
+    "name",
+    "scope"
+   ]
+  },
+  {
+   "name": "ListCapabilityGrants",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "created_at",
+       "shape": "int"
+      },
+      {
+       "name": "id",
+       "shape": "string"
+      },
+      {
+       "name": "kind",
+       "shape": "string"
+      },
+      {
+       "name": "last_verified_at",
+       "shape": "int",
+       "omitempty": true
+      },
+      {
+       "name": "metadata",
+       "shape": {
+        "elem": "string",
+        "kind": "map"
+       },
+       "omitempty": true
+      },
+      {
+       "name": "name",
+       "shape": "string"
+      },
+      {
+       "name": "owner",
+       "shape": "string"
+      },
+      {
+       "name": "recommended",
+       "shape": "bool"
+      },
+      {
+       "name": "reusable",
+       "shape": "bool"
+      },
+      {
+       "name": "risk_level",
+       "shape": "string"
+      },
+      {
+       "name": "scope",
+       "shape": "string"
+      },
+      {
+       "name": "source",
+       "shape": "string"
+      },
+      {
+       "name": "status",
+       "shape": "string"
+      },
+      {
+       "name": "supersedes_id",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "updated_at",
+       "shape": "int"
+      },
+      {
+       "name": "verify_result",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "version",
+       "shape": "string"
+      }
+     ],
+     "kind": "object",
+     "name": "Grant"
+    },
+    "kind": "array"
+   }
+  },
+  {
+   "name": "ListChannels",
+   "params": [],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "enabled",
+       "shape": "bool"
+      },
+      {
+       "name": "kind",
+       "shape": "string"
+      },
+      {
+       "name": "label",
+       "shape": "string"
+      },
+      {
+       "name": "note",
+       "shape": "string"
+      }
+     ],
+     "kind": "object",
+     "name": "ChannelStatus"
+    },
+    "kind": "array"
+   }
+  },
+  {
+   "name": "ListEngines",
+   "params": [],
+   "returns": {
+    "elem": "string",
+    "kind": "array"
+   }
+  },
+  {
+   "name": "ListExperts",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "available",
+    "category",
+    "experts",
+    "id",
+    "name",
+    "order",
+    "overrides",
+    "path",
+    "rules",
+    "skills",
+    "source",
+    "starters",
+    "success",
+    "summary",
+    "user_dir",
+    "warnings",
+    "workspace_dir"
+   ]
+  },
+  {
+   "name": "ListExtensionLLMPresets",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "api_base",
+    "default_model",
+    "description",
+    "error",
+    "has_key_source",
+    "id",
+    "models",
+    "name",
+    "pack_id",
+    "presets",
+    "service_id",
+    "success"
+   ]
+  },
+  {
+   "name": "ListExtensionPacks",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "dir",
+    "enabled",
+    "error",
+    "packs",
+    "success",
+    "total"
+   ]
+  },
+  {
+   "name": "ListExtensionRegistry",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "entries",
+    "error",
+    "repo_source",
+    "source",
+    "success",
+    "updated_at"
+   ]
+  },
+  {
+   "name": "ListExtensionServices",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "services",
+    "success"
+   ]
+  },
+  {
+   "name": "ListExtensions",
+   "params": [],
+   "returns": {
+    "elem": {
+     "elem": "any",
+     "kind": "map"
+    },
+    "kind": "array"
+   },
+   "mapKeys": [
+    "contributes",
+    "id",
+    "label",
+    "permissions",
+    "running",
+    "summary",
+    "version"
+   ]
+  },
+  {
+   "name": "ListGovernanceAudit",
+   "params": [
+    "int",
+    "int"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "action",
+    "arguments",
+    "channel",
+    "entries",
+    "error",
+    "explanation",
+    "id",
+    "policy_snapshot",
+    "result",
+    "risk_level",
+    "session_id",
+    "success",
+    "timestamp",
+    "tool_name",
+    "truncated",
+    "user_id"
+   ]
+  },
+  {
+   "name": "ListHarnesses",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "default",
+    "harnesses",
+    "success"
+   ]
+  },
+  {
+   "name": "ListInnerApps",
+   "params": [
+    "int"
+   ],
+   "returns": {
+    "elem": {
+     "elem": "any",
+     "kind": "map"
+    },
+    "kind": "array"
+   },
+   "mapKeys": [
+    "has_ui",
+    "manifest"
+   ]
+  },
+  {
+   "name": "ListKanbanBoards",
+   "params": [],
+   "returns": {
+    "elem": {
+     "elem": "any",
+     "kind": "map"
+    },
+    "kind": "array"
+   },
+   "mapKeys": [
+    "id",
+    "tasks",
+    "title"
+   ]
+  },
+  {
+   "name": "ListKanbanTasks",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": {
+     "elem": "any",
+     "kind": "map"
+    },
+    "kind": "array"
+   },
+   "mapKeys": [
+    "board_id",
+    "id",
+    "status",
+    "title"
+   ]
+  },
+  {
+   "name": "ListMCPConnectors",
+   "params": [],
+   "returns": {
+    "fields": [
+     {
+      "name": "config_path",
+      "shape": "string"
+     },
+     {
+      "name": "connectors",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "address",
+          "shape": "string"
+         },
+         {
+          "name": "args",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          }
+         },
+         {
+          "name": "command",
+          "shape": "string"
+         },
+         {
+          "name": "connected",
+          "shape": "bool"
+         },
+         {
+          "name": "description",
+          "shape": "string"
+         },
+         {
+          "name": "enabled",
+          "shape": "bool"
+         },
+         {
+          "name": "env_keys",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          }
+         },
+         {
+          "name": "error",
+          "shape": "string"
+         },
+         {
+          "name": "kind",
+          "shape": "string"
+         },
+         {
+          "name": "name",
+          "shape": "string"
+         },
+         {
+          "name": "source",
+          "shape": "string"
+         },
+         {
+          "name": "token_set",
+          "shape": "bool"
+         },
+         {
+          "name": "tools",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          }
+         },
+         {
+          "name": "transport",
+          "shape": "string"
+         }
+        ],
+        "kind": "object",
+        "name": "MCPConnectorView"
+       },
+       "kind": "array"
+      }
+     },
+     {
+      "name": "problem",
+      "shape": "string"
+     }
+    ],
+    "kind": "object",
+    "name": "MCPConnectorList"
+   },
+   "error": true
+  },
+  {
+   "name": "ListMemories",
+   "params": [
+    "int"
+   ],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "content",
+       "shape": "string"
+      },
+      {
+       "name": "contradicted_by",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "created_at",
+       "shape": "int"
+      },
+      {
+       "name": "id",
+       "shape": "string"
+      },
+      {
+       "name": "importance",
+       "shape": "float"
+      },
+      {
+       "name": "is_canonical",
+       "shape": "bool"
+      },
+      {
+       "name": "last_recall_at",
+       "shape": "int"
+      },
+      {
+       "name": "metadata",
+       "shape": {
+        "elem": "any",
+        "kind": "map"
+       }
+      },
+      {
+       "name": "modality",
+       "shape": "string"
+      },
+      {
+       "name": "recall_count",
+       "shape": "int"
+      },
+      {
+       "name": "scope",
+       "shape": "string"
+      },
+      {
+       "name": "source_trust",
+       "shape": "float"
+      },
+      {
+       "name": "status",
+       "shape": "string"
+      },
+      {
+       "name": "supersedes_id",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "updated_at",
+       "shape": "int"
+      }
+     ],
+     "kind": "object",
+     "name": "Record"
+    },
+    "kind": "array"
+   }
+  },
+  {
+   "name": "ListMemoriesByScope",
+   "params": [
+    "string",
+    "int"
+   ],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "content",
+       "shape": "string"
+      },
+      {
+       "name": "contradicted_by",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "created_at",
+       "shape": "int"
+      },
+      {
+       "name": "id",
+       "shape": "string"
+      },
+      {
+       "name": "importance",
+       "shape": "float"
+      },
+      {
+       "name": "is_canonical",
+       "shape": "bool"
+      },
+      {
+       "name": "last_recall_at",
+       "shape": "int"
+      },
+      {
+       "name": "metadata",
+       "shape": {
+        "elem": "any",
+        "kind": "map"
+       }
+      },
+      {
+       "name": "modality",
+       "shape": "string"
+      },
+      {
+       "name": "recall_count",
+       "shape": "int"
+      },
+      {
+       "name": "scope",
+       "shape": "string"
+      },
+      {
+       "name": "source_trust",
+       "shape": "float"
+      },
+      {
+       "name": "status",
+       "shape": "string"
+      },
+      {
+       "name": "supersedes_id",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "updated_at",
+       "shape": "int"
+      }
+     ],
+     "kind": "object",
+     "name": "Record"
+    },
+    "kind": "array"
+   }
+  },
+  {
+   "name": "ListPathGrants",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "count",
+    "grants",
+    "note",
+    "success"
+   ]
+  },
+  {
+   "name": "ListPatternRules",
+   "params": [],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "created_at",
+       "shape": "string"
+      },
+      {
+       "name": "prefix",
+       "shape": "string"
+      },
+      {
+       "name": "tool",
+       "shape": "string"
+      },
+      {
+       "name": "workspace",
+       "shape": "string"
+      }
+     ],
+     "kind": "object",
+     "name": "PatternRule"
+    },
+    "kind": "array"
+   }
+  },
+  {
+   "name": "ListPendingApprovals",
+   "params": [],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "approval_id",
+       "shape": "string"
+      },
+      {
+       "name": "arguments",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "prompt",
+       "shape": "string"
+      },
+      {
+       "name": "status",
+       "shape": "string"
+      },
+      {
+       "name": "summary",
+       "shape": "string"
+      },
+      {
+       "name": "tool_name",
+       "shape": "string",
+       "omitempty": true
+      }
+     ],
+     "kind": "object",
+     "name": "ApprovalDTO"
+    },
+    "kind": "array"
+   }
+  },
+  {
+   "name": "ListPendingQuestions",
+   "params": [],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "ID",
+       "shape": "string"
+      },
+      {
+       "name": "Prompt",
+       "shape": "string"
+      },
+      {
+       "name": "SessionID",
+       "shape": "string"
+      }
+     ],
+     "kind": "object",
+     "name": "PendingQuestionDTO"
+    },
+    "kind": "array"
+   }
+  },
+  {
+   "name": "ListPlugins",
+   "params": [],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "disabled",
+       "shape": "bool",
+       "omitempty": true
+      },
+      {
+       "name": "error",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "inject",
+       "shape": {
+        "elem": "string",
+        "kind": "array"
+       },
+       "omitempty": true
+      },
+      {
+       "name": "missing",
+       "shape": {
+        "elem": "string",
+        "kind": "array"
+       },
+       "omitempty": true
+      },
+      {
+       "name": "name",
+       "shape": "string"
+      },
+      {
+       "name": "optional",
+       "shape": {
+        "elem": "string",
+        "kind": "array"
+       },
+       "omitempty": true
+      },
+      {
+       "name": "protected",
+       "shape": "bool",
+       "omitempty": true
+      },
+      {
+       "name": "provides",
+       "shape": {
+        "elem": "string",
+        "kind": "array"
+       },
+       "omitempty": true
+      },
+      {
+       "name": "state",
+       "shape": "string"
+      }
+     ],
+     "kind": "object",
+     "name": "Status"
+    },
+    "kind": "array"
+   }
+  },
+  {
+   "name": "ListProactiveInbox",
+   "params": [
+    "int",
+    "bool"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "active_watches",
+    "armed_triggers",
+    "autonomous_enabled",
+    "enabled",
+    "enabled_crons",
+    "error",
+    "im_relay_enabled",
+    "items",
+    "max_stage",
+    "metrics",
+    "muted",
+    "observer_running",
+    "open_loops_count",
+    "paused",
+    "paused_manual",
+    "paused_until",
+    "prepare_enabled",
+    "screen_observer_enabled",
+    "success",
+    "tray_resident",
+    "unread"
+   ]
+  },
+  {
+   "name": "ListProcessApps",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "actions",
+    "apps",
+    "can_start",
+    "command",
+    "description",
+    "dir",
+    "enabled",
+    "env_names",
+    "error",
+    "exit",
+    "log_path",
+    "name",
+    "pid",
+    "running",
+    "source",
+    "started_at",
+    "success",
+    "url"
+   ]
+  },
+  {
+   "name": "ListRegisteredTools",
+   "params": [],
+   "returns": {
+    "elem": "string",
+    "kind": "array"
+   }
+  },
+  {
+   "name": "ListRememberedTools",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "string",
+    "kind": "array"
+   }
+  },
+  {
+   "name": "ListScheduledJobs",
+   "params": [],
+   "returns": {
+    "elem": {
+     "elem": "any",
+     "kind": "map"
+    },
+    "kind": "array"
+   },
+   "mapKeys": [
+    "created_at",
+    "enabled",
+    "fire_count",
+    "held_until",
+    "id",
+    "interval_sec",
+    "kind",
+    "last_error",
+    "last_run_at",
+    "last_status",
+    "next_run_at",
+    "origin",
+    "prompt",
+    "session_id",
+    "spec",
+    "title",
+    "tz"
+   ]
+  },
+  {
+   "name": "ListSessionArtifacts",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "artifacts",
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "ListSessions",
+   "params": [],
+   "returns": {
+    "elem": {
+     "elem": "any",
+     "kind": "map"
+    },
+    "kind": "array"
+   },
+   "mapKeys": [
+    "expert_id",
+    "id",
+    "message_count",
+    "note",
+    "parent_gone",
+    "parent_id",
+    "parent_title",
+    "running",
+    "sessions",
+    "title",
+    "updated_at"
+   ]
+  },
+  {
+   "name": "ListSkills",
+   "params": [],
+   "returns": {
+    "elem": {
+     "elem": "any",
+     "kind": "map"
+    },
+    "kind": "array"
+   },
+   "mapKeys": [
+    "description",
+    "id",
+    "kind",
+    "metadata",
+    "name",
+    "path",
+    "scope"
+   ]
+  },
+  {
+   "name": "ListSubagents",
+   "params": [
+    "int"
+   ],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "created_at",
+       "shape": "int"
+      },
+      {
+       "name": "enabled",
+       "shape": "bool"
+      },
+      {
+       "name": "id",
+       "shape": "string"
+      },
+      {
+       "name": "model_hint",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "name",
+       "shape": "string"
+      },
+      {
+       "name": "role",
+       "shape": "string"
+      },
+      {
+       "name": "system_prompt",
+       "shape": "string"
+      },
+      {
+       "name": "updated_at",
+       "shape": "int"
+      }
+     ],
+     "kind": "object",
+     "name": "SubagentDef"
+    },
+    "kind": "array"
+   }
+  },
+  {
+   "name": "ListTurnCheckpoints",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "checkpoints",
+    "enabled",
+    "success"
+   ]
+  },
+  {
+   "name": "ListWorkflowRuns",
+   "params": [
+    "string",
+    "int"
+   ],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "created_at",
+       "shape": "int"
+      },
+      {
+       "name": "error",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "id",
+       "shape": "string"
+      },
+      {
+       "name": "input",
+       "shape": "string"
+      },
+      {
+       "name": "output",
+       "shape": "string"
+      },
+      {
+       "name": "status",
+       "shape": "string"
+      },
+      {
+       "name": "updated_at",
+       "shape": "int"
+      },
+      {
+       "name": "workflow_id",
+       "shape": "string"
+      }
+     ],
+     "kind": "object",
+     "name": "RunRecord"
+    },
+    "kind": "array"
+   }
+  },
+  {
+   "name": "ListWorkflows",
+   "params": [],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "created_at",
+       "shape": "int"
+      },
+      {
+       "name": "description",
+       "shape": "string"
+      },
+      {
+       "name": "edges",
+       "shape": {
+        "elem": {
+         "fields": [
+          {
+           "name": "from",
+           "shape": "string"
+          },
+          {
+           "name": "to",
+           "shape": "string"
+          },
+          {
+           "name": "when",
+           "shape": "string",
+           "omitempty": true
+          }
+         ],
+         "kind": "object",
+         "name": "Edge"
+        },
+        "kind": "array"
+       }
+      },
+      {
+       "name": "id",
+       "shape": "string"
+      },
+      {
+       "name": "meta",
+       "shape": {
+        "elem": "any",
+        "kind": "map"
+       },
+       "omitempty": true
+      },
+      {
+       "name": "name",
+       "shape": "string"
+      },
+      {
+       "name": "nodes",
+       "shape": {
+        "elem": {
+         "fields": [
+          {
+           "name": "args_json",
+           "shape": "string",
+           "omitempty": true
+          },
+          {
+           "name": "config",
+           "shape": {
+            "elem": "any",
+            "kind": "map"
+           },
+           "omitempty": true
+          },
+          {
+           "name": "id",
+           "shape": "string"
+          },
+          {
+           "name": "prompt",
+           "shape": "string",
+           "omitempty": true
+          },
+          {
+           "name": "title",
+           "shape": "string",
+           "omitempty": true
+          },
+          {
+           "name": "tool_name",
+           "shape": "string",
+           "omitempty": true
+          },
+          {
+           "name": "type",
+           "shape": "string"
+          }
+         ],
+         "kind": "object",
+         "name": "Node"
+        },
+        "kind": "array"
+       }
+      }
+     ],
+     "kind": "object",
+     "name": "Definition"
+    },
+    "kind": "array"
+   }
+  },
+  {
+   "name": "ListWorkspace",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "git_status",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "is_dir",
+       "shape": "bool"
+      },
+      {
+       "name": "mod_time",
+       "shape": "string"
+      },
+      {
+       "name": "name",
+       "shape": "string"
+      },
+      {
+       "name": "path",
+       "shape": "string"
+      },
+      {
+       "name": "size",
+       "shape": "int"
+      }
+     ],
+     "kind": "object",
+     "name": "Entry"
+    },
+    "kind": "array"
+   }
+  },
+  {
+   "name": "ListWorkspaceDir",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "git_status",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "is_dir",
+       "shape": "bool"
+      },
+      {
+       "name": "mod_time",
+       "shape": "string"
+      },
+      {
+       "name": "name",
+       "shape": "string"
+      },
+      {
+       "name": "path",
+       "shape": "string"
+      },
+      {
+       "name": "size",
+       "shape": "int"
+      }
+     ],
+     "kind": "object",
+     "name": "Entry"
+    },
+    "kind": "array"
+   }
+  },
+  {
+   "name": "ListWorkspaceReview",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "active",
+    "changes",
+    "created_at",
+    "error",
+    "root",
+    "skipped_count",
+    "success"
+   ]
+  },
+  {
+   "name": "LoadAzureLunaConfig",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "api_base",
+    "error",
+    "model",
+    "success"
+   ]
+  },
+  {
+   "name": "LoadDeepSeekConfig",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "api_base",
+    "api_key_set",
+    "error",
+    "from_env_key",
+    "model",
+    "success"
+   ]
+  },
+  {
+   "name": "LocateMemoryTreeNode",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "chain",
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "ManageUserProposition",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success",
+    "user_model"
+   ]
+  },
+  {
+   "name": "MatrixKernelLedger",
+   "params": [
+    "string",
+    "int"
+   ],
+   "returns": "string",
+   "error": true
+  },
+  {
+   "name": "MemoryContextPrompt",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "prompt",
+    "scope",
+    "success"
+   ]
+  },
+  {
+   "name": "MemoryDistill",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success",
+    "summary"
+   ]
+  },
+  {
+   "name": "MemoryDistillLLM",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success",
+    "summary"
+   ]
+  },
+  {
+   "name": "MemoryFeedback",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "MemoryGC",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "archived",
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "MemoryRecallQA",
+   "params": [
+    "string",
+    "string",
+    "string",
+    "int"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   }
+  },
+  {
+   "name": "MemoryRunFullPipeline",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "MemoryRunJournal",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "journal",
+    "success"
+   ]
+  },
+  {
+   "name": "MemorySave",
+   "params": [
+    "string",
+    "string",
+    "string",
+    "float"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "id",
+    "source",
+    "success"
+   ]
+  },
+  {
+   "name": "NewSession",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "branch",
+    "busy",
+    "dirty_count",
+    "error",
+    "git_root",
+    "holders",
+    "id",
+    "is_git",
+    "name",
+    "preview_limit_bytes",
+    "root",
+    "running",
+    "session",
+    "success",
+    "waiting",
+    "warning",
+    "watch_mode",
+    "writable"
+   ]
+  },
+  {
+   "name": "NewSessionWithExpert",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "available",
+    "category",
+    "error",
+    "expert",
+    "id",
+    "name",
+    "order",
+    "overrides",
+    "path",
+    "rules",
+    "session",
+    "skills",
+    "source",
+    "starters",
+    "success",
+    "summary"
+   ]
+  },
+  {
+   "name": "OpenBrowserPage",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success",
+    "title",
+    "url"
+   ]
+  },
+  {
+   "name": "OpenInnerAppSession",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "created_at",
+    "error",
+    "expires_at",
+    "manifest",
+    "nonce",
+    "preview_handle",
+    "preview_origin",
+    "preview_port",
+    "preview_url",
+    "session_id",
+    "success",
+    "ttl_sec"
+   ]
+  },
+  {
+   "name": "OpenInnerAppWindow",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "open_url",
+    "reused",
+    "success",
+    "window"
+   ]
+  },
+  {
+   "name": "OpenWorkflowWindow",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "open_url",
+    "reused",
+    "success",
+    "window"
+   ]
+  },
+  {
+   "name": "PauseAdminTask",
+   "params": [
+    "string"
+   ],
+   "error": true
+  },
+  {
+   "name": "PingDesktopActivity",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "at",
+    "success"
+   ]
+  },
+  {
+   "name": "PingIPC",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "ok",
+    "ts"
+   ]
+  },
+  {
+   "name": "PluginDump",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "edges",
+    "error",
+    "manifest",
+    "manifest_error",
+    "manifest_missing",
+    "manifest_names",
+    "manifest_path",
+    "nodes",
+    "success"
+   ]
+  },
+  {
+   "name": "PluginDumpText",
+   "params": [],
+   "returns": "string"
+  },
+  {
+   "name": "PluginGraph",
+   "params": [],
+   "returns": {
+    "fields": [
+     {
+      "name": "edges",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "from",
+          "shape": "string"
+         },
+         {
+          "name": "optional",
+          "shape": "bool",
+          "omitempty": true
+         },
+         {
+          "name": "resolved",
+          "shape": "bool"
+         },
+         {
+          "name": "service",
+          "shape": "string"
+         },
+         {
+          "name": "to",
+          "shape": "string"
+         }
+        ],
+        "kind": "object",
+        "name": "Edge"
+       },
+       "kind": "array"
+      }
+     },
+     {
+      "name": "nodes",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "disabled",
+          "shape": "bool",
+          "omitempty": true
+         },
+         {
+          "name": "error",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "inject",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          },
+          "omitempty": true
+         },
+         {
+          "name": "missing",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          },
+          "omitempty": true
+         },
+         {
+          "name": "name",
+          "shape": "string"
+         },
+         {
+          "name": "optional",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          },
+          "omitempty": true
+         },
+         {
+          "name": "protected",
+          "shape": "bool",
+          "omitempty": true
+         },
+         {
+          "name": "provides",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          },
+          "omitempty": true
+         },
+         {
+          "name": "state",
+          "shape": "string"
+         }
+        ],
+        "kind": "object",
+        "name": "Status"
+       },
+       "kind": "array"
+      }
+     }
+    ],
+    "kind": "object",
+    "name": "Graph"
+   }
+  },
+  {
+   "name": "PluginSettingsKeys",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "browsercontrol",
+    "current",
+    "known",
+    "note",
+    "rekit"
+   ]
+  },
+  {
+   "name": "Plugins",
+   "params": [],
+   "returns": {
+    "fields": null,
+    "kind": "object",
+    "name": "Host"
+   }
+  },
+  {
+   "name": "PreviewMemoryContext",
+   "params": [
+    "string",
+    "string",
+    "int"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "budget",
+    "error",
+    "hierarchy",
+    "node_ids",
+    "nodes",
+    "prompt",
+    "query",
+    "scope",
+    "success",
+    "tokens"
+   ]
+  },
+  {
+   "name": "PreviewTurnRollback",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "busy",
+    "error",
+    "more",
+    "preview",
+    "success"
+   ]
+  },
+  {
+   "name": "ProactiveReport",
+   "params": [
+    "string",
+    "int"
+   ],
+   "returns": "string",
+   "error": true
+  },
+  {
+   "name": "ProactiveScan",
+   "params": [],
+   "returns": "string",
+   "error": true
+  },
+  {
+   "name": "PushTurnInput",
+   "params": [
+    "string",
+    "string",
+    "bool"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "QueryGovernanceAudit",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": {
+     "elem": "any",
+     "kind": "map"
+    },
+    "kind": "array"
+   },
+   "error": true,
+   "mapKeys": [
+    "action",
+    "arguments",
+    "channel",
+    "explanation",
+    "id",
+    "policy_snapshot",
+    "result",
+    "risk_level",
+    "session_id",
+    "timestamp",
+    "tool_name",
+    "user_id"
+   ]
+  },
+  {
+   "name": "ReadInnerAppBundleText",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "app_id",
+    "content",
+    "error",
+    "kind",
+    "success"
+   ]
+  },
+  {
+   "name": "ReadInnerAppFile",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "base64",
+    "error",
+    "mime",
+    "success",
+    "text"
+   ]
+  },
+  {
+   "name": "ReadWorkspaceFile",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "content",
+    "error",
+    "path",
+    "size",
+    "success"
+   ]
+  },
+  {
+   "name": "RefreshMemoryTree",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "hierarchy",
+    "overview",
+    "success"
+   ]
+  },
+  {
+   "name": "RegisterInnerAppUI",
+   "params": [
+    "string",
+    "string",
+    "string",
+    "string",
+    "string",
+    "string",
+    "string",
+    "bool"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "app",
+    "app_id",
+    "error",
+    "kind",
+    "success"
+   ]
+  },
+  {
+   "name": "RejectAllWorkspaceReview",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "remaining",
+    "success"
+   ]
+  },
+  {
+   "name": "RejectWorkspaceReviewFile",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "remaining",
+    "success"
+   ]
+  },
+  {
+   "name": "ReloadExtensionPacks",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "dir",
+    "enabled",
+    "error",
+    "packs",
+    "success",
+    "total"
+   ]
+  },
+  {
+   "name": "ReloadHooks",
+   "params": [],
+   "returns": {
+    "fields": [
+     {
+      "name": "counts",
+      "shape": {
+       "elem": "int",
+       "kind": "map"
+      }
+     },
+     {
+      "name": "disabled_reason",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "enabled",
+      "shape": "bool"
+     },
+     {
+      "name": "error",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "exists",
+      "shape": "bool"
+     },
+     {
+      "name": "hooks",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "command",
+          "shape": "string"
+         },
+         {
+          "name": "event",
+          "shape": "string"
+         },
+         {
+          "name": "matcher",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "on_failure",
+          "shape": "string"
+         },
+         {
+          "name": "timeout_s",
+          "shape": "int"
+         }
+        ],
+        "kind": "object",
+        "name": "HookInfo"
+       },
+       "kind": "array"
+      }
+     },
+     {
+      "name": "loaded_at",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "path",
+      "shape": "string"
+     },
+     {
+      "name": "problems",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "message",
+          "shape": "string"
+         },
+         {
+          "name": "where",
+          "shape": "string"
+         }
+        ],
+        "kind": "object",
+        "name": "Problem"
+       },
+       "kind": "array"
+      }
+     },
+     {
+      "name": "recent",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "at",
+          "shape": "string"
+         },
+         {
+          "name": "duration_ms",
+          "shape": "int"
+         },
+         {
+          "name": "event",
+          "shape": "string"
+         },
+         {
+          "name": "exit_code",
+          "shape": "int"
+         },
+         {
+          "name": "hook",
+          "shape": "string"
+         },
+         {
+          "name": "reason",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "result",
+          "shape": "string"
+         },
+         {
+          "name": "seq",
+          "shape": "int"
+         },
+         {
+          "name": "tool",
+          "shape": "string",
+          "omitempty": true
+         }
+        ],
+        "kind": "object",
+        "name": "Run"
+       },
+       "kind": "array"
+      }
+     },
+     {
+      "name": "sha256",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "total",
+      "shape": "int"
+     }
+    ],
+    "kind": "object",
+    "name": "Status"
+   }
+  },
+  {
+   "name": "ReloadIM",
+   "params": [],
+   "returns": {
+    "fields": [
+     {
+      "name": "channels",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "allow_all",
+          "shape": "bool"
+         },
+         {
+          "name": "allow_from",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          }
+         },
+         {
+          "name": "enabled",
+          "shape": "bool"
+         },
+         {
+          "name": "fields",
+          "shape": {
+           "elem": "string",
+           "kind": "map"
+          }
+         },
+         {
+          "name": "logged_in",
+          "shape": "bool"
+         },
+         {
+          "name": "platform",
+          "shape": "string"
+         },
+         {
+          "name": "problems",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          },
+          "omitempty": true
+         },
+         {
+          "name": "running",
+          "shape": "bool"
+         },
+         {
+          "name": "secrets_set",
+          "shape": {
+           "elem": "bool",
+           "kind": "map"
+          }
+         }
+        ],
+        "kind": "object",
+        "name": "ChannelView"
+       },
+       "kind": "array"
+      }
+     },
+     {
+      "name": "config_path",
+      "shape": "string"
+     },
+     {
+      "name": "disabled",
+      "shape": "bool"
+     },
+     {
+      "name": "disabled_reason",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "error",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "platforms",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "fields",
+          "shape": {
+           "elem": {
+            "fields": [
+             {
+              "name": "hint",
+              "shape": "string",
+              "omitempty": true
+             },
+             {
+              "name": "key",
+              "shape": "string"
+             },
+             {
+              "name": "label",
+              "shape": "string"
+             },
+             {
+              "name": "secret",
+              "shape": "bool"
+             }
+            ],
+            "kind": "object",
+            "name": "FieldInfo"
+           },
+           "kind": "array"
+          }
+         },
+         {
+          "name": "help",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "id",
+          "shape": "string"
+         },
+         {
+          "name": "label",
+          "shape": "string"
+         },
+         {
+          "name": "qr_login",
+          "shape": "bool"
+         }
+        ],
+        "kind": "object",
+        "name": "PlatformInfo"
+       },
+       "kind": "array"
+      }
+     }
+    ],
+    "kind": "object",
+    "name": "AdminStatus"
+   },
+   "error": true
+  },
+  {
+   "name": "ReloadPlugin",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "status",
+    "success"
+   ]
+  },
+  {
+   "name": "RemoveArtifact",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "artifact",
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "RemoveIMChannel",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "fields": [
+     {
+      "name": "channels",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "allow_all",
+          "shape": "bool"
+         },
+         {
+          "name": "allow_from",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          }
+         },
+         {
+          "name": "enabled",
+          "shape": "bool"
+         },
+         {
+          "name": "fields",
+          "shape": {
+           "elem": "string",
+           "kind": "map"
+          }
+         },
+         {
+          "name": "logged_in",
+          "shape": "bool"
+         },
+         {
+          "name": "platform",
+          "shape": "string"
+         },
+         {
+          "name": "problems",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          },
+          "omitempty": true
+         },
+         {
+          "name": "running",
+          "shape": "bool"
+         },
+         {
+          "name": "secrets_set",
+          "shape": {
+           "elem": "bool",
+           "kind": "map"
+          }
+         }
+        ],
+        "kind": "object",
+        "name": "ChannelView"
+       },
+       "kind": "array"
+      }
+     },
+     {
+      "name": "config_path",
+      "shape": "string"
+     },
+     {
+      "name": "disabled",
+      "shape": "bool"
+     },
+     {
+      "name": "disabled_reason",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "error",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "platforms",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "fields",
+          "shape": {
+           "elem": {
+            "fields": [
+             {
+              "name": "hint",
+              "shape": "string",
+              "omitempty": true
+             },
+             {
+              "name": "key",
+              "shape": "string"
+             },
+             {
+              "name": "label",
+              "shape": "string"
+             },
+             {
+              "name": "secret",
+              "shape": "bool"
+             }
+            ],
+            "kind": "object",
+            "name": "FieldInfo"
+           },
+           "kind": "array"
+          }
+         },
+         {
+          "name": "help",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "id",
+          "shape": "string"
+         },
+         {
+          "name": "label",
+          "shape": "string"
+         },
+         {
+          "name": "qr_login",
+          "shape": "bool"
+         }
+        ],
+        "kind": "object",
+        "name": "PlatformInfo"
+       },
+       "kind": "array"
+      }
+     }
+    ],
+    "kind": "object",
+    "name": "AdminStatus"
+   },
+   "error": true
+  },
+  {
+   "name": "RemoveMCPConnector",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "fields": [
+     {
+      "name": "config_path",
+      "shape": "string"
+     },
+     {
+      "name": "connectors",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "address",
+          "shape": "string"
+         },
+         {
+          "name": "args",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          }
+         },
+         {
+          "name": "command",
+          "shape": "string"
+         },
+         {
+          "name": "connected",
+          "shape": "bool"
+         },
+         {
+          "name": "description",
+          "shape": "string"
+         },
+         {
+          "name": "enabled",
+          "shape": "bool"
+         },
+         {
+          "name": "env_keys",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          }
+         },
+         {
+          "name": "error",
+          "shape": "string"
+         },
+         {
+          "name": "kind",
+          "shape": "string"
+         },
+         {
+          "name": "name",
+          "shape": "string"
+         },
+         {
+          "name": "source",
+          "shape": "string"
+         },
+         {
+          "name": "token_set",
+          "shape": "bool"
+         },
+         {
+          "name": "tools",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          }
+         },
+         {
+          "name": "transport",
+          "shape": "string"
+         }
+        ],
+        "kind": "object",
+        "name": "MCPConnectorView"
+       },
+       "kind": "array"
+      }
+     },
+     {
+      "name": "problem",
+      "shape": "string"
+     }
+    ],
+    "kind": "object",
+    "name": "MCPConnectorList"
+   },
+   "error": true
+  },
+  {
+   "name": "RemovePatternRule",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "RenameSession",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "id",
+    "success",
+    "title"
+   ]
+  },
+  {
+   "name": "RenameWorkspacePath",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "path",
+    "success"
+   ]
+  },
+  {
+   "name": "ResolveA2UIInteraction",
+   "params": [
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "ResolveAndApplyMemoryTruth",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "record",
+    "resolution",
+    "success"
+   ]
+  },
+  {
+   "name": "ResolveApproval",
+   "params": [
+    "string",
+    "bool",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "approval_id",
+    "approved",
+    "arguments",
+    "checkpoint_id",
+    "content",
+    "delta",
+    "error",
+    "event_type",
+    "interrupt_id",
+    "interrupt_kind",
+    "interrupted",
+    "messages",
+    "output",
+    "prompt",
+    "resolution",
+    "resume",
+    "resume_error",
+    "session_id",
+    "source",
+    "status",
+    "success",
+    "summary",
+    "tool_name",
+    "workflow_id",
+    "workflow_output"
+   ]
+  },
+  {
+   "name": "ResolveApprovalAsync",
+   "params": [
+    "string",
+    "bool",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "accepted",
+    "approval_id",
+    "approved",
+    "arguments",
+    "checkpoint_id",
+    "content",
+    "error",
+    "event_type",
+    "interrupt_id",
+    "interrupt_kind",
+    "interrupted",
+    "messages",
+    "output",
+    "prompt",
+    "resolution",
+    "resume",
+    "resume_error",
+    "session_id",
+    "source",
+    "status",
+    "success",
+    "summary",
+    "tool_name",
+    "workflow_id",
+    "workflow_output"
+   ]
+  },
+  {
+   "name": "ResolveApprovalTap",
+   "params": [
+    "string",
+    "bool",
+    "string",
+    "any"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "approval_id",
+    "approved",
+    "arguments",
+    "checkpoint_id",
+    "content",
+    "error",
+    "event_type",
+    "interrupt_id",
+    "interrupt_kind",
+    "interrupted",
+    "messages",
+    "output",
+    "prompt",
+    "resolution",
+    "resume",
+    "resume_error",
+    "session_id",
+    "source",
+    "status",
+    "success",
+    "summary",
+    "tool_name",
+    "workflow_id",
+    "workflow_output"
+   ]
+  },
+  {
+   "name": "ResolveDroppedFile",
+   "params": [
+    "string",
+    "int",
+    "int"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "path",
+    "success"
+   ]
+  },
+  {
+   "name": "ResolveMemoryTruth",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "fields": [
+     {
+      "name": "applied_record_id",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "explanation",
+      "shape": "string"
+     },
+     {
+      "name": "merged_content",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "resolution",
+      "shape": "string"
+     }
+    ],
+    "kind": "object",
+    "name": "TruthResolution"
+   },
+   "error": true
+  },
+  {
+   "name": "RestartExtensionService",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "service",
+    "success"
+   ]
+  },
+  {
+   "name": "ResumeAdminTask",
+   "params": [
+    "string"
+   ],
+   "error": true
+  },
+  {
+   "name": "ResumeWorkflow",
+   "params": [
+    "string",
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "approval_id",
+    "arguments",
+    "checkpoint_id",
+    "error",
+    "interrupt_id",
+    "interrupt_kind",
+    "interrupted",
+    "output",
+    "success",
+    "tool_name"
+   ]
+  },
+  {
+   "name": "RetryAdminTask",
+   "params": [
+    "string"
+   ],
+   "error": true
+  },
+  {
+   "name": "RevokeAllPathGrants",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "revoked",
+    "success",
+    "workspace"
+   ]
+  },
+  {
+   "name": "RevokePathGrant",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "path",
+    "success",
+    "workspace"
+   ]
+  },
+  {
+   "name": "RollbackToTurn",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "busy",
+    "error",
+    "kind",
+    "result",
+    "rollback_target",
+    "success",
+    "undo_checkpoint",
+    "undo_checkpoint_id"
+   ]
+  },
+  {
+   "name": "RunEngine",
+   "params": [
+    "string",
+    "string",
+    "string",
+    {
+     "elem": "string",
+     "kind": "array"
+    }
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "checkpoint",
+    "checkpoint_error",
+    "checkpoint_id",
+    "draft_text",
+    "due_hint",
+    "run_id",
+    "session_id",
+    "success"
+   ]
+  },
+  {
+   "name": "RunEngineSync",
+   "params": [
+    "string",
+    "string",
+    "string",
+    {
+     "elem": "string",
+     "kind": "array"
+    },
+    "any"
+   ],
+   "returns": {
+    "fields": [
+     {
+      "name": "degraded",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "engine",
+      "shape": "string"
+     },
+     {
+      "name": "error",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "messages",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "approval_id",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "arguments",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "content",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "role",
+          "shape": "string"
+         },
+         {
+          "name": "status",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "tool_name",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "type",
+          "shape": "string"
+         }
+        ],
+        "kind": "object",
+        "name": "Message"
+       },
+       "kind": "array"
+      },
+      "omitempty": true
+     },
+     {
+      "name": "pending",
+      "shape": "bool",
+      "omitempty": true
+     },
+     {
+      "name": "reason",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "run_id",
+      "shape": "string"
+     }
+    ],
+    "kind": "object",
+    "name": "RunResult"
+   }
+  },
+  {
+   "name": "RunSwarm",
+   "params": [
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "result",
+    "success"
+   ]
+  },
+  {
+   "name": "RunTerminalCommand",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "action_binding",
+    "action_input",
+    "action_target",
+    "approval_id",
+    "arguments",
+    "diff_ready",
+    "diff_summary",
+    "draft_text",
+    "duration",
+    "error",
+    "execution_prompt",
+    "exit_code",
+    "expires_at",
+    "fork_dir",
+    "fork_session_id",
+    "interrupt_id",
+    "prompt",
+    "prop_ids",
+    "question",
+    "result_summary",
+    "session_id",
+    "source_state",
+    "stderr",
+    "stdout",
+    "success",
+    "target_path",
+    "timing_note",
+    "tool_name",
+    "undo_supported"
+   ]
+  },
+  {
+   "name": "RunWorkflow",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "approval_id",
+    "arguments",
+    "checkpoint_id",
+    "error",
+    "interrupt_id",
+    "interrupt_kind",
+    "interrupted",
+    "output",
+    "success",
+    "tool_name"
+   ]
+  },
+  {
+   "name": "SaveIMChannel",
+   "params": [
+    {
+     "fields": [
+      {
+       "name": "allow_all",
+       "shape": "bool"
+      },
+      {
+       "name": "allow_from",
+       "shape": {
+        "elem": "string",
+        "kind": "array"
+       }
+      },
+      {
+       "name": "enabled",
+       "shape": "bool"
+      },
+      {
+       "name": "fields",
+       "shape": {
+        "elem": "string",
+        "kind": "map"
+       }
+      },
+      {
+       "name": "platform",
+       "shape": "string"
+      }
+     ],
+     "kind": "object",
+     "name": "SaveRequest"
+    }
+   ],
+   "returns": {
+    "fields": [
+     {
+      "name": "channels",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "allow_all",
+          "shape": "bool"
+         },
+         {
+          "name": "allow_from",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          }
+         },
+         {
+          "name": "enabled",
+          "shape": "bool"
+         },
+         {
+          "name": "fields",
+          "shape": {
+           "elem": "string",
+           "kind": "map"
+          }
+         },
+         {
+          "name": "logged_in",
+          "shape": "bool"
+         },
+         {
+          "name": "platform",
+          "shape": "string"
+         },
+         {
+          "name": "problems",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          },
+          "omitempty": true
+         },
+         {
+          "name": "running",
+          "shape": "bool"
+         },
+         {
+          "name": "secrets_set",
+          "shape": {
+           "elem": "bool",
+           "kind": "map"
+          }
+         }
+        ],
+        "kind": "object",
+        "name": "ChannelView"
+       },
+       "kind": "array"
+      }
+     },
+     {
+      "name": "config_path",
+      "shape": "string"
+     },
+     {
+      "name": "disabled",
+      "shape": "bool"
+     },
+     {
+      "name": "disabled_reason",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "error",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "platforms",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "fields",
+          "shape": {
+           "elem": {
+            "fields": [
+             {
+              "name": "hint",
+              "shape": "string",
+              "omitempty": true
+             },
+             {
+              "name": "key",
+              "shape": "string"
+             },
+             {
+              "name": "label",
+              "shape": "string"
+             },
+             {
+              "name": "secret",
+              "shape": "bool"
+             }
+            ],
+            "kind": "object",
+            "name": "FieldInfo"
+           },
+           "kind": "array"
+          }
+         },
+         {
+          "name": "help",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "id",
+          "shape": "string"
+         },
+         {
+          "name": "label",
+          "shape": "string"
+         },
+         {
+          "name": "qr_login",
+          "shape": "bool"
+         }
+        ],
+        "kind": "object",
+        "name": "PlatformInfo"
+       },
+       "kind": "array"
+      }
+     }
+    ],
+    "kind": "object",
+    "name": "AdminStatus"
+   },
+   "error": true
+  },
+  {
+   "name": "SaveMCPConnector",
+   "params": [
+    {
+     "fields": [
+      {
+       "name": "args",
+       "shape": {
+        "elem": "string",
+        "kind": "array"
+       }
+      },
+      {
+       "name": "clear_token",
+       "shape": "bool"
+      },
+      {
+       "name": "command",
+       "shape": "string"
+      },
+      {
+       "name": "create",
+       "shape": "bool"
+      },
+      {
+       "name": "description",
+       "shape": "string"
+      },
+      {
+       "name": "enabled",
+       "shape": "bool"
+      },
+      {
+       "name": "env",
+       "shape": {
+        "elem": "string",
+        "kind": "map"
+       }
+      },
+      {
+       "name": "kind",
+       "shape": "string"
+      },
+      {
+       "name": "name",
+       "shape": "string"
+      },
+      {
+       "name": "token",
+       "shape": "string"
+      },
+      {
+       "name": "transport",
+       "shape": "string"
+      },
+      {
+       "name": "url",
+       "shape": "string"
+      }
+     ],
+     "kind": "object",
+     "name": "MCPConnectorRequest"
+    }
+   ],
+   "returns": {
+    "fields": [
+     {
+      "name": "config_path",
+      "shape": "string"
+     },
+     {
+      "name": "connectors",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "address",
+          "shape": "string"
+         },
+         {
+          "name": "args",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          }
+         },
+         {
+          "name": "command",
+          "shape": "string"
+         },
+         {
+          "name": "connected",
+          "shape": "bool"
+         },
+         {
+          "name": "description",
+          "shape": "string"
+         },
+         {
+          "name": "enabled",
+          "shape": "bool"
+         },
+         {
+          "name": "env_keys",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          }
+         },
+         {
+          "name": "error",
+          "shape": "string"
+         },
+         {
+          "name": "kind",
+          "shape": "string"
+         },
+         {
+          "name": "name",
+          "shape": "string"
+         },
+         {
+          "name": "source",
+          "shape": "string"
+         },
+         {
+          "name": "token_set",
+          "shape": "bool"
+         },
+         {
+          "name": "tools",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          }
+         },
+         {
+          "name": "transport",
+          "shape": "string"
+         }
+        ],
+        "kind": "object",
+        "name": "MCPConnectorView"
+       },
+       "kind": "array"
+      }
+     },
+     {
+      "name": "problem",
+      "shape": "string"
+     }
+    ],
+    "kind": "object",
+    "name": "MCPConnectorList"
+   },
+   "error": true
+  },
+  {
+   "name": "SaveProactiveSettings",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "evidence",
+    "notify_prefs",
+    "settings",
+    "success"
+   ]
+  },
+  {
+   "name": "SaveWorkflow",
+   "params": [
+    {
+     "fields": [
+      {
+       "name": "created_at",
+       "shape": "int"
+      },
+      {
+       "name": "description",
+       "shape": "string"
+      },
+      {
+       "name": "edges",
+       "shape": {
+        "elem": {
+         "fields": [
+          {
+           "name": "from",
+           "shape": "string"
+          },
+          {
+           "name": "to",
+           "shape": "string"
+          },
+          {
+           "name": "when",
+           "shape": "string",
+           "omitempty": true
+          }
+         ],
+         "kind": "object",
+         "name": "Edge"
+        },
+        "kind": "array"
+       }
+      },
+      {
+       "name": "id",
+       "shape": "string"
+      },
+      {
+       "name": "meta",
+       "shape": {
+        "elem": "any",
+        "kind": "map"
+       },
+       "omitempty": true
+      },
+      {
+       "name": "name",
+       "shape": "string"
+      },
+      {
+       "name": "nodes",
+       "shape": {
+        "elem": {
+         "fields": [
+          {
+           "name": "args_json",
+           "shape": "string",
+           "omitempty": true
+          },
+          {
+           "name": "config",
+           "shape": {
+            "elem": "any",
+            "kind": "map"
+           },
+           "omitempty": true
+          },
+          {
+           "name": "id",
+           "shape": "string"
+          },
+          {
+           "name": "prompt",
+           "shape": "string",
+           "omitempty": true
+          },
+          {
+           "name": "title",
+           "shape": "string",
+           "omitempty": true
+          },
+          {
+           "name": "tool_name",
+           "shape": "string",
+           "omitempty": true
+          },
+          {
+           "name": "type",
+           "shape": "string"
+          }
+         ],
+         "kind": "object",
+         "name": "Node"
+        },
+        "kind": "array"
+       }
+      }
+     ],
+     "kind": "object",
+     "name": "Definition"
+    }
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "id",
+    "success"
+   ]
+  },
+  {
+   "name": "SaveWorkflowFlowgram",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "ScaffoldInnerApp",
+   "params": [
+    "string",
+    "string",
+    "string",
+    "string",
+    "string",
+    "string",
+    "string",
+    "bool"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "app_id",
+    "error",
+    "kind",
+    "success"
+   ]
+  },
+  {
+   "name": "SearchFiles",
+   "params": [
+    "string",
+    "int"
+   ],
+   "returns": {
+    "elem": "string",
+    "kind": "array"
+   },
+   "error": true
+  },
+  {
+   "name": "SearchSessions",
+   "params": [
+    "string",
+    "int"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "hits",
+    "query",
+    "success"
+   ]
+  },
+  {
+   "name": "SearchText",
+   "params": [
+    {
+     "fields": [
+      {
+       "name": "case_sensitive",
+       "shape": "bool"
+      },
+      {
+       "name": "exclude_globs",
+       "shape": {
+        "elem": "string",
+        "kind": "array"
+       },
+       "omitempty": true
+      },
+      {
+       "name": "include_globs",
+       "shape": {
+        "elem": "string",
+        "kind": "array"
+       },
+       "omitempty": true
+      },
+      {
+       "name": "is_regex",
+       "shape": "bool"
+      },
+      {
+       "name": "max_results",
+       "shape": "int",
+       "omitempty": true
+      },
+      {
+       "name": "pattern",
+       "shape": "string"
+      },
+      {
+       "name": "whole_word",
+       "shape": "bool"
+      }
+     ],
+     "kind": "object",
+     "name": "SearchQuery"
+    }
+   ],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "file_path",
+       "shape": "string"
+      },
+      {
+       "name": "file_uri",
+       "shape": "string"
+      },
+      {
+       "name": "matches",
+       "shape": {
+        "elem": {
+         "fields": [
+          {
+           "name": "end_col",
+           "shape": "int"
+          },
+          {
+           "name": "line_number",
+           "shape": "int"
+          },
+          {
+           "name": "line_text",
+           "shape": "string"
+          },
+          {
+           "name": "start_col",
+           "shape": "int"
+          }
+         ],
+         "kind": "object",
+         "name": "SearchMatch"
+        },
+        "kind": "array"
+       }
+      }
+     ],
+     "kind": "object",
+     "name": "SearchResult"
+    },
+    "kind": "array"
+   },
+   "error": true
+  },
+  {
+   "name": "SeedSubagents",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "seeded",
+    "success"
+   ]
+  },
+  {
+   "name": "SelectWorkspaceDirectory",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "cancelled",
+    "error",
+    "path",
+    "success"
+   ]
+  },
+  {
+   "name": "SendBrowserInput",
+   "params": [
+    "string",
+    "float",
+    "float",
+    "float",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "SendMessage",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "fields": [
+     {
+      "name": "degraded",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "elapsed_ms",
+      "shape": "int",
+      "omitempty": true
+     },
+     {
+      "name": "error",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "messages",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "approval_id",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "arguments",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "component",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "content",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "data_json",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "interact_id",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "role",
+          "shape": "string"
+         },
+         {
+          "name": "status",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "tool_name",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "type",
+          "shape": "string"
+         }
+        ],
+        "kind": "object",
+        "name": "ChatMessageDTO"
+       },
+       "kind": "array"
+      }
+     }
+    ],
+    "kind": "object",
+    "name": "SendMessageResult"
+   }
+  },
+  {
+   "name": "SendMessageStream",
+   "params": [
+    "string",
+    "string",
+    {
+     "elem": "string",
+     "kind": "array"
+    }
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "approval_id",
+    "arguments",
+    "checkpoint",
+    "checkpoint_error",
+    "checkpoint_id",
+    "degraded",
+    "delta",
+    "elapsed_ms",
+    "error",
+    "interrupt_id",
+    "messages",
+    "prompt",
+    "question",
+    "session_id",
+    "streaming",
+    "success",
+    "tool_name"
+   ]
+  },
+  {
+   "name": "SendMessageWithSession",
+   "params": [
+    "string",
+    "string",
+    {
+     "elem": "string",
+     "kind": "array"
+    }
+   ],
+   "returns": {
+    "fields": [
+     {
+      "name": "degraded",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "elapsed_ms",
+      "shape": "int",
+      "omitempty": true
+     },
+     {
+      "name": "error",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "messages",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "approval_id",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "arguments",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "component",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "content",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "data_json",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "interact_id",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "role",
+          "shape": "string"
+         },
+         {
+          "name": "status",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "tool_name",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "type",
+          "shape": "string"
+         }
+        ],
+        "kind": "object",
+        "name": "ChatMessageDTO"
+       },
+       "kind": "array"
+      }
+     }
+    ],
+    "kind": "object",
+    "name": "SendMessageResult"
+   }
+  },
+  {
+   "name": "SetAgenticMode",
+   "params": [
+    "bool"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "agentic",
+    "success"
+   ]
+  },
+  {
+   "name": "SetArmorBreakConfig",
+   "params": [
+    "string",
+    "bool"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "active_for_current",
+    "confirm",
+    "current_profile",
+    "error",
+    "mode",
+    "name",
+    "reverse_active",
+    "success",
+    "visibility"
+   ]
+  },
+  {
+   "name": "SetBrowserSettings",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "detail",
+    "detected",
+    "effective",
+    "enabled",
+    "error",
+    "field",
+    "fixed_hosts",
+    "found",
+    "path",
+    "private_hosts",
+    "ready",
+    "state",
+    "success",
+    "window"
+   ]
+  },
+  {
+   "name": "SetBrowserViewport",
+   "params": [
+    "int",
+    "int"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "SetBrowserWindow",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "detail",
+    "detected",
+    "effective",
+    "enabled",
+    "error",
+    "fixed_hosts",
+    "found",
+    "path",
+    "private_hosts",
+    "ready",
+    "state",
+    "success",
+    "window"
+   ]
+  },
+  {
+   "name": "SetCallTrace",
+   "params": [
+    "bool"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "enabled",
+    "success"
+   ]
+  },
+  {
+   "name": "SetExtensionPackEnabled",
+   "params": [
+    "string",
+    "bool"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "enabled",
+    "error",
+    "id",
+    "success"
+   ]
+  },
+  {
+   "name": "SetGovernanceControlMode",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "control_mode",
+    "error",
+    "pipeline_stages",
+    "policy",
+    "success",
+    "workspace_root"
+   ]
+  },
+  {
+   "name": "SetGovernanceSurfaces",
+   "params": [
+    {
+     "elem": "string",
+     "kind": "map"
+    }
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "attestation",
+    "control_mode",
+    "error",
+    "success",
+    "surfaces"
+   ]
+  },
+  {
+   "name": "SetLLMConfig",
+   "params": [
+    "string",
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "SetMCPConnectorEnabled",
+   "params": [
+    "string",
+    "bool"
+   ],
+   "returns": {
+    "fields": [
+     {
+      "name": "config_path",
+      "shape": "string"
+     },
+     {
+      "name": "connectors",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "address",
+          "shape": "string"
+         },
+         {
+          "name": "args",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          }
+         },
+         {
+          "name": "command",
+          "shape": "string"
+         },
+         {
+          "name": "connected",
+          "shape": "bool"
+         },
+         {
+          "name": "description",
+          "shape": "string"
+         },
+         {
+          "name": "enabled",
+          "shape": "bool"
+         },
+         {
+          "name": "env_keys",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          }
+         },
+         {
+          "name": "error",
+          "shape": "string"
+         },
+         {
+          "name": "kind",
+          "shape": "string"
+         },
+         {
+          "name": "name",
+          "shape": "string"
+         },
+         {
+          "name": "source",
+          "shape": "string"
+         },
+         {
+          "name": "token_set",
+          "shape": "bool"
+         },
+         {
+          "name": "tools",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          }
+         },
+         {
+          "name": "transport",
+          "shape": "string"
+         }
+        ],
+        "kind": "object",
+        "name": "MCPConnectorView"
+       },
+       "kind": "array"
+      }
+     },
+     {
+      "name": "problem",
+      "shape": "string"
+     }
+    ],
+    "kind": "object",
+    "name": "MCPConnectorList"
+   },
+   "error": true
+  },
+  {
+   "name": "SetMemorySettings",
+   "params": [
+    "int",
+    "int",
+    "bool"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "settings",
+    "success"
+   ]
+  },
+  {
+   "name": "SetPluginEnabled",
+   "params": [
+    "string",
+    "bool"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "disabled",
+    "enabled",
+    "error",
+    "persisted",
+    "plugins",
+    "status",
+    "success"
+   ]
+  },
+  {
+   "name": "SetProactiveControl",
+   "params": [
+    "string",
+    "int",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "evidence",
+    "notify_prefs",
+    "observer_running",
+    "paused",
+    "paused_until",
+    "settings",
+    "success"
+   ]
+  },
+  {
+   "name": "SetSessionExpert",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "available",
+    "category",
+    "error",
+    "expert",
+    "expert_id",
+    "id",
+    "name",
+    "order",
+    "overrides",
+    "path",
+    "rules",
+    "session_id",
+    "skills",
+    "source",
+    "starters",
+    "success",
+    "summary"
+   ]
+  },
+  {
+   "name": "SetSessionHarness",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "canvas",
+    "error",
+    "harness",
+    "max_iterations",
+    "profile",
+    "session_id",
+    "success"
+   ]
+  },
+  {
+   "name": "SetSessionMode",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "canvas",
+    "harness",
+    "max_iterations",
+    "profile",
+    "session_id",
+    "success"
+   ]
+  },
+  {
+   "name": "SetSessionModeForSession",
+   "params": [
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "canvas",
+    "harness",
+    "max_iterations",
+    "profile",
+    "session_id",
+    "success"
+   ]
+  },
+  {
+   "name": "SetWorkspaceRoot",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "branch",
+    "busy",
+    "dirty_count",
+    "error",
+    "git_root",
+    "holders",
+    "is_git",
+    "name",
+    "preview_limit_bytes",
+    "root",
+    "running",
+    "success",
+    "waiting",
+    "warning",
+    "watch_mode",
+    "writable"
+   ]
+  },
+  {
+   "name": "ShowAmbientToast",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "success"
+   ]
+  },
+  {
+   "name": "StartBackgroundTask",
+   "params": [
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success",
+    "task"
+   ]
+  },
+  {
+   "name": "StartProcessApp",
+   "params": [
+    "string",
+    "bool"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "StartSwarmTask",
+   "params": [
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "agent_ids_json",
+    "error",
+    "success",
+    "task",
+    "topic"
+   ]
+  },
+  {
+   "name": "StartWebEvents",
+   "params": []
+  },
+  {
+   "name": "StartWeixinLogin",
+   "params": [],
+   "returns": {
+    "fields": [
+     {
+      "name": "message",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "qr_data_url",
+      "shape": "string",
+      "omitempty": true
+     },
+     {
+      "name": "status",
+      "shape": "string"
+     },
+     {
+      "name": "user_id",
+      "shape": "string",
+      "omitempty": true
+     }
+    ],
+    "kind": "object",
+    "name": "LoginState"
+   }
+  },
+  {
+   "name": "SteerSession",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "instruction",
+    "reason",
+    "session_id",
+    "steered",
+    "success"
+   ]
+  },
+  {
+   "name": "StopPlugin",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "status",
+    "success"
+   ]
+  },
+  {
+   "name": "StopProcessApp",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "StopSession",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "cancelled",
+    "success"
+   ]
+  },
+  {
+   "name": "StopTurnLoop",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "success"
+   ]
+  },
+  {
+   "name": "SubscribeTaskEvents",
+   "params": [
+    "string",
+    "int"
+   ],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "created_at",
+       "shape": "int"
+      },
+      {
+       "name": "payload",
+       "shape": "string"
+      },
+      {
+       "name": "seq",
+       "shape": "int"
+      },
+      {
+       "name": "task_id",
+       "shape": "string"
+      },
+      {
+       "name": "type",
+       "shape": "string"
+      }
+     ],
+     "kind": "object",
+     "name": "Event"
+    },
+    "kind": "array"
+   }
+  },
+  {
+   "name": "SwitchIDEProfile",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "canvas",
+    "harness",
+    "max_iterations",
+    "profile",
+    "session_id",
+    "success"
+   ]
+  },
+  {
+   "name": "SyncInnerAppsFromDisk",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "declared",
+    "error",
+    "imported",
+    "kind",
+    "problems",
+    "source",
+    "success"
+   ]
+  },
+  {
+   "name": "TakeOverAdminTask",
+   "params": [
+    "string",
+    "string"
+   ],
+   "error": true
+  },
+  {
+   "name": "TerminalClose",
+   "params": [
+    "string"
+   ],
+   "error": true
+  },
+  {
+   "name": "TerminalCreate",
+   "params": [
+    "string",
+    "string",
+    "string",
+    "int",
+    "int"
+   ],
+   "returns": {
+    "fields": [
+     {
+      "name": "created_at",
+      "shape": "string"
+     },
+     {
+      "name": "cwd",
+      "shape": "string"
+     },
+     {
+      "name": "id",
+      "shape": "string"
+     },
+     {
+      "name": "pid",
+      "shape": "int"
+     },
+     {
+      "name": "shell",
+      "shape": "string"
+     },
+     {
+      "name": "title",
+      "shape": "string"
+     }
+    ],
+    "kind": "object",
+    "name": "TerminalInfo"
+   },
+   "error": true
+  },
+  {
+   "name": "TerminalList",
+   "params": [],
+   "returns": {
+    "elem": {
+     "fields": [
+      {
+       "name": "created_at",
+       "shape": "string"
+      },
+      {
+       "name": "cwd",
+       "shape": "string"
+      },
+      {
+       "name": "id",
+       "shape": "string"
+      },
+      {
+       "name": "pid",
+       "shape": "int"
+      },
+      {
+       "name": "shell",
+       "shape": "string"
+      },
+      {
+       "name": "title",
+       "shape": "string"
+      }
+     ],
+     "kind": "object",
+     "name": "TerminalInfo"
+    },
+    "kind": "array"
+   }
+  },
+  {
+   "name": "TerminalPoll",
+   "params": [
+    "string"
+   ],
+   "returns": "string"
+  },
+  {
+   "name": "TerminalQuickFix",
+   "params": [
+    "string",
+    "string",
+    "int",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "approval_id",
+    "arguments",
+    "explanation",
+    "interrupt_id",
+    "messages",
+    "model",
+    "prompt",
+    "question",
+    "session_id",
+    "success",
+    "suggestedCommand",
+    "tool_name"
+   ]
+  },
+  {
+   "name": "TerminalResize",
+   "params": [
+    "string",
+    "int",
+    "int"
+   ],
+   "error": true
+  },
+  {
+   "name": "TerminalWrite",
+   "params": [
+    "string",
+    "string"
+   ],
+   "error": true
+  },
+  {
+   "name": "TestLLM",
+   "params": [],
+   "returns": {
+    "fields": [
+     {
+      "name": "http_code",
+      "shape": "int",
+      "omitempty": true
+     },
+     {
+      "name": "message",
+      "shape": "string"
+     },
+     {
+      "name": "models",
+      "shape": {
+       "elem": "string",
+       "kind": "array"
+      },
+      "omitempty": true
+     },
+     {
+      "name": "ok",
+      "shape": "bool"
+     }
+    ],
+    "kind": "object",
+    "name": "APITestResult"
+   }
+  },
+  {
+   "name": "TestMCPConnector",
+   "params": [
+    {
+     "fields": [
+      {
+       "name": "args",
+       "shape": {
+        "elem": "string",
+        "kind": "array"
+       }
+      },
+      {
+       "name": "clear_token",
+       "shape": "bool"
+      },
+      {
+       "name": "command",
+       "shape": "string"
+      },
+      {
+       "name": "create",
+       "shape": "bool"
+      },
+      {
+       "name": "description",
+       "shape": "string"
+      },
+      {
+       "name": "enabled",
+       "shape": "bool"
+      },
+      {
+       "name": "env",
+       "shape": {
+        "elem": "string",
+        "kind": "map"
+       }
+      },
+      {
+       "name": "kind",
+       "shape": "string"
+      },
+      {
+       "name": "name",
+       "shape": "string"
+      },
+      {
+       "name": "token",
+       "shape": "string"
+      },
+      {
+       "name": "transport",
+       "shape": "string"
+      },
+      {
+       "name": "url",
+       "shape": "string"
+      }
+     ],
+     "kind": "object",
+     "name": "MCPConnectorRequest"
+    }
+   ],
+   "returns": {
+    "fields": [
+     {
+      "name": "error",
+      "shape": "string"
+     },
+     {
+      "name": "ok",
+      "shape": "bool"
+     },
+     {
+      "name": "tools",
+      "shape": {
+       "elem": "string",
+       "kind": "array"
+      }
+     },
+     {
+      "name": "transport",
+      "shape": "string"
+     }
+    ],
+    "kind": "object",
+    "name": "MCPTestResult"
+   }
+  },
+  {
+   "name": "ToggleScheduledJob",
+   "params": [
+    "string",
+    "bool"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "enabled",
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "ToggleSpotlightWindow",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success",
+    "visible"
+   ]
+  },
+  {
+   "name": "TransitionCapabilityGrant",
+   "params": [
+    "string",
+    "string"
+   ],
+   "error": true
+  },
+  {
+   "name": "TriggerProactiveScan",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "action_binding",
+    "action_input",
+    "action_target",
+    "active_watches",
+    "armed_triggers",
+    "autonomous_enabled",
+    "diff_ready",
+    "diff_summary",
+    "draft_text",
+    "enabled",
+    "enabled_crons",
+    "error",
+    "evidence",
+    "execution_prompt",
+    "expires_at",
+    "files",
+    "fork_dir",
+    "fork_session_id",
+    "im_relay_enabled",
+    "items",
+    "max_stage",
+    "metrics",
+    "muted",
+    "new_model",
+    "new_pattern",
+    "notify_prefs",
+    "observer_running",
+    "open_loops_count",
+    "paused",
+    "paused_manual",
+    "paused_until",
+    "prepare_enabled",
+    "prop_ids",
+    "result_summary",
+    "rule_line",
+    "scan",
+    "screen_observer_enabled",
+    "session_id",
+    "settings",
+    "source_state",
+    "success",
+    "target_path",
+    "timing_note",
+    "tool_name",
+    "tray_resident",
+    "undo_supported",
+    "unread",
+    "workspace"
+   ]
+  },
+  {
+   "name": "TriggerScheduledJobNow",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success",
+    "task"
+   ]
+  },
+  {
+   "name": "UninstallExtensionPack",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "id",
+    "success"
+   ]
+  },
+  {
+   "name": "UnmuteProactivePattern",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "muted",
+    "success"
+   ]
+  },
+  {
+   "name": "UpdateInnerAppBundleFile",
+   "params": [
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "app_id",
+    "error",
+    "kind",
+    "success"
+   ]
+  },
+  {
+   "name": "UpdateKanbanTaskStatus",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "closed_open_loops",
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "UpdateMemory",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "record",
+    "success"
+   ]
+  },
+  {
+   "name": "UploadAttachment",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": "string",
+   "error": true
+  },
+  {
+   "name": "UpsertSubagent",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "subagent",
+    "success"
+   ]
+  },
+  {
+   "name": "VerifyCapabilityGrant",
+   "params": [
+    "string",
+    "string"
+   ],
+   "error": true
+  },
+  {
+   "name": "VerifyProcessApp",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "WindowClose",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "success"
+   ]
+  },
+  {
+   "name": "WindowMinimize",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "success"
+   ]
+  },
+  {
+   "name": "WindowToggleMaximize",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "maximized",
+    "success"
+   ]
+  },
+  {
+   "name": "WorkspaceDiagnostics",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "diagnostic_count",
+    "diagnostics",
+    "servers",
+    "state",
+    "success",
+    "total"
+   ]
+  },
+  {
+   "name": "WorkspaceFileDiff",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "added",
+    "diff",
+    "error",
+    "has_changes",
+    "modified_content",
+    "original_content",
+    "path",
+    "removed",
+    "success",
+    "untracked"
+   ]
+  },
+  {
+   "name": "WorkspaceGitBranches",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "branches",
+    "current",
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "WorkspaceGitCheckout",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "output",
+    "success"
+   ]
+  },
+  {
+   "name": "WorkspaceGitCommit",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "output",
+    "success"
+   ]
+  },
+  {
+   "name": "WorkspaceGitStage",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "output",
+    "success"
+   ]
+  },
+  {
+   "name": "WorkspaceGitStatus",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "branch",
+    "error",
+    "staged",
+    "success",
+    "total",
+    "unstaged",
+    "untracked"
+   ]
+  },
+  {
+   "name": "WorkspaceGitUnstage",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "output",
+    "success"
+   ]
+  },
+  {
+   "name": "WorkspaceReadBase64",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "base64",
+    "data_url",
+    "error",
+    "mime",
+    "path",
+    "size",
+    "success"
+   ]
+  },
+  {
+   "name": "WorkspaceReviewFile",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "change",
+    "error",
+    "modified_content",
+    "original_content",
+    "success"
+   ]
+  },
+  {
+   "name": "WorkspaceSearch",
+   "params": [
+    "string",
+    "bool",
+    "bool",
+    "bool",
+    "string",
+    "string",
+    "int"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "results",
+    "success",
+    "totalFiles",
+    "totalMatches"
+   ]
+  },
+  {
+   "name": "WriteDeclaredToolsTemplate",
+   "params": [],
+   "returns": "string",
+   "error": true
+  },
+  {
+   "name": "WritePluginManifest",
+   "params": [],
+   "returns": "string",
+   "error": true
+  },
+  {
+   "name": "WriteWorkspaceFile",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "path",
+    "size",
+    "success"
+   ]
+  }
+ ]
+}

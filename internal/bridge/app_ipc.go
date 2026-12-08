@@ -428,8 +428,8 @@ func (s *AppService) ListCapabilities(kind string) []map[string]any {
 // wrong. It is opt-in because it multiplies the size of the document.
 //
 // This reports; it never grants. Governance still decides every call.
-func (s *AppService) GetCapabilityInventory(format string, withSchemas ...bool) map[string]any {
-	includeSchemas := len(withSchemas) > 0 && withSchemas[0]
+func (s *AppService) GetCapabilityInventory(format string, withSchemas bool) map[string]any {
+	includeSchemas := withSchemas
 	if s.rt == nil {
 		return map[string]any{"success": false, "error": "runtime unavailable"}
 	}
@@ -444,7 +444,7 @@ func (s *AppService) GetCapabilityInventory(format string, withSchemas ...bool) 
 	switch strings.ToLower(strings.TrimSpace(format)) {
 	case "text":
 		return map[string]any{"success": true, "format": "text", "text": inv.Text()}
-	default:
+	case "", "json":
 		b, err := inv.JSON()
 		if err != nil {
 			return map[string]any{"success": false, "error": err.Error()}
@@ -454,6 +454,8 @@ func (s *AppService) GetCapabilityInventory(format string, withSchemas ...bool) 
 			"inventory": inv, "json": string(b),
 			"counts": inv.Counts, "with_schemas": includeSchemas,
 		}
+	default:
+		return map[string]any{"success": false, "error": "format must be json or text"}
 	}
 }
 

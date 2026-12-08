@@ -30,7 +30,7 @@ export default defineComponent({
         problems.push('网关：' + (e instanceof Error ? e.message : String(e)))
       }
       try {
-        const r = await wailsCall('GetCapabilityInventory', 'json')
+        const r = await wailsCall('GetCapabilityInventory', 'json', false)
         if (r?.success === false) throw new Error(String(r.error || '读取失败'))
         counts.value = (r?.counts as Record<string, number> | undefined) || {}
       } catch (e) {

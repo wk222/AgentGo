@@ -4,6 +4,7 @@ import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ArrowUpRight, BellRing, Check, Sparkles, X } from 'lucide-vue-next'
 import type { ProactiveDelivery } from '@agentgo/shared/ipc/types'
 import { wailsCall, wailsCallUrgent } from '@agentgo/shared/wails'
+import type { ProactiveItemAction } from '@agentgo/stores/useProactive'
 import { bindingMeta, sourceLabel } from '../models/proactiveModel'
 
 const AUTO_HIDE_MS = 8000
@@ -50,7 +51,7 @@ export default defineComponent({
 
     const binding = computed(() => (item.value ? bindingMeta(item.value) : null))
 
-    const act = async (action: string) => {
+    const act = async (action: ProactiveItemAction) => {
       if (!item.value) return
       await wailsCall('ActOnProactiveItem', item.value.id, action, '')
       close()
