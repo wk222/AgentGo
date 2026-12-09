@@ -29,14 +29,15 @@ type multiFileEditArgs struct {
 }
 
 type pendingFileEdit struct {
-	path    string
-	ops     []multiEditOp
-	existed bool
-	before  []byte
-	after   []byte
-	readOK  bool
-	text    string
-	rung    int
+	path       string
+	ops        []multiEditOp
+	rangeEdits []RangeTextEdit
+	existed    bool
+	before     []byte
+	after      []byte
+	readOK     bool
+	text       string
+	rung       int
 }
 
 func (t *fsTools) multiFileEditTool() Tool {
