@@ -127,9 +127,7 @@ func (t *fsTools) loadEditable(sessionID, path string) (*editable, *ToolResult, 
 // store writes the edited text back, restoring CRLF endings if the file had them.
 // With dryRun it stops before the write and returns the preview instead.
 func (t *fsTools) store(ctx context.Context, sessionID, callID, tool, path, desc string, f *editable, text string, dryRun bool) (note string, refusal *ToolResult, preview *PreviewChange, err error) {
-	if f.crlf {
-		text = joinEOL(text)
-	}
+	text = restoreLineEndings(f.text, text, string(f.raw))
 	c := change{
 		tool: tool, path: path, desc: desc,
 		before: f.raw, existed: true, readOK: true, after: []byte(text), dryRun: dryRun,

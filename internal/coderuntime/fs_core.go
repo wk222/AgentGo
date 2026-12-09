@@ -8,6 +8,7 @@ package coderuntime
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -134,10 +135,19 @@ func viewKey(sessionID, path string) string { return sessionID + "\x00" + filepa
 type fileFingerprint struct {
 	modTime time.Time
 	size    int64
+	sum     [sha256.Size]byte
 }
 
 func fingerprint(info os.FileInfo) fileFingerprint {
 	return fileFingerprint{modTime: info.ModTime(), size: info.Size()}
+}
+
+func fingerprintContents(path string, info os.FileInfo) fileFingerprint {
+	f := fingerprint(info)
+	if b, err := os.ReadFile(path); err == nil {
+		f.sum = sha256.Sum256(b)
+	}
+	return f
 }
 
 func (t *fsTools) markViewed(sessionID, path string) {
@@ -146,7 +156,7 @@ func (t *fsTools) markViewed(sessionID, path string) {
 		return
 	}
 	t.viewedMu.Lock()
-	t.viewed[viewKey(sessionID, path)] = fingerprint(info)
+	t.viewed[viewKey(sessionID, path)] = fingerprintContents(path, info)
 	t.viewedMu.Unlock()
 }
 
@@ -158,14 +168,16 @@ func (t *fsTools) viewedFingerprint(sessionID, path string) (fileFingerprint, bo
 }
 
 // verifyFresh refuses a change to a file the session never viewed or whose
-// size or high-precision modification time moved on disk since the view.
+// contents moved on disk since the view. Size and high-precision mtime are the
+// fast check; the hash catches same-size writes inside the filesystem timestamp
+// granularity.
 func (t *fsTools) verifyFresh(sessionID, path string, info os.FileInfo) *ToolResult {
 	seen, ok := t.viewedFingerprint(sessionID, path)
 	if !ok {
 		r := neverViewed(path)
 		return &r
 	}
-	if now := fingerprint(info); now != seen {
+	if now := fingerprintContents(path, info); now != seen {
 		r := changedAfterView(path, now.modTime, seen.modTime)
 		return &r
 	}
@@ -182,9 +194,100 @@ func splitEOL(s string) (text string, crlf bool) {
 	return s, false
 }
 
-// joinEOL gives LF text uniform CRLF endings again.
-func joinEOL(s string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\n", "\r\n")
+// splitLinesEOL splits text without inventing a line after a trailing newline.
+// endings[i] is the terminator of lines[i], or "" for an unterminated final line.
+func splitLinesEOL(s string) (lines, endings []string) {
+	for len(s) > 0 {
+		i := strings.IndexByte(s, '\n')
+		if i < 0 {
+			lines = append(lines, strings.TrimSuffix(s, "\r"))
+			endings = append(endings, "")
+			return lines, endings
+		}
+		line, eol := s[:i], "\n"
+		if strings.HasSuffix(line, "\r") {
+			line = strings.TrimSuffix(line, "\r")
+			eol = "\r\n"
+		}
+		lines = append(lines, line)
+		endings = append(endings, eol)
+		s = s[i+1:]
+	}
+	return lines, endings
+}
+
+func dominantEOL(endings []string) string {
+	crlf, lf := 0, 0
+	for _, e := range endings {
+		if e == "\r\n" {
+			crlf++
+		} else if e == "\n" {
+			lf++
+		}
+	}
+	if crlf > lf {
+		return "\r\n"
+	}
+	return "\n"
+}
+
+// restoreLineEndings gives unchanged lines their original terminator. Changed
+// or added lines use the file's dominant terminator. Small files use the
+// existing line LCS; large files use exact prefix/suffix alignment to avoid
+// quadratic memory while covering the normal local-edit case.
+func restoreLineEndings(beforeLF, afterLF, raw string) string {
+	afterLines, _ := splitLinesEOL(afterLF)
+	rawLines, rawEndings := splitLinesEOL(raw)
+	if len(afterLines) == 0 || len(rawLines) == 0 {
+		return afterLF
+	}
+	dominant := dominantEOL(rawEndings)
+	use := make([]string, len(afterLines))
+	for i := range use {
+		use[i] = dominant
+	}
+	if len(rawLines) <= diffMaxLines && len(afterLines) <= diffMaxLines && len(raw) <= diffMaxBytes && len(afterLF) <= diffMaxBytes {
+		oi, ni := 0, 0
+		for _, op := range diffOps(rawLines, afterLines) {
+			switch op.kind {
+			case opKeep:
+				if oi < len(rawEndings) && ni < len(use) {
+					use[ni] = rawEndings[oi]
+				}
+				oi++
+				ni++
+			case opDel:
+				oi++
+			case opAdd:
+				ni++
+			}
+		}
+	} else {
+		prefix := 0
+		for prefix < len(rawLines) && prefix < len(afterLines) && rawLines[prefix] == afterLines[prefix] {
+			use[prefix] = rawEndings[prefix]
+			prefix++
+		}
+		suffix := 0
+		for suffix < len(rawLines)-prefix && suffix < len(afterLines)-prefix && rawLines[len(rawLines)-1-suffix] == afterLines[len(afterLines)-1-suffix] {
+			use[len(use)-1-suffix] = rawEndings[len(rawEndings)-1-suffix]
+			suffix++
+		}
+	}
+	terminated := strings.HasSuffix(afterLF, "\n")
+	var b strings.Builder
+	b.Grow(len(afterLF) + len(afterLines))
+	for i, line := range afterLines {
+		b.WriteString(line)
+		e := use[i]
+		if i == len(afterLines)-1 && !terminated {
+			e = ""
+		} else if e == "" {
+			e = dominant
+		}
+		b.WriteString(e)
+	}
+	return b.String()
 }
 
 // --- the one mutation path ---------------------------------------------------

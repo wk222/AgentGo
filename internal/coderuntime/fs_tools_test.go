@@ -325,6 +325,17 @@ func TestEditKeepsCRLFLineEndings(t *testing.T) {
 	}
 }
 
+func TestEditPreservesMixedLineEndings(t *testing.T) {
+	e := newFSEnv(t, FSOptions{})
+	p := e.seed("mixed.txt", "one\r\ntwo\nthree\r\nfour\n")
+	e.view(p)
+	wantOK(t, e.call("edit", map[string]any{"file_path": p, "old_string": "two", "new_string": "2"}))
+	want := "one\r\n2\nthree\r\nfour\n"
+	if got := e.body(p); got != want {
+		t.Fatalf("mixed line endings not preserved:\ngot  %q\nwant %q", got, want)
+	}
+}
+
 func TestEditToleratesTypographicPunctuationWhenExplicitlyAllowed(t *testing.T) {
 	e := newFSEnv(t, FSOptions{})
 	p := e.seed("a.txt", "say(\"hi\")\n")
