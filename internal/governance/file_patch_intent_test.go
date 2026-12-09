@@ -2,6 +2,7 @@ package governance
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -196,5 +197,87 @@ func TestPatchHashesAwaitingVerificationIgnoresLSPRenameDryRunAudit(t *testing.T
 	// QueryAudit order is newest first: real execution, then the earlier dry run.
 	if got := patchHashesAwaitingVerification([]AuditEntry{real, dry}, "exec"); len(got) != 1 || got[0] != "real" {
 		t.Fatalf("dry-run rename audits must not require verification: %#v", got)
+	}
+}
+
+func TestCodeVerifyApprovalPathSettlesPatchesOnlyOnZeroExit(t *testing.T) {
+	q, err := NewApprovalQueue(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer q.Close()
+	root := t.TempDir()
+	ctx := WithExecution(WithSessionID(context.Background(), "s-verify-e2e"))
+	execID := executionID(ctx, root)
+	mw := NewGovernanceMiddleware(q, Policy{WorkspaceRoot: root})
+
+	writeArgs := `{"file_path":"a.go","content":"package a\n"}`
+	writeIntent := filePatchIntent("code_write", writeArgs)
+	if writeIntent == nil {
+		t.Fatal("test setup lacks a write patch intent")
+	}
+	mw.recordAudit(ctx, "approval_approve", "code_write", writeArgs, "success", "HIGH", "seed successful write")
+
+	exitCode := 1
+	endpoint := func(context.Context, string) (string, error) {
+		return fmt.Sprintf(`{"command":"go test ./...","exit_code":%d}`, exitCode), nil
+	}
+	args := `{"kind":"test","command":"go test ./..."}`
+	if _, err := mw.InvokeWithPolicy(ctx, "code_verify", args, endpoint); err == nil {
+		t.Fatal("code_verify should stop for approval before executing project commands")
+	}
+	pending, err := q.ListPending(ctx, nil)
+	if err != nil || len(pending) != 1 {
+		t.Fatalf("expected one verification approval: %v %#v", err, pending)
+	}
+	if err := q.Resolve(ctx, pending[0].ID, true, "run tests", "tester", &ResumePayload{Approved: true}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := mw.InvokeWithPolicy(ctx, "code_verify", args, endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, `"exit_code":1`) {
+		t.Fatalf("endpoint output not observed: %q", out)
+	}
+	rows, err := q.QueryAudit(ctx, "s-verify-e2e")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := patchHashesAwaitingVerification(rows, execID); len(got) != 1 || got[0] != writeIntent.Hash {
+		t.Fatalf("failed verification must leave the write patch pending: %#v rows=%#v", got, rows)
+	}
+	foundExit := false
+	for _, row := range rows {
+		if row.ToolName == "code_verify" && row.PolicySnapshot["verification_exit_code"] == "1" && row.PolicySnapshot["covered_patch_count"] == "1" {
+			foundExit = true
+		}
+	}
+	if !foundExit {
+		t.Fatalf("approval-path verification audit lacks exit code and covered patch evidence: %#v", rows)
+	}
+
+	// A later approved verification of the same command may pass; only that
+	// zero exit code settles the earlier write patch.
+	exitCode = 0
+	if _, err := mw.InvokeWithPolicy(ctx, "code_verify", args, endpoint); err == nil {
+		t.Fatal("the second verification should require its own approval")
+	}
+	pending, err = q.ListPending(ctx, nil)
+	if err != nil || len(pending) != 1 {
+		t.Fatalf("expected second verification approval: %v %#v", err, pending)
+	}
+	if err := q.Resolve(ctx, pending[0].ID, true, "run tests", "tester", &ResumePayload{Approved: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mw.InvokeWithPolicy(ctx, "code_verify", args, endpoint); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = q.QueryAudit(ctx, "s-verify-e2e")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := patchHashesAwaitingVerification(rows, execID); len(got) != 0 {
+		t.Fatalf("passing verification should settle the write patch: %#v", got)
 	}
 }
