@@ -3,6 +3,7 @@ package governance
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/cloudwego/eino/components/tool"
@@ -288,6 +289,18 @@ func (m *GovernanceMiddleware) recordAudit(ctx context.Context, action, toolName
 	}
 	for k, v := range patchIntentMetadata(filePatchIntent(toolName, arguments)) {
 		snapMap[k] = v
+	}
+	if isVerifyToolName(toolName) && m.queue != nil {
+		if rows, err := m.queue.QueryAudit(ctx, SessionIDFromContext(ctx)); err == nil {
+			hashes := patchHashesAwaitingVerification(rows, executionID(ctx, m.policy.WorkspaceRoot))
+			snapMap["verified_patch_count"] = fmt.Sprintf("%d", len(hashes))
+			if len(hashes) > 0 {
+				snapMap["verified_patch_hashes"] = strings.Join(hashes, ",")
+				explanation += fmt.Sprintf("; verifies %d patch(es): %s", len(hashes), strings.Join(hashes, ","))
+			} else {
+				explanation += "; verifies no unverified file patch"
+			}
+		}
 	}
 	if policySnap != nil {
 		if ctrl, ok := policySnap["control"].(map[string]any); ok {

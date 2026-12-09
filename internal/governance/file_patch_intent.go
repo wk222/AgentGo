@@ -169,3 +169,47 @@ func patchIntentMetadata(intent *FilePatchIntent) map[string]string {
 		"patch_summary": intent.Summary,
 	}
 }
+
+func argumentsRequestDryRun(arguments string) bool {
+	var a struct {
+		DryRun bool `json:"dry_run"`
+	}
+	return json.Unmarshal([]byte(arguments), &a) == nil && a.DryRun
+}
+
+func isVerifyToolName(toolName string) bool {
+	return normalizePatchToolName(toolName) == "verify"
+}
+
+// patchHashesAwaitingVerification reconstructs the local mutation/verification
+// chain from audit rows. rows are newest-first, as QueryAudit returns them.
+// Only successful executions count; approval creation alone does not prove that
+// a write happened, and dry-run previews never require verification.
+func patchHashesAwaitingVerification(rows []AuditEntry, executionID string) []string {
+	pending := map[string]bool{}
+	order := make([]string, 0)
+	for i := len(rows) - 1; i >= 0; i-- {
+		row := rows[i]
+		if row.PolicySnapshot["execution_id"] != executionID {
+			continue
+		}
+		tool := normalizePatchToolName(row.ToolName)
+		if tool == "verify" && row.Result == "success" {
+			pending = map[string]bool{}
+			order = order[:0]
+			continue
+		}
+		if row.Result != "success" || argumentsRequestDryRun(row.Arguments) {
+			continue
+		}
+		if row.Action != "tool_invoke" && row.Action != "approval_approve" && row.Action != "approval_remembered" {
+			continue
+		}
+		hash := row.PolicySnapshot["patch_hash"]
+		if hash != "" && !pending[hash] {
+			pending[hash] = true
+			order = append(order, hash)
+		}
+	}
+	return order
+}
