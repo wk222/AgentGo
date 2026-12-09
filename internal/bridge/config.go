@@ -14,6 +14,7 @@ import (
 // LLMConfig mirrors PyBot llm_config (OpenAI-compatible endpoint).
 type LLMConfig struct {
 	APIBase         string `json:"api_base"`
+	Provider        string `json:"provider,omitempty"`
 	APIKey          string `json:"api_key"`
 	Model           string `json:"model"`
 	FallbackModel   string `json:"fallback_model,omitempty"`
@@ -92,6 +93,9 @@ func loadAppConfig(dataDir string) (LLMConfig, GovernanceConfig, WorkspaceConfig
 		if stored.LLM.APIKey != "" {
 			cfg.APIKey = stored.LLM.APIKey
 		}
+		if stored.LLM.Provider != "" {
+			cfg.Provider = stored.LLM.Provider
+		}
 		if stored.LLM.Model != "" {
 			cfg.Model = stored.LLM.Model
 		}
@@ -165,5 +169,9 @@ func saveConfig(dataDir string, cfg LLMConfig) error {
 }
 
 func (c LLMConfig) agentSettings() agent.LLMSettings {
-	return agent.LLMSettings{APIBase: c.APIBase, APIKey: c.APIKey, Model: c.Model, FallbackModel: c.FallbackModel, ContextWindow: c.ContextWindow, MaxOutputTokens: c.MaxOutputTokens}
+	provider := c.Provider
+	if provider == "" {
+		provider = agent.InferProvider(c.APIBase)
+	}
+	return agent.LLMSettings{APIBase: c.APIBase, Provider: provider, APIKey: c.APIKey, Model: c.Model, FallbackModel: c.FallbackModel, ContextWindow: c.ContextWindow, MaxOutputTokens: c.MaxOutputTokens}
 }

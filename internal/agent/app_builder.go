@@ -85,7 +85,7 @@ func (r *Runner) RunAppBuilderAgent(ctx context.Context, cfg LLMSettings, sessio
 	if r.runControl != nil {
 		defer r.runControl.Clear(sessionID)
 	}
-	iter := runner.Query(ctx, userText, r.queryOptions(ctx, sessionID)...)
+	iter := runner.Query(ctx, userText, r.queryOptions(ctx, cfg, sessionID)...)
 	out, _, _, err := r.drainADKEvents(ctx, iter, nil)
 	return strings.TrimSpace(out), err
 }

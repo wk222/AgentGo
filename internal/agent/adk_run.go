@@ -61,7 +61,7 @@ func wrappedUp(ctx context.Context) bool {
 	return ok && tr != nil && tr.wrappedUp.Load()
 }
 
-func (r *Runner) queryOptions(ctx context.Context, sessionID string) []adk.AgentRunOption {
+func (r *Runner) queryOptions(ctx context.Context, cfg LLMSettings, sessionID string) []adk.AgentRunOption {
 	cpID := checkpoint.CheckpointIDForSession(sessionID)
 	cancelOpt, cancelFn := adk.WithCancel()
 	if r.runControl != nil {
@@ -72,7 +72,7 @@ func (r *Runner) queryOptions(ctx context.Context, sessionID string) []adk.Agent
 	if _, ok := ctx.Value(traceEmitKey{}).(func(TraceRecord)); ok {
 		opts = append(opts, adk.WithCallbacks(NewTraceCallbackHandler(r.capBus)))
 	}
-	opts = append(opts, adk.WithCallbacks(r.runUsageHandler(runMeterFrom(ctx))))
+	opts = append(opts, adk.WithCallbacks(r.runUsageHandler(llmProviderInfoFromConfig(cfg), runMeterFrom(ctx))))
 	if CallTraceEnabled() {
 		opts = append(opts, adk.WithCallbacks(newUsageSinkHandler(func(modelName string, tu *model.TokenUsage) {
 			recordCallTrace(ctx, "", "", TraceStageUsage, 0, map[string]any{
@@ -248,7 +248,7 @@ func (r *Runner) runADK(ctx context.Context, cfg LLMSettings, sessionID, userTex
 	}
 	runner := adk.NewRunner(ctx, runnerCfg)
 
-	opts := r.queryOptions(ctx, sessionID)
+	opts := r.queryOptions(ctx, cfg, sessionID)
 	if len(images) > 0 {
 		opts = append(opts, adk.WithHistoryModifier(func(ctx context.Context, msgs []adk.Message) []adk.Message {
 			if len(msgs) > 0 {
@@ -342,7 +342,7 @@ func (r *Runner) resumeADKAgent(ctx context.Context, cfg LLMSettings, sessionID,
 		return nil, configErr
 	}
 	runner := adk.NewRunner(ctx, runnerCfg)
-	opts := r.queryOptions(ctx, sessionID)
+	opts := r.queryOptions(ctx, cfg, sessionID)
 	if r.runControl != nil {
 		defer r.runControl.Clear(sessionID)
 	}
