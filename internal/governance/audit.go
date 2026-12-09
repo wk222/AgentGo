@@ -52,7 +52,7 @@ func (q *ApprovalQueue) QueryAudit(ctx context.Context, sessionID string) ([]Aud
 	}
 	rows, err := q.db.QueryContext(ctx, `
 		SELECT id, timestamp, channel, session_id, action, tool_name, arguments, result, risk_level, policy_snapshot, user_id, explanation
-		FROM governance_audit_log WHERE session_id = ? ORDER BY timestamp DESC
+		FROM governance_audit_log WHERE session_id = ? ORDER BY timestamp DESC, rowid DESC
 	`, sessionID)
 	if err != nil {
 		return nil, err
