@@ -101,6 +101,26 @@ func registerGitTools(r *Registry, workspaceRoot string) error {
 		return err
 	}
 	r.AddTool(commitTool)
+
+	branchTool, err := utils.InferTool("git_branch",
+		"Inspect, create, or switch git branches. Actions: current, list, create, switch. create/switch are HIGH RISK and require approval. Uses argv without a shell; force deletion and unrelated checkout operations are not supported.",
+		func(ctx context.Context, in gitBranchInput) (gitBranchOutput, error) {
+			return operateGitBranch(ctx, workspaceRootFor(ctx, root), in)
+		})
+	if err != nil {
+		return err
+	}
+	r.AddTool(branchTool)
+
+	pushTool, err := utils.InferTool("git_push",
+		"Push the current or named branch to an explicit git remote. HIGH RISK — requires user approval. Never uses force push; force_with_lease must be requested explicitly. Uses argv without a shell.",
+		func(ctx context.Context, in gitPushInput) (gitPushOutput, error) {
+			return pushGitBranch(ctx, workspaceRootFor(ctx, root), in)
+		})
+	if err != nil {
+		return err
+	}
+	r.AddTool(pushTool)
 	return nil
 }
 
@@ -262,6 +282,162 @@ func commitGitChanges(ctx context.Context, root string, in gitCommitInput) (gitC
 		Commit: strings.TrimSpace(hash), Summary: firstLine(msg), Files: splitNonEmptyLines(filesOut),
 		Stdout: strings.TrimSpace(stdout), Stderr: strings.TrimSpace(stderr),
 	}, nil
+}
+
+type gitBranchInput struct {
+	Action     string `json:"action,omitempty" jsonschema:"description=current, list, create, or switch; default current"`
+	Name       string `json:"name,omitempty" jsonschema:"description=branch name for create or switch"`
+	StartPoint string `json:"start_point,omitempty" jsonschema:"description=optional commit or branch used when creating a branch"`
+}
+
+type gitBranchOutput struct {
+	Action     string   `json:"action"`
+	Branch     string   `json:"branch"`
+	Branches   []string `json:"branches,omitempty"`
+	Created    bool     `json:"created,omitempty"`
+	Switched   bool     `json:"switched,omitempty"`
+	StartPoint string   `json:"start_point,omitempty"`
+	Stdout     string   `json:"stdout,omitempty"`
+	Stderr     string   `json:"stderr,omitempty"`
+}
+
+type gitPushInput struct {
+	Remote         string `json:"remote,omitempty" jsonschema:"description=remote name, default origin"`
+	Branch         string `json:"branch,omitempty" jsonschema:"description=branch to push, default current branch"`
+	SetUpstream    bool   `json:"set_upstream,omitempty" jsonschema:"description=run push with -u"`
+	ForceWithLease bool   `json:"force_with_lease,omitempty" jsonschema:"description=allow only non-forced unless explicitly true; still uses lease, never plain force"`
+}
+
+type gitPushOutput struct {
+	Remote         string `json:"remote"`
+	Branch         string `json:"branch"`
+	Upstream       string `json:"upstream,omitempty"`
+	ForceWithLease bool   `json:"force_with_lease"`
+	Stdout         string `json:"stdout,omitempty"`
+	Stderr         string `json:"stderr,omitempty"`
+}
+
+func validateGitRefArg(kind, value string) error {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return fmt.Errorf("%s is required", kind)
+	}
+	if strings.HasPrefix(value, "-") || strings.ContainsAny(value, " \t\r\n") || strings.Contains(value, "..") {
+		return fmt.Errorf("invalid git %s %q", kind, value)
+	}
+	return nil
+}
+
+func currentGitBranch(ctx context.Context, root string) (string, error) {
+	stdout, stderr, err := runGitCommand(ctx, root, "branch", "--show-current")
+	if err != nil {
+		return "", gitExitError("branch", stdout, stderr, err)
+	}
+	branch := strings.TrimSpace(stdout)
+	if branch == "" {
+		return "", fmt.Errorf("git HEAD is detached; supply a branch explicitly or switch first")
+	}
+	return branch, nil
+}
+
+func operateGitBranch(ctx context.Context, root string, in gitBranchInput) (gitBranchOutput, error) {
+	action := strings.ToLower(strings.TrimSpace(in.Action))
+	if action == "" {
+		action = "current"
+	}
+	out := gitBranchOutput{Action: action}
+	switch action {
+	case "current":
+		branch, err := currentGitBranch(ctx, root)
+		if err != nil {
+			return out, err
+		}
+		out.Branch = branch
+		return out, nil
+	case "list":
+		stdout, stderr, err := runGitCommand(ctx, root, "branch", "--format=%(refname:short)", "--list")
+		if err != nil {
+			return out, gitExitError("branch", stdout, stderr, err)
+		}
+		out.Branches = splitNonEmptyLines(stdout)
+		out.Branch, _ = currentGitBranch(ctx, root)
+		return out, nil
+	case "create", "switch":
+		if err := validateGitRefArg("branch", in.Name); err != nil {
+			return out, err
+		}
+	default:
+		return out, fmt.Errorf("unsupported git_branch action %q", in.Action)
+	}
+
+	if action == "switch" {
+		stdout, stderr, err := runGitCommand(ctx, root, "switch", in.Name)
+		if err != nil {
+			return out, gitExitError("switch", stdout, stderr, err)
+		}
+		out.Branch, _ = currentGitBranch(ctx, root)
+		out.Switched = true
+		out.Stdout, out.Stderr = strings.TrimSpace(stdout), strings.TrimSpace(stderr)
+		return out, nil
+	}
+
+	args := []string{"branch", in.Name}
+	if strings.TrimSpace(in.StartPoint) != "" {
+		if err := validateGitRefArg("start point", in.StartPoint); err != nil {
+			return out, err
+		}
+		args = append(args, in.StartPoint)
+		out.StartPoint = in.StartPoint
+	}
+	stdout, stderr, err := runGitCommand(ctx, root, args...)
+	if err != nil {
+		return out, gitExitError("branch", stdout, stderr, err)
+	}
+	out.Branch = in.Name
+	out.Created = true
+	out.Stdout, out.Stderr = strings.TrimSpace(stdout), strings.TrimSpace(stderr)
+	return out, nil
+}
+
+func pushGitBranch(ctx context.Context, root string, in gitPushInput) (gitPushOutput, error) {
+	remote := strings.TrimSpace(in.Remote)
+	if remote == "" {
+		remote = "origin"
+	}
+	if err := validateGitRefArg("remote", remote); err != nil {
+		return gitPushOutput{}, err
+	}
+	branch := strings.TrimSpace(in.Branch)
+	if branch == "" {
+		var err error
+		branch, err = currentGitBranch(ctx, root)
+		if err != nil {
+			return gitPushOutput{}, err
+		}
+	}
+	if err := validateGitRefArg("branch", branch); err != nil {
+		return gitPushOutput{}, err
+	}
+	args := []string{"push"}
+	if in.SetUpstream {
+		args = append(args, "-u")
+	}
+	if in.ForceWithLease {
+		args = append(args, "--force-with-lease")
+	}
+	args = append(args, remote, branch)
+	stdout, stderr, err := runGitCommand(ctx, root, args...)
+	if err != nil {
+		return gitPushOutput{}, gitExitError("push", stdout, stderr, err)
+	}
+	out := gitPushOutput{Remote: remote, Branch: branch, ForceWithLease: in.ForceWithLease, Stdout: strings.TrimSpace(stdout), Stderr: strings.TrimSpace(stderr)}
+	if in.SetUpstream {
+		up, _, upErr := runGitCommand(ctx, root, "rev-parse", "--abbrev-ref", branch+"@{upstream}")
+		if upErr == nil {
+			out.Upstream = strings.TrimSpace(up)
+		}
+	}
+	return out, nil
 }
 
 func splitNonEmptyLines(s string) []string {
