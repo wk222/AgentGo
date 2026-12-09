@@ -95,7 +95,7 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 		if err != nil {
 			resStr = "error: " + err.Error()
 		}
-		m.recordAudit(ctx, "tool_invoke", toolName, argumentsInJSON, resStr, string(risk), "Executed bypass (low risk, no approval required)")
+		m.recordAudit(ctx, "tool_invoke", toolName, argumentsInJSON, resStr, string(risk), "Executed bypass (low risk, no approval required)", out)
 		return out, err
 	}
 
@@ -105,7 +105,7 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 		if err != nil {
 			resStr = "error: " + err.Error()
 		}
-		m.recordAudit(ctx, "tool_invoke", toolName, argumentsInJSON, resStr, string(risk), "Executed bypass (policy does not require approval)")
+		m.recordAudit(ctx, "tool_invoke", toolName, argumentsInJSON, resStr, string(risk), "Executed bypass (policy does not require approval)", out)
 		return out, err
 	}
 
@@ -122,7 +122,7 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 		if err != nil {
 			resStr = "error: " + err.Error()
 		}
-		m.recordAudit(ctx, "approval_remembered", toolName, argumentsInJSON, resStr, string(risk), "Executed under an earlier approval remembered for this session")
+		m.recordAudit(ctx, "approval_remembered", toolName, argumentsInJSON, resStr, string(risk), "Executed under an earlier approval remembered for this session", out)
 		return out, err
 	}
 	// A saved "this kind of command" rule. Unlike the session memory above it also covers CRITICAL shell calls,
@@ -134,7 +134,7 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 		if err != nil {
 			resStr = "error: " + err.Error()
 		}
-		m.recordAudit(ctx, "approval_remembered", toolName, argumentsInJSON, resStr, string(risk), "Executed under a saved rule that allows this kind of command")
+		m.recordAudit(ctx, "approval_remembered", toolName, argumentsInJSON, resStr, string(risk), "Executed under a saved rule that allows this kind of command", out)
 		return out, err
 	}
 	if noPrompt(ctx) {
@@ -167,7 +167,7 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 				if err != nil {
 					resStr = "error: " + err.Error()
 				}
-				m.recordAudit(ctx, "approval_approve", toolName, finalArgs, resStr, string(risk), "Resume executed after user approval")
+				m.recordAudit(ctx, "approval_approve", toolName, finalArgs, resStr, string(risk), "Resume executed after user approval", out)
 				return out, err
 			}
 			m.recordAudit(ctx, "approval_reject", toolName, st.Arguments, "rejected", string(risk), "Rejected by user")
@@ -182,7 +182,7 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 		if err != nil {
 			resStr = "error: " + err.Error()
 		}
-		m.recordAudit(ctx, "tool_invoke", toolName, argumentsInJSON, resStr, string(risk), "Executed pre-approved unconsumed request")
+		m.recordAudit(ctx, "tool_invoke", toolName, argumentsInJSON, resStr, string(risk), "Executed pre-approved unconsumed request", out)
 		return out, err
 	}
 
@@ -276,7 +276,7 @@ func (m *GovernanceMiddleware) execute(ctx context.Context, name, args string, r
 	return out, err
 }
 
-func (m *GovernanceMiddleware) recordAudit(ctx context.Context, action, toolName, arguments, result, risk, explanation string) {
+func (m *GovernanceMiddleware) recordAudit(ctx context.Context, action, toolName, arguments, result, risk, explanation string, observedOutput ...string) {
 	notifyAuditObserver(ctx, action, toolName, result, risk, explanation)
 	if m == nil || m.queue == nil {
 		return
@@ -291,14 +291,19 @@ func (m *GovernanceMiddleware) recordAudit(ctx context.Context, action, toolName
 		snapMap[k] = v
 	}
 	if isVerifyToolName(toolName) && m.queue != nil {
+		if len(observedOutput) > 0 {
+			if code, ok := verificationExitCode(observedOutput[0]); ok {
+				snapMap["verification_exit_code"] = fmt.Sprintf("%d", code)
+			}
+		}
 		if rows, err := m.queue.QueryAudit(ctx, SessionIDFromContext(ctx)); err == nil {
 			hashes := patchHashesAwaitingVerification(rows, executionID(ctx, m.policy.WorkspaceRoot))
-			snapMap["verified_patch_count"] = fmt.Sprintf("%d", len(hashes))
+			snapMap["covered_patch_count"] = fmt.Sprintf("%d", len(hashes))
 			if len(hashes) > 0 {
-				snapMap["verified_patch_hashes"] = strings.Join(hashes, ",")
-				explanation += fmt.Sprintf("; verifies %d patch(es): %s", len(hashes), strings.Join(hashes, ","))
+				snapMap["covered_patch_hashes"] = strings.Join(hashes, ",")
+				explanation += fmt.Sprintf("; covers %d patch(es): %s", len(hashes), strings.Join(hashes, ","))
 			} else {
-				explanation += "; verifies no unverified file patch"
+				explanation += "; covers no unverified file patch"
 			}
 		}
 	}
