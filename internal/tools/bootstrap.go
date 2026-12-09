@@ -40,7 +40,7 @@ func Bootstrap(ctx context.Context, r *Registry, workspaceRoot string) error {
 	if err := registerReadEvidence(r); err != nil {
 		return err
 	}
-	if err := registerGitHubTools(r); err != nil {
+	if err := registerGitHubTools(r, workspaceRoot); err != nil {
 		return err
 	}
 
