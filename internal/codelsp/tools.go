@@ -35,6 +35,7 @@ func newTools(sv *supervisor, root string, search SymbolSearch) []coderuntime.To
 	ts := &toolset{sv: sv, root: root, search: search}
 	return []coderuntime.Tool{
 		ts.diagnosticsTool(),
+		ts.workspaceDiagnosticsTool(),
 		ts.referencesTool(),
 		ts.symbolsTool(),
 		ts.definitionTool(),

@@ -83,7 +83,7 @@ func TestCodeToolSetIsKnown(t *testing.T) {
 	// case the toolbox starts shipping them; today it does not.
 	want := []string{
 		"edit", "glob", "grep", "ls", "lsp_call_hierarchy", "lsp_definition", "lsp_diagnostics",
-		"lsp_references", "lsp_symbols", "multi_file_edit", "multiedit", "view", "write",
+		"lsp_references", "lsp_symbols", "lsp_workspace_diagnostics", "multi_file_edit", "multiedit", "view", "write",
 	}
 	sort.Strings(want)
 	if len(got) != len(want) {
