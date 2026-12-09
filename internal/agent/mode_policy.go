@@ -219,6 +219,7 @@ func allowWorkspaceActionTools(allow map[string]bool) {
 		"replace_workspace_text",
 		"create_workspace_file",
 		"execute_bash",
+		"code_verify",
 		"execute_code",
 		"shell_start",
 		"shell_input",

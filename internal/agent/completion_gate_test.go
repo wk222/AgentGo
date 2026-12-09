@@ -50,6 +50,18 @@ func TestGateSeesAFailingTestTheModelStoppedOn(t *testing.T) {
 	}
 }
 
+func TestGateSeesAFailingCodeVerify(t *testing.T) {
+	out, _ := json.Marshal(map[string]any{"command": "go test ./internal/pkg", "exit_code": 1})
+	msgs := conv(gateEdit("e1"), []*schema.Message{gateCall("v1", "code_verify", `{"kind":"test","target":"internal/pkg"}`), gateResult("v1", "code_verify", string(out))})
+	ev := checkCompletion(msgs, said("Done, the crashes are fixed."))
+	if ev == nil || ev.Kind != gateFailingTest || ev.CallID != "v1" {
+		t.Fatalf("want a failing_test finding for code_verify, got %+v", ev)
+	}
+	if !strings.Contains(ev.Detail, "go test ./internal/pkg") || !strings.Contains(ev.Detail, "code 1") {
+		t.Fatalf("the finding should quote the generated command and exit code: %q", ev.Detail)
+	}
+}
+
 func TestGateIgnoresATestThatPassedLater(t *testing.T) {
 	msgs := conv(gateBash("t1", "go test ./...", 1), gateEdit("e1"), gateBash("t2", "go test ./...", 0))
 	if ev := checkCompletion(msgs, said("All tests pass now.")); ev != nil {

@@ -42,6 +42,7 @@ var staticToolNames = map[string]bool{
 	// partners task_output and task_stop are always listed; a model that has to search for it first runs the edit
 	// before it has seen the failure (measured: 12 of 12 coding runs ran their first command last).
 	"execute_bash": true,
+	"code_verify":  true,
 }
 
 func toolName(ctx context.Context, t einotool.BaseTool) string {
