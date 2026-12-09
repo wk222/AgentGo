@@ -232,6 +232,16 @@ func TestWriteReplacingNeedsAFreshView(t *testing.T) {
 	wantErr(t, e.call("write", map[string]any{"file_path": p, "content": "third\n"}), "modified after you last viewed")
 }
 
+func TestWriteDetectsASameSizeChangeInTheSameSecond(t *testing.T) {
+	e := newFSEnv(t, FSOptions{})
+	p := e.seed("a.txt", "old\n")
+	e.view(p)
+	if err := os.WriteFile(p, []byte("new\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, e.call("write", map[string]any{"file_path": p, "content": "third\n"}), "modified after you last viewed")
+}
+
 func TestWriteSkipsIdenticalContent(t *testing.T) {
 	e := newFSEnv(t, FSOptions{})
 	p := e.seed("same.txt", "same\n")
@@ -315,14 +325,38 @@ func TestEditKeepsCRLFLineEndings(t *testing.T) {
 	}
 }
 
-func TestEditToleratesTypographicPunctuationAndSaysSo(t *testing.T) {
+func TestEditToleratesTypographicPunctuationWhenExplicitlyAllowed(t *testing.T) {
 	e := newFSEnv(t, FSOptions{})
 	p := e.seed("a.txt", "say(\"hi\")\n")
 	e.view(p)
-	r := e.call("edit", map[string]any{"file_path": p, "old_string": "say(\u201chi\u201d)", "new_string": "say(\"bye\")"})
+	r := e.call("edit", map[string]any{"file_path": p, "old_string": "say(\u201chi\u201d)", "new_string": "say(\"bye\")", "allow_fuzzy": true})
 	wantOK(t, r, "Note: old_string differed from the file only in")
 	if e.body(p) != "say(\"bye\")\n" {
 		t.Fatalf("file holds %q", e.body(p))
+	}
+}
+
+func TestEditIsExactUnlessFuzzyIsExplicit(t *testing.T) {
+	e := newFSEnv(t, FSOptions{})
+	p := e.seed("a.txt", "say(\"hi\")\n")
+	e.view(p)
+	wantErr(t, e.call("edit", map[string]any{"file_path": p, "old_string": "say(\u201chi\u201d)", "new_string": "say(\"bye\")"}), "was not found exactly", "allow_fuzzy")
+	if e.body(p) != "say(\"hi\")\n" {
+		t.Fatal("a rejected strict edit must change nothing")
+	}
+}
+
+func TestMultiEditIsAtomicByDefault(t *testing.T) {
+	e := newFSEnv(t, FSOptions{})
+	p := e.seed("a.txt", "one\ntwo\nthree\n")
+	e.view(p)
+	r := e.call("multiedit", map[string]any{"file_path": p, "edits": []map[string]any{
+		{"old_string": "one", "new_string": "1"},
+		{"old_string": "missing", "new_string": "?"},
+	}})
+	wantErr(t, r, "edit 2 failed", "is unchanged")
+	if e.body(p) != "one\ntwo\nthree\n" {
+		t.Fatalf("atomic multiedit partially wrote %q", e.body(p))
 	}
 }
 
@@ -342,7 +376,7 @@ func TestMultiEditAppliesInOrderAndReportsTheFailures(t *testing.T) {
 	p := e.seed("a.txt", "one\ntwo\nthree\n")
 	e.view(p)
 
-	r := e.call("multiedit", map[string]any{"file_path": p, "edits": []map[string]any{
+	r := e.call("multiedit", map[string]any{"file_path": p, "continue_on_error": true, "edits": []map[string]any{
 		{"old_string": "one", "new_string": "1"},
 		{"old_string": "missing", "new_string": "?"},
 		{"old_string": "1\ntwo", "new_string": "1\n2"}, // sees the first edit's result
@@ -352,7 +386,7 @@ func TestMultiEditAppliesInOrderAndReportsTheFailures(t *testing.T) {
 		t.Fatalf("file holds %q", e.body(p))
 	}
 
-	r = e.call("multiedit", map[string]any{"file_path": p, "edits": []map[string]any{
+	r = e.call("multiedit", map[string]any{"file_path": p, "continue_on_error": true, "edits": []map[string]any{
 		{"old_string": "nothing", "new_string": "x"},
 	}})
 	wantErr(t, r, "None of the 1 edits could be applied", "edit 1 not applied")
