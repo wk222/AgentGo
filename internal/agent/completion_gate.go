@@ -22,9 +22,11 @@ import (
 type gateKind string
 
 const (
-	gateFailingTest      gateKind = "failing_test"
-	gateUnsupportedBlock gateKind = "unsupported_block"
-	gateSelfAdmitted     gateKind = "self_admitted_unfinished"
+	gateFailingTest       gateKind = "failing_test"
+	gateUnverifiedChanges gateKind = "unverified_changes"
+	gateUnreviewedChanges gateKind = "unreviewed_changes"
+	gateUnsupportedBlock  gateKind = "unsupported_block"
+	gateSelfAdmitted      gateKind = "self_admitted_unfinished"
 )
 
 type gateEvidence struct {
@@ -48,9 +50,17 @@ var (
 
 // editTools are the tools that change a file. A test run before the last of them says nothing about the file now.
 var editTools = map[string]bool{
-	"code_edit": true, "code_multiedit": true, "code_write": true,
-	"edit": true, "multiedit": true, "write": true,
+	"code_edit": true, "code_multiedit": true, "code_multi_file_edit": true, "code_write": true,
+	"edit": true, "multiedit": true, "multi_file_edit": true, "write": true,
+	"lsp_rename": true, "lsp_replace_symbol": true,
 }
+
+// reviewTools are the structured ways to inspect what the run changed before ending it.
+var reviewTools = map[string]bool{
+	"code_file_changes": true, "file_changes": true, "git_diff": true,
+}
+
+var bashDiffReviewRe = regexp.MustCompile(`(?i)\bgit\s+diff\b`)
 
 // checkCompletion returns the first thing in the turn that argues against ending it, or nil. msgs is the
 // conversation without the reply; reply is the message that would end the turn.
@@ -59,16 +69,27 @@ func checkCompletion(msgs []*schema.Message, reply *schema.Message) *gateEvidenc
 		return nil
 	}
 	turn := msgsOfThisTurn(msgs)
-	edited, lastTest, supported := scanTurn(turn)
+	scan := scanTurn(turn)
+	lastTest := scan.lastTest
 	if lastTest != nil && lastTest.exit != 0 && !lastTest.editedSince {
 		return &gateEvidence{Kind: gateFailingTest, CallID: lastTest.callID,
 			Detail: fmt.Sprintf("%s exited with code %d", gateClip(lastTest.command, 200), lastTest.exit)}
 	}
+	supported := scan.supported
+	edited := scan.edited
 	if m := blockClaimRe.FindString(reply.Content); m != "" && !supported {
 		return &gateEvidence{Kind: gateUnsupportedBlock, Detail: gateClip(gateAround(reply.Content, m, 120), 300)}
 	}
 	if m := unfinishedRe.FindString(reply.Content); m != "" && edited {
 		return &gateEvidence{Kind: gateSelfAdmitted, Detail: gateClip(gateAround(reply.Content, m, 120), 300)}
+	}
+	if scan.edited && !scan.verifiedAfterEdit {
+		return &gateEvidence{Kind: gateUnverifiedChanges, CallID: scan.lastEditCallID,
+			Detail: "files were changed, but no build/test/lint verification ran after the last change"}
+	}
+	if scan.edited && scan.verifiedAfterEdit && !scan.reviewedAfterEdit {
+		return &gateEvidence{Kind: gateUnreviewedChanges, CallID: scan.lastEditCallID,
+			Detail: "verified files were changed, but the final change set was not reviewed with file_changes or git diff"}
 	}
 	return nil
 }
@@ -92,10 +113,23 @@ type testRun struct {
 	editedSince     bool
 }
 
-// scanTurn reports whether any file was changed, the last build/test command with its exit code, and whether any
-// tool result mentions a limit on the service.
-func scanTurn(turn []*schema.Message) (edited bool, lastTest *testRun, supported bool) {
+type turnScan struct {
+	edited            bool
+	lastEditCallID    string
+	verifiedAfterEdit bool
+	reviewedAfterEdit bool
+	lastTest          *testRun
+	supported         bool
+}
+
+// scanTurn reconstructs the turn's coding loop from tool results: whether files changed,
+// whether a verification ran after the last change, whether the final change set was reviewed,
+// the last build/test result, and whether any tool result mentions a service limit.
+func scanTurn(turn []*schema.Message) turnScan {
 	calls := map[string]schema.ToolCall{}
+	var out turnScan
+	editOrder, verifyOrder, reviewOrder := 0, 0, 0
+	order := 0
 	for _, m := range turn {
 		if m == nil {
 			continue
@@ -106,38 +140,72 @@ func scanTurn(turn []*schema.Message) (edited bool, lastTest *testRun, supported
 				calls[c.ID] = c
 			}
 		case schema.Tool:
+			order++
 			call, known := calls[m.ToolCallID]
 			if known && call.Function.Name == runtimeCheckTool {
 				continue // the gate's own notice talks about rate limits; it is not a report of one
 			}
 			if blockSupportRe.MatchString(m.Content) {
-				supported = true
+				out.supported = true
 			}
 			if !known {
 				continue
 			}
 			name := call.Function.Name
-			if editTools[name] && !strings.HasPrefix(strings.TrimSpace(m.Content), "ERROR") {
-				edited = true
-				if lastTest != nil {
-					lastTest.editedSince = true
+			if editTools[name] && appliesFileChange(name, call.Function.Arguments) && !strings.HasPrefix(strings.TrimSpace(m.Content), "ERROR") {
+				out.edited = true
+				out.lastEditCallID = call.ID
+				editOrder = order
+				if out.lastTest != nil {
+					out.lastTest.editedSince = true
 				}
 			}
+			if reviewTools[name] && !strings.HasPrefix(strings.TrimSpace(m.Content), "ERROR") {
+				reviewOrder = order
+			}
 			if name == "execute_bash" {
-				if cmd := bashCommand(call.Function.Arguments); checkCommandRe.MatchString(cmd) {
+				cmd := bashCommand(call.Function.Arguments)
+				if bashDiffReviewRe.MatchString(cmd) {
+					if code, ok := bashExitCode(m.Content); !ok || code == 0 {
+						reviewOrder = order
+					}
+				}
+				if checkCommandRe.MatchString(cmd) {
 					if code, ok := bashExitCode(m.Content); ok {
-						lastTest = &testRun{callID: call.ID, command: cmd, exit: code}
+						out.lastTest = &testRun{callID: call.ID, command: cmd, exit: code}
+						if code == 0 {
+							verifyOrder = order
+						}
 					}
 				}
 			}
 			if name == "code_verify" {
 				if cmd, code, ok := verificationRun(m.Content); ok {
-					lastTest = &testRun{callID: call.ID, command: cmd, exit: code}
+					out.lastTest = &testRun{callID: call.ID, command: cmd, exit: code}
+					if code == 0 {
+						verifyOrder = order
+					}
 				}
 			}
 		}
 	}
-	return edited, lastTest, supported
+	out.verifiedAfterEdit = editOrder > 0 && verifyOrder > editOrder
+	out.reviewedAfterEdit = editOrder > 0 && verifyOrder > editOrder && reviewOrder > verifyOrder
+	return out
+}
+
+// appliesFileChange separates real writes from previews. Most file tools write
+// unless dry_run is true; lsp_rename is deliberately the reverse and writes
+// only when dry_run is explicitly false.
+func appliesFileChange(name, argsJSON string) bool {
+	var a struct {
+		DryRun *bool `json:"dry_run"`
+	}
+	_ = json.Unmarshal([]byte(argsJSON), &a)
+	if name == "lsp_rename" || name == "lsp_replace_symbol" {
+		return a.DryRun != nil && !*a.DryRun
+	}
+	return a.DryRun == nil || *a.DryRun == false
 }
 
 func verificationRun(result string) (command string, exit int, ok bool) {

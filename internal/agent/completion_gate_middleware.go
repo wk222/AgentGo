@@ -136,6 +136,10 @@ func gateNotice(ev *gateEvidence, tag string) string {
 	case gateFailingTest:
 		body = "You are about to end this turn, but the last build or test command you ran in it failed (" + ev.Detail + "), and nothing you changed afterwards has been checked again. " +
 			"If that failure is yours to fix, fix it and run the check again. If it is expected, or outside what you were asked to do, say so plainly in your final reply."
+	case gateUnverifiedChanges:
+		body = "You are about to end this turn after changing files, but no successful build, test, or lint verification ran after the last change. Run the narrowest relevant verification now (prefer code_verify), fix any real failure, and verify again."
+	case gateUnreviewedChanges:
+		body = "You are about to end this turn after changing and verifying files, but you have not reviewed the final change set. Inspect it with code_file_changes or git_diff before replying, and correct any unrelated or unintended changes you find."
 	case gateUnsupportedBlock:
 		body = "Your reply says a rate limit or quota is stopping you (\"" + ev.Detail + "\"), but no tool result in this turn reported one. The tools are working. " +
 			"Carry on with the task. If something else really is blocking you, say exactly what it is."
