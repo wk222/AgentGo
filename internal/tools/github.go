@@ -96,6 +96,7 @@ func githubRequest(ctx context.Context, method, path string, query url.Values, b
 func normalizeRepo(repo string) (string, error) {
 	repo = strings.TrimSpace(repo)
 	repo = strings.TrimPrefix(repo, "https://github.com/")
+	repo = strings.TrimPrefix(repo, "git@github.com:")
 	repo = strings.TrimSuffix(repo, ".git")
 	repo = strings.Trim(repo, "/")
 	parts := strings.Split(repo, "/")
@@ -116,10 +117,10 @@ func truncateRunes(s string, n int) string {
 // ---------- github_create_pr ----------
 
 type githubCreatePRInput struct {
-	Repo  string `json:"repo" jsonschema:"required,description=owner/name of the repository"`
+	Repo  string `json:"repo,omitempty" jsonschema:"description=owner/name of the repository; defaults to the origin remote when inside a git workspace"`
 	Title string `json:"title" jsonschema:"required"`
 	Body  string `json:"body,omitempty"`
-	Head  string `json:"head" jsonschema:"required,description=branch containing the changes"`
+	Head  string `json:"head,omitempty" jsonschema:"description=branch containing the changes; defaults to the current git branch"`
 	Base  string `json:"base,omitempty" jsonschema:"description=target branch, default main"`
 	Draft bool   `json:"draft,omitempty"`
 }
@@ -132,8 +133,12 @@ type githubCreatePROutput struct {
 	Error   string `json:"error,omitempty"`
 }
 
-func registerGitHubTools(r *Registry) error {
-	if err := registerGitHubCreatePR(r); err != nil {
+func registerGitHubTools(r *Registry, workspaceRoot ...string) error {
+	root := ""
+	if len(workspaceRoot) > 0 {
+		root = workspaceRoot[0]
+	}
+	if err := registerGitHubCreatePR(r, root); err != nil {
 		return err
 	}
 	if err := registerGitHubViewPR(r); err != nil {
@@ -154,11 +159,40 @@ func registerGitHubTools(r *Registry) error {
 	return nil
 }
 
-func registerGitHubCreatePR(r *Registry) error {
+func registerGitHubCreatePR(r *Registry, workspaceRoot ...string) error {
+	root := ""
+	if len(workspaceRoot) > 0 {
+		root = workspaceRoot[0]
+	}
 	t, err := utils.InferTool("github_create_pr",
 		"Create a GitHub pull request. Requires GITHUB_TOKEN or GH_TOKEN in the environment. Returns the PR number and URL.",
 		func(ctx context.Context, in githubCreatePRInput) (githubCreatePROutput, error) {
-			repo, err := normalizeRepo(in.Repo)
+			repoText := strings.TrimSpace(in.Repo)
+			head := strings.TrimSpace(in.Head)
+			if root != "" {
+				ws := workspaceRootFor(ctx, root)
+				if repoText == "" {
+					remote, stderr, err := runGitCommand(ctx, ws, "remote", "get-url", "origin")
+					if err != nil {
+						return githubCreatePROutput{Error: "repo omitted and origin remote is unavailable: " + strings.TrimSpace(stderr)}, nil
+					}
+					repoText = strings.TrimSpace(remote)
+				}
+				if head == "" {
+					var err error
+					head, err = currentGitBranch(ctx, ws)
+					if err != nil {
+						return githubCreatePROutput{Error: "head omitted and current branch is unavailable: " + err.Error()}, nil
+					}
+				}
+			}
+			if repoText == "" {
+				return githubCreatePROutput{Error: "repo is required when no workspace origin remote is available"}, nil
+			}
+			if head == "" {
+				return githubCreatePROutput{Error: "head is required when no workspace current branch is available"}, nil
+			}
+			repo, err := normalizeRepo(repoText)
 			if err != nil {
 				return githubCreatePROutput{Error: err.Error()}, nil
 			}
@@ -169,7 +203,7 @@ func registerGitHubCreatePR(r *Registry) error {
 			payload := map[string]any{
 				"title": in.Title,
 				"body":  in.Body,
-				"head":  in.Head,
+				"head":  head,
 				"base":  base,
 				"draft": in.Draft,
 			}

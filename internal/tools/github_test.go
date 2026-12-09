@@ -69,6 +69,44 @@ func TestGitHubCreatePR(t *testing.T) {
 	}
 }
 
+func TestGitHubCreatePRInfersRepoAndHeadFromWorkspace(t *testing.T) {
+	root := initGitRepo(t)
+	if stdout, stderr, err := runGitCommand(context.Background(), root, "remote", "add", "origin", "git@github.com:wk222/AgentGo.git"); err != nil {
+		t.Fatalf("remote add: %v stdout=%q stderr=%q", err, stdout, stderr)
+	}
+	branch, err := currentGitBranch(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen map[string]any
+	withGitHubStub(t, func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/repos/wk222/AgentGo/pulls") {
+			t.Errorf("unexpected repo path %s", r.URL.Path)
+		}
+		seen = map[string]any{}
+		_ = json.NewDecoder(r.Body).Decode(&seen)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"number":43,"url":"https://api.github.com/x","html_url":"https://github.com/wk222/AgentGo/pull/43","state":"open"}`)
+	})
+	r := NewRegistry()
+	if err := registerGitHubCreatePR(r, root); err != nil {
+		t.Fatal(err)
+	}
+	res, err := r.InvokeJSON(context.Background(), "github_create_pr", `{"title":"infer me"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res, `"number":43`) {
+		t.Fatalf("unexpected result: %s", res)
+	}
+	if seen["head"] != branch {
+		t.Fatalf("head = %v, want current branch %q (body %#v)", seen["head"], branch, seen)
+	}
+	if seen["base"] != "main" {
+		t.Fatalf("base = %v, want main", seen["base"])
+	}
+}
+
 func TestGitHubPRChecksAggregation(t *testing.T) {
 	withGitHubStub(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
