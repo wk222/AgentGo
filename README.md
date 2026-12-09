@@ -35,6 +35,8 @@
 
 AgentGo is a local-first desktop Agent runtime and client built on **Go**, **ByteDance's Eino ADK**, and **Wails v3**. It provides a clean visual interface for running, inspecting, and reusing agent capabilities: conversations, governed tools, visual workflows, AI-generated Inner Apps, long-term memory, and workspace context live in one local application.
 
+AgentGo is **not an AI IDE** and does not try to reproduce the full editing experience of VS Code, Cursor, or Trae. Its editor surface is intentionally limited to inspecting files, reviewing diffs, and steering agent work. The product focus is the agent runtime itself: governed tools, memory, workflows, audit evidence, and reusable local capabilities.
+
 AgentGo's core architecture ensures agent capabilities are **visible, governable, and reusable**. A tool invocation, a workflow node, an Inner App action, and an agent-facing capability all pass through the same runtime: registration, policy, trace, recovery, and accumulation.
 
 Everything runs on your own machine. Models are reached through your own API endpoint or gateway, while conversations, memory, tools, and audit records stay in a local SQLite-backed store — no AgentGo cloud account is involved. The same governed runtime ships in three forms: a **Wails v3 desktop app**, a **browser edition** served by a single local binary (including a build that still runs on Windows 7-era machines), and a **terminal client** (`agentgo-cli`) with full-screen TUI, plain line mode, and one-shot `run "task"` execution.
