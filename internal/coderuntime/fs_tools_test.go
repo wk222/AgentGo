@@ -417,6 +417,19 @@ func TestMultiEditCreatesFromTheFirstEdit(t *testing.T) {
 	}
 }
 
+func TestMultiEditCreateIsAtomicByDefault(t *testing.T) {
+	e := newFSEnv(t, FSOptions{})
+	p := e.path("made.txt")
+	r := e.call("multiedit", map[string]any{"file_path": p, "edits": []map[string]any{
+		{"old_string": "", "new_string": "hello world\n"},
+		{"old_string": "missing", "new_string": "?"},
+	}})
+	wantErr(t, r, "edit 2 failed", "was not created")
+	if _, err := os.Stat(p); !os.IsNotExist(err) {
+		t.Fatalf("a rejected multiedit must not create the file (stat err=%v)", err)
+	}
+}
+
 func TestMultiEditRejectsMisplacedEmptyOldString(t *testing.T) {
 	e := newFSEnv(t, FSOptions{})
 	p := e.seed("a.txt", "a\n")
