@@ -207,6 +207,14 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 		"risk":            risk,
 		"hash":            payloadHash,
 	}
+	if intent := filePatchIntent(toolName, argumentsInJSON); intent != nil {
+		approvalReq.Metadata["patch"] = intent
+		for k, v := range patchIntentMetadata(intent) {
+			approvalReq.Metadata[k] = v
+		}
+		promptMsg += "\nPatch: " + intent.Summary + " (sha256 " + intent.Hash[:12] + "…)"
+		approvalReq.Prompt = promptMsg
+	}
 	if len(pipeDecision.ControlTags) > 0 {
 		approvalReq.PolicyTags = append(approvalReq.PolicyTags, pipeDecision.ControlTags...)
 		approvalReq.Metadata["policy_tags"] = pipeDecision.ControlTags
@@ -277,6 +285,9 @@ func (m *GovernanceMiddleware) recordAudit(ctx context.Context, action, toolName
 	snapMap["execution_id"] = executionID(ctx, m.policy.WorkspaceRoot)
 	if definition := ToolDefinitionFromContext(ctx); definition != "" {
 		snapMap["tool_definition"] = definition
+	}
+	for k, v := range patchIntentMetadata(filePatchIntent(toolName, arguments)) {
+		snapMap[k] = v
 	}
 	if policySnap != nil {
 		if ctrl, ok := policySnap["control"].(map[string]any); ok {
