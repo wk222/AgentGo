@@ -78,7 +78,7 @@ type fsTools struct {
 	root string
 
 	viewedMu sync.Mutex
-	viewed   map[string]time.Time // session + path -> when it was last viewed
+	viewed   map[string]fileFingerprint // session + path -> the file fingerprint when it was last viewed
 
 	// locks serialises the check-approve-write sequence on one file (fs_lock.go).
 	locks pathLocks
@@ -87,7 +87,7 @@ type fsTools struct {
 // NewFSTools returns the view, write, edit and multiedit tools (plus the
 // change-journal tools when a journal is configured).
 func NewFSTools(opts FSOptions) []Tool {
-	t := &fsTools{opts: opts, viewed: map[string]time.Time{}}
+	t := &fsTools{opts: opts, viewed: map[string]fileFingerprint{}}
 	t.root, _ = filepath.Abs(opts.WorkDir)
 	switch {
 	case opts.DisableBackup:
@@ -131,30 +131,42 @@ func (t *fsTools) outsideWorkDir(abs string) bool {
 
 func viewKey(sessionID, path string) string { return sessionID + "\x00" + filepath.Clean(path) }
 
+type fileFingerprint struct {
+	modTime time.Time
+	size    int64
+}
+
+func fingerprint(info os.FileInfo) fileFingerprint {
+	return fileFingerprint{modTime: info.ModTime(), size: info.Size()}
+}
+
 func (t *fsTools) markViewed(sessionID, path string) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return
+	}
 	t.viewedMu.Lock()
-	t.viewed[viewKey(sessionID, path)] = time.Now()
+	t.viewed[viewKey(sessionID, path)] = fingerprint(info)
 	t.viewedMu.Unlock()
 }
 
-func (t *fsTools) viewedAt(sessionID, path string) time.Time {
+func (t *fsTools) viewedFingerprint(sessionID, path string) (fileFingerprint, bool) {
 	t.viewedMu.Lock()
 	defer t.viewedMu.Unlock()
-	return t.viewed[viewKey(sessionID, path)]
+	seen, ok := t.viewed[viewKey(sessionID, path)]
+	return seen, ok
 }
 
-// verifyFresh refuses a change to a file the session never viewed or that
-// moved on disk since. The comparison is in whole seconds: a view and a write
-// within the same second do not count as "modified after".
+// verifyFresh refuses a change to a file the session never viewed or whose
+// size or high-precision modification time moved on disk since the view.
 func (t *fsTools) verifyFresh(sessionID, path string, info os.FileInfo) *ToolResult {
-	seen := t.viewedAt(sessionID, path)
-	if seen.IsZero() {
+	seen, ok := t.viewedFingerprint(sessionID, path)
+	if !ok {
 		r := neverViewed(path)
 		return &r
 	}
-	seen = seen.Truncate(time.Second)
-	if mod := info.ModTime().Truncate(time.Second); mod.After(seen) {
-		r := changedAfterView(path, mod, seen)
+	if now := fingerprint(info); now != seen {
+		r := changedAfterView(path, now.modTime, seen.modTime)
 		return &r
 	}
 	return nil
