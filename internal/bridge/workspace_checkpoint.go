@@ -6,6 +6,7 @@ import (
 	"log"
 	"strings"
 
+	"agentgo/internal/coderuntime"
 	"agentgo/internal/config"
 	"agentgo/internal/core"
 	"agentgo/internal/engine"
@@ -64,6 +65,7 @@ func (rt *Runtime) beginTurnCheckpoint(ctx context.Context, req engine.RunReques
 	// prompt for this turn (governance.turn_net.go). It is set here, after the
 	// snapshot actually exists, so a failed checkpoint keeps the prompts.
 	ctx = governance.WithTurnNet(ctx, true)
+	ctx = coderuntime.WithCheckpointID(ctx, info.ID)
 	return core.WithTurnMeta(ctx, map[string]any{metaCheckpoint: info.ID}), req
 }
 

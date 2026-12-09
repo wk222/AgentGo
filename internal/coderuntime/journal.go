@@ -35,17 +35,20 @@ const (
 
 // Change is one successful file change made by a tool call.
 type Change struct {
-	Seq       int       `json:"seq"`
-	SessionID string    `json:"session_id"`
-	CallID    string    `json:"call_id"`
-	Tool      string    `json:"tool"`
-	Path      string    `json:"path"`
-	Existed   bool      `json:"existed"`              // the file was there before the change
-	Saved     bool      `json:"saved"`                // its previous bytes were kept (always true for a create)
-	AfterSHA  string    `json:"after_sha"`            // sha256 of what the tool wrote
-	PatchHash string    `json:"patch_hash,omitempty"` // canonical governance or validated range-edit patch hash
-	Time      time.Time `json:"time"`
-	Reverted  bool      `json:"reverted,omitempty"` // already put back
+	Seq          int       `json:"seq"`
+	SessionID    string    `json:"session_id"`
+	CallID       string    `json:"call_id"`
+	Tool         string    `json:"tool"`
+	Path         string    `json:"path"`
+	Existed      bool      `json:"existed"`                 // the file was there before the change
+	Saved        bool      `json:"saved"`                   // its previous bytes were kept (always true for a create)
+	AfterSHA     string    `json:"after_sha"`               // sha256 of what the tool wrote
+	PatchHash    string    `json:"patch_hash,omitempty"`    // canonical governance or validated range-edit patch hash
+	RunID        string    `json:"run_id,omitempty"`        // execution/run that made the change
+	CheckpointID string    `json:"checkpoint_id,omitempty"` // workspace turn checkpoint active when it was made
+	Verified     bool      `json:"verified,omitempty"`      // a zero-exit verification covered this patch
+	Time         time.Time `json:"time"`
+	Reverted     bool      `json:"reverted,omitempty"` // already put back
 }
 
 type patchHashContextKey struct{}
@@ -68,6 +71,43 @@ func PatchHashFromContext(ctx context.Context) string {
 	}
 	hash, _ := ctx.Value(patchHashContextKey{}).(string)
 	return strings.TrimSpace(hash)
+}
+
+type runIDContextKey struct{}
+type checkpointIDContextKey struct{}
+
+// WithRunID carries the execution/run id into the file-change journal.
+func WithRunID(ctx context.Context, id string) context.Context {
+	if strings.TrimSpace(id) == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, runIDContextKey{}, strings.TrimSpace(id))
+}
+
+// RunIDFromContext returns the execution/run id carried by this execution.
+func RunIDFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	id, _ := ctx.Value(runIDContextKey{}).(string)
+	return strings.TrimSpace(id)
+}
+
+// WithCheckpointID carries the active per-turn workspace checkpoint into the journal.
+func WithCheckpointID(ctx context.Context, id string) context.Context {
+	if strings.TrimSpace(id) == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, checkpointIDContextKey{}, strings.TrimSpace(id))
+}
+
+// CheckpointIDFromContext returns the turn checkpoint carried by this execution.
+func CheckpointIDFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	id, _ := ctx.Value(checkpointIDContextKey{}).(string)
+	return strings.TrimSpace(id)
 }
 
 // RevertReport says what a revert did, path by path.
@@ -161,11 +201,23 @@ func (j *Journal) Record(sessionID, callID, tool, path string, before []byte, ex
 
 // RecordWithPatchHash is Record with the canonical patch fingerprint attached.
 func (j *Journal) RecordWithPatchHash(sessionID, callID, tool, path string, before []byte, existed bool, after []byte, patchHash string) {
-	j.recordChange(sessionID, callID, tool, path, before, existed, true, after, patchHash)
+	j.RecordWithMetadata(sessionID, callID, tool, path, before, existed, after, ChangeMetadata{PatchHash: patchHash})
+}
+
+// ChangeMetadata is the durable index attached to one file mutation.
+type ChangeMetadata struct {
+	PatchHash    string
+	RunID        string
+	CheckpointID string
+}
+
+// RecordWithMetadata is Record with the canonical patch fingerprint and turn index attached.
+func (j *Journal) RecordWithMetadata(sessionID, callID, tool, path string, before []byte, existed bool, after []byte, meta ChangeMetadata) {
+	j.recordChange(sessionID, callID, tool, path, before, existed, true, after, meta)
 }
 
 // recordChange is Record; keep false notes a change whose previous bytes could not be read.
-func (j *Journal) recordChange(sessionID, callID, tool, path string, before []byte, existed, keep bool, after []byte, patchHash string) {
+func (j *Journal) recordChange(sessionID, callID, tool, path string, before []byte, existed, keep bool, after []byte, meta ChangeMetadata) {
 	if j == nil || sessionID == "" {
 		return
 	}
@@ -182,7 +234,7 @@ func (j *Journal) recordChange(sessionID, callID, tool, path string, before []by
 		seq = cs[n-1].Seq + 1
 	}
 	c := Change{Seq: seq, SessionID: sessionID, CallID: callID, Tool: tool, Path: abs, Existed: existed, Saved: true,
-		AfterSHA: shaHex(after), PatchHash: strings.TrimSpace(patchHash), Time: time.Now()}
+		AfterSHA: shaHex(after), PatchHash: strings.TrimSpace(meta.PatchHash), RunID: strings.TrimSpace(meta.RunID), CheckpointID: strings.TrimSpace(meta.CheckpointID), Time: time.Now()}
 	if existed {
 		if !keep || len(before) > maxJournalBytes {
 			c.Saved = false
@@ -208,11 +260,58 @@ func (j *Journal) List(sessionID string) []Change {
 	return j.load(j.sessionDir(sessionID))
 }
 
+// MarkPatchesVerified marks every live change carrying one of hashes as covered
+// by a successful verification. It returns how many journal rows changed.
+func (j *Journal) MarkPatchesVerified(sessionID string, hashes []string) int {
+	if j == nil || len(hashes) == 0 {
+		return 0
+	}
+	want := make(map[string]bool, len(hashes))
+	for _, h := range hashes {
+		if h = strings.TrimSpace(h); h != "" {
+			want[h] = true
+		}
+	}
+	if len(want) == 0 {
+		return 0
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	dir := j.sessionDir(sessionID)
+	cs := j.load(dir)
+	changed := 0
+	for i := range cs {
+		if !cs[i].Reverted && want[cs[i].PatchHash] && !cs[i].Verified {
+			cs[i].Verified = true
+			changed++
+		}
+	}
+	if changed > 0 {
+		_ = j.save(dir, cs)
+	}
+	return changed
+}
+
+// RevertTarget selects where a rollback starts. Exactly one field may be set,
+// except CallID may be empty to mean the latest call.
+type RevertTarget struct {
+	CallID       string
+	RunID        string
+	CheckpointID string
+}
+
 // Revert puts files back, newest change first, from the first change of callID
 // onward. callID "" means the latest call only; "all" means everything not yet
-// reverted. A file whose current bytes are not what the tool wrote is a
-// conflict and is left as it is, and so is everything older that depended on it.
+// reverted.
 func (j *Journal) Revert(sessionID, callID string) (RevertReport, error) {
+	return j.RevertTarget(sessionID, RevertTarget{CallID: callID})
+}
+
+// RevertTarget rolls back from the first live change matching the selected
+// call, run, or turn checkpoint onward. A file whose current bytes are not what
+// the tool wrote is a conflict and is left as it is, and so is everything older
+// that depended on it.
+func (j *Journal) RevertTarget(sessionID string, target RevertTarget) (RevertReport, error) {
 	var rep RevertReport
 	if j == nil {
 		return rep, fmt.Errorf("the change journal is off")
@@ -231,28 +330,57 @@ func (j *Journal) Revert(sessionID, callID string) (RevertReport, error) {
 		return rep, fmt.Errorf("nothing to revert: this session has no file changes left to undo")
 	}
 	from := 0
-	switch callID {
-	case "all":
-		rep.CallID = cs[live[0]].CallID
-	case "":
-		last := cs[live[len(live)-1]].CallID
-		from = len(live) - 1
-		for from > 0 && cs[live[from-1]].CallID == last {
-			from--
-		}
-		rep.CallID = last
-	default:
+	switch {
+	case target.RunID != "" && target.CheckpointID != "":
+		return rep, fmt.Errorf("choose only one rollback target: run_id or checkpoint_id")
+	case target.RunID != "":
 		from = -1
 		for k, i := range live {
-			if cs[i].CallID == callID {
+			if cs[i].RunID == target.RunID {
 				from = k
 				break
 			}
 		}
 		if from < 0 {
-			return rep, fmt.Errorf("call %q made no file change that can still be undone; use code_file_changes to list them", callID)
+			return rep, fmt.Errorf("run %q made no file change that can still be undone; use code_file_changes to list them", target.RunID)
 		}
-		rep.CallID = callID
+		rep.CallID = cs[live[from]].CallID
+	case target.CheckpointID != "":
+		from = -1
+		for k, i := range live {
+			if cs[i].CheckpointID == target.CheckpointID {
+				from = k
+				break
+			}
+		}
+		if from < 0 {
+			return rep, fmt.Errorf("checkpoint %q has no file change that can still be undone; use code_file_changes to list them", target.CheckpointID)
+		}
+		rep.CallID = cs[live[from]].CallID
+	default:
+		switch target.CallID {
+		case "all":
+			rep.CallID = cs[live[0]].CallID
+		case "":
+			last := cs[live[len(live)-1]].CallID
+			from = len(live) - 1
+			for from > 0 && cs[live[from-1]].CallID == last {
+				from--
+			}
+			rep.CallID = last
+		default:
+			from = -1
+			for k, i := range live {
+				if cs[i].CallID == target.CallID {
+					from = k
+					break
+				}
+			}
+			if from < 0 {
+				return rep, fmt.Errorf("call %q made no file change that can still be undone; use code_file_changes to list them", target.CallID)
+			}
+			rep.CallID = target.CallID
+		}
 	}
 	for k := len(live) - 1; k >= from; k-- {
 		c := &cs[live[k]]
