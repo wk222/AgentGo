@@ -150,6 +150,12 @@ func registerGitHubTools(r *Registry, workspaceRoot ...string) error {
 	if err := registerGitHubPRComments(r); err != nil {
 		return err
 	}
+	if err := registerGitHubPRFiles(r); err != nil {
+		return err
+	}
+	if err := registerGitHubPRReviewSummary(r); err != nil {
+		return err
+	}
 	if err := registerGitHubReplyPR(r); err != nil {
 		return err
 	}
@@ -451,6 +457,191 @@ func registerGitHubPRComments(r *Registry) error {
 				})
 			}
 			out.Count = len(out.Comments)
+			return out, nil
+		})
+	if err != nil {
+		return err
+	}
+	r.AddTool(t)
+	return nil
+}
+
+// ---------- github_pr_files ----------
+
+type githubPRFilesInput struct {
+	Repo     string `json:"repo" jsonschema:"required,description=owner/name"`
+	Number   int    `json:"number" jsonschema:"required"`
+	StatOnly bool   `json:"stat_only,omitempty" jsonschema:"description=return only file names and line counts, omitting patch excerpts"`
+	MaxFiles int    `json:"max_files,omitempty" jsonschema:"description=maximum files to return, default 100, maximum 300"`
+}
+
+type githubPRFile struct {
+	Filename         string `json:"filename"`
+	PreviousFilename string `json:"previous_filename,omitempty"`
+	Status           string `json:"status"`
+	Additions        int    `json:"additions"`
+	Deletions        int    `json:"deletions"`
+	Changes          int    `json:"changes"`
+	Patch            string `json:"patch,omitempty"`
+	PatchTruncated   bool   `json:"patch_truncated,omitempty"`
+}
+
+type githubPRFilesOutput struct {
+	Files          []githubPRFile `json:"files"`
+	Count          int            `json:"count"`
+	TotalAdditions int            `json:"total_additions"`
+	TotalDeletions int            `json:"total_deletions"`
+	Truncated      bool           `json:"truncated"`
+	Error          string         `json:"error,omitempty"`
+}
+
+func registerGitHubPRFiles(r *Registry) error {
+	t, err := utils.InferTool("github_pr_files",
+		"List files changed by a pull request with per-file line counts and patch excerpts. Use this before reviewing or replying to code-level PR feedback.",
+		func(ctx context.Context, in githubPRFilesInput) (githubPRFilesOutput, error) {
+			repo, err := normalizeRepo(in.Repo)
+			if err != nil {
+				return githubPRFilesOutput{Error: err.Error()}, nil
+			}
+			maxFiles := in.MaxFiles
+			if maxFiles <= 0 {
+				maxFiles = 100
+			}
+			if maxFiles > 300 {
+				maxFiles = 300
+			}
+			includePatch := !in.StatOnly
+			out := githubPRFilesOutput{}
+			for page := 1; len(out.Files) < maxFiles && page <= 3; page++ {
+				q := url.Values{"per_page": {"100"}, "page": {fmt.Sprint(page)}}
+				var raw []struct {
+					Filename         string `json:"filename"`
+					PreviousFilename string `json:"previous_filename"`
+					Status           string `json:"status"`
+					Additions        int    `json:"additions"`
+					Deletions        int    `json:"deletions"`
+					Changes          int    `json:"changes"`
+					Patch            string `json:"patch"`
+				}
+				path := fmt.Sprintf("/repos/%s/pulls/%d/files", repo, in.Number)
+				if err := githubRequest(ctx, http.MethodGet, path, q, nil, &raw); err != nil {
+					return githubPRFilesOutput{Error: err.Error()}, nil
+				}
+				if len(raw) == 0 {
+					break
+				}
+				for _, f := range raw {
+					if len(out.Files) >= maxFiles {
+						out.Truncated = true
+						break
+					}
+					item := githubPRFile{Filename: f.Filename, PreviousFilename: f.PreviousFilename, Status: f.Status, Additions: f.Additions, Deletions: f.Deletions, Changes: f.Changes}
+					if includePatch && f.Patch != "" {
+						item.Patch = truncateRunes(f.Patch, 1600)
+						item.PatchTruncated = len([]rune(f.Patch)) > 1600
+					}
+					out.TotalAdditions += f.Additions
+					out.TotalDeletions += f.Deletions
+					out.Files = append(out.Files, item)
+				}
+				if len(raw) < 100 {
+					break
+				}
+			}
+			out.Count = len(out.Files)
+			return out, nil
+		})
+	if err != nil {
+		return err
+	}
+	r.AddTool(t)
+	return nil
+}
+
+// ---------- github_pr_review_summary ----------
+
+type githubPRReviewSummaryInput struct {
+	Repo   string `json:"repo" jsonschema:"required,description=owner/name"`
+	Number int    `json:"number" jsonschema:"required"`
+}
+
+type githubPRReview struct {
+	Author      string `json:"author"`
+	State       string `json:"state"`
+	Body        string `json:"body,omitempty"`
+	SubmittedAt string `json:"submitted_at,omitempty"`
+}
+
+type githubPRReviewPath struct {
+	Path     string `json:"path"`
+	Comments int    `json:"comments"`
+}
+
+type githubPRReviewSummaryOutput struct {
+	Reviews          []githubPRReview     `json:"reviews"`
+	Approved         int                  `json:"approved"`
+	ChangesRequested int                  `json:"changes_requested"`
+	Commented        int                  `json:"commented"`
+	Dismissed        int                  `json:"dismissed"`
+	Pending          int                  `json:"pending"`
+	InlineComments   int                  `json:"inline_comments"`
+	CommentedPaths   []githubPRReviewPath `json:"commented_paths,omitempty"`
+	Error            string               `json:"error,omitempty"`
+}
+
+func registerGitHubPRReviewSummary(r *Registry) error {
+	t, err := utils.InferTool("github_pr_review_summary",
+		"Summarize human review state on a pull request: approvals, change requests, review bodies, inline comment count, and files receiving comments.",
+		func(ctx context.Context, in githubPRReviewSummaryInput) (githubPRReviewSummaryOutput, error) {
+			repo, err := normalizeRepo(in.Repo)
+			if err != nil {
+				return githubPRReviewSummaryOutput{Error: err.Error()}, nil
+			}
+			out := githubPRReviewSummaryOutput{}
+			q := url.Values{"per_page": {"100"}}
+			var reviews []struct {
+				State       string `json:"state"`
+				Body        string `json:"body"`
+				SubmittedAt string `json:"submitted_at"`
+				User        struct {
+					Login string `json:"login"`
+				} `json:"user"`
+			}
+			if err := githubRequest(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/pulls/%d/reviews", repo, in.Number), q, nil, &reviews); err != nil {
+				return githubPRReviewSummaryOutput{Error: err.Error()}, nil
+			}
+			for _, rv := range reviews {
+				state := strings.ToUpper(rv.State)
+				out.Reviews = append(out.Reviews, githubPRReview{Author: rv.User.Login, State: state, Body: truncateRunes(rv.Body, 1200), SubmittedAt: rv.SubmittedAt})
+				switch state {
+				case "APPROVED":
+					out.Approved++
+				case "CHANGES_REQUESTED":
+					out.ChangesRequested++
+				case "COMMENTED":
+					out.Commented++
+				case "DISMISSED":
+					out.Dismissed++
+				case "PENDING":
+					out.Pending++
+				}
+			}
+			var comments []struct {
+				Path string `json:"path"`
+			}
+			if err := githubRequest(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/pulls/%d/comments", repo, in.Number), q, nil, &comments); err != nil {
+				return githubPRReviewSummaryOutput{Error: err.Error()}, nil
+			}
+			byPath := map[string]int{}
+			for _, c := range comments {
+				out.InlineComments++
+				if c.Path != "" {
+					byPath[c.Path]++
+				}
+			}
+			for path, count := range byPath {
+				out.CommentedPaths = append(out.CommentedPaths, githubPRReviewPath{Path: path, Comments: count})
+			}
 			return out, nil
 		})
 	if err != nil {
