@@ -52,6 +52,7 @@ var (
 var editTools = map[string]bool{
 	"code_edit": true, "code_multiedit": true, "code_multi_file_edit": true, "code_write": true,
 	"edit": true, "multiedit": true, "multi_file_edit": true, "write": true,
+	"code_revert_file_changes": true, "revert_file_changes": true,
 	"lsp_rename": true, "lsp_replace_symbol": true,
 }
 

@@ -120,6 +120,18 @@ func TestGateIgnoresDefaultLspRenamePreview(t *testing.T) {
 	}
 }
 
+func TestGateRequiresVerificationAfterRevertFileChanges(t *testing.T) {
+	revert := []*schema.Message{
+		gateCall("u1", "code_revert_file_changes", `{"call_id":"all"}`),
+		gateResult("u1", "code_revert_file_changes", "Reverted 2 file changes"),
+	}
+	msgs := conv(revert)
+	ev := checkCompletion(msgs, said("Reverted."))
+	if ev == nil || ev.Kind != gateUnverifiedChanges || ev.CallID != "u1" {
+		t.Fatalf("reverting files is a file mutation and needs verification, got %+v", ev)
+	}
+}
+
 func TestGateIgnoresCommandsThatAreNotChecks(t *testing.T) {
 	msgs := conv(gateBash("c1", "grep -rn panic .", 1))
 	if ev := checkCompletion(msgs, said("Looked around.")); ev != nil {
