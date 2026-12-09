@@ -68,28 +68,6 @@ var (
 	InlineCompletionMS = newInt("AGENTGO_INLINE_COMPLETION_MS", 2500, GroupAgent,
 		"how long inline (ghost text) completion may wait for the model, in milliseconds; a late suggestion is worthless because the user has typed on, so the default is far below a chat call's; 0 uses 2500")
 
-	// Fast model channel: a cheap, low-latency model for the small tasks that
-	// should not wait on (or pay for) the chat model. An empty model, base or key
-	// falls back to the chat model's, so the channel works without extra setup.
-	FastModel = newStr("AGENTGO_FAST_MODEL", "", GroupModel,
-		"model for small background tasks (titles, routing, summaries, tool-argument repair); empty = the chat model, which is slower and dearer")
-	FastAPIBase = newStr("AGENTGO_FAST_API_BASE", "", GroupModel,
-		"API base for the fast model channel; empty = the chat model's api_base")
-	FastAPIKey = newSecret("AGENTGO_FAST_API_KEY", GroupModel,
-		"API key for the fast model channel; empty = the chat model's key")
-	FastFirstTokenMS = newInt("AGENTGO_FAST_FIRST_TOKEN_MS", 2000, GroupModel,
-		"how long a fast-model call may wait for its first token, in milliseconds; a model that is this slow is not the fast one")
-	FastTimeoutMS = newInt("AGENTGO_FAST_TIMEOUT_MS", 15000, GroupModel,
-		"default total time budget of one fast-model call, in milliseconds; a task may ask for its own")
-	FastMaxTokens = newInt("AGENTGO_FAST_MAX_TOKENS", 512, GroupModel,
-		"default most tokens a fast-model call may generate; a task may ask for its own; 0 = model default")
-	FastTemperature = newFloat("AGENTGO_FAST_TEMPERATURE", 0.1, GroupModel,
-		"sampling temperature for the fast model channel")
-	FastStream = newBool("AGENTGO_FAST_STREAM", true, GroupModel,
-		"stream fast-model calls; off = one non-streaming call per task")
-	FastSummary = newBool("AGENTGO_FAST_SUMMARY", false, GroupModel,
-		"generate the context summary on the fast model channel, falling back to the chat model when it fails; off = the chat model summarizes, as before")
-
 	EagerTools = newStr("AGENTGO_EAGER_TOOLS", "", GroupAgent,
 		"plugins whose bulky tools (Office documents, browser control, document index, learning) are sent on every request instead of being fetched with tool_search when a task needs them: all, or a comma list of officedoc,browsercontrol,docindex,memory; empty = fetched on demand, which keeps the first request small")
 
