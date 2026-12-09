@@ -33,7 +33,7 @@ func TestToolNameMapping(t *testing.T) {
 			t.Errorf("ToolName(%q) = %q, want %q", in, got, want)
 		}
 	}
-	for _, n := range []string{"edit", "multiedit", "write", "lsp_rename", "lsp_replace_symbol"} {
+	for _, n := range []string{"edit", "multiedit", "multi_file_edit", "write", "lsp_rename", "lsp_replace_symbol"} {
 		if !IsMutating(n) {
 			t.Errorf("%s should be mutating", n)
 		}
