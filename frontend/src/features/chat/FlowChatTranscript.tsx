@@ -516,6 +516,13 @@ export default defineComponent({
                         )}
                       </div>
                       <div class="msg-approval-prompt">{isArmor ? msg.content : approvalDisplayText(msg.content, msg.toolName, msg.arguments) || '需要您的批准才能继续'}</div>
+                      {!isArmor && msg.patch?.hash && (
+                        <div class="msg-approval-patch-meta" title={`Canonical patch sha256: ${msg.patch.hash}`}>
+                          <span>Canonical patch</span>
+                          <code>{msg.patch.hash.slice(0, 12)}…</code>
+                          <span>{msg.patch.summary || `${msg.patch.files?.length || 0} files`}</span>
+                        </div>
+                      )}
                       {!isArmor && !editOpen && approvalDiff && approvalDiff.lines.length > 0 && (
                         <div class="tool-inline-diff-box approval-diff-preview">
                           <div class="tool-inline-diff-head">

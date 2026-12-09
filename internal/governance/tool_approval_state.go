@@ -50,4 +50,7 @@ type ToolApprovalPause struct {
 	ApprovalID   string
 	ToolName     string
 	Arguments    string
+	// Patch is the deterministic pre-execution fingerprint for structured file
+	// edits. Runtime-computed mutations such as lsp_rename leave it nil.
+	Patch *FilePatchIntent `json:"patch,omitempty"`
 }

@@ -59,6 +59,7 @@ func (s *AppService) emitPendingMessages(sessionID string, messages []ChatMessag
 			s.emit("approval:pending", map[string]any{
 				"session_id": sessionID, "approval_id": m.ApprovalID,
 				"tool_name": m.ToolName, "arguments": m.Arguments, "prompt": m.Content,
+				"patch": m.Patch,
 			})
 		}
 	}
@@ -112,6 +113,7 @@ func (rt *Runtime) registerPending(sessionID, userText string, p *agent.PendingA
 	return ChatMessageDTO{
 		Role: "assistant", Type: "approval", ApprovalID: p.ApprovalID,
 		ToolName: p.ToolName, Arguments: p.Arguments, Status: "pending",
+		Patch:   p.Patch,
 		Content: prompt,
 	}
 }

@@ -54,6 +54,15 @@ export interface Message {
   toolName?: string
   arguments?: string
   status?: string
+  patch?: {
+    kind?: string
+    files?: string[]
+    hash?: string
+    added?: number
+    removed?: number
+    edits?: number
+    summary?: string
+  }
   meta?: any
   _key?: string
 }
