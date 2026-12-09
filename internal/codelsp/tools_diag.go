@@ -22,6 +22,26 @@ const (
 	settleBudget     = 5 * time.Second
 )
 
+func (ts *toolset) workspaceDiagnosticsTool() coderuntime.Tool {
+	return coderuntime.Tool{
+		Name: "lsp_workspace_diagnostics",
+		Description: "Report diagnostics across the whole workspace from every running language server, after refreshing open documents and waiting for diagnostics to settle. " +
+			"Use this after cross-file edits to catch errors in callers and dependents. A clean result is not a substitute for build/test verification.",
+		Schema: schemaOf(map[string]any{}),
+		Run: func(ctx context.Context, _, _, args string) (coderuntime.ToolResult, error) {
+			if r, bad := bind(args, &struct{}{}); bad {
+				return r, nil
+			}
+			ts.settle(ctx, "")
+			report := ts.report("")
+			if report == "" {
+				report = "No workspace diagnostics reported by any active language server. This means no active server currently reports a problem; it does not prove the project builds or tests pass."
+			}
+			return reply(report), nil
+		},
+	}
+}
+
 func (ts *toolset) diagnosticsTool() coderuntime.Tool {
 	return coderuntime.Tool{
 		Name: "lsp_diagnostics",
