@@ -81,7 +81,9 @@ func newToolbox(root, dataDir string, llm LLMConfig) (coderuntime.Toolbox, func(
 	if err != nil {
 		return nil, nil, err
 	}
-	native := append(codetools.NativeFS(lsp, root, approve), codetools.NativeSearch(search)...)
+	fsTools, applyRangeEdits := codetools.NativeFSWithRangeEditApplier(lsp, root, approve)
+	lsp.SetRangeEditApplier(applyRangeEdits)
+	native := append(fsTools, codetools.NativeSearch(search)...)
 	if config.CodeSemanticIndex.On() {
 		model := config.EmbeddingModel.Get()
 		idx := codeindex.New(codeindex.Options{

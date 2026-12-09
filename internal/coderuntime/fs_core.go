@@ -88,6 +88,19 @@ type fsTools struct {
 // NewFSTools returns the view, write, edit and multiedit tools (plus the
 // change-journal tools when a journal is configured).
 func NewFSTools(opts FSOptions) []Tool {
+	return newFSTools(opts).tools()
+}
+
+// NewFSToolsWithRangeEditApplier returns the file tools together with the
+// transaction primitive used by structured refactoring tools such as
+// lsp_rename. The applier is part of the same fsTools instance, so writes keep
+// the same approval, backup, journal, freshness and diagnostics behaviour.
+func NewFSToolsWithRangeEditApplier(opts FSOptions) ([]Tool, RangeEditApplier) {
+	t := newFSTools(opts)
+	return t.tools(), t.applyRangeEdits
+}
+
+func newFSTools(opts FSOptions) *fsTools {
 	t := &fsTools{opts: opts, viewed: map[string]fileFingerprint{}}
 	t.root, _ = filepath.Abs(opts.WorkDir)
 	switch {
@@ -96,8 +109,12 @@ func NewFSTools(opts FSOptions) []Tool {
 	case opts.BackupDir == "":
 		t.opts.BackupDir = filepath.Join(t.root, ".agentgo", "overwrite-backups")
 	}
+	return t
+}
+
+func (t *fsTools) tools() []Tool {
 	out := []Tool{t.viewTool(), t.writeTool(), t.editTool(), t.multiEditTool(), t.multiFileEditTool()}
-	if opts.Journal != nil {
+	if t.opts.Journal != nil {
 		out = append(out, t.changesTool(), t.revertTool())
 	}
 	return out
