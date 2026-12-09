@@ -71,7 +71,7 @@ func RegisterTraits(tools []coderuntime.Tool) (dispose func()) {
 // symbols, definition, call hierarchy, ls) stay discoverable on demand.
 func AlwaysVisible(name string) bool {
 	switch name {
-	case "view", "grep", "glob", "lsp_diagnostics", "edit", "multiedit", "write":
+	case "view", "grep", "glob", "semantic_search", "lsp_diagnostics", "edit", "multiedit", "write":
 		return true
 	}
 	return false
