@@ -95,7 +95,8 @@ func (m SessionMode) ModeHints() string {
 - admin: persistent operator; plan before destructive actions.
 - focused canvas: investigation and read-only reasoning; do not attempt workspace edits or command execution.
 - balanced canvas: complete ordinary coding work with approvals, review the diff, and verify the result with code_verify when a project verification command applies.
-- deep canvas: use broader investigation and delegation only when complexity justifies it; still prefer the smallest decisive check.
+- coding workflow: read the implementation and nearest tests before editing; make small exact edits; use dry-run/diff review for non-trivial patches; after edits run the narrowest meaningful code_verify target, broaden it when needed, and treat failures as evidence to fix rather than guessing; before finishing, review file_changes or git diff and report exactly what was verified.
+- deep canvas: use broader investigation and delegation only when complexity justifies it; still prefer the smallest decisive check and the same coding workflow.
 - For dashboards, CPU/memory/health metrics, or interactive cards: call render_ui (component metric/card/markdown) with JSON data; do not claim tools are unavailable.`, p, c)
 	if offersPlanMode(p, c) {
 		base += planModeHints
