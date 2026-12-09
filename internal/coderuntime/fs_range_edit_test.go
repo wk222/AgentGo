@@ -2,6 +2,7 @@ package coderuntime
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,6 +32,10 @@ func TestApplyRangeEditsUTF16AndDryRun(t *testing.T) {
 	if !strings.Contains(res.Content, "-func OldName() {}") || !strings.Contains(res.Content, "+func NewName() {}") {
 		t.Fatalf("dry run diff missing replacement:\n%s", res.Content)
 	}
+	dryAudit := rangePatchAuditFromOutput(t, res.Content)
+	if !dryAudit.DryRun || dryAudit.Hash == "" || dryAudit.Ranges != 1 || len(dryAudit.Files) != 1 {
+		t.Fatalf("dry-run patch audit missing or wrong: %+v\n%s", dryAudit, res.Content)
+	}
 	raw, _ := os.ReadFile(path)
 	if string(raw) != before {
 		t.Fatalf("dry run wrote the file")
@@ -44,6 +49,36 @@ func TestApplyRangeEditsUTF16AndDryRun(t *testing.T) {
 	if !strings.Contains(string(raw), "func NewName() {}") {
 		t.Fatalf("rename not applied: %q", raw)
 	}
+	realAudit := rangePatchAuditFromOutput(t, res.Content)
+	if realAudit.DryRun || realAudit.Hash != dryAudit.Hash || realAudit.Added != 1 || realAudit.Removed != 1 {
+		t.Fatalf("real patch audit should reuse the preview hash with dry_run false: real=%+v dry=%+v", realAudit, dryAudit)
+	}
+}
+
+type testRangePatchAudit struct {
+	DryRun  bool     `json:"dry_run"`
+	Files   []string `json:"files"`
+	Hash    string   `json:"hash"`
+	Added   int      `json:"added"`
+	Removed int      `json:"removed"`
+	Ranges  int      `json:"ranges"`
+}
+
+func rangePatchAuditFromOutput(t *testing.T, output string) testRangePatchAudit {
+	t.Helper()
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "Patch audit: ") {
+			continue
+		}
+		var audit testRangePatchAudit
+		if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "Patch audit: ")), &audit); err != nil {
+			t.Fatalf("patch audit is not valid JSON: %v", err)
+		}
+		return audit
+	}
+	t.Fatalf("patch audit trailer missing from output:\n%s", output)
+	return testRangePatchAudit{}
 }
 
 func TestApplyRangeEditsRejectsWrongExpectedTextAndOverlap(t *testing.T) {

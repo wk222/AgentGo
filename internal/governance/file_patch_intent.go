@@ -159,14 +159,16 @@ func patchIntentMetadata(intent *FilePatchIntent) map[string]string {
 	if intent == nil {
 		return nil
 	}
+	fileList, _ := json.Marshal(intent.Files)
 	return map[string]string{
-		"patch_kind":    intent.Kind,
-		"patch_hash":    intent.Hash,
-		"patch_files":   fmt.Sprintf("%d", len(intent.Files)),
-		"patch_edits":   fmt.Sprintf("%d", intent.Edits),
-		"patch_added":   fmt.Sprintf("%d", intent.Added),
-		"patch_removed": fmt.Sprintf("%d", intent.Removed),
-		"patch_summary": intent.Summary,
+		"patch_kind":      intent.Kind,
+		"patch_hash":      intent.Hash,
+		"patch_files":     fmt.Sprintf("%d", len(intent.Files)),
+		"patch_file_list": string(fileList),
+		"patch_edits":     fmt.Sprintf("%d", intent.Edits),
+		"patch_added":     fmt.Sprintf("%d", intent.Added),
+		"patch_removed":   fmt.Sprintf("%d", intent.Removed),
+		"patch_summary":   intent.Summary,
 	}
 }
 
@@ -185,6 +187,57 @@ func verificationExitCode(output string) (int, bool) {
 		return 0, false
 	}
 	return *r.ExitCode, true
+}
+
+const executionPatchAuditPrefix = "Patch audit: "
+
+type executionPatchAudit struct {
+	Kind    string   `json:"kind"`
+	DryRun  bool     `json:"dry_run"`
+	Files   []string `json:"files"`
+	Hash    string   `json:"hash"`
+	Added   int      `json:"added"`
+	Removed int      `json:"removed"`
+	Edits   int      `json:"edits"`
+	Ranges  int      `json:"ranges"`
+	Summary string   `json:"summary"`
+}
+
+// executionPatchMetadata extracts the post-execution patch audit emitted by
+// structured refactoring tools. lsp_rename cannot know its real patch before
+// the language server runs, so the only trustworthy evidence is the validated
+// workspace edit reported by the transaction layer after execution. Failed or
+// refused calls do not carry that trailer and therefore never become patches.
+func executionPatchMetadata(toolName, result, output string) map[string]string {
+	if result != "success" || normalizePatchToolName(toolName) != "lsp_rename" {
+		return nil
+	}
+	var audit executionPatchAudit
+	found := false
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, executionPatchAuditPrefix) {
+			continue
+		}
+		if json.Unmarshal([]byte(strings.TrimPrefix(line, executionPatchAuditPrefix)), &audit) == nil {
+			found = true
+		}
+	}
+	if !found || audit.Hash == "" || len(audit.Files) == 0 || audit.Ranges <= 0 {
+		return nil
+	}
+	intent := &FilePatchIntent{
+		Kind: audit.Kind, Files: audit.Files, Hash: audit.Hash, Added: audit.Added,
+		Removed: audit.Removed, Edits: audit.Edits, Summary: audit.Summary,
+	}
+	if intent.Kind == "" {
+		intent.Kind = "lsp_rename"
+	}
+	meta := patchIntentMetadata(intent)
+	meta["patch_source"] = "post_execution"
+	meta["patch_dry_run"] = fmt.Sprintf("%t", audit.DryRun)
+	meta["patch_ranges"] = fmt.Sprintf("%d", audit.Ranges)
+	return meta
 }
 
 func isVerifyToolName(toolName string) bool {
@@ -209,7 +262,7 @@ func patchHashesAwaitingVerification(rows []AuditEntry, executionID string) []st
 			order = order[:0]
 			continue
 		}
-		if row.Result != "success" || argumentsRequestDryRun(row.Arguments) {
+		if row.Result != "success" || argumentsRequestDryRun(row.Arguments) || row.PolicySnapshot["patch_dry_run"] == "true" {
 			continue
 		}
 		if row.Action != "tool_invoke" && row.Action != "approval_approve" && row.Action != "approval_remembered" {

@@ -290,6 +290,11 @@ func (m *GovernanceMiddleware) recordAudit(ctx context.Context, action, toolName
 	for k, v := range patchIntentMetadata(filePatchIntent(toolName, arguments)) {
 		snapMap[k] = v
 	}
+	if len(observedOutput) > 0 {
+		for k, v := range executionPatchMetadata(toolName, result, observedOutput[0]) {
+			snapMap[k] = v
+		}
+	}
 	if isVerifyToolName(toolName) && m.queue != nil {
 		if len(observedOutput) > 0 {
 			if code, ok := verificationExitCode(observedOutput[0]); ok {

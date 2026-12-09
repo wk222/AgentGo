@@ -14,6 +14,9 @@ package coderuntime
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -121,7 +124,7 @@ func (t *fsTools) applyRangeEdits(ctx context.Context, sessionID, callID string,
 		return errResult(refusedByUser), nil
 	}
 	if dryRun {
-		return okResult(multiFilePreview(pending)), nil
+		return okResult(appendRangePatchAudit(multiFilePreview(pending), makeRangePatchAudit(toolName, pending, true))), nil
 	}
 
 	written := make([]*pendingFileEdit, 0, len(pending))
@@ -168,7 +171,99 @@ func (t *fsTools) applyRangeEdits(ctx context.Context, sessionID, callID string,
 	if len(diagnostics) > 0 {
 		out += "\n\nDiagnostics after the change:\n" + strings.Join(diagnostics, "\n")
 	}
-	return okResult(out), nil
+	return okResult(appendRangePatchAudit(out, makeRangePatchAudit(toolName, pending, false))), nil
+}
+
+type rangePatchAudit struct {
+	Kind    string   `json:"kind"`
+	DryRun  bool     `json:"dry_run"`
+	Files   []string `json:"files"`
+	Hash    string   `json:"hash"`
+	Added   int      `json:"added"`
+	Removed int      `json:"removed"`
+	Edits   int      `json:"edits"`
+	Ranges  int      `json:"ranges"`
+	Summary string   `json:"summary"`
+}
+
+type canonicalRangePatchFile struct {
+	FilePath string          `json:"file_path"`
+	Edits    []RangeTextEdit `json:"edits"`
+}
+
+// makeRangePatchAudit fingerprints the validated workspace edit, not merely
+// the caller's rename request. The hash deliberately excludes dry_run so a
+// preview and the later real execution of the same patch share one identity;
+// the separate dry_run field carries the execution mode.
+func makeRangePatchAudit(toolName string, pending []*pendingFileEdit, dryRun bool) rangePatchAudit {
+	if toolName == "" {
+		toolName = "range_edit"
+	}
+	ordered := append([]*pendingFileEdit(nil), pending...)
+	sort.Slice(ordered, func(i, j int) bool { return lockKey(ordered[i].path) < lockKey(ordered[j].path) })
+	canonicalFiles := make([]canonicalRangePatchFile, 0, len(ordered))
+	files := make([]string, 0, len(ordered))
+	added, removed, edits := 0, 0, 0
+	for _, p := range ordered {
+		rangeEdits := append([]RangeTextEdit(nil), p.rangeEdits...)
+		sort.Slice(rangeEdits, func(i, j int) bool {
+			if rangeEdits[i].StartLine != rangeEdits[j].StartLine {
+				return rangeEdits[i].StartLine < rangeEdits[j].StartLine
+			}
+			if rangeEdits[i].StartCharacter != rangeEdits[j].StartCharacter {
+				return rangeEdits[i].StartCharacter < rangeEdits[j].StartCharacter
+			}
+			if rangeEdits[i].EndLine != rangeEdits[j].EndLine {
+				return rangeEdits[i].EndLine < rangeEdits[j].EndLine
+			}
+			return rangeEdits[i].EndCharacter < rangeEdits[j].EndCharacter
+		})
+		canonicalFiles = append(canonicalFiles, canonicalRangePatchFile{FilePath: p.path, Edits: rangeEdits})
+		files = append(files, p.path)
+		for _, e := range rangeEdits {
+			edits++
+			added += patchAuditLineCount(e.NewText)
+			removed += patchAuditLineCount(e.ExpectedOld)
+		}
+	}
+	canonical := struct {
+		Tool  string                    `json:"tool"`
+		Files []canonicalRangePatchFile `json:"files"`
+	}{Tool: toolName, Files: canonicalFiles}
+	b, _ := json.Marshal(canonical)
+	sum := sha256.Sum256(b)
+	return rangePatchAudit{
+		Kind: toolName, DryRun: dryRun, Files: files, Hash: hex.EncodeToString(sum[:]),
+		Added: added, Removed: removed, Edits: edits, Ranges: edits,
+		Summary: fmt.Sprintf("%d file%s, %d edit%s, +%d/-%d lines", len(files), pluralSuffix(len(files)), edits, pluralSuffix(edits), added, removed),
+	}
+}
+
+func appendRangePatchAudit(output string, audit rangePatchAudit) string {
+	b, err := json.Marshal(audit)
+	if err != nil || audit.Hash == "" {
+		return output
+	}
+	nl := string([]byte{10})
+	return output + nl + nl + "Patch audit: " + string(b)
+}
+
+func patchAuditLineCount(s string) int {
+	if s == "" {
+		return 0
+	}
+	n := strings.Count(s, "\n")
+	if !strings.HasSuffix(s, "\n") {
+		n++
+	}
+	return n
+}
+
+func pluralSuffix(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
 }
 
 func (t *fsTools) prepareRangeFileEdit(f FileRangeEdits) (*pendingFileEdit, *ToolResult, error) {
@@ -227,7 +322,13 @@ func (t *fsTools) prepareRangeFileEdit(f FileRangeEdits) (*pendingFileEdit, *Too
 	if after == text {
 		return nil, nil, nil
 	}
-	return &pendingFileEdit{path: path, existed: true, before: raw, readOK: true, after: []byte(after), text: after}, nil, nil
+	validated := make([]RangeTextEdit, 0, len(resolved))
+	for _, r := range resolved {
+		e := r.edit
+		e.ExpectedOld = r.old
+		validated = append(validated, e)
+	}
+	return &pendingFileEdit{path: path, rangeEdits: validated, existed: true, before: raw, readOK: true, after: []byte(after), text: after}, nil, nil
 }
 
 func rangeByteOffsets(text string, e RangeTextEdit) (int, int, error) {

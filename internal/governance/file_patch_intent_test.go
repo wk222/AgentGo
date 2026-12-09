@@ -162,3 +162,39 @@ func TestCodeVerifyAuditRecordsCommandExitCode(t *testing.T) {
 		t.Fatalf("verification exit code was not preserved: %q snapshot=%#v", got, audit[0].PolicySnapshot)
 	}
 }
+
+func TestLSPRenameExecutionPatchAuditIsPostExecutionAndDryRunAware(t *testing.T) {
+	output := "Applied structured edits to 2 files in one transaction: a.go, b.go.\n\nPatch audit: {\"kind\":\"lsp_rename\",\"dry_run\":false,\"files\":[\"a.go\",\"b.go\"],\"hash\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"added\":3,\"removed\":3,\"edits\":3,\"ranges\":3,\"summary\":\"2 files, 3 edits, +3/-3 lines\"}"
+	meta := executionPatchMetadata("code_lsp_rename", "success", output)
+	if meta == nil {
+		t.Fatal("successful lsp_rename output should expose a post-execution patch audit")
+	}
+	if meta["patch_hash"] != "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" {
+		t.Fatalf("wrong post-execution hash: %#v", meta)
+	}
+	if meta["patch_source"] != "post_execution" || meta["patch_dry_run"] != "false" || meta["patch_ranges"] != "3" {
+		t.Fatalf("post-execution provenance metadata incomplete: %#v", meta)
+	}
+	if meta["patch_file_list"] == "" || meta["patch_summary"] == "" {
+		t.Fatalf("files and summary should be preserved: %#v", meta)
+	}
+	if got := executionPatchMetadata("code_lsp_rename", "error: boom", output); got != nil {
+		t.Fatalf("failed executions must not persist a patch: %#v", got)
+	}
+	if got := executionPatchMetadata("code_lsp_rename", "success", "The language-server rename was not safe to apply"); got != nil {
+		t.Fatalf("refused renames must not persist a patch: %#v", got)
+	}
+}
+
+func TestPatchHashesAwaitingVerificationIgnoresLSPRenameDryRunAudit(t *testing.T) {
+	real := AuditEntry{Action: "approval_approve", ToolName: "code_lsp_rename", Result: "success", Arguments: `{"symbol":"x","new_name":"y","dry_run":false}`, PolicySnapshot: map[string]string{
+		"execution_id": "exec", "patch_hash": "real", "patch_dry_run": "false",
+	}}
+	dry := AuditEntry{Action: "approval_approve", ToolName: "code_lsp_rename", Result: "success", Arguments: `{"symbol":"x","new_name":"y"}`, PolicySnapshot: map[string]string{
+		"execution_id": "exec", "patch_hash": "dry", "patch_dry_run": "true",
+	}}
+	// QueryAudit order is newest first: real execution, then the earlier dry run.
+	if got := patchHashesAwaitingVerification([]AuditEntry{real, dry}, "exec"); len(got) != 1 || got[0] != "real" {
+		t.Fatalf("dry-run rename audits must not require verification: %#v", got)
+	}
+}
