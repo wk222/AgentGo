@@ -71,6 +71,9 @@ func RegisterWorkspaceBoundTools(r *Registry, workspaceRoot string) error {
 	if err := registerCodeVerify(r, workspaceRoot); err != nil {
 		return err
 	}
+	if err := registerGitTools(r, workspaceRoot); err != nil {
+		return err
+	}
 	if err := registerRunElevated(r, workspaceRoot); err != nil {
 		return err
 	}

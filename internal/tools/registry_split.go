@@ -43,6 +43,9 @@ var staticToolNames = map[string]bool{
 	// before it has seen the failure (measured: 12 of 12 coding runs ran their first command last).
 	"execute_bash": true,
 	"code_verify":  true,
+	"git_status":   true,
+	"git_diff":     true,
+	"git_commit":   true,
 }
 
 func toolName(ctx context.Context, t einotool.BaseTool) string {
