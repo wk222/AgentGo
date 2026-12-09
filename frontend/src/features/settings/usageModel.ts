@@ -19,6 +19,16 @@ export function formatPercent(rate: number, hasInput = true): string {
   return `${Math.round(Math.max(0, Math.min(1, rate)) * 100)}%`
 }
 
+
+/** 本地价表估算成本；小额时保留足够位数，未知价表为 0。 */
+export function formatCost(usd?: number, cny?: number): string {
+  if (!Number.isFinite(usd) || !usd || usd <= 0) return '—'
+  const u = usd < 0.01 ? usd.toFixed(4) : usd.toFixed(2)
+  if (!Number.isFinite(cny) || !cny || cny <= 0) return `$${u}`
+  const c = cny < 0.1 ? cny.toFixed(3) : cny.toFixed(2)
+  return `$${u} / ¥${c}`
+}
+
 export function formatBytes(n: number): string {
   if (!Number.isFinite(n) || n < 0) return '—'
   if (n < 1024) return `${Math.round(n)} B`

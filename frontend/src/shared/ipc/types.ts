@@ -132,8 +132,10 @@ export interface UsageTotals {
   reasoning_tokens: number
   total_tokens: number
   cache_hit_rate: number
+  cost_usd?: number
+  cost_cny?: number
 }
-export interface UsageByModel extends UsageTotals { model: string }
+export interface UsageByModel extends UsageTotals { model: string; provider?: string; endpoint?: string }
 export interface UsageByDay extends UsageTotals { date: string }
 /** Model usage of the last N days, oldest day first (Go: bridge.GetUsageSummary). */
 export interface UsageSummary {

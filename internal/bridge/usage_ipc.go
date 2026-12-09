@@ -17,6 +17,8 @@ type usageTotals struct {
 	ReasoningTokens  int     `json:"reasoning_tokens"`
 	TotalTokens      int     `json:"total_tokens"`
 	CacheHitRate     float64 `json:"cache_hit_rate"`
+	CostUSD          float64 `json:"cost_usd"`
+	CostCNY          float64 `json:"cost_cny"`
 }
 
 func (t *usageTotals) add(m ledger.DailyModelUsage) {
@@ -26,6 +28,8 @@ func (t *usageTotals) add(m ledger.DailyModelUsage) {
 	t.CompletionTokens += m.CompletionTokens
 	t.ReasoningTokens += m.ReasoningTokens
 	t.TotalTokens += m.TotalTokens
+	t.CostUSD += m.CostUSD
+	t.CostCNY += m.CostCNY
 }
 
 func (t *usageTotals) finish() {
@@ -35,7 +39,9 @@ func (t *usageTotals) finish() {
 }
 
 type usageByModel struct {
-	Model string `json:"model"`
+	Model    string `json:"model"`
+	Provider string `json:"provider,omitempty"`
+	Endpoint string `json:"endpoint,omitempty"`
 	usageTotals
 }
 
@@ -64,10 +70,11 @@ func summarizeUsage(days []ledger.DayUsage) usageSummary {
 		for _, m := range day.Models {
 			d.add(m)
 			out.Totals.add(m)
-			row := models[m.Model]
+			key := m.Provider + "|" + m.Endpoint + "|" + m.Model
+			row := models[key]
 			if row == nil {
-				row = &usageByModel{Model: m.Model}
-				models[m.Model] = row
+				row = &usageByModel{Model: m.Model, Provider: m.Provider, Endpoint: m.Endpoint}
+				models[key] = row
 			}
 			row.add(m)
 		}

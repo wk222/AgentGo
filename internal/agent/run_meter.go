@@ -59,14 +59,15 @@ func runMeterFrom(ctx context.Context) *RunMeter {
 // runUsageHandler builds the always-on usage callback: every chat-model call is
 // written to the ledger tracer (daily rollup) and, when the run carries one, to
 // its RunMeter.
-func (r *Runner) runUsageHandler(m *RunMeter) callbacks.Handler {
+func (r *Runner) runUsageHandler(meta LLMProviderInfo, m *RunMeter) callbacks.Handler {
 	var pending *sync.WaitGroup
 	if m != nil {
 		pending = &m.pending
 	}
 	return newUsageSinkHandler(func(modelName string, tu *model.TokenUsage) {
 		if r.usageTracer != nil {
-			r.usageTracer.Record(modelName, "", tu.PromptTokens, tu.PromptTokenDetails.CachedTokens,
+			r.usageTracer.RecordDetailed(modelName, meta.MaskedAPIKey, meta.Provider, meta.Endpoint,
+				tu.PromptTokens, tu.PromptTokenDetails.CachedTokens,
 				tu.CompletionTokens, tu.CompletionTokensDetails.ReasoningTokens, 0)
 		}
 		m.addModel(tu)

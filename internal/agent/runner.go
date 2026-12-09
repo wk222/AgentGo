@@ -660,6 +660,7 @@ func copyBoolMap(in map[string]bool) map[string]bool {
 // LLMSettings mirrors bridge.LLMConfig without import cycle.
 type LLMSettings struct {
 	APIBase         string
+	Provider        string
 	APIKey          string
 	Model           string
 	FallbackModel   string // optional Model Failover target

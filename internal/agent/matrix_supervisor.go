@@ -177,7 +177,7 @@ func (r *Runner) RunMatrixSupervisor(ctx context.Context, cfg LLMSettings, sessi
 		EnableStreaming: false,
 	})
 
-	opts := r.queryOptions(ctx, sessionID)
+	opts := r.queryOptions(ctx, cfg, sessionID)
 	if r.runControl != nil {
 		defer r.runControl.Clear(sessionID)
 	}

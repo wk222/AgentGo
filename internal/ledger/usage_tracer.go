@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -12,6 +13,8 @@ import (
 // DailyModelUsage holds aggregated usage metrics for a specific model and masked key.
 type DailyModelUsage struct {
 	Model            string  `json:"model"`
+	Provider         string  `json:"provider,omitempty"`
+	Endpoint         string  `json:"endpoint,omitempty"`
 	APIKey           string  `json:"api_key"`
 	Calls            int     `json:"calls"`
 	PromptTokens     int     `json:"prompt_tokens"`
@@ -20,6 +23,8 @@ type DailyModelUsage struct {
 	ReasoningTokens  int     `json:"reasoning_tokens"`
 	TotalTokens      int     `json:"total_tokens"`
 	TotalDurationSec float64 `json:"total_duration_sec"`
+	CostUSD          float64 `json:"cost_usd,omitempty"`
+	CostCNY          float64 `json:"cost_cny,omitempty"`
 	// UnmeteredCalls counts calls the provider returned no usage for. The tokens
 	// of those calls are missing from the totals above, and this number is what
 	// says so: a page showing "0 tokens" is a lie when 20 calls happened, while
@@ -64,6 +69,9 @@ func NewModelUsageTracer(baseDir string, flushInterval time.Duration) *ModelUsag
 
 // MaskAPIKey masks sensitive API keys for privacy in logs and daily metrics.
 func MaskAPIKey(apiKey string) string {
+	if apiKey == "UNKNOWN" || strings.Contains(apiKey, "***") {
+		return apiKey
+	}
 	if apiKey == "" {
 		return "UNKNOWN"
 	}
@@ -75,12 +83,22 @@ func MaskAPIKey(apiKey string) string {
 
 // Record captures an LLM call usage delta.
 func (t *ModelUsageTracer) Record(model, apiKey string, promptTokens, cachedTokens, completionTokens, reasoningTokens int, duration time.Duration) {
+	t.RecordDetailed(model, apiKey, "", "", promptTokens, cachedTokens, completionTokens, reasoningTokens, duration)
+}
+
+// RecordDetailed captures usage with the non-secret endpoint identity. Costs are
+// estimates from the local pricing table, not provider invoices.
+func (t *ModelUsageTracer) RecordDetailed(model, apiKey, provider, endpoint string, promptTokens, cachedTokens, completionTokens, reasoningTokens int, duration time.Duration) {
 	dateStr := time.Now().Format("2006-01-02")
 	maskedKey := MaskAPIKey(apiKey)
 	hashKey := fmt.Sprintf("%s|%s", model, maskedKey)
+	if provider != "" || endpoint != "" {
+		hashKey = fmt.Sprintf("%s|%s|%s|%s", provider, endpoint, model, maskedKey)
+	}
 
 	totalTokens := promptTokens + completionTokens
 	durationSec := duration.Seconds()
+	costUSD, costCNY, _ := CalculateKnownCost(model, promptTokens, completionTokens, reasoningTokens, cachedTokens, 0)
 
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -94,8 +112,7 @@ func (t *ModelUsageTracer) Record(model, apiKey string, promptTokens, cachedToke
 	entry, ok := dateMap[hashKey]
 	if !ok {
 		entry = &DailyModelUsage{
-			Model:  model,
-			APIKey: maskedKey,
+			Model: model, Provider: provider, Endpoint: endpoint, APIKey: maskedKey,
 		}
 		dateMap[hashKey] = entry
 	}
@@ -107,6 +124,8 @@ func (t *ModelUsageTracer) Record(model, apiKey string, promptTokens, cachedToke
 	entry.ReasoningTokens += reasoningTokens
 	entry.TotalTokens += totalTokens
 	entry.TotalDurationSec += durationSec
+	entry.CostUSD += costUSD
+	entry.CostCNY += costCNY
 	// A call with every counter at zero means the provider reported nothing (many
 	// OpenAI-compatible relays drop `usage` on streamed responses). Count it so the
 	// gap is visible instead of the call silently costing zero.
@@ -143,6 +162,8 @@ func (t *ModelUsageTracer) Flush() error {
 				curr.ReasoningTokens += delta.ReasoningTokens
 				curr.TotalTokens += delta.TotalTokens
 				curr.TotalDurationSec += delta.TotalDurationSec
+				curr.CostUSD += delta.CostUSD
+				curr.CostCNY += delta.CostCNY
 				curr.UnmeteredCalls += delta.UnmeteredCalls
 			} else {
 				existingData[hashKey] = delta

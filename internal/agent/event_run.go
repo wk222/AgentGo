@@ -227,7 +227,7 @@ func (r *Runner) runADKEventStream(ctx context.Context, cfg LLMSettings, session
 	}
 	runner := adk.NewRunner(ctx, runnerCfg)
 
-	opts := r.queryOptions(ctx, sessionID)
+	opts := r.queryOptions(ctx, cfg, sessionID)
 	opts = append(opts, adk.WithCallbacks(NewEventCallbackHandler(ch, invocationID)))
 
 	if r.runControl != nil {
@@ -245,7 +245,7 @@ func (r *Runner) resumeADKEventStream(ctx context.Context, cfg LLMSettings, sess
 		return "", nil, "", configErr
 	}
 	runner := adk.NewRunner(ctx, runnerCfg)
-	opts := r.queryOptions(ctx, sessionID)
+	opts := r.queryOptions(ctx, cfg, sessionID)
 	opts = append(opts, adk.WithCallbacks(NewEventCallbackHandler(ch, invocationID)))
 
 	if r.runControl != nil {
