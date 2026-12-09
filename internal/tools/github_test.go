@@ -138,6 +138,60 @@ func TestGitHubPRChecksAggregation(t *testing.T) {
 	}
 }
 
+func TestGitHubPRFilesAndReviewSummary(t *testing.T) {
+	withGitHubStub(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/pulls/7/files"):
+			fmt.Fprint(w, `[
+				{"filename":"internal/a.go","status":"modified","additions":8,"deletions":2,"changes":10,"patch":"@@ -1 +1 @@\n-old\n+new"},
+				{"filename":"internal/b.go","status":"added","additions":4,"deletions":0,"changes":4,"patch":"@@\n+new"}
+			]`)
+		case strings.HasSuffix(r.URL.Path, "/pulls/7/reviews"):
+			fmt.Fprint(w, `[
+				{"state":"APPROVED","body":"ok","submitted_at":"2026-01-01T00:00:00Z","user":{"login":"alice"}},
+				{"state":"CHANGES_REQUESTED","body":"fix test","submitted_at":"2026-01-01T01:00:00Z","user":{"login":"bob"}}
+			]`)
+		case strings.HasSuffix(r.URL.Path, "/pulls/7/comments"):
+			fmt.Fprint(w, `[{"path":"internal/a.go"},{"path":"internal/a.go"},{"path":"internal/b.go"}]`)
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+		}
+	})
+	r := NewRegistry()
+	if err := registerGitHubPRFiles(r); err != nil {
+		t.Fatal(err)
+	}
+	if err := registerGitHubPRReviewSummary(r); err != nil {
+		t.Fatal(err)
+	}
+	files, err := r.InvokeJSON(context.Background(), "github_pr_files", `{"repo":"wk222/AgentGo","number":7}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"count":2`, `"total_additions":12`, `"total_deletions":2`, `internal/a.go`} {
+		if !strings.Contains(files, want) {
+			t.Errorf("files missing %s in %s", want, files)
+		}
+	}
+	statOnly, err := r.InvokeJSON(context.Background(), "github_pr_files", `{"repo":"wk222/AgentGo","number":7,"stat_only":true}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(statOnly, `"patch"`) {
+		t.Errorf("stat_only should omit patch excerpts: %s", statOnly)
+	}
+	summary, err := r.InvokeJSON(context.Background(), "github_pr_review_summary", `{"repo":"wk222/AgentGo","number":7}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"approved":1`, `"changes_requested":1`, `"inline_comments":3`, `internal/a.go`} {
+		if !strings.Contains(summary, want) {
+			t.Errorf("review summary missing %s in %s", want, summary)
+		}
+	}
+}
+
 func TestGitHubMissingToken(t *testing.T) {
 	withGitHubStub(t, func(w http.ResponseWriter, r *http.Request) {})
 	t.Setenv("GITHUB_TOKEN", "")
