@@ -257,3 +257,41 @@ func replayMessages(t *testing.T, path string) ([]*schema.Message, *schema.Messa
 	}
 	return msgs, final
 }
+
+func TestGateRequiresVerificationAfterMultiFileEdit(t *testing.T) {
+	edit := []*schema.Message{
+		gateCall("m1", "code_multi_file_edit", `{"files":[{"file_path":"a.go","edits":[{"old_string":"a","new_string":"b"}]}]}`),
+		gateResult("m1", "code_multi_file_edit", "Edited 1 file in one transaction"),
+	}
+	ev := checkCompletion(conv(edit), said("Refactored."))
+	if ev == nil || ev.Kind != gateUnverifiedChanges || ev.CallID != "m1" {
+		t.Fatalf("multi_file_edit is a real write and needs verification, got %+v", ev)
+	}
+}
+
+func TestGateRequiresVerificationAfterRealLspRename(t *testing.T) {
+	rename := []*schema.Message{
+		gateCall("l1", "lsp_rename", `{"file_path":"a.go","symbol":"old","new_name":"new","dry_run":false}`),
+		gateResult("l1", "lsp_rename", "Applied structured edits to 2 files"),
+	}
+	ev := checkCompletion(conv(rename), said("Renamed."))
+	if ev == nil || ev.Kind != gateUnverifiedChanges || ev.CallID != "l1" {
+		t.Fatalf("explicit dry_run:false rename is a real write and needs verification, got %+v", ev)
+	}
+}
+
+func TestGateRequiresFreshVerificationWhenEditFollowsVerification(t *testing.T) {
+	msgs := conv(gateEdit("e1"), gateBash("t1", "go test ./...", 0), gateEdit("e2"), gateReview("r1"))
+	ev := checkCompletion(msgs, said("Fixed, verified, and reviewed."))
+	if ev == nil || ev.Kind != gateUnverifiedChanges || ev.CallID != "e2" {
+		t.Fatalf("verification before the last edit is stale, got %+v", ev)
+	}
+}
+
+func TestGateRejectsReviewThatHappenedBeforeVerification(t *testing.T) {
+	msgs := conv(gateEdit("e1"), gateReview("r1"), gateBash("t1", "go test ./...", 0))
+	ev := checkCompletion(msgs, said("Fixed, verified, and reviewed."))
+	if ev == nil || ev.Kind != gateUnreviewedChanges || ev.CallID != "e1" {
+		t.Fatalf("review must follow the final verification, got %+v", ev)
+	}
+}
