@@ -123,9 +123,11 @@ func (t *fsTools) applyRangeEdits(ctx context.Context, sessionID, callID string,
 	if !t.approve(ctx, req) {
 		return errResult(refusedByUser), nil
 	}
+	audit := makeRangePatchAudit(toolName, pending, dryRun)
 	if dryRun {
-		return okResult(appendRangePatchAudit(multiFilePreview(pending), makeRangePatchAudit(toolName, pending, true))), nil
+		return okResult(appendRangePatchAudit(multiFilePreview(pending), audit)), nil
 	}
+	ctx = WithPatchHash(ctx, audit.Hash)
 
 	written := make([]*pendingFileEdit, 0, len(pending))
 	rollback := func() {
@@ -157,7 +159,7 @@ func (t *fsTools) applyRangeEdits(ctx context.Context, sessionID, callID string,
 	}
 	for _, p := range pending {
 		c := change{tool: toolName, path: p.path, desc: description, before: p.before, existed: true, readOK: true, after: p.after}
-		t.record(sessionID, callID, c)
+		t.record(ctx, sessionID, callID, c)
 		t.markViewed(sessionID, p.path)
 	}
 
@@ -171,7 +173,7 @@ func (t *fsTools) applyRangeEdits(ctx context.Context, sessionID, callID string,
 	if len(diagnostics) > 0 {
 		out += "\n\nDiagnostics after the change:\n" + strings.Join(diagnostics, "\n")
 	}
-	return okResult(appendRangePatchAudit(out, makeRangePatchAudit(toolName, pending, false))), nil
+	return okResult(appendRangePatchAudit(out, audit)), nil
 }
 
 type rangePatchAudit struct {

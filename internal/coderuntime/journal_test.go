@@ -176,3 +176,14 @@ func TestJournalOffMeansNoUndoTools(t *testing.T) {
 		}
 	}
 }
+func TestJournalPatchHashPersistsAcrossReopen(t *testing.T) {
+	dir := t.TempDir()
+	j := OpenJournal(dir)
+	after := []byte("after")
+	j.RecordWithPatchHash("s", "c1", "write", filepath.Join(dir, "a.txt"), nil, false, after, "abc123")
+	fresh := &Journal{dir: filepath.Join(dir, ".agentgo", "changes")}
+	cs := fresh.List("s")
+	if len(cs) != 1 || cs[0].PatchHash != "abc123" {
+		t.Fatalf("patch hash did not persist: %+v", cs)
+	}
+}
