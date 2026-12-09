@@ -177,6 +177,16 @@ func argumentsRequestDryRun(arguments string) bool {
 	return json.Unmarshal([]byte(arguments), &a) == nil && a.DryRun
 }
 
+func verificationExitCode(output string) (int, bool) {
+	var r struct {
+		ExitCode *int `json:"exit_code"`
+	}
+	if json.Unmarshal([]byte(output), &r) != nil || r.ExitCode == nil {
+		return 0, false
+	}
+	return *r.ExitCode, true
+}
+
 func isVerifyToolName(toolName string) bool {
 	return normalizePatchToolName(toolName) == "verify"
 }
@@ -194,7 +204,7 @@ func patchHashesAwaitingVerification(rows []AuditEntry, executionID string) []st
 			continue
 		}
 		tool := normalizePatchToolName(row.ToolName)
-		if tool == "verify" && row.Result == "success" {
+		if tool == "verify" && row.Result == "success" && row.PolicySnapshot["verification_exit_code"] == "0" {
 			pending = map[string]bool{}
 			order = order[:0]
 			continue

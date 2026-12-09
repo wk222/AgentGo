@@ -94,9 +94,11 @@ func TestApprovalAndAuditCarryTheSamePatchHash(t *testing.T) {
 
 func TestPatchHashesAwaitingVerificationFollowsSuccessfulWritesOnly(t *testing.T) {
 	mk := func(action, tool, result, args, hash string) AuditEntry {
-		return AuditEntry{Action: action, ToolName: tool, Result: result, Arguments: args, PolicySnapshot: map[string]string{
-			"execution_id": "exec", "patch_hash": hash,
-		}}
+		snap := map[string]string{"execution_id": "exec", "patch_hash": hash}
+		if tool == "code_verify" {
+			snap["verification_exit_code"] = "0"
+		}
+		return AuditEntry{Action: action, ToolName: tool, Result: result, Arguments: args, PolicySnapshot: snap}
 	}
 	writeArgs := `{"file_path":"a","content":"x"}`
 	dryArgs := `{"file_path":"a","content":"x","dry_run":true}`
@@ -120,5 +122,43 @@ func TestPatchHashesAwaitingVerificationFollowsSuccessfulWritesOnly(t *testing.T
 	}
 	if got := patchHashesAwaitingVerification(rows, "other-exec"); len(got) != 0 {
 		t.Fatalf("execution boundary leaked hashes: %#v", got)
+	}
+}
+
+func TestPatchHashesAwaitingVerificationIgnoresFailedVerification(t *testing.T) {
+	write := AuditEntry{Action: "tool_invoke", ToolName: "code_write", Result: "success", Arguments: `{"file_path":"a","content":"x"}`, PolicySnapshot: map[string]string{
+		"execution_id": "exec", "patch_hash": "h1",
+	}}
+	failedVerify := AuditEntry{Action: "tool_invoke", ToolName: "code_verify", Result: "success", Arguments: `{"kind":"test"}`, PolicySnapshot: map[string]string{
+		"execution_id": "exec", "verification_exit_code": "1",
+	}}
+	passedVerify := failedVerify
+	passedVerify.PolicySnapshot = map[string]string{"execution_id": "exec", "verification_exit_code": "0"}
+	// QueryAudit returns newest first: failed verification, then the write.
+	rows := []AuditEntry{failedVerify, write}
+	if got := patchHashesAwaitingVerification(rows, "exec"); len(got) != 1 || got[0] != "h1" {
+		t.Fatalf("a nonzero verification exit code must not settle the patch: %#v", got)
+	}
+	rows = []AuditEntry{passedVerify, write}
+	if got := patchHashesAwaitingVerification(rows, "exec"); len(got) != 0 {
+		t.Fatalf("a zero verification exit code should settle the patch: %#v", got)
+	}
+}
+
+func TestCodeVerifyAuditRecordsCommandExitCode(t *testing.T) {
+	q, err := NewApprovalQueue(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer q.Close()
+	ctx := WithCallID(WithSessionID(context.Background(), "s-verify"), "call-verify")
+	mw := NewGovernanceMiddleware(q, Policy{WorkspaceRoot: t.TempDir()})
+	mw.recordAudit(ctx, "tool_invoke", "code_verify", `{"kind":"test"}`, "success", "HIGH", "test", `{"command":"go test ./x","exit_code":1}`)
+	audit, err := q.QueryAudit(ctx, "s-verify")
+	if err != nil || len(audit) == 0 {
+		t.Fatalf("expected verification audit: %v %#v", err, audit)
+	}
+	if got := audit[0].PolicySnapshot["verification_exit_code"]; got != "1" {
+		t.Fatalf("verification exit code was not preserved: %q snapshot=%#v", got, audit[0].PolicySnapshot)
 	}
 }
