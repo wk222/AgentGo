@@ -1,0 +1,93 @@
+package governance
+
+import (
+	"context"
+	"strings"
+	"testing"
+)
+
+func TestFilePatchIntentIsCanonicalAndStable(t *testing.T) {
+	args := `{"files":[{"file_path":"b.go","edits":[{"old_string":"old\n","new_string":"new\n"}]},{"file_path":"a.go","edits":[{"old_string":"x","new_string":"y\nz"}]}]}`
+	one := filePatchIntent("code_multi_file_edit", args)
+	two := filePatchIntent("multi_file_edit", args)
+	if one == nil || two == nil {
+		t.Fatal("multi_file_edit should produce a patch intent")
+	}
+	if one.Hash != two.Hash {
+		t.Fatalf("prefixed and bare tool names should share the canonical hash: %s vs %s", one.Hash, two.Hash)
+	}
+	if len(one.Files) != 2 || one.Files[0] != "a.go" || one.Files[1] != "b.go" {
+		t.Fatalf("files should be sorted for review: %#v", one.Files)
+	}
+	if one.Edits != 2 || one.Added != 3 || one.Removed != 2 {
+		t.Fatalf("unexpected patch statistics: %+v", one)
+	}
+	if !strings.Contains(one.Summary, "2 files") || !strings.Contains(one.Summary, "+3/-2") {
+		t.Fatalf("summary should be compact and human-readable: %q", one.Summary)
+	}
+	meta := patchIntentMetadata(one)
+	if meta["patch_hash"] != one.Hash || meta["patch_summary"] != one.Summary {
+		t.Fatalf("metadata incomplete: %#v", meta)
+	}
+}
+
+func TestFilePatchIntentCoversSingleFileToolsAndIgnoresDynamicRename(t *testing.T) {
+	write := filePatchIntent("code_write", `{"file_path":"a.txt","content":"one\ntwo\n"}`)
+	if write == nil || write.Kind != "write" || write.Added != 2 || write.Removed != 0 {
+		t.Fatalf("write intent: %+v", write)
+	}
+	edit := filePatchIntent("edit", `{"file_path":"a.txt","old_string":"one","new_string":"three"}`)
+	if edit == nil || edit.Edits != 1 || edit.Added != 1 || edit.Removed != 1 {
+		t.Fatalf("edit intent: %+v", edit)
+	}
+	if filePatchIntent("lsp_rename", `{"file_path":"a.go","symbol":"x","new_name":"y"}`) != nil {
+		t.Fatal("lsp_rename has no trustworthy pre-execution patch because the language server computes it")
+	}
+}
+
+func TestApprovalAndAuditCarryTheSamePatchHash(t *testing.T) {
+	q, err := NewApprovalQueue(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer q.Close()
+	args := `{"files":[{"file_path":"a.go","edits":[{"old_string":"old","new_string":"new"}]}]}`
+	ctx := WithCallID(WithSessionID(context.Background(), "s-patch"), "call-patch")
+	mw := NewGovernanceMiddleware(q, Policy{WorkspaceRoot: t.TempDir(), ToolRiskLevels: map[string]RiskLevel{"code_multi_file_edit": RiskHigh}})
+	ran := false
+	_, _ = mw.InvokeWithPolicy(ctx, "code_multi_file_edit", args, func(context.Context, string) (string, error) {
+		ran = true
+		return "done", nil
+	})
+	if ran {
+		t.Fatal("high-risk file edit ran before approval")
+	}
+	pending, err := q.ListPending(ctx, nil)
+	if err != nil || len(pending) != 1 {
+		t.Fatalf("expected one pending approval: %v %#v", err, pending)
+	}
+	meta := pending[0].Metadata
+	hash, _ := meta["patch_hash"].(string)
+	if len(hash) != 64 {
+		t.Fatalf("approval metadata lacks patch hash: %#v", meta)
+	}
+	if summary, _ := meta["patch_summary"].(string); summary == "" {
+		t.Fatalf("approval metadata lacks patch summary: %#v", meta)
+	}
+	if !strings.Contains(pending[0].Prompt, "Patch: ") || !strings.Contains(pending[0].Prompt, hash[:12]) {
+		t.Fatalf("approval prompt does not expose the patch summary/hash: %q", pending[0].Prompt)
+	}
+	audit, err := q.QueryAudit(ctx, "s-patch")
+	if err != nil || len(audit) == 0 {
+		t.Fatalf("expected approval audit: %v %#v", err, audit)
+	}
+	found := false
+	for _, row := range audit {
+		if row.Action == "approval_create" && row.PolicySnapshot["patch_hash"] == hash {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("audit does not carry approval patch hash %s: %#v", hash, audit)
+	}
+}

@@ -1,0 +1,171 @@
+package governance
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+)
+
+// FilePatchIntent is the deterministic part of a file mutation that can be
+// reviewed before the tool runs. It is not a promise that the write will apply;
+// freshness and exact-match checks still happen inside the file tools.
+type FilePatchIntent struct {
+	Kind    string   `json:"kind"`
+	Files   []string `json:"files"`
+	Hash    string   `json:"hash"`
+	Added   int      `json:"added"`
+	Removed int      `json:"removed"`
+	Edits   int      `json:"edits"`
+	Summary string   `json:"summary"`
+}
+
+type patchEdit struct {
+	OldString  string `json:"old_string"`
+	NewString  string `json:"new_string"`
+	ReplaceAll bool   `json:"replace_all,omitempty"`
+	AllowFuzzy bool   `json:"allow_fuzzy,omitempty"`
+}
+
+type patchFile struct {
+	FilePath  string      `json:"file_path"`
+	Content   string      `json:"content,omitempty"`
+	OldString string      `json:"old_string,omitempty"`
+	NewString string      `json:"new_string,omitempty"`
+	Edits     []patchEdit `json:"edits,omitempty"`
+}
+
+func normalizePatchToolName(name string) string {
+	return strings.TrimPrefix(strings.TrimSpace(name), "code_")
+}
+
+// filePatchIntent extracts a reviewable patch fingerprint from the structured
+// file-edit tools. lsp_rename is intentionally absent: its real workspace edit
+// is computed by the language server during execution, so any pre-execution
+// hash would be a hash of the request rather than of the patch.
+func filePatchIntent(toolName, arguments string) *FilePatchIntent {
+	tool := normalizePatchToolName(toolName)
+	if tool != "write" && tool != "edit" && tool != "multiedit" && tool != "multi_file_edit" {
+		return nil
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(arguments), &raw); err != nil {
+		return nil
+	}
+	var files []patchFile
+	switch tool {
+	case "write":
+		var a struct {
+			FilePath string `json:"file_path"`
+			Content  string `json:"content"`
+		}
+		if json.Unmarshal(raw["file_path"], &a.FilePath) != nil || json.Unmarshal(raw["content"], &a.Content) != nil || a.FilePath == "" {
+			return nil
+		}
+		files = []patchFile{{FilePath: a.FilePath, Content: a.Content}}
+	case "edit":
+		var a struct {
+			FilePath   string `json:"file_path"`
+			OldString  string `json:"old_string"`
+			NewString  string `json:"new_string"`
+			ReplaceAll bool   `json:"replace_all"`
+			AllowFuzzy bool   `json:"allow_fuzzy"`
+		}
+		if json.Unmarshal(raw["file_path"], &a.FilePath) != nil || json.Unmarshal(raw["old_string"], &a.OldString) != nil || json.Unmarshal(raw["new_string"], &a.NewString) != nil || a.FilePath == "" {
+			return nil
+		}
+		_ = json.Unmarshal(raw["replace_all"], &a.ReplaceAll)
+		_ = json.Unmarshal(raw["allow_fuzzy"], &a.AllowFuzzy)
+		files = []patchFile{{FilePath: a.FilePath, Edits: []patchEdit{{OldString: a.OldString, NewString: a.NewString, ReplaceAll: a.ReplaceAll, AllowFuzzy: a.AllowFuzzy}}}}
+	case "multiedit":
+		var a struct {
+			FilePath string      `json:"file_path"`
+			Edits    []patchEdit `json:"edits"`
+		}
+		if json.Unmarshal(raw["file_path"], &a.FilePath) != nil || json.Unmarshal(raw["edits"], &a.Edits) != nil || a.FilePath == "" || len(a.Edits) == 0 {
+			return nil
+		}
+		files = []patchFile{{FilePath: a.FilePath, Edits: a.Edits}}
+	case "multi_file_edit":
+		var a struct {
+			Files []struct {
+				FilePath string      `json:"file_path"`
+				Edits    []patchEdit `json:"edits"`
+			} `json:"files"`
+		}
+		if json.Unmarshal(raw["files"], &a.Files) != nil || len(a.Files) == 0 {
+			return nil
+		}
+		for _, f := range a.Files {
+			if f.FilePath == "" || len(f.Edits) == 0 {
+				return nil
+			}
+			files = append(files, patchFile{FilePath: f.FilePath, Edits: f.Edits})
+		}
+	}
+
+	canonical := struct {
+		Tool  string      `json:"tool"`
+		Files []patchFile `json:"files"`
+	}{Tool: tool, Files: files}
+	b, err := json.Marshal(canonical)
+	if err != nil {
+		return nil
+	}
+	sum := sha256.Sum256(b)
+	paths := make([]string, 0, len(files))
+	edits, added, removed := 0, 0, 0
+	for _, f := range files {
+		paths = append(paths, f.FilePath)
+		if f.Content != "" || tool == "write" {
+			edits++
+			added += countLines(f.Content)
+			continue
+		}
+		for _, e := range f.Edits {
+			edits++
+			added += countLines(e.NewString)
+			removed += countLines(e.OldString)
+		}
+	}
+	sort.Strings(paths)
+	return &FilePatchIntent{
+		Kind: tool, Files: paths, Hash: hex.EncodeToString(sum[:]), Added: added, Removed: removed, Edits: edits,
+		Summary: fmt.Sprintf("%d file%s, %d edit%s, +%d/-%d lines", len(paths), pluralSuffix(len(paths)), edits, pluralSuffix(edits), added, removed),
+	}
+}
+
+func countLines(s string) int {
+	if s == "" {
+		return 0
+	}
+	n := strings.Count(s, "\n")
+	if !strings.HasSuffix(s, "\n") {
+		n++
+	}
+	return n
+}
+
+func pluralSuffix(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
+}
+
+func patchIntentMetadata(intent *FilePatchIntent) map[string]string {
+	if intent == nil {
+		return nil
+	}
+	return map[string]string{
+		"patch_kind":    intent.Kind,
+		"patch_hash":    intent.Hash,
+		"patch_files":   fmt.Sprintf("%d", len(intent.Files)),
+		"patch_edits":   fmt.Sprintf("%d", intent.Edits),
+		"patch_added":   fmt.Sprintf("%d", intent.Added),
+		"patch_removed": fmt.Sprintf("%d", intent.Removed),
+		"patch_summary": intent.Summary,
+	}
+}
