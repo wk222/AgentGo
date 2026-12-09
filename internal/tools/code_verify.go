@@ -14,10 +14,10 @@ import (
 )
 
 type codeVerifyInput struct {
-	Kind           string `json:"kind,omitempty" jsonschema:"description=auto, test, build, lint, or command; default auto"`
-	Target         string `json:"target,omitempty" jsonschema:"description=Optional workspace-relative package, directory, or file used to narrow verification"`
-	Command        string `json:"command,omitempty" jsonschema:"description=Explicit verification command; requires kind command. Prefer generated project commands when possible"`
-	TimeoutSeconds int    `json:"timeout_seconds,omitempty" jsonschema:"description=Optional time limit in seconds; same default and maximum as execute_bash"`
+	Kind           string `json:"kind,omitempty" jsonschema:"description=auto, test, build, lint, or command"`
+	Target         string `json:"target,omitempty" jsonschema:"description=Optional workspace-relative package, directory, or file"`
+	Command        string `json:"command,omitempty" jsonschema:"description=Explicit command; requires kind command"`
+	TimeoutSeconds int    `json:"timeout_seconds,omitempty" jsonschema:"description=Optional time limit in seconds"`
 }
 
 type codeVerifyOutput struct {
@@ -34,7 +34,7 @@ type codeVerifyOutput struct {
 func registerCodeVerify(r *Registry, workspaceRoot string) error {
 	root := workspaceRoot
 	t, err := utils.InferTool("code_verify",
-		"Run a structured project verification command and report command, exit code, duration, bounded output, and the first failure lines. Use this after code edits instead of ad hoc shell commands when possible. kind auto detects Go, Node, Rust, or Python; test/build/lint select that verification; command runs an explicit verification command. HIGH RISK because verification executes project commands — requires user approval. "+shellKindNote()+shellTimeoutNote(),
+		"Run a structured project verification command and report command, exit code, duration, bounded output, and first failure lines. kind auto detects Go, Node, Rust, or Python. HIGH RISK: executes project commands and requires approval. "+shellKindNote()+shellTimeoutNote(),
 		func(ctx context.Context, in codeVerifyInput) (codeVerifyOutput, error) {
 			ws := workspaceRootFor(ctx, root)
 			kind, cmd, err := verificationCommand(ws, in.Kind, in.Target, in.Command)
