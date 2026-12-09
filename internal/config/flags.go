@@ -87,6 +87,8 @@ var (
 		"sampling temperature for the fast model channel")
 	FastStream = newBool("AGENTGO_FAST_STREAM", true, GroupModel,
 		"stream fast-model calls; off = one non-streaming call per task")
+	FastSummary = newBool("AGENTGO_FAST_SUMMARY", false, GroupModel,
+		"generate the context summary on the fast model channel, falling back to the chat model when it fails; off = the chat model summarizes, as before")
 
 	EagerTools = newStr("AGENTGO_EAGER_TOOLS", "", GroupAgent,
 		"plugins whose bulky tools (Office documents, browser control, document index, learning) are sent on every request instead of being fetched with tool_search when a task needs them: all, or a comma list of officedoc,browsercontrol,docindex,memory; empty = fetched on demand, which keeps the first request small")
