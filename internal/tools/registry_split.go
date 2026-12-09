@@ -46,6 +46,8 @@ var staticToolNames = map[string]bool{
 	"git_status":   true,
 	"git_diff":     true,
 	"git_commit":   true,
+	"git_branch":   true,
+	"git_push":     true,
 }
 
 func toolName(ctx context.Context, t einotool.BaseTool) string {

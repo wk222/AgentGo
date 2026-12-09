@@ -107,3 +107,62 @@ func TestGitCommitRejectsUnlistedPreStagedFile(t *testing.T) {
 		t.Fatalf("want pre-staged refusal, got %v", err)
 	}
 }
+
+func TestGitBranchCreateListAndSwitch(t *testing.T) {
+	root := initGitRepo(t)
+	current, err := operateGitBranch(context.Background(), root, gitBranchInput{Action: "current"})
+	if err != nil || current.Branch == "" {
+		t.Fatalf("current branch: %+v err=%v", current, err)
+	}
+	created, err := operateGitBranch(context.Background(), root, gitBranchInput{Action: "create", Name: "feature-audit"})
+	if err != nil || !created.Created || created.Branch != "feature-audit" {
+		t.Fatalf("create branch: %+v err=%v", created, err)
+	}
+	listed, err := operateGitBranch(context.Background(), root, gitBranchInput{Action: "list"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, b := range listed.Branches {
+		found = found || b == "feature-audit"
+	}
+	if !found {
+		t.Fatalf("created branch missing from list: %+v", listed)
+	}
+	switched, err := operateGitBranch(context.Background(), root, gitBranchInput{Action: "switch", Name: "feature-audit"})
+	if err != nil || !switched.Switched || switched.Branch != "feature-audit" {
+		t.Fatalf("switch branch: %+v err=%v", switched, err)
+	}
+	if _, err := operateGitBranch(context.Background(), root, gitBranchInput{Action: "switch", Name: "--help"}); err == nil {
+		t.Fatal("dash-prefixed branch names must be rejected before argv construction")
+	}
+}
+
+func TestGitPushToBareRemote(t *testing.T) {
+	root := initGitRepo(t)
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	if stdout, stderr, err := runGitCommand(context.Background(), root, "init", "--bare", remote); err != nil {
+		t.Fatalf("init bare: %v stdout=%q stderr=%q", err, stdout, stderr)
+	}
+	if stdout, stderr, err := runGitCommand(context.Background(), root, "remote", "add", "origin", remote); err != nil {
+		t.Fatalf("remote add: %v stdout=%q stderr=%q", err, stdout, stderr)
+	}
+	branch, err := currentGitBranch(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pushGitBranch(context.Background(), root, gitPushInput{SetUpstream: true})
+	if err != nil {
+		t.Fatalf("push: %v", err)
+	}
+	if got.Remote != "origin" || got.Branch != branch || got.Upstream == "" {
+		t.Fatalf("unexpected push output: %+v", got)
+	}
+	ls, stderr, err := runGitCommand(context.Background(), root, "ls-remote", "origin", "refs/heads/"+branch)
+	if err != nil || strings.TrimSpace(ls) == "" {
+		t.Fatalf("remote branch missing: %v stdout=%q stderr=%q", err, ls, stderr)
+	}
+	if _, err := pushGitBranch(context.Background(), root, gitPushInput{Remote: "--upload-pack=bad"}); err == nil {
+		t.Fatal("dash-prefixed remotes must be rejected before argv construction")
+	}
+}

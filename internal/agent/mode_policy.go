@@ -223,6 +223,8 @@ func allowWorkspaceActionTools(allow map[string]bool) {
 		"git_status",
 		"git_diff",
 		"git_commit",
+		"git_branch",
+		"git_push",
 		"execute_code",
 		"shell_start",
 		"shell_input",
