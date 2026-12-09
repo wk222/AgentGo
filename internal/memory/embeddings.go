@@ -8,6 +8,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 )
@@ -66,6 +67,57 @@ func (e *Embedder) Embed(ctx context.Context, text string) ([]float32, error) {
 	out := make([]float32, len(parsed.Data[0].Embedding))
 	for i, v := range parsed.Data[0].Embedding {
 		out[i] = float32(v)
+	}
+	return out, nil
+}
+
+// EmbedBatch embeds several inputs in one request. Providers in the OpenAI
+// embeddings family preserve input order and usually echo an index; sorting by
+// that index makes the result robust without requiring it.
+func (e *Embedder) EmbedBatch(ctx context.Context, texts []string) ([][]float32, error) {
+	if len(texts) == 0 {
+		return nil, nil
+	}
+	if e.cfg.APIKey == "" {
+		return nil, fmt.Errorf("embeddings unavailable")
+	}
+	base := strings.TrimRight(e.cfg.APIBase, "/")
+	body, _ := json.Marshal(map[string]any{
+		"model": e.cfg.Model,
+		"input": texts,
+	})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/embeddings", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+e.cfg.APIKey)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := (&http.Client{Timeout: 45 * time.Second}).Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("embeddings http %d", resp.StatusCode)
+	}
+	var parsed struct {
+		Data []struct {
+			Embedding []float64 `json:"embedding"`
+			Index     int       `json:"index"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(raw, &parsed) != nil || len(parsed.Data) != len(texts) {
+		return nil, fmt.Errorf("invalid embeddings response")
+	}
+	sort.SliceStable(parsed.Data, func(i, j int) bool { return parsed.Data[i].Index < parsed.Data[j].Index })
+	out := make([][]float32, len(parsed.Data))
+	for i, item := range parsed.Data {
+		vec := make([]float32, len(item.Embedding))
+		for j, v := range item.Embedding {
+			vec[j] = float32(v)
+		}
+		out[i] = vec
 	}
 	return out, nil
 }

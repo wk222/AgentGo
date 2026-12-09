@@ -182,6 +182,12 @@ var (
 	PluginsDisable = newStr("AGENTGO_PLUGINS_DISABLE", "", GroupPlugins, "comma-separated plugin names to switch off")
 	CodeTools      = newBool("AGENTGO_CODETOOLS", true, GroupPlugins, "code-aware tools plugin")
 	CodeToolsAppr  = newBool("AGENTGO_CODETOOLS_APPROVE", true, GroupPlugins, "0 denies every mutating code tool (read-only)")
+	// Semantic code indexing is opt-in because the first index build sends source chunks
+	// to the configured embeddings endpoint. It serves agent retrieval only; it is not
+	// editor completion or IDE UI.
+	CodeSemanticIndex       = newBool("AGENTGO_CODE_SEMANTIC_INDEX", false, GroupPlugins, "index source files with the configured embedding model and expose code_semantic_search to the agent")
+	CodeSemanticIndexFiles  = newInt("AGENTGO_CODE_SEMANTIC_INDEX_FILES", 250, GroupPlugins, "most source files the semantic code index may scan (1-5000)")
+	CodeSemanticIndexChunks = newInt("AGENTGO_CODE_SEMANTIC_INDEX_CHUNKS", 1200, GroupPlugins, "most source chunks the semantic code index may keep (10-20000)")
 	// Limits of the search and view tools. Out-of-range values are clamped where they are applied.
 	GrepTimeoutSec = newInt("AGENTGO_GREP_TIMEOUT_SEC", 5, GroupPlugins,
 		"time limit of one code_grep call, in seconds (1-300); a search that has found nothing when it runs out tells the model to narrow it")

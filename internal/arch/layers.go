@@ -55,6 +55,7 @@ var PackageLayer = map[string]Layer{
 	"linktest":                        LayerFoundation, // test-only: gives tests another spelling of a folder (a link, a Windows 8.3 short name); stdlib only
 	"webshell":                        LayerConsumer,   // serves the UI to a browser: HTTP/SSE stand-in for the Wails runtime; stdlib only
 	"docindex":                        LayerAssets,     // SQLite full-text index of parsed document chunks behind search_documents
+	"codeindex":                       LayerAssets,     // optional incremental semantic source index behind code_semantic_search
 	"browsercontrol":                  LayerAssets,     // drives a local Chrome/Edge over the DevTools protocol (pure Go) for the browser_* tools
 	"officedoc":                       LayerAssets,     // native Word/Excel/PowerPoint tools (docx and pptx writers, excelize) for Eino
 	"docchunk":                        LayerSystems,    // adaptive document chunking ported from WeKnora; only the bridge "chunker" plugin imports it

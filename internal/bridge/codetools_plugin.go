@@ -7,11 +7,13 @@ import (
 	"path/filepath"
 	"strings"
 
+	"agentgo/internal/codeindex"
 	"agentgo/internal/codelsp"
 	"agentgo/internal/coderuntime"
 	"agentgo/internal/codetools"
 	"agentgo/internal/config"
 	"agentgo/internal/ideruntime"
+	"agentgo/internal/memory"
 	"agentgo/internal/plugin"
 	"agentgo/internal/tools"
 )
@@ -21,6 +23,7 @@ import (
 type codetoolsEnv struct {
 	WorkspaceRoot func() string             // current workspace; read each time the plugin starts
 	DataDir       string                    // app data dir; the toolbox keeps its state below it
+	LLMConfig     func() LLMConfig          // current model endpoint; read when the plugin starts
 	Publish       func(coderuntime.Toolbox) // hands the live toolbox to the app (LSP events, diagnostics); nil on stop
 }
 
@@ -33,6 +36,7 @@ func (s *AppService) codetoolsEnv() codetoolsEnv {
 	return codetoolsEnv{
 		WorkspaceRoot: s.rt.WorkspaceRoot,
 		DataDir:       s.rt.DataDir(),
+		LLMConfig:     s.rt.LLMConfig,
 		Publish:       s.setCodetools,
 	}
 }
@@ -62,7 +66,7 @@ func (s *AppService) rebindCodetools(string) error {
 // language-server tools, with the native file tools (view/write/edit/multiedit,
 // grep/glob/ls) layered on top. The returned func releases it (stops language
 // servers).
-func newToolbox(root, dataDir string) (coderuntime.Toolbox, func(), error) {
+func newToolbox(root, dataDir string, llm LLMConfig) (coderuntime.Toolbox, func(), error) {
 	var approve func(context.Context, coderuntime.FSRequest) bool
 	if !config.CodeToolsAppr.On() {
 		approve = func(context.Context, coderuntime.FSRequest) bool { return false }
@@ -78,7 +82,31 @@ func newToolbox(root, dataDir string) (coderuntime.Toolbox, func(), error) {
 		return nil, nil, err
 	}
 	native := append(codetools.NativeFS(lsp, root, approve), codetools.NativeSearch(search)...)
+	if config.CodeSemanticIndex.On() {
+		model := config.EmbeddingModel.Get()
+		idx := codeindex.New(codeindex.Options{
+			WorkDir:   root,
+			StatePath: filepath.Join(dataDir, "codeindex.json"),
+			Embedder: memory.NewEmbedder(memory.EmbeddingConfig{
+				APIBase: llm.APIBase,
+				APIKey:  llm.APIKey,
+				Model:   model,
+			}),
+			Model:     model,
+			MaxFiles:  min(max(config.CodeSemanticIndexFiles.Get(), 1), 5000),
+			MaxChunks: min(max(config.CodeSemanticIndexChunks.Get(), 10), 20000),
+		})
+		native = append(native, codetools.SemanticSearchTool(idx))
+		log.Printf("[codetools] semantic code index enabled model=%s state=%s", model, filepath.Join(dataDir, "codeindex.json"))
+	}
 	return codetools.Overlay(lsp, native), lsp.Close, nil
+}
+
+func codetoolsLLMConfig(env codetoolsEnv) LLMConfig {
+	if env.LLMConfig == nil {
+		return LLMConfig{}
+	}
+	return env.LLMConfig()
 }
 
 // codetoolsPlugin contributes the code-aware tools (LSP diagnostics,
@@ -108,7 +136,7 @@ func codetoolsPlugin(env codetoolsEnv) (plugin.Plugin, bool) {
 			if root == "" {
 				return fmt.Errorf("no workspace selected")
 			}
-			wrapped, closeBox, err := newToolbox(root, filepath.Join(env.DataDir, "codetools"))
+			wrapped, closeBox, err := newToolbox(root, filepath.Join(env.DataDir, "codetools"), codetoolsLLMConfig(env))
 			if err != nil {
 				return err
 			}
