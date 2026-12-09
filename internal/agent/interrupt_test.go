@@ -9,15 +9,19 @@ import (
 )
 
 func TestPickInterruptPause_GovernanceState(t *testing.T) {
+	patch := &governance.FilePatchIntent{Kind: "edit", Hash: "abc123", Files: []string{"a.go"}, Edits: 1, Added: 2, Removed: 1, Summary: "1 file"}
 	id, pause := pickInterruptPause([]*adk.InterruptCtx{{
 		ID: "ic-1", IsRootCause: true,
-		Info: governance.ToolApprovalPause{ApprovalID: "appr-9", ToolName: "execute_bash", Arguments: `{"cmd":"ls"}`},
+		Info: governance.ToolApprovalPause{ApprovalID: "appr-9", ToolName: "execute_bash", Arguments: `{"cmd":"ls"}`, Patch: patch},
 	}})
 	if id != "ic-1" || pause == nil {
 		t.Fatalf("unexpected: id=%s pause=%v", id, pause)
 	}
 	if pause.ApprovalID != "appr-9" || pause.InterruptID != "ic-1" || pause.ToolName != "execute_bash" {
 		t.Fatalf("pause: %+v", pause)
+	}
+	if pause.Patch != patch {
+		t.Fatalf("canonical patch metadata was dropped: %+v", pause.Patch)
 	}
 }
 

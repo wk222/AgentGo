@@ -620,6 +620,7 @@
    "parent_id",
    "parent_title",
    "partial",
+   "patch",
    "patches",
    "path",
    "pattern",
@@ -5624,6 +5625,47 @@
        "omitempty": true
       },
       {
+       "name": "patch",
+       "shape": {
+        "fields": [
+         {
+          "name": "added",
+          "shape": "int"
+         },
+         {
+          "name": "edits",
+          "shape": "int"
+         },
+         {
+          "name": "files",
+          "shape": {
+           "elem": "string",
+           "kind": "array"
+          }
+         },
+         {
+          "name": "hash",
+          "shape": "string"
+         },
+         {
+          "name": "kind",
+          "shape": "string"
+         },
+         {
+          "name": "removed",
+          "shape": "int"
+         },
+         {
+          "name": "summary",
+          "shape": "string"
+         }
+        ],
+        "kind": "object",
+        "name": "FilePatchIntent"
+       },
+       "omitempty": true
+      },
+      {
        "name": "prompt",
        "shape": "string"
       },
@@ -8878,6 +8920,47 @@
           "omitempty": true
          },
          {
+          "name": "patch",
+          "shape": {
+           "fields": [
+            {
+             "name": "added",
+             "shape": "int"
+            },
+            {
+             "name": "edits",
+             "shape": "int"
+            },
+            {
+             "name": "files",
+             "shape": {
+              "elem": "string",
+              "kind": "array"
+             }
+            },
+            {
+             "name": "hash",
+             "shape": "string"
+            },
+            {
+             "name": "kind",
+             "shape": "string"
+            },
+            {
+             "name": "removed",
+             "shape": "int"
+            },
+            {
+             "name": "summary",
+             "shape": "string"
+            }
+           ],
+           "kind": "object",
+           "name": "FilePatchIntent"
+          },
+          "omitempty": true
+         },
+         {
           "name": "role",
           "shape": "string"
          },
@@ -9001,6 +9084,47 @@
          {
           "name": "interact_id",
           "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "patch",
+          "shape": {
+           "fields": [
+            {
+             "name": "added",
+             "shape": "int"
+            },
+            {
+             "name": "edits",
+             "shape": "int"
+            },
+            {
+             "name": "files",
+             "shape": {
+              "elem": "string",
+              "kind": "array"
+             }
+            },
+            {
+             "name": "hash",
+             "shape": "string"
+            },
+            {
+             "name": "kind",
+             "shape": "string"
+            },
+            {
+             "name": "removed",
+             "shape": "int"
+            },
+            {
+             "name": "summary",
+             "shape": "string"
+            }
+           ],
+           "kind": "object",
+           "name": "FilePatchIntent"
+          },
           "omitempty": true
          },
          {

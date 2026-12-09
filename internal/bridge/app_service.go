@@ -17,6 +17,7 @@ import (
 	"agentgo/internal/coderuntime"
 	"agentgo/internal/config"
 	"agentgo/internal/engine"
+	"agentgo/internal/governance"
 	"agentgo/internal/memory"
 	"agentgo/internal/plugin"
 	"agentgo/internal/taskhub"
@@ -107,10 +108,11 @@ type ChatMessageDTO struct {
 	Type    string `json:"type"`
 	Content string `json:"content,omitempty"`
 	// approval fields
-	ApprovalID string `json:"approval_id,omitempty"`
-	ToolName   string `json:"tool_name,omitempty"`
-	Arguments  string `json:"arguments,omitempty"`
-	Status     string `json:"status,omitempty"`
+	ApprovalID string                      `json:"approval_id,omitempty"`
+	ToolName   string                      `json:"tool_name,omitempty"`
+	Arguments  string                      `json:"arguments,omitempty"`
+	Status     string                      `json:"status,omitempty"`
+	Patch      *governance.FilePatchIntent `json:"patch,omitempty"`
 	// A2UI fields
 	Component  string `json:"component,omitempty"`
 	DataJSON   string `json:"data_json,omitempty"`
@@ -132,12 +134,13 @@ type SendMessageResult struct {
 }
 
 type ApprovalDTO struct {
-	ID        string `json:"approval_id"`
-	Summary   string `json:"summary"`
-	Prompt    string `json:"prompt"`
-	ToolName  string `json:"tool_name,omitempty"`
-	Arguments string `json:"arguments,omitempty"`
-	Status    string `json:"status"`
+	ID        string                      `json:"approval_id"`
+	Summary   string                      `json:"summary"`
+	Prompt    string                      `json:"prompt"`
+	ToolName  string                      `json:"tool_name,omitempty"`
+	Arguments string                      `json:"arguments,omitempty"`
+	Status    string                      `json:"status"`
+	Patch     *governance.FilePatchIntent `json:"patch,omitempty"`
 }
 
 // GetLLMConfig returns current LLM settings (api_key masked).
@@ -280,6 +283,14 @@ func (s *AppService) ListPendingApprovals() []ApprovalDTO {
 			}
 			if v, ok := p.Metadata["arguments"].(string); ok {
 				dto.Arguments = v
+			}
+			if raw, ok := p.Metadata["patch"]; ok {
+				if b, err := json.Marshal(raw); err == nil {
+					var patch governance.FilePatchIntent
+					if json.Unmarshal(b, &patch) == nil && patch.Hash != "" {
+						dto.Patch = &patch
+					}
+				}
 			}
 		}
 		out = append(out, dto)

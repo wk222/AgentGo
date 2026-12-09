@@ -3,12 +3,14 @@ package core
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 
 	"github.com/cloudwego/eino/schema"
 	_ "modernc.org/sqlite"
 
 	agentdb "agentgo/internal/db"
+	"agentgo/internal/governance"
 	"agentgo/internal/sessions"
 )
 
@@ -73,11 +75,15 @@ func TestTranscriptApprovalRowsAreStoredButNotReplayed(t *testing.T) {
 	tr := NewTranscript(st)
 	tr.Begin(ctx, "s", "run it", nil)
 	tr.Finish("s", []Message{{Role: "assistant", Type: "approval", Content: "need ok",
-		ApprovalID: "ap1", ToolName: "execute_bash", Arguments: "{}", Status: "pending"}})
+		ApprovalID: "ap1", ToolName: "execute_bash", Arguments: "{}", Status: "pending",
+		Patch: &governance.FilePatchIntent{Kind: "edit", Hash: "abc123", Files: []string{"a.go"}, Edits: 1}}})
 
 	rows, err := st.GetMessages(ctx, "s", 10)
 	if err != nil || len(rows) != 2 || rows[1].Type != "approval" || rows[1].MetaJSON == "" {
 		t.Fatalf("approval row not stored with meta: %+v err=%v", rows, err)
+	}
+	if !strings.Contains(rows[1].MetaJSON, `"patch"`) || !strings.Contains(rows[1].MetaJSON, `"abc123"`) {
+		t.Fatalf("approval transcript must persist canonical patch metadata: %s", rows[1].MetaJSON)
 	}
 	if h := tr.History(ctx, "s"); len(h) != 1 {
 		t.Fatalf("approval rows must not be replayed to the model: %+v", h)

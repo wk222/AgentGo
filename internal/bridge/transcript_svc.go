@@ -40,6 +40,7 @@ func coreMessages(msgs []ChatMessageDTO) []core.Message {
 		out = append(out, core.Message{
 			Role: m.Role, Content: m.Content, Type: m.Type,
 			ApprovalID: m.ApprovalID, ToolName: m.ToolName, Arguments: m.Arguments, Status: m.Status,
+			Patch: m.Patch,
 		})
 	}
 	return out

@@ -7,6 +7,7 @@ import (
 	"github.com/cloudwego/eino/schema"
 
 	"agentgo/internal/agent"
+	"agentgo/internal/governance"
 	"agentgo/internal/sessions"
 )
 
@@ -28,6 +29,7 @@ type Message struct {
 	ToolName   string
 	Arguments  string
 	Status     string
+	Patch      *governance.FilePatchIntent
 }
 
 func (m Message) meta() map[string]any {
@@ -37,6 +39,9 @@ func (m Message) meta() map[string]any {
 		meta["tool_name"] = m.ToolName
 		meta["arguments"] = m.Arguments
 		meta["status"] = m.Status
+		if m.Patch != nil {
+			meta["patch"] = m.Patch
+		}
 	}
 	return meta
 }
