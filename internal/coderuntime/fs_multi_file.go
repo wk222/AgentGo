@@ -54,14 +54,12 @@ func (t *fsTools) multiFileEditTool() Tool {
 		},
 	}, "file_path", "edits")
 	return Tool{
-		Name: "multi_file_edit",
-		Description: "Apply one atomic reviewed edit transaction across several files. Every file is validated before anything is written; if any edit or file check fails, no file is changed. " +
-			"Each file uses multiedit semantics: edits run in order, matching is exact unless allow_fuzzy is true, and only the first edit may use an empty old_string to create a file. " +
-			"Use dry_run true to review the combined diff before applying it. View every existing file first.",
+		Name:        "multi_file_edit",
+		Description: "Atomically edit several files in one reviewed transaction. All files are validated first; any failure writes nothing. Uses multiedit semantics per file. Use dry_run for the combined diff. View existing files first.",
 		Schema: objectSchema(map[string]any{
 			"files": map[string]any{
 				"type": "array", "items": fileSchema,
-				"description": "Files and their ordered edits",
+				"description": "Files and edits",
 			},
 			"dry_run": boolProp("Preview the combined diff and write nothing (default false)"),
 		}, "files"),
