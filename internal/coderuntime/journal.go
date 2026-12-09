@@ -11,6 +11,7 @@ package coderuntime
 // wrote: a file the user changed afterwards is reported, never overwritten.
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -39,11 +40,34 @@ type Change struct {
 	CallID    string    `json:"call_id"`
 	Tool      string    `json:"tool"`
 	Path      string    `json:"path"`
-	Existed   bool      `json:"existed"`   // the file was there before the change
-	Saved     bool      `json:"saved"`     // its previous bytes were kept (always true for a create)
-	AfterSHA  string    `json:"after_sha"` // sha256 of what the tool wrote
+	Existed   bool      `json:"existed"`              // the file was there before the change
+	Saved     bool      `json:"saved"`                // its previous bytes were kept (always true for a create)
+	AfterSHA  string    `json:"after_sha"`            // sha256 of what the tool wrote
+	PatchHash string    `json:"patch_hash,omitempty"` // canonical governance or validated range-edit patch hash
 	Time      time.Time `json:"time"`
 	Reverted  bool      `json:"reverted,omitempty"` // already put back
+}
+
+type patchHashContextKey struct{}
+
+// WithPatchHash carries the canonical patch fingerprint of the tool call being
+// executed. Governance fills it for argument-derived file patches; range-edit
+// transactions overwrite it with the validated workspace-edit hash before they
+// journal their writes.
+func WithPatchHash(ctx context.Context, hash string) context.Context {
+	if strings.TrimSpace(hash) == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, patchHashContextKey{}, strings.TrimSpace(hash))
+}
+
+// PatchHashFromContext returns the patch fingerprint carried by this execution.
+func PatchHashFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	hash, _ := ctx.Value(patchHashContextKey{}).(string)
+	return strings.TrimSpace(hash)
 }
 
 // RevertReport says what a revert did, path by path.
@@ -132,11 +156,16 @@ func (j *Journal) save(dir string, cs []Change) error {
 // existed is false) and after is what the tool wrote. Best effort, it never
 // fails the write it describes.
 func (j *Journal) Record(sessionID, callID, tool, path string, before []byte, existed bool, after []byte) {
-	j.recordChange(sessionID, callID, tool, path, before, existed, true, after)
+	j.RecordWithPatchHash(sessionID, callID, tool, path, before, existed, after, "")
+}
+
+// RecordWithPatchHash is Record with the canonical patch fingerprint attached.
+func (j *Journal) RecordWithPatchHash(sessionID, callID, tool, path string, before []byte, existed bool, after []byte, patchHash string) {
+	j.recordChange(sessionID, callID, tool, path, before, existed, true, after, patchHash)
 }
 
 // recordChange is Record; keep false notes a change whose previous bytes could not be read.
-func (j *Journal) recordChange(sessionID, callID, tool, path string, before []byte, existed, keep bool, after []byte) {
+func (j *Journal) recordChange(sessionID, callID, tool, path string, before []byte, existed, keep bool, after []byte, patchHash string) {
 	if j == nil || sessionID == "" {
 		return
 	}
@@ -153,7 +182,7 @@ func (j *Journal) recordChange(sessionID, callID, tool, path string, before []by
 		seq = cs[n-1].Seq + 1
 	}
 	c := Change{Seq: seq, SessionID: sessionID, CallID: callID, Tool: tool, Path: abs, Existed: existed, Saved: true,
-		AfterSHA: shaHex(after), Time: time.Now()}
+		AfterSHA: shaHex(after), PatchHash: strings.TrimSpace(patchHash), Time: time.Now()}
 	if existed {
 		if !keep || len(before) > maxJournalBytes {
 			c.Saved = false

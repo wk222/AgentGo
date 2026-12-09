@@ -29,7 +29,7 @@ func (t *fsTools) changesTool() Tool {
 				return okResult("No file changes are recorded for this session."), nil
 			}
 			var b strings.Builder
-			fmt.Fprintf(&b, "%d recorded change(s), oldest first:\n", len(cs))
+			fmt.Fprintf(&b, "%d session-owned recorded change(s), oldest first:\n", len(cs))
 			for _, c := range cs {
 				state := ""
 				if c.Reverted {
@@ -39,7 +39,11 @@ func (t *fsTools) changesTool() Tool {
 				if !c.Existed {
 					action = "created"
 				}
-				fmt.Fprintf(&b, "- call_id=%s %s %s %s%s\n", c.CallID, c.Tool, action, c.Path, state)
+				patch := " patch_hash=unrecorded"
+				if c.PatchHash != "" {
+					patch = " patch_hash=" + c.PatchHash
+				}
+				fmt.Fprintf(&b, "- call_id=%s %s %s %s%s%s\n", c.CallID, c.Tool, action, c.Path, patch, state)
 			}
 			return okResult(b.String()), nil
 		},

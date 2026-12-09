@@ -366,23 +366,24 @@ func (t *fsTools) persist(ctx context.Context, sessionID, callID string, c chang
 	if err := os.WriteFile(c.path, c.after, 0o644); err != nil {
 		return "", nil, fmt.Errorf("cannot write %s: %w", c.path, err)
 	}
-	t.record(sessionID, callID, c)
+	t.record(ctx, sessionID, callID, c)
 	t.markViewed(sessionID, c.path)
 	return backupNote(saved), nil, nil
 }
 
 // record journals a change. A file whose previous bytes were never read is
 // journalled as not restorable.
-func (t *fsTools) record(sessionID, callID string, c change) {
+func (t *fsTools) record(ctx context.Context, sessionID, callID string, c change) {
 	j := t.opts.Journal
 	if j == nil {
 		return
 	}
+	patchHash := PatchHashFromContext(ctx)
 	if c.existed && !c.readOK {
-		j.recordChange(sessionID, callID, c.tool, c.path, nil, true, false, c.after)
+		j.recordChange(sessionID, callID, c.tool, c.path, nil, true, false, c.after, patchHash)
 		return
 	}
-	j.Record(sessionID, callID, c.tool, c.path, c.before, c.existed, c.after)
+	j.RecordWithPatchHash(sessionID, callID, c.tool, c.path, c.before, c.existed, c.after, patchHash)
 }
 
 func (t *fsTools) afterChange(ctx context.Context, sessionID, callID, path string) string {

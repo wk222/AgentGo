@@ -186,7 +186,7 @@ func (t *fsTools) multiFileEdit(ctx context.Context, sessionID, callID string, a
 	}
 	for _, p := range pending {
 		c := change{tool: "multi_file_edit", path: p.path, desc: desc, before: p.before, existed: p.existed, readOK: p.readOK, after: p.after}
-		t.record(sessionID, callID, c)
+		t.record(ctx, sessionID, callID, c)
 		t.markViewed(sessionID, p.path)
 	}
 	return okResult(fmt.Sprintf("Edited %s in one transaction: %s.", plural(len(pending), "file", "files"), multiFileNames(pending))), nil
