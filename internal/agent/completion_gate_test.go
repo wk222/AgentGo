@@ -29,6 +29,10 @@ func gateEdit(id string) []*schema.Message {
 	return []*schema.Message{gateCall(id, "code_edit", `{"file_path":"a.go"}`), gateResult(id, "code_edit", "Edited a.go")}
 }
 
+func gateReview(id string) []*schema.Message {
+	return []*schema.Message{gateCall(id, "code_file_changes", `{}`), gateResult(id, "code_file_changes", "transaction summary")}
+}
+
 func said(text string) *schema.Message { return &schema.Message{Role: schema.Assistant, Content: text} }
 
 func conv(parts ...[]*schema.Message) []*schema.Message {
@@ -62,18 +66,57 @@ func TestGateSeesAFailingCodeVerify(t *testing.T) {
 	}
 }
 
-func TestGateIgnoresATestThatPassedLater(t *testing.T) {
-	msgs := conv(gateBash("t1", "go test ./...", 1), gateEdit("e1"), gateBash("t2", "go test ./...", 0))
+func TestGateIgnoresATestThatPassedLaterWhenTheDiffWasReviewed(t *testing.T) {
+	msgs := conv(gateBash("t1", "go test ./...", 1), gateEdit("e1"), gateBash("t2", "go test ./...", 0), gateReview("r1"))
 	if ev := checkCompletion(msgs, said("All tests pass now.")); ev != nil {
-		t.Fatalf("a later passing run settles it, got %+v", ev)
+		t.Fatalf("a later passing run plus final review settles it, got %+v", ev)
 	}
 }
 
-func TestGateIgnoresAFailureBeforeTheLastEdit(t *testing.T) {
-	// The test failed, the model then edited. The failure is stale; not rerunning is a different problem.
+func TestGateRequiresVerificationAfterTheLastEdit(t *testing.T) {
+	// The test failed, the model then edited. That failure is stale, but ending
+	// without checking the new edit is not a completed coding loop.
 	msgs := conv(gateBash("t1", "go test ./...", 1), gateEdit("e1"))
-	if ev := checkCompletion(msgs, said("Fixed.")); ev != nil {
-		t.Fatalf("a failure older than the last edit is not evidence, got %+v", ev)
+	ev := checkCompletion(msgs, said("Fixed."))
+	if ev == nil || ev.Kind != gateUnverifiedChanges || ev.CallID != "e1" {
+		t.Fatalf("want unverified_changes for the last edit, got %+v", ev)
+	}
+}
+
+func TestGateRequiresReviewAfterVerification(t *testing.T) {
+	msgs := conv(gateEdit("e1"), gateBash("t1", "go test ./...", 0))
+	ev := checkCompletion(msgs, said("Fixed and verified."))
+	if ev == nil || ev.Kind != gateUnreviewedChanges || ev.CallID != "e1" {
+		t.Fatalf("want unreviewed_changes after verification, got %+v", ev)
+	}
+}
+
+func TestGateAcceptsAGitDiffReview(t *testing.T) {
+	msgs := conv(gateEdit("e1"), gateBash("t1", "go test ./...", 0), gateBash("d1", "git diff -- internal/pkg", 0))
+	if ev := checkCompletion(msgs, said("Fixed, verified, and reviewed.")); ev != nil {
+		t.Fatalf("git diff is a valid final review, got %+v", ev)
+	}
+}
+
+func TestGateIgnoresDryRunEdits(t *testing.T) {
+	dry := []*schema.Message{
+		gateCall("e1", "code_edit", `{"file_path":"a.go","dry_run":true}`),
+		gateResult("e1", "code_edit", "diff preview"),
+	}
+	msgs := conv(dry)
+	if ev := checkCompletion(msgs, said("Preview only.")); ev != nil {
+		t.Fatalf("a dry-run did not change files, got %+v", ev)
+	}
+}
+
+func TestGateIgnoresDefaultLspRenamePreview(t *testing.T) {
+	dry := []*schema.Message{
+		gateCall("e1", "lsp_rename", `{"file_path":"a.go","line":1,"column":2,"new_name":"x"}`),
+		gateResult("e1", "lsp_rename", "dry-run diff"),
+	}
+	msgs := conv(dry)
+	if ev := checkCompletion(msgs, said("Preview only.")); ev != nil {
+		t.Fatalf("lsp_rename defaults to a dry-run and did not change files, got %+v", ev)
 	}
 }
 

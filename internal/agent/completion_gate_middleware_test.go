@@ -183,9 +183,15 @@ func TestGateStepsAsideOnTheLastCalls(t *testing.T) {
 	}
 }
 
-func TestGateIsOffByDefault(t *testing.T) {
+func TestGateCanBeDisabled(t *testing.T) {
+	config.CompletionGate.Set(false)
 	if mw := NewCompletionGateMiddleware(); mw != nil {
-		t.Fatal("the gate must be off unless AGENTGO_COMPLETION_GATE is set")
+		t.Fatal("the gate must be nil when explicitly disabled")
+	}
+	config.CompletionGate.Set(true)
+	t.Cleanup(func() { config.CompletionGate.Set(true) })
+	if mw := NewCompletionGateMiddleware(); mw == nil {
+		t.Fatal("the gate is the default coding-loop enforcement when enabled")
 	}
 }
 
