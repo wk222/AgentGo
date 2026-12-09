@@ -378,12 +378,12 @@ func (t *fsTools) record(ctx context.Context, sessionID, callID string, c change
 	if j == nil {
 		return
 	}
-	patchHash := PatchHashFromContext(ctx)
+	meta := ChangeMetadata{PatchHash: PatchHashFromContext(ctx), RunID: RunIDFromContext(ctx), CheckpointID: CheckpointIDFromContext(ctx)}
 	if c.existed && !c.readOK {
-		j.recordChange(sessionID, callID, c.tool, c.path, nil, true, false, c.after, patchHash)
+		j.recordChange(sessionID, callID, c.tool, c.path, nil, true, false, c.after, meta)
 		return
 	}
-	j.RecordWithPatchHash(sessionID, callID, c.tool, c.path, c.before, c.existed, c.after, patchHash)
+	j.RecordWithMetadata(sessionID, callID, c.tool, c.path, c.before, c.existed, c.after, meta)
 }
 
 func (t *fsTools) afterChange(ctx context.Context, sessionID, callID, path string) string {

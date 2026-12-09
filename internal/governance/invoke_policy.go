@@ -254,6 +254,7 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 // All paths to a real tool share this boundary. Veto/cancellation happens
 // before admission; admission/approval/counters are committed together.
 func (m *GovernanceMiddleware) execute(ctx context.Context, name, args string, risk RiskLevel, endpoint ToolInvokeFunc, approvalID, fingerprint string, grant bool) (string, error) {
+	ctx = coderuntime.WithRunID(ctx, executionID(ctx, m.workspaceRoot(ctx)))
 	if intent := filePatchIntent(name, args); intent != nil {
 		ctx = coderuntime.WithPatchHash(ctx, intent.Hash)
 	}
@@ -295,6 +296,9 @@ func (m *GovernanceMiddleware) recordAudit(ctx context.Context, action, toolName
 	policySnap := m.policySnapshotWithAttestation()
 	snapMap := make(map[string]string)
 	snapMap["execution_id"] = executionID(ctx, m.workspaceRoot(ctx))
+	if cp := coderuntime.CheckpointIDFromContext(ctx); cp != "" {
+		snapMap["checkpoint_id"] = cp
+	}
 	if definition := ToolDefinitionFromContext(ctx); definition != "" {
 		snapMap["tool_definition"] = definition
 	}
@@ -317,6 +321,11 @@ func (m *GovernanceMiddleware) recordAudit(ctx context.Context, action, toolName
 			snapMap["covered_patch_count"] = fmt.Sprintf("%d", len(hashes))
 			if len(hashes) > 0 {
 				snapMap["covered_patch_hashes"] = strings.Join(hashes, ",")
+				if snapMap["verification_exit_code"] == "0" {
+					if root := m.workspaceRoot(ctx); root != "" {
+						coderuntime.OpenJournal(root).MarkPatchesVerified(SessionIDFromContext(ctx), hashes)
+					}
+				}
 				explanation += fmt.Sprintf("; covers %d patch(es): %s", len(hashes), strings.Join(hashes, ","))
 			} else {
 				explanation += "; covers no unverified file patch"

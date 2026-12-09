@@ -2,7 +2,10 @@ package governance
 
 import (
 	"context"
+
+	"agentgo/internal/coderuntime"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -279,5 +282,45 @@ func TestCodeVerifyApprovalPathSettlesPatchesOnlyOnZeroExit(t *testing.T) {
 	}
 	if got := patchHashesAwaitingVerification(rows, execID); len(got) != 0 {
 		t.Fatalf("passing verification should settle the write patch: %#v", got)
+	}
+}
+
+func TestCheckpointPatchAuditAndJournalVerificationJoin(t *testing.T) {
+	q, err := NewApprovalQueue(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer q.Close()
+	root := t.TempDir()
+	ctx := coderuntime.WithCheckpointID(WithSessionID(context.Background(), "s-checkpoint-patch"), "cp-test")
+	mw := NewGovernanceMiddleware(q, Policy{WorkspaceRoot: root})
+
+	writeArgs := `{"file_path":"a.txt","content":"one\n"}`
+	intent := filePatchIntent("code_write", writeArgs)
+	if intent == nil {
+		t.Fatal("test setup lacks a write patch intent")
+	}
+	journal := coderuntime.OpenJournal(root)
+	journal.RecordWithMetadata("s-checkpoint-patch", "write-call", "write", filepath.Join(root, "a.txt"), nil, false, []byte("one\n"), coderuntime.ChangeMetadata{PatchHash: intent.Hash, CheckpointID: "cp-test"})
+
+	mw.recordAudit(ctx, "approval_approve", "code_write", writeArgs, "success", "HIGH", "seed write")
+	mw.recordAudit(ctx, "tool_invoke", "code_verify", `{"kind":"test"}`, "success", "HIGH", "verify", `{"command":"go test ./...","exit_code":0}`)
+
+	rows, err := q.QueryAudit(ctx, "s-checkpoint-patch")
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := false
+	for _, row := range rows {
+		if row.Action == "approval_approve" && row.PolicySnapshot["patch_hash"] == intent.Hash && row.PolicySnapshot["checkpoint_id"] == "cp-test" {
+			joined = true
+		}
+	}
+	if !joined {
+		t.Fatalf("approval audit does not join patch hash to checkpoint: %#v", rows)
+	}
+	cs := journal.List("s-checkpoint-patch")
+	if len(cs) != 1 || !cs[0].Verified {
+		t.Fatalf("zero-exit verification did not mark the journaled patch verified: %+v", cs)
 	}
 }

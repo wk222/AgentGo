@@ -187,3 +187,71 @@ func TestJournalPatchHashPersistsAcrossReopen(t *testing.T) {
 		t.Fatalf("patch hash did not persist: %+v", cs)
 	}
 }
+
+func TestJournalRunCheckpointIndexAndRollback(t *testing.T) {
+	dir := t.TempDir()
+	j := OpenJournal(dir)
+	a := filepath.Join(dir, "a.txt")
+	b := filepath.Join(dir, "b.txt")
+	before := []byte("before")
+	after1 := []byte("after one")
+	after2 := []byte("after two")
+	if err := os.WriteFile(a, before, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	j.RecordWithMetadata("s", "c1", "edit", a, before, true, after1, ChangeMetadata{PatchHash: "p1", RunID: "r1", CheckpointID: "cp1"})
+	j.RecordWithMetadata("s", "c2", "write", b, nil, false, after2, ChangeMetadata{PatchHash: "p2", RunID: "r2", CheckpointID: "cp2"})
+	if err := os.WriteFile(a, after1, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b, after2, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	fresh := &Journal{dir: filepath.Join(dir, ".agentgo", "changes")}
+	cs := fresh.List("s")
+	if len(cs) != 2 {
+		t.Fatalf("changes=%d, want 2", len(cs))
+	}
+	if cs[0].RunID != "r1" || cs[0].CheckpointID != "cp1" || cs[1].RunID != "r2" || cs[1].CheckpointID != "cp2" {
+		t.Fatalf("run/checkpoint metadata did not persist: %+v", cs)
+	}
+	if n := fresh.MarkPatchesVerified("s", []string{"p1"}); n != 1 {
+		t.Fatalf("verified rows=%d, want 1", n)
+	}
+	if cs = fresh.List("s"); !cs[0].Verified || cs[1].Verified {
+		t.Fatalf("wrong verified flags: %+v", cs)
+	}
+
+	rep, err := fresh.RevertTarget("s", RevertTarget{RunID: "r2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Removed) != 1 || rep.Removed[0] != b {
+		t.Fatalf("run rollback removed %+v, want only b", rep.Removed)
+	}
+	if got, err := os.ReadFile(a); err != nil || string(got) != string(after1) {
+		t.Fatalf("rollback from r2 must not touch r1 file: %q, %v", got, err)
+	}
+	if _, err := os.Stat(b); !os.IsNotExist(err) {
+		t.Fatalf("r2-created file still exists or stat failed: %v", err)
+	}
+
+	if _, err := fresh.RevertTarget("s", RevertTarget{CheckpointID: "cp2"}); err == nil {
+		t.Fatal("checkpoint cp2 should have no live change after the run rollback")
+	}
+}
+
+func TestFileToolJournalsRunAndCheckpointFromContext(t *testing.T) {
+	tools, dir, j := journalTools(t)
+	p := filepath.Join(dir, "ctx.txt")
+	ctx := WithCheckpointID(WithRunID(context.Background(), "run-1"), "cp-1")
+	res, err := fsTool(t, tools, "write").Run(ctx, "s", "c1", fsArgs(map[string]any{"file_path": p, "content": "x\n"}))
+	if err != nil || res.IsError {
+		t.Fatalf("write: %v %+v", err, res)
+	}
+	cs := j.List("s")
+	if len(cs) != 1 || cs[0].RunID != "run-1" || cs[0].CheckpointID != "cp-1" {
+		t.Fatalf("context run/checkpoint did not reach the journal: %+v", cs)
+	}
+}

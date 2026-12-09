@@ -13,7 +13,9 @@ import (
 // usual approval applies.
 
 type changesArgs struct {
-	CallID string `json:"call_id"`
+	CallID       string `json:"call_id"`
+	RunID        string `json:"run_id"`
+	CheckpointID string `json:"checkpoint_id"`
 }
 
 func (t *fsTools) changesTool() Tool {
@@ -58,25 +60,46 @@ func (t *fsTools) revertTool() Tool {
 			"A file the user changed after the agent wrote it is left alone and reported. " +
 			"Only call this when the user asked to undo; never to discard your own work unasked.",
 		Schema: objectSchema(map[string]any{
-			"call_id": strProp("Roll back from this call onward; empty = only the latest call; \"all\" = the whole session"),
+			"call_id":       strProp("Roll back from this call onward; empty = only the latest call; \"all\" = the whole session"),
+			"run_id":        strProp("Roll back from the first file change of this run onward"),
+			"checkpoint_id": strProp("Roll back from the first file change attached to this turn checkpoint onward"),
 		}),
 		Run: func(ctx context.Context, sessionID, callID, argsJSON string) (ToolResult, error) {
 			var a changesArgs
 			if r, bad := parseArgs(argsJSON, &a); bad {
 				return r, nil
 			}
-			target := strings.TrimSpace(a.CallID)
+			target := RevertTarget{CallID: strings.TrimSpace(a.CallID), RunID: strings.TrimSpace(a.RunID), CheckpointID: strings.TrimSpace(a.CheckpointID)}
+			set := 0
+			for _, v := range []string{target.RunID, target.CheckpointID} {
+				if v != "" {
+					set++
+				}
+			}
+			if set > 1 || set == 1 && target.CallID != "" {
+				return errResult("choose only one rollback target: call_id, run_id, or checkpoint_id"), nil
+			}
 			if !t.approve(ctx, FSRequest{SessionID: sessionID, CallID: callID, Tool: "revert_file_changes", Action: "write",
-				Path: t.root, Description: "Undo this session's file changes (" + describeTarget(target) + ")"}) {
+				Path: t.root, Description: "Undo this session's file changes (" + describeRevertTarget(target) + ")"}) {
 				return errResult(refusedByUser), nil
 			}
-			rep, err := t.opts.Journal.Revert(sessionID, target)
+			rep, err := t.opts.Journal.RevertTarget(sessionID, target)
 			if err != nil {
 				return errResult(err.Error()), nil
 			}
 			return okResult(rep.Summary()), nil
 		},
 	}
+}
+
+func describeRevertTarget(target RevertTarget) string {
+	switch {
+	case target.RunID != "":
+		return "from run " + target.RunID
+	case target.CheckpointID != "":
+		return "from checkpoint " + target.CheckpointID
+	}
+	return describeTarget(target.CallID)
 }
 
 func describeTarget(target string) string {
