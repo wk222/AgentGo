@@ -91,3 +91,34 @@ func TestApprovalAndAuditCarryTheSamePatchHash(t *testing.T) {
 		t.Fatalf("audit does not carry approval patch hash %s: %#v", hash, audit)
 	}
 }
+
+func TestPatchHashesAwaitingVerificationFollowsSuccessfulWritesOnly(t *testing.T) {
+	mk := func(action, tool, result, args, hash string) AuditEntry {
+		return AuditEntry{Action: action, ToolName: tool, Result: result, Arguments: args, PolicySnapshot: map[string]string{
+			"execution_id": "exec", "patch_hash": hash,
+		}}
+	}
+	writeArgs := `{"file_path":"a","content":"x"}`
+	dryArgs := `{"file_path":"a","content":"x","dry_run":true}`
+	chronological := []AuditEntry{
+		mk("approval_create", "code_write", "interrupted", writeArgs, "created-only"),
+		mk("approval_approve", "code_write", "success", writeArgs, "h1"),
+		mk("tool_invoke", "code_verify", "success", `{"kind":"test"}`, ""),
+		mk("tool_invoke", "code_write", "error: boom", writeArgs, "failed"),
+		mk("tool_invoke", "code_write", "success", dryArgs, "dry"),
+		mk("approval_approve", "code_edit", "success", `{"file_path":"a","old_string":"x","new_string":"y"}`, "h2"),
+		mk("approval_remembered", "code_edit", "success", `{"file_path":"b","old_string":"x","new_string":"y"}`, "h3"),
+		mk("approval_approve", "code_edit", "success", `{"file_path":"c","old_string":"x","new_string":"y"}`, "h2"),
+	}
+	rows := make([]AuditEntry, 0, len(chronological))
+	for i := len(chronological) - 1; i >= 0; i-- {
+		rows = append(rows, chronological[i])
+	}
+	got := patchHashesAwaitingVerification(rows, "exec")
+	if len(got) != 2 || got[0] != "h2" || got[1] != "h3" {
+		t.Fatalf("unexpected pending patch hashes: %#v", got)
+	}
+	if got := patchHashesAwaitingVerification(rows, "other-exec"); len(got) != 0 {
+		t.Fatalf("execution boundary leaked hashes: %#v", got)
+	}
+}
