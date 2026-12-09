@@ -30,6 +30,7 @@ type Options struct {
 type Toolbox struct {
 	sv    *supervisor
 	tools []coderuntime.Tool
+	ts    *toolset
 	root  string
 
 	stopPriming context.CancelFunc
@@ -55,7 +56,7 @@ func New(o Options) (*Toolbox, error) {
 	ctx, stop := context.WithCancel(context.Background())
 	t := &Toolbox{root: root, stopPriming: stop, known: map[string]coderuntime.LSPClientInfo{}}
 	t.sv = newSupervisor(supervisorOptions{root: root, overrides: o.Overrides, noAuto: o.NoAuto, onChange: t.observe})
-	t.tools = newTools(t.sv, root, o.Search)
+	t.tools, t.ts = newTools(t.sv, root, o.Search)
 	go t.prime(ctx)
 	return t, nil
 }
@@ -75,6 +76,15 @@ func (t *Toolbox) prime(ctx context.Context) {
 
 // Tools returns the lsp_* tools.
 func (t *Toolbox) Tools() []coderuntime.Tool { return t.tools }
+
+// SetRangeEditApplier connects structured edits to the native file tools'
+// transaction machinery. It is called while the toolbox is assembled, before
+// the agent can invoke lsp_rename.
+func (t *Toolbox) SetRangeEditApplier(applier coderuntime.RangeEditApplier) {
+	if t.ts != nil {
+		t.ts.applyRangeEdits = applier
+	}
+}
 
 // record refreshes what is known about s and returns the new snapshot. The
 // caller holds t.mu.

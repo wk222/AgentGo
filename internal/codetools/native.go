@@ -104,11 +104,19 @@ func SymbolSearch(opts SearchOptions) codelsp.SymbolSearch {
 // change appends base's lsp_diagnostics for the changed file. approve may be nil
 // (allow all).
 func NativeFS(base coderuntime.Toolbox, workDir string, approve func(context.Context, coderuntime.FSRequest) bool) []coderuntime.Tool {
+	tools, _ := NativeFSWithRangeEditApplier(base, workDir, approve)
+	return tools
+}
+
+// NativeFSWithRangeEditApplier is NativeFS plus the transaction primitive used
+// by lsp_rename. The applier belongs to the same fsTools instance as write/edit,
+// so all mutations share approval, backup, journal and diagnostics behaviour.
+func NativeFSWithRangeEditApplier(base coderuntime.Toolbox, workDir string, approve func(context.Context, coderuntime.FSRequest) bool) ([]coderuntime.Tool, coderuntime.RangeEditApplier) {
 	var journal *coderuntime.Journal
 	if config.OverwriteBackup.On() {
 		journal = coderuntime.OpenJournal(workDir)
 	}
-	return coderuntime.NewFSTools(coderuntime.FSOptions{
+	return coderuntime.NewFSToolsWithRangeEditApplier(coderuntime.FSOptions{
 		WorkDir: workDir,
 		Approve: approve,
 		// AGENTGO_OVERWRITE_BACKUP=0 turns the pre-overwrite backup, and with it the

@@ -79,11 +79,11 @@ func TestCodeToolSetIsKnown(t *testing.T) {
 		got = append(got, tool.Name)
 	}
 	sort.Strings(got)
-	// lsp_rename / lsp_replace_symbol are in IsMutating and the risk table in
-	// case the toolbox starts shipping them; today it does not.
+	// lsp_replace_symbol is pre-classified in IsMutating in case the toolbox
+	// starts shipping it; today it does not.
 	want := []string{
 		"edit", "glob", "grep", "ls", "lsp_call_hierarchy", "lsp_definition", "lsp_diagnostics",
-		"lsp_references", "lsp_symbols", "lsp_workspace_diagnostics", "multi_file_edit", "multiedit", "view", "write",
+		"lsp_references", "lsp_rename", "lsp_symbols", "lsp_workspace_diagnostics", "multi_file_edit", "multiedit", "view", "write",
 	}
 	sort.Strings(want)
 	if len(got) != len(want) {
