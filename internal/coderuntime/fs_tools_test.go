@@ -468,3 +468,48 @@ func TestMutationsAskForApprovalWithADescription(t *testing.T) {
 		t.Fatalf("approval request malformed: %+v", got)
 	}
 }
+
+func TestMultiFileEditAppliesAtomically(t *testing.T) {
+	e := newFSEnv(t, FSOptions{})
+	a := e.seed("a.txt", "alpha\n")
+	b := e.seed("b.txt", "beta\n")
+	e.view(a)
+	e.view(b)
+	wantOK(t, e.call("multi_file_edit", map[string]any{"files": []map[string]any{
+		{"file_path": a, "edits": []map[string]any{{"old_string": "alpha", "new_string": "ALPHA"}}},
+		{"file_path": b, "edits": []map[string]any{{"old_string": "beta", "new_string": "BETA"}}},
+	}}), "one transaction")
+	if e.body(a) != "ALPHA\n" || e.body(b) != "BETA\n" {
+		t.Fatalf("transaction did not land: a=%q b=%q", e.body(a), e.body(b))
+	}
+}
+
+func TestMultiFileEditFailureWritesNothing(t *testing.T) {
+	e := newFSEnv(t, FSOptions{})
+	a := e.seed("a.txt", "alpha\n")
+	b := e.seed("b.txt", "beta\n")
+	e.view(a)
+	e.view(b)
+	wantErr(t, e.call("multi_file_edit", map[string]any{"files": []map[string]any{
+		{"file_path": a, "edits": []map[string]any{{"old_string": "alpha", "new_string": "ALPHA"}}},
+		{"file_path": b, "edits": []map[string]any{{"old_string": "missing", "new_string": "BETA"}}},
+	}}), "transaction was not applied")
+	if e.body(a) != "alpha\n" || e.body(b) != "beta\n" {
+		t.Fatalf("a rejected transaction partially wrote: a=%q b=%q", e.body(a), e.body(b))
+	}
+}
+
+func TestMultiFileEditDryRunShowsCombinedDiff(t *testing.T) {
+	e := newFSEnv(t, FSOptions{})
+	a := e.seed("a.txt", "alpha\n")
+	b := e.seed("b.txt", "beta\n")
+	e.view(a)
+	e.view(b)
+	wantOK(t, e.call("multi_file_edit", map[string]any{"dry_run": true, "files": []map[string]any{
+		{"file_path": a, "edits": []map[string]any{{"old_string": "alpha", "new_string": "ALPHA"}}},
+		{"file_path": b, "edits": []map[string]any{{"old_string": "beta", "new_string": "BETA"}}},
+	}}), "Dry run", "Total:", "-alpha", "+ALPHA", "-beta", "+BETA")
+	if e.body(a) != "alpha\n" || e.body(b) != "beta\n" {
+		t.Fatal("dry run wrote to disk")
+	}
+}

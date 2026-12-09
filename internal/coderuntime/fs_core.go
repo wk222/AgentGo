@@ -96,7 +96,7 @@ func NewFSTools(opts FSOptions) []Tool {
 	case opts.BackupDir == "":
 		t.opts.BackupDir = filepath.Join(t.root, ".agentgo", "overwrite-backups")
 	}
-	out := []Tool{t.viewTool(), t.writeTool(), t.editTool(), t.multiEditTool()}
+	out := []Tool{t.viewTool(), t.writeTool(), t.editTool(), t.multiEditTool(), t.multiFileEditTool()}
 	if opts.Journal != nil {
 		out = append(out, t.changesTool(), t.revertTool())
 	}
