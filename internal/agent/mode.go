@@ -94,7 +94,7 @@ func (m SessionMode) ModeHints() string {
 - reverse: evidence-first reverse engineering; separate observation/derivation/inference/unknown, run static triage before heavy decompilers, never overwrite original samples, and record every conclusion in the case ledger.
 - admin: persistent operator; plan before destructive actions.
 - focused canvas: investigation and read-only reasoning; do not attempt workspace edits or command execution.
-- balanced canvas: complete ordinary coding work with approvals, review the diff, and verify the result.
+- balanced canvas: complete ordinary coding work with approvals, review the diff, and verify the result with code_verify when a project verification command applies.
 - deep canvas: use broader investigation and delegation only when complexity justifies it; still prefer the smallest decisive check.
 - For dashboards, CPU/memory/health metrics, or interactive cards: call render_ui (component metric/card/markdown) with JSON data; do not claim tools are unavailable.`, p, c)
 	if offersPlanMode(p, c) {

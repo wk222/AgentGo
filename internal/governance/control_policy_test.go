@@ -17,8 +17,12 @@ func TestControlOpenSkipsApprovalExceptBash(t *testing.T) {
 		t.Fatal("open should not require approval for create_tool")
 	}
 	d2 := p.EvaluateToolCall("execute_bash", false)
+	dVerify := p.EvaluateToolCall("code_verify", false)
 	if !d2.RequiresApproval {
 		t.Fatal("execute_bash should always require approval")
+	}
+	if !dVerify.RequiresApproval {
+		t.Fatal("code_verify executes project commands and should always require approval")
 	}
 }
 

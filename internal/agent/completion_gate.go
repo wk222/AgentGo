@@ -130,9 +130,25 @@ func scanTurn(turn []*schema.Message) (edited bool, lastTest *testRun, supported
 					}
 				}
 			}
+			if name == "code_verify" {
+				if cmd, code, ok := verificationRun(m.Content); ok {
+					lastTest = &testRun{callID: call.ID, command: cmd, exit: code}
+				}
+			}
 		}
 	}
 	return edited, lastTest, supported
+}
+
+func verificationRun(result string) (command string, exit int, ok bool) {
+	var r struct {
+		Command  string `json:"command"`
+		ExitCode *int   `json:"exit_code"`
+	}
+	if json.Unmarshal([]byte(result), &r) != nil || r.ExitCode == nil {
+		return "", 0, false
+	}
+	return r.Command, *r.ExitCode, true
 }
 
 func bashCommand(argsJSON string) string {
