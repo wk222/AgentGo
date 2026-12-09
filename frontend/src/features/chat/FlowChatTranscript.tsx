@@ -11,7 +11,7 @@ import { patternFromApproval } from './approvalPattern'
 import { approvalDisplayText } from './approvalDisplay'
 export { approvalDisplayText } from './approvalDisplay'
 import ReasoningBubble from './ReasoningBubble'
-import ToolCallBubble from './ToolCallBubble'
+import ToolCallBubble, { extractFileEditDiff } from './ToolCallBubble'
 import AUICard from './AUICard'
 import { userDisplayText } from './userText'
 import EvidenceAnswer from './EvidenceAnswer'
@@ -483,6 +483,7 @@ export default defineComponent({
                 const editOpen = !!approvalEditOpen.value[aid]
                 const noteVal = approvalNote.value[aid] || ''
                 const argsVal = approvalArgs.value[aid]
+                const approvalDiff = extractFileEditDiff(msg.toolName || '', msg.arguments || '')
                 // 逆向档里“要不要开始越狱”：不是被暂停的工具调用，没有可改的参数，
                 // 也没有“本会话总是允许”这一说，按钮只回答一个问题。
                 const isArmor = msg.toolName === 'armor_break'
@@ -515,7 +516,19 @@ export default defineComponent({
                         )}
                       </div>
                       <div class="msg-approval-prompt">{isArmor ? msg.content : approvalDisplayText(msg.content, msg.toolName, msg.arguments) || '需要您的批准才能继续'}</div>
-                      {!isArmor && !editOpen && msg.arguments && (
+                      {!isArmor && !editOpen && approvalDiff && approvalDiff.lines.length > 0 && (
+                        <div class="tool-inline-diff-box approval-diff-preview">
+                          <div class="tool-inline-diff-head">
+                            <span class="tool-inline-diff-path">{approvalDiff.filePath}</span>
+                            <span class="tool-inline-diff-toggle">+{approvalDiff.added} -{approvalDiff.removed}</span>
+                          </div>
+                          <div class="tool-inline-diff-lines">
+                            {approvalDiff.lines.map((line, idx) => <div key={idx} class={['tool-diff-line', `is-${line.type}`]}>{line.text}</div>)}
+                            {approvalDiff.truncated > 0 && <div class="tool-diff-more">… 还有 {approvalDiff.truncated} 行变更</div>}
+                          </div>
+                        </div>
+                      )}
+                      {!isArmor && !editOpen && msg.arguments && !approvalDiff && (
                         <pre class="msg-approval-args-preview">{msg.arguments.length > 220 ? msg.arguments.slice(0, 220) + '…' : msg.arguments}</pre>
                       )}
                       {editOpen && (
