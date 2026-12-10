@@ -312,4 +312,8 @@ func TestTurnCheckpointContextReachesFileChangeJournal(t *testing.T) {
 	if changes[0].RunID == "" {
 		t.Fatalf("journal lacks the run id: %+v", changes[0])
 	}
+	indexed := coderuntime.OpenJournal(root).ListCheckpoints(sid)
+	if len(indexed) != 1 || indexed[0].CheckpointID != cp || indexed[0].RunID != changes[0].RunID {
+		t.Fatalf("durable checkpoint index does not match the turn/journal coordinates: %+v", indexed)
+	}
 }

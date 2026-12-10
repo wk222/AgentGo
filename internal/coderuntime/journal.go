@@ -119,6 +119,16 @@ type RevertReport struct {
 	Unsaved   []string `json:"unsaved,omitempty"`   // too large to have been kept: cannot be restored
 }
 
+// CheckpointRecord is the durable metadata of one turn checkpoint. It is an
+// index coordinate for the file journal, not a claim that the in-memory
+// workspace snapshot survived a restart.
+type CheckpointRecord struct {
+	SessionID    string    `json:"session_id"`
+	CheckpointID string    `json:"checkpoint_id"`
+	RunID        string    `json:"run_id,omitempty"`
+	Time         time.Time `json:"time"`
+}
+
 // Journal is the change journal of one workspace, kept under
 // <workspace>/.agentgo/changes/<session>/. Use OpenJournal.
 type Journal struct {
@@ -190,6 +200,71 @@ func (j *Journal) save(dir string, cs []Change) error {
 		return err
 	}
 	return os.Rename(tmp, filepath.Join(dir, "index.json"))
+}
+
+func (j *Journal) loadCheckpoints(dir string) []CheckpointRecord {
+	raw, err := os.ReadFile(filepath.Join(dir, "checkpoints.json"))
+	if err != nil {
+		return nil
+	}
+	var cps []CheckpointRecord
+	if json.Unmarshal(raw, &cps) != nil {
+		return nil
+	}
+	return cps
+}
+
+func (j *Journal) saveCheckpoints(dir string, cps []CheckpointRecord) error {
+	raw, err := json.Marshal(cps)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	tmp := filepath.Join(dir, "checkpoints.json.tmp")
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(dir, "checkpoints.json"))
+}
+
+// RecordCheckpoint durably indexes one turn checkpoint with its run. It is best
+// effort and never blocks the turn whose metadata it stores.
+func (j *Journal) RecordCheckpoint(sessionID, checkpointID, runID string) {
+	if j == nil || sessionID == "" || checkpointID == "" {
+		return
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	dir := j.sessionDir(sessionID)
+	cps := j.loadCheckpoints(dir)
+	rec := CheckpointRecord{SessionID: sessionID, CheckpointID: strings.TrimSpace(checkpointID), RunID: strings.TrimSpace(runID), Time: time.Now()}
+	replaced := false
+	for i := range cps {
+		if cps[i].CheckpointID == rec.CheckpointID {
+			cps[i] = rec
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		cps = append(cps, rec)
+	}
+	for len(cps) > maxJournalChanges {
+		cps = cps[1:]
+	}
+	_ = j.saveCheckpoints(dir, cps)
+}
+
+// ListCheckpoints returns the durable turn index, oldest first.
+func (j *Journal) ListCheckpoints(sessionID string) []CheckpointRecord {
+	if j == nil {
+		return nil
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.loadCheckpoints(j.sessionDir(sessionID))
 }
 
 // Record notes a successful change: before is what the file held (ignored when
@@ -342,7 +417,7 @@ func (j *Journal) RevertTarget(sessionID string, target RevertTarget) (RevertRep
 			}
 		}
 		if from < 0 {
-			return rep, fmt.Errorf("run %q made no file change that can still be undone; use code_file_changes to list them", target.RunID)
+			return rep, fmt.Errorf("run %q made no file change that can still be undone; use file_changes to list them", target.RunID)
 		}
 		rep.CallID = cs[live[from]].CallID
 	case target.CheckpointID != "":
@@ -354,7 +429,7 @@ func (j *Journal) RevertTarget(sessionID string, target RevertTarget) (RevertRep
 			}
 		}
 		if from < 0 {
-			return rep, fmt.Errorf("checkpoint %q has no file change that can still be undone; use code_file_changes to list them", target.CheckpointID)
+			return rep, fmt.Errorf("checkpoint %q has no file change that can still be undone; use file_changes to list them", target.CheckpointID)
 		}
 		rep.CallID = cs[live[from]].CallID
 	default:
@@ -377,7 +452,7 @@ func (j *Journal) RevertTarget(sessionID string, target RevertTarget) (RevertRep
 				}
 			}
 			if from < 0 {
-				return rep, fmt.Errorf("call %q made no file change that can still be undone; use code_file_changes to list them", target.CallID)
+				return rep, fmt.Errorf("call %q made no file change that can still be undone; use file_changes to list them", target.CallID)
 			}
 			rep.CallID = target.CallID
 		}

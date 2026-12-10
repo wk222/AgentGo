@@ -245,7 +245,7 @@ func TestJournalRunCheckpointIndexAndRollback(t *testing.T) {
 func TestFileToolJournalsRunAndCheckpointFromContext(t *testing.T) {
 	tools, dir, j := journalTools(t)
 	p := filepath.Join(dir, "ctx.txt")
-	ctx := WithCheckpointID(WithRunID(context.Background(), "run-1"), "cp-1")
+	ctx := WithPatchHash(WithCheckpointID(WithRunID(context.Background(), "run-1"), "cp-1"), "patch-1")
 	res, err := fsTool(t, tools, "write").Run(ctx, "s", "c1", fsArgs(map[string]any{"file_path": p, "content": "x\n"}))
 	if err != nil || res.IsError {
 		t.Fatalf("write: %v %+v", err, res)
@@ -253,5 +253,46 @@ func TestFileToolJournalsRunAndCheckpointFromContext(t *testing.T) {
 	cs := j.List("s")
 	if len(cs) != 1 || cs[0].RunID != "run-1" || cs[0].CheckpointID != "cp-1" {
 		t.Fatalf("context run/checkpoint did not reach the journal: %+v", cs)
+	}
+}
+
+func TestJournalCheckpointIndexPersistsAcrossReopen(t *testing.T) {
+	dir := t.TempDir()
+	j := OpenJournal(dir)
+	j.RecordCheckpoint("s", "cp1", "r1")
+	fresh := &Journal{dir: filepath.Join(dir, ".agentgo", "changes")}
+	cps := fresh.ListCheckpoints("s")
+	if len(cps) != 1 || cps[0].CheckpointID != "cp1" || cps[0].RunID != "r1" {
+		t.Fatalf("checkpoint index did not persist: %+v", cps)
+	}
+}
+
+func TestFileChangesListsCheckpointRunAndVerification(t *testing.T) {
+	tools, dir, j := journalTools(t)
+	p := filepath.Join(dir, "ctx.txt")
+	j.RecordCheckpoint("s", "cp-1", "run-1")
+	ctx := WithPatchHash(WithCheckpointID(WithRunID(context.Background(), "run-1"), "cp-1"), "patch-1")
+	res, err := fsTool(t, tools, "write").Run(ctx, "s", "c1", fsArgs(map[string]any{"file_path": p, "content": "x\n"}))
+	if err != nil || res.IsError {
+		t.Fatalf("write: %v %+v", err, res)
+	}
+	cs := j.List("s")
+	if len(cs) != 1 {
+		t.Fatalf("changes: %+v", cs)
+	}
+	j.MarkPatchesVerified("s", []string{cs[0].PatchHash})
+	out := runTool(t, tools, "file_changes", "s", "list", map[string]any{}).Content
+	for _, want := range []string{"checkpoint_id=cp-1", "run_id=run-1", "patch_hash=patch-1", "verified=true"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("file_changes output lacks %q:\n%s", want, out)
+		}
+	}
+	filtered := runTool(t, tools, "file_changes", "s", "list-filtered", map[string]any{"patch_hash": "patch-1"}).Content
+	if !strings.Contains(filtered, "checkpoint_id=cp-1") || !strings.Contains(filtered, "patch_hash=patch-1") {
+		t.Fatalf("patch filter did not locate the checkpoint coordinate:\n%s", filtered)
+	}
+	missing := runTool(t, tools, "file_changes", "s", "list-missing", map[string]any{"patch_hash": "missing"}).Content
+	if !strings.Contains(missing, "match these filters") {
+		t.Fatalf("missing patch filter should be explicit:\n%s", missing)
 	}
 }
