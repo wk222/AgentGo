@@ -48,6 +48,9 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 			ctx = WithWorkspaceRoot(ctx, st.Workspace)
 		}
 		ctx = restoreExecution(ctx, st.ExecutionID)
+		if st.CheckpointID != "" {
+			ctx = coderuntime.WithCheckpointID(ctx, st.CheckpointID)
+		}
 	}
 
 	if m.policy.BlockedTools[toolName] {
@@ -196,7 +199,7 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 
 	if id, ok := m.queue.findPending(ctx, payloadHash, m.workspaceRoot(ctx)); ok {
 		return "", tool.StatefulInterrupt(ctx, m.interruptInfo(id, toolName, argumentsInJSON),
-			ToolApprovalPause{ApprovalID: id, ToolName: toolName, Arguments: argumentsInJSON, ExecutionID: executionID(ctx, m.workspaceRoot(ctx)), Workspace: m.workspaceRoot(ctx), DefinitionID: ToolDefinitionFromContext(ctx), Patch: filePatchIntent(toolName, argumentsInJSON)})
+			ToolApprovalPause{ApprovalID: id, ToolName: toolName, Arguments: argumentsInJSON, ExecutionID: executionID(ctx, m.workspaceRoot(ctx)), CheckpointID: coderuntime.CheckpointIDFromContext(ctx), Workspace: m.workspaceRoot(ctx), DefinitionID: ToolDefinitionFromContext(ctx), Patch: filePatchIntent(toolName, argumentsInJSON)})
 	}
 
 	promptMsg := fmt.Sprintf("[%s RISK] Tool call detected: %s with arguments %s. Review required.", risk, toolName, argumentsInJSON)
@@ -215,6 +218,9 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 		"arguments":       argumentsInJSON,
 		"risk":            risk,
 		"hash":            payloadHash,
+	}
+	if cp := coderuntime.CheckpointIDFromContext(ctx); cp != "" {
+		approvalReq.Metadata["checkpoint_id"] = cp
 	}
 	if intent := filePatchIntent(toolName, argumentsInJSON); intent != nil {
 		approvalReq.Metadata["patch"] = intent
@@ -247,7 +253,7 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 
 	m.recordAudit(ctx, "approval_create", toolName, argumentsInJSON, "interrupted", string(risk), promptMsg)
 
-	pause := ToolApprovalPause{ApprovalID: approvalReq.ID, ToolName: toolName, Arguments: argumentsInJSON, ExecutionID: executionID(ctx, m.workspaceRoot(ctx)), Workspace: m.workspaceRoot(ctx), DefinitionID: ToolDefinitionFromContext(ctx), Patch: filePatchIntent(toolName, argumentsInJSON)}
+	pause := ToolApprovalPause{ApprovalID: approvalReq.ID, ToolName: toolName, Arguments: argumentsInJSON, ExecutionID: executionID(ctx, m.workspaceRoot(ctx)), CheckpointID: coderuntime.CheckpointIDFromContext(ctx), Workspace: m.workspaceRoot(ctx), DefinitionID: ToolDefinitionFromContext(ctx), Patch: filePatchIntent(toolName, argumentsInJSON)}
 	return "", tool.StatefulInterrupt(ctx, m.interruptInfo(approvalReq.ID, toolName, argumentsInJSON), pause)
 }
 

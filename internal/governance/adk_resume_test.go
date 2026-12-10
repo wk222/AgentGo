@@ -2,6 +2,8 @@ package governance
 
 import (
 	"context"
+
+	"agentgo/internal/coderuntime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -205,5 +207,95 @@ func TestADKCheckpointResumeAfterApproval(t *testing.T) {
 				t.Fatalf("final answer %q, want %q", second.text, tc.wantText)
 			}
 		})
+	}
+}
+
+type checkpointProbeTool struct {
+	seen *string
+}
+
+func (c checkpointProbeTool) Info(context.Context) (*schema.ToolInfo, error) {
+	return &schema.ToolInfo{
+		Name: "create_tool",
+		Desc: "test tool that records the restored turn checkpoint",
+		ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+			"path": {Type: schema.String, Desc: "path", Required: true},
+		}),
+	}, nil
+}
+
+func (c checkpointProbeTool) InvokableRun(ctx context.Context, _ string, _ ...tool.Option) (string, error) {
+	*c.seen = coderuntime.CheckpointIDFromContext(ctx)
+	return "tool_ok", nil
+}
+
+func TestADKApprovalResumeRestoresTurnCheckpoint(t *testing.T) {
+	ctx := context.Background()
+	queue, err := NewApprovalQueue(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = queue.Close() })
+
+	seen := ""
+	store := &memCheckpointStore{}
+	policy := Policy{ToolRiskLevels: map[string]RiskLevel{"create_tool": RiskHigh}}
+	newRunner := func() *adk.Runner {
+		agent, err := adk.NewChatModelAgent(ctx, &adk.ChatModelAgentConfig{
+			Name:        "test",
+			Description: "test",
+			Model:       scriptedModel{},
+			ToolsConfig: adk.ToolsConfig{ToolsNodeConfig: compose.ToolsNodeConfig{
+				Tools:               []tool.BaseTool{checkpointProbeTool{seen: &seen}},
+				ToolCallMiddlewares: []compose.ToolMiddleware{ComposeToolMiddleware(queue, policy)},
+			}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return adk.NewRunner(ctx, adk.RunnerConfig{Agent: agent, CheckPointStore: store})
+	}
+
+	firstCtx := coderuntime.WithCheckpointID(WithSessionID(context.Background(), "s-resume-checkpoint"), "turn-cp")
+	first := drainAgent(t, newRunner().Run(firstCtx, []adk.Message{schema.UserMessage("make a.txt")}, adk.WithCheckPointID("cp")))
+	if first.interruptID == "" {
+		t.Fatal("expected the agent to pause for approval")
+	}
+	pending, err := queue.ListPending(ctx, nil)
+	if err != nil || len(pending) != 1 {
+		t.Fatalf("pending=%d err=%v", len(pending), err)
+	}
+	if pending[0].Metadata["checkpoint_id"] != "turn-cp" {
+		t.Fatalf("approval request lost checkpoint metadata: %+v", pending[0].Metadata)
+	}
+	if err := queue.Resolve(ctx, pending[0].ID, true, "test", "tester", &ResumePayload{Approved: true}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Resume under a deliberately fresh context: the checkpoint coordinate must
+	// come from the serialized interrupt state, not from values still lying in memory.
+	resumeCtx := WithSessionID(context.Background(), "s-resume-checkpoint")
+	iter, err := newRunner().ResumeWithParams(resumeCtx, "cp", &adk.ResumeParams{
+		Targets: map[string]any{first.interruptID: &ResumePayload{Approved: true}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	drainAgent(t, iter)
+	if seen != "turn-cp" {
+		t.Fatalf("resumed tool saw checkpoint %q, want turn-cp", seen)
+	}
+	rows, err := queue.QueryAudit(ctx, "s-resume-checkpoint")
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := false
+	for _, row := range rows {
+		if row.Action == "approval_approve" && row.PolicySnapshot["checkpoint_id"] == "turn-cp" {
+			joined = true
+		}
+	}
+	if !joined {
+		t.Fatalf("resume approval audit lost checkpoint coordinate: %#v", rows)
 	}
 }
