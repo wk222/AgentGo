@@ -61,6 +61,9 @@ func (rt *Runtime) beginTurnCheckpoint(ctx context.Context, req engine.RunReques
 		return ctx, req
 	}
 	extra[startedCheckpoint] = info.ID
+	// The full snapshot remains in memory, but the journal keeps the durable
+	// coordinate so file changes can still be located by run/checkpoint after a restart.
+	coderuntime.OpenJournal(root).RecordCheckpoint(req.SessionID, info.ID, req.RunID)
 	// The checkpoint is what lets a plain workspace edit skip the per-call
 	// prompt for this turn (governance.turn_net.go). It is set here, after the
 	// snapshot actually exists, so a failed checkpoint keeps the prompts.
