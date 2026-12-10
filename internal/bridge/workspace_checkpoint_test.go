@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"agentgo/internal/coderuntime"
 	"agentgo/internal/engine"
+	"agentgo/internal/governance"
 	"agentgo/internal/workspace"
 )
 
@@ -23,6 +25,46 @@ func (e editEngine) Run(_ context.Context, _ engine.RunRequest, em engine.Emitte
 	}
 	em.Token("ok")
 	return engine.RunResult{Messages: []engine.Message{{Role: "assistant", Type: "text", Content: "edited"}}}, nil
+}
+
+// checkpointJournalEngine uses a real file tool inside the engine run. It proves
+// that the shared turn funnel's context reaches governed file mutations.
+type checkpointJournalEngine struct{ root string }
+
+func (checkpointJournalEngine) ID() string { return "checkpoint-journal" }
+
+func (e checkpointJournalEngine) Run(ctx context.Context, req engine.RunRequest, em engine.Emitter) (engine.RunResult, error) {
+	cp := coderuntime.CheckpointIDFromContext(ctx)
+	if cp == "" {
+		return engine.RunResult{Error: "turn checkpoint id missing from engine context"}, nil
+	}
+	tools := coderuntime.NewFSTools(coderuntime.FSOptions{WorkDir: e.root, Journal: coderuntime.OpenJournal(e.root), DisableBackup: true})
+	for _, tool := range tools {
+		if tool.Name != "write" {
+			continue
+		}
+		q, err := governance.NewApprovalQueue(":memory:")
+		if err != nil {
+			return engine.RunResult{Error: err.Error()}, nil
+		}
+		defer q.Close()
+		mw := governance.NewGovernanceMiddleware(q, governance.Policy{WorkspaceRoot: e.root, SessionAutoApprove: true})
+		endpoint := func(ctx context.Context, args string) (string, error) {
+			res, err := tool.Run(ctx, req.SessionID, "checkpoint-write", args)
+			if err != nil {
+				return "", err
+			}
+			return res.Content, nil
+		}
+		out, err := mw.InvokeWithPolicy(ctx, "write", `{"file_path":"journal.txt","content":"journaled"}`, endpoint)
+		if err != nil {
+			return engine.RunResult{Error: err.Error()}, nil
+		}
+		_ = out
+		em.Token("ok")
+		return engine.RunResult{Messages: []engine.Message{{Role: "assistant", Type: "text", Content: cp}}}, nil
+	}
+	return engine.RunResult{Error: "write tool missing"}, nil
 }
 
 // blockEngine holds a run open until released, like a long turn.
@@ -250,5 +292,24 @@ func TestSwitchingWorkspaceDropsCheckpointsButReapplyingKeepsThem(t *testing.T) 
 	}
 	if len(r.turnCheckpoints.List("s")) != 0 {
 		t.Fatal("switching to another folder must drop them")
+	}
+}
+
+func TestTurnCheckpointContextReachesFileChangeJournal(t *testing.T) {
+	root := t.TempDir()
+	s, sid := newLoggedService(t, checkpointJournalEngine{root: root})
+	s.rt.workspace = root
+	s.rt.turnCheckpoints = newTurnCheckpointStore()
+	started := runRigTurn(t, s, sid, "checkpoint-journal", "write through a file tool")
+	cp, _ := started["checkpoint_id"].(string)
+	if cp == "" {
+		t.Fatalf("started payload lacks checkpoint id: %v", started)
+	}
+	changes := coderuntime.OpenJournal(root).List(sid)
+	if len(changes) != 1 || changes[0].CheckpointID != cp {
+		t.Fatalf("journal does not carry the turn checkpoint id %q: %+v", cp, changes)
+	}
+	if changes[0].RunID == "" {
+		t.Fatalf("journal lacks the run id: %+v", changes[0])
 	}
 }
