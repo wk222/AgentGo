@@ -126,3 +126,27 @@ func TestEagerToolsPutAPluginBackOnTheFirstTurn(t *testing.T) {
 		}
 	}
 }
+
+func TestGitMutationToolsAreSearchedNotSent(t *testing.T) {
+	t.Setenv("AGENTGO_EAGER_TOOLS", "")
+	rt := bootWithFirstPartyPlugins(t)
+	for _, c := range []agent.ExecutionCanvas{agent.CanvasBalanced, agent.CanvasDeep} {
+		sm := agent.SessionMode{Profile: agent.ModeAssistant, Canvas: c}
+		first := agent.FirstTurnToolNames(rt.toolReg, sm)
+		found := searchableNames(rt, sm)
+		for _, name := range []string{"git_branch", "git_push"} {
+			if slices.Contains(first, name) {
+				t.Errorf("%s: %s occupies the first-turn budget", c, name)
+			}
+			if !found[name] {
+				t.Errorf("%s: %s is not discoverable through tool_search", c, name)
+			}
+		}
+	}
+	focused := agent.SessionMode{Profile: agent.ModeAssistant, Canvas: agent.CanvasFocused}
+	for _, name := range []string{"git_branch", "git_push"} {
+		if searchableNames(rt, focused)[name] {
+			t.Errorf("focused read-only canvas can search mutating %s", name)
+		}
+	}
+}

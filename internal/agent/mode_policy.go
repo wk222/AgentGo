@@ -261,8 +261,10 @@ func (m SessionMode) AllowsDynamicTool(name string) bool {
 }
 
 func isReadOnlyDynamicTool(name string) bool {
-	if traits, ok := governance.ToolTraitsOf(name); ok && strings.HasPrefix(traits.Source, "mcp:") {
-		return !traits.Mutating && traits.Risk == governance.RiskLow
+	if traits, ok := governance.ToolTraitsOf(name); ok {
+		if traits.Mutating || (traits.Risk != "" && traits.Risk != governance.RiskLow) {
+			return false
+		}
 	}
 	if mut, ok := tools.PluginStaticTools()[name]; ok {
 		return !mut

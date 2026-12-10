@@ -10,6 +10,8 @@ package tools
 
 import (
 	"context"
+
+	"agentgo/internal/governance"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -72,6 +74,11 @@ type gitCommitOutput struct {
 
 func registerGitTools(r *Registry, workspaceRoot string) error {
 	root := workspaceRoot
+	// branch/push are deliberately dynamic tools; these declarations keep them out
+	// of read-only canvases and make their risk visible to policy without relying
+	// on name heuristics. Built-in tools live for the process, so no dispose func.
+	governance.RegisterToolTraits("git_branch", governance.ToolTraits{Source: "git-tools", Mutating: true, Risk: governance.RiskCritical})
+	governance.RegisterToolTraits("git_push", governance.ToolTraits{Source: "git-tools", Mutating: true, Risk: governance.RiskCritical})
 	statusTool, err := utils.InferTool("git_status",
 		"Inspect the git worktree in structured form: branch, root, staged/unstaged/untracked files. Read-only; use before editing and before finishing coding work.",
 		func(ctx context.Context, _ gitStatusInput) (gitStatusOutput, error) {
