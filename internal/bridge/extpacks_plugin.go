@@ -53,7 +53,7 @@ func extpacksPlugin(rt *Runtime) (plugin.Plugin, bool) {
 
 			for _, tool := range bundle.Tools {
 				decl := tool.Declaration()
-				disposeDecl := tools.Declare(tools.Spec{
+				disposeDecl := reg.Declare(tools.Spec{
 					Name:     decl.Name,
 					Source:   ExtPackToolSource,
 					Static:   true,

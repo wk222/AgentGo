@@ -43,11 +43,11 @@ func registeredToolNames(t *testing.T, rt *Runtime) map[string]bool {
 // nonAdminAllowlist is the union of the static allowlists of every mode that has
 // one. Admin returns nil ("every registered static tool"), so it cannot hide an
 // orphan: a tool must be reachable somewhere that is not admin.
-func nonAdminAllowlist() map[string]bool {
+func nonAdminAllowlist(decl *tools.Declarations) map[string]bool {
 	union := map[string]bool{}
 	for _, p := range guardProfiles {
 		for _, c := range guardCanvases {
-			for n := range (agent.SessionMode{Profile: p, Canvas: c}).StaticToolAllowlist() {
+			for n := range (agent.SessionMode{Profile: p, Canvas: c}).StaticToolAllowlistIn(decl) {
 				union[n] = true
 			}
 		}
@@ -55,10 +55,10 @@ func nonAdminAllowlist() map[string]bool {
 	return union
 }
 
-func dynamicallyAllowedSomewhere(name string) bool {
+func dynamicallyAllowedSomewhere(decl *tools.Declarations, name string) bool {
 	for _, p := range guardProfiles {
 		for _, c := range guardCanvases {
-			if (agent.SessionMode{Profile: p, Canvas: c}).AllowsDynamicTool(name) {
+			if (agent.SessionMode{Profile: p, Canvas: c}).AllowsDynamicToolIn(name, decl) {
 				return true
 			}
 		}
@@ -70,14 +70,14 @@ func dynamicallyAllowedSomewhere(name string) bool {
 // static tools must be on some allowlist, the rest must be dynamically allowed.
 func TestEveryRegisteredToolIsReachableInSomeMode(t *testing.T) {
 	rt := boot(t)
-	allow := nonAdminAllowlist()
+	allow := nonAdminAllowlist(rt.toolReg.Declarations())
 	var orphans []string
 	for name := range registeredToolNames(t, rt) {
-		if tools.IsStaticTool(name) {
+		if rt.toolReg.IsStaticTool(name) {
 			if !allow[name] {
 				orphans = append(orphans, name+" (static, on no mode allowlist)")
 			}
-		} else if !dynamicallyAllowedSomewhere(name) {
+		} else if !dynamicallyAllowedSomewhere(rt.toolReg.Declarations(), name) {
 			orphans = append(orphans, name+" (dynamic, allowed in no mode)")
 		}
 	}
@@ -95,7 +95,7 @@ func TestModeAllowlistsNameOnlyRegisteredTools(t *testing.T) {
 	rt := boot(t)
 	reg := registeredToolNames(t, rt)
 	var dead []string
-	for name := range nonAdminAllowlist() {
+	for name := range nonAdminAllowlist(rt.toolReg.Declarations()) {
 		// computer_use is registered only when the user turns AGENTGO_COMPUTER_USE on.
 		if !reg[name] && name != "computer_use" {
 			dead = append(dead, name)
@@ -157,7 +157,7 @@ func TestBusRiskMatchesPolicyRisk(t *testing.T) {
 			continue
 		}
 		checked++
-		if want := toolRiskLabel(g.Name); g.RiskLevel != want {
+		if want := toolRiskLabel(rt.declarations(), g.Name); g.RiskLevel != want {
 			t.Errorf("bus grant %s has risk %q, policy says %q", g.ID, g.RiskLevel, want)
 		}
 	}
@@ -170,8 +170,9 @@ func TestBusRiskMatchesPolicyRisk(t *testing.T) {
 func TestFileChangingToolsAreAtLeastMedium(t *testing.T) {
 	rt := boot(t)
 	for name := range registeredToolNames(t, rt) {
-		tr, declared := governance.ToolTraitsOf(name)
-		if declared && tr.Mutating && governance.StaticRisk(name) == governance.RiskLow {
+		decl := rt.toolReg.Declarations()
+		tr, declared := decl.Traits.Of(name)
+		if declared && tr.Mutating && governance.StaticRiskIn(decl.Traits, name) == governance.RiskLow {
 			t.Errorf("%s changes files but its static risk is LOW", name)
 		}
 	}

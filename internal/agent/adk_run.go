@@ -235,7 +235,7 @@ func (r *Runner) drainADKEventsWithCallbacks(ctx context.Context, iter *adk.Asyn
 func (r *Runner) runADK(ctx context.Context, cfg LLMSettings, sessionID, userText string, images []string, emit func(string), extraOpts ...adk.AgentRunOption) (*RunResult, error) {
 	ctx, toolUse := withToolUsageTracker(ctx)
 	ctx = withLLMBudget(ctx, cfg)
-	ctx = r.withSessionMode(BindRunContext(ctx, sessionID), sessionID)
+	ctx = r.withSessionMode(r.withToolDeclarations(BindRunContext(ctx, sessionID)), sessionID)
 
 	chatAgent, err := r.buildChatModelAgent(ctx, cfg)
 	if err != nil {
@@ -316,7 +316,7 @@ func (r *Runner) ResumeInterrupt(ctx context.Context, cfg LLMSettings, sessionID
 		defer r.runControl.Clear(cleanSessionID)
 	}
 
-	runCtx = r.withSessionMode(BindRunContext(runCtx, sessionID), sessionID)
+	runCtx = r.withSessionMode(r.withToolDeclarations(BindRunContext(runCtx, sessionID)), sessionID)
 	agent, err := r.buildChatModelAgent(runCtx, cfg)
 	if err != nil {
 		return nil, err

@@ -50,13 +50,13 @@ func Risk(name string) governance.RiskLevel {
 	return governance.RiskLow
 }
 
-// RegisterTraits declares each tool's traits to governance, so the policy
+// RegisterTraits declares each tool's traits into reg, so the policy
 // learns which tools change files from IsMutating alone instead of a second
 // list of names. The returned func withdraws them all.
-func RegisterTraits(tools []coderuntime.Tool) (dispose func()) {
+func RegisterTraits(reg *governance.TraitRegistry, tools []coderuntime.Tool) (dispose func()) {
 	disposers := make([]func(), 0, len(tools))
 	for _, t := range tools {
-		disposers = append(disposers, governance.RegisterToolTraits(ToolName(t.Name),
+		disposers = append(disposers, reg.Register(ToolName(t.Name),
 			governance.ToolTraits{Source: Source, Mutating: IsMutating(t.Name), Risk: Risk(t.Name)}))
 	}
 	return func() {

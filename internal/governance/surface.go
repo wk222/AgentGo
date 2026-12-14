@@ -65,6 +65,9 @@ func SurfaceOf(toolName string) Surface {
 	return surfaceOfIn(defaultTraits, toolName)
 }
 
+// SurfaceOfIn is SurfaceOf read from a specific declaration set.
+func SurfaceOfIn(reg *TraitRegistry, toolName string) Surface { return surfaceOfIn(reg, toolName) }
+
 // surfaceOf is SurfaceOf read from this policy's declaration set.
 func (p Policy) surfaceOf(toolName string) Surface {
 	return surfaceOfIn(p.registry(), toolName)

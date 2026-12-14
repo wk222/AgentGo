@@ -69,7 +69,7 @@ func (r *Runner) RunAppBuilderAgent(ctx context.Context, cfg LLMSettings, sessio
 	if sessionID == "" {
 		sessionID = "app_builder"
 	}
-	ctx = WithSessionMode(BindRunContext(ctx, sessionID), SessionMode{
+	ctx = WithSessionMode(r.withToolDeclarations(BindRunContext(ctx, sessionID)), SessionMode{
 		Profile: ModeAssistant, Canvas: CanvasDeep,
 	})
 

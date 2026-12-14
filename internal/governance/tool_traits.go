@@ -85,6 +85,10 @@ func ToolTraitsOf(name string) (ToolTraits, bool) {
 	return defaultTraits.Of(name)
 }
 
+// DefaultTraitRegistry is the process-wide set, for an owner that bundles it with
+// its other declarations (tools.Declarations) so both halves stay one set.
+func DefaultTraitRegistry() *TraitRegistry { return defaultTraits }
+
 // registry is the declaration set this policy decides from.
 func (p Policy) registry() *TraitRegistry {
 	if p.Traits != nil {
@@ -124,6 +128,10 @@ func (p Policy) declaredRisk(name string) RiskLevel {
 func StaticRisk(name string) RiskLevel {
 	return staticRiskIn(defaultTraits, name)
 }
+
+// StaticRiskIn is StaticRisk read from a specific declaration set, for callers
+// that hold the set but not a policy (the tool snapshot, the capability bus).
+func StaticRiskIn(reg *TraitRegistry, name string) RiskLevel { return staticRiskIn(reg, name) }
 
 // StaticRiskOf is StaticRisk read from this policy's declaration set.
 func (p Policy) StaticRiskOf(name string) RiskLevel {

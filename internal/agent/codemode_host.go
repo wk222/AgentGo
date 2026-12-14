@@ -29,7 +29,7 @@ func (h codeModeHost) offered(ctx context.Context, name string) bool {
 	if name == tools.CodeModeTool {
 		return false
 	}
-	return SessionModeFromContext(ctx).toolAccess(true).reachable(name)
+	return SessionModeFromContext(ctx).toolAccessIn(true, tools.DeclarationsFromContext(ctx)).reachable(name)
 }
 
 func (h codeModeHost) Call(ctx context.Context, name, argsJSON string) (string, error) {

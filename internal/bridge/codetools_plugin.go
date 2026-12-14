@@ -161,7 +161,7 @@ func codetoolsPlugin(env codetoolsEnv) (plugin.Plugin, bool) {
 				raw := wrapped.Tools()[i].Name
 				// One declaration per tool (visibility, file-changing, risk), made
 				// before Contribute so the bus grant it creates sees the risk.
-				c.Effect("declare:"+name, tools.Declare(tools.Spec{
+				c.Effect("declare:"+name, reg.Declare(tools.Spec{
 					Name:     name,
 					Source:   codetools.Source,
 					Static:   codetools.AlwaysVisible(raw),

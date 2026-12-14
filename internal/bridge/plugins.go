@@ -10,6 +10,7 @@ import (
 	"agentgo/internal/extension"
 	"agentgo/internal/governance"
 	"agentgo/internal/plugin"
+	"agentgo/internal/tools"
 )
 
 // Core services every plugin may Inject.
@@ -37,24 +38,27 @@ func grantID(plug, kind, name string) string { return kind + ":" + name + ":" + 
 // toolRiskLabel is the capability bus's risk vocabulary for a tool: governance's
 // StaticRisk, lower-cased. Every path that creates or syncs a tool grant uses it,
 // so the bus, the policy and the plugin declarations cannot disagree.
-func toolRiskLabel(name string) string {
-	return strings.ToLower(string(governance.StaticRisk(name)))
+func toolRiskLabel(decl *tools.Declarations, name string) string {
+	if decl == nil {
+		decl = tools.DefaultDeclarations()
+	}
+	return strings.ToLower(string(governance.StaticRiskIn(decl.Traits, name)))
 }
 
 // governanceHooks mirrors plugin contributions into the capability bus, so each
 // contribution gets a grant (audit, risk, lifecycle) without the plugin doing
 // anything. Unloading retires the grant; loading again revives it.
-func governanceHooks(bus *capability.Bus) plugin.Hooks {
+func governanceHooks(bus *capability.Bus, decl func() *tools.Declarations) plugin.Hooks {
 	if bus == nil {
 		return plugin.Hooks{}
 	}
-	return governanceHooksFor(func() *capability.Bus { return bus })
+	return governanceHooksFor(func() *capability.Bus { return bus }, decl)
 }
 
 // governanceHooksFor looks the bus up when a contribution happens, because the
 // host exists before the capability plugin has created the bus. Until then
 // contributions are not mirrored.
-func governanceHooksFor(bus func() *capability.Bus) plugin.Hooks {
+func governanceHooksFor(bus func() *capability.Bus, decl func() *tools.Declarations) plugin.Hooks {
 	return plugin.Hooks{
 		Contributed: func(plug, kind, name string) {
 			b := bus()
@@ -63,7 +67,11 @@ func governanceHooksFor(bus func() *capability.Bus) plugin.Hooks {
 			}
 			g := b.Register(kind, name, pluginScope(plug), map[string]string{"plugin": plug})
 			if kind == "tool" {
-				b.SetRisk(g.ID, toolRiskLabel(name))
+				var d *tools.Declarations
+				if decl != nil {
+					d = decl()
+				}
+				b.SetRisk(g.ID, toolRiskLabel(d, name))
 			}
 			if g.Status == capability.StatusRetired {
 				_ = b.Transition(g.ID, capability.StatusDraft)
@@ -94,7 +102,7 @@ func (s *AppService) initPlugins() {
 	if shared {
 		h = s.rt.host
 	} else {
-		h = plugin.NewHost(governanceHooks(bus))
+		h = plugin.NewHost(governanceHooks(bus, s.rt.declarations))
 	}
 	s.plugins = h
 

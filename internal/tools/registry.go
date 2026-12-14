@@ -46,10 +46,21 @@ type Registry struct {
 
 	bashBGMu sync.RWMutex // see bash_background.go
 	bashBG   BackgroundBashStarter
+
+	decl *Declarations // what the tools in this registry declare about themselves
 }
 
-// NewRegistry creates a new empty tool registry.
+// NewRegistry creates a new empty tool registry sharing the process-wide
+// declarations. A Runtime that assembles its own plugins uses
+// NewRegistryWithDeclarations so unloading them withdraws only its own.
 func NewRegistry() *Registry {
+	return NewRegistryWithDeclarations(defaultDeclarations)
+}
+
+func NewRegistryWithDeclarations(d *Declarations) *Registry {
+	if d == nil {
+		d = defaultDeclarations
+	}
 	return &Registry{
 		tools:           make(map[string]einotool.BaseTool),
 		dynamicCompiled: make(map[string]bool),
@@ -57,8 +68,23 @@ func NewRegistry() *Registry {
 		mcpBindings:     make(map[*mcpBinding]struct{}),
 		mcpLoads:        make(map[string]*mcpLoad),
 		mcpRisks:        make(map[string]int),
+		decl:            d,
 	}
 }
+
+// Declarations is the set this registry's tools were declared in. The governance
+// policy must decide from this same set (Policy.Traits), or the approval gate and
+// the visibility rules would disagree about the same tool.
+func (r *Registry) Declarations() *Declarations { return r.decl }
+
+// Declare publishes spec into this registry's declarations.
+func (r *Registry) Declare(s Spec) (dispose func()) { return r.decl.Declare(s) }
+
+// IsStaticTool reports whether name is always visible according to this registry.
+func (r *Registry) IsStaticTool(name string) bool { return r.decl.IsStatic(name) }
+
+// IsDeferredTool reports whether name is held behind tool_search according to this registry.
+func (r *Registry) IsDeferredTool(name string) bool { return r.decl.IsDeferred(name) }
 
 // validToolNameRe is the function-name grammar of OpenAI-compatible APIs. One tool that
 // violates it makes the provider reject the *whole* request (HTTP 400), so such tools must
