@@ -1,0 +1,347 @@
+[
+  {
+    "family": "crash-mutations",
+    "split": "train",
+    "rule": "7.3 hidden tests overlap",
+    "a": "d08505f66d29450b",
+    "b": "eb6a0684af050e2b",
+    "legacy": [
+      "c10",
+      "c14"
+    ],
+    "overlap": 0.95
+  },
+  {
+    "family": "crash-mutations",
+    "split": "train",
+    "rule": "7.1 shared mutation sites",
+    "a": "d08505f66d29450b",
+    "b": "eb6a0684af050e2b",
+    "legacy": [
+      "c10",
+      "c14"
+    ],
+    "sites": [
+      "extension/typographer.go",
+      "parser/fcode_block.go"
+    ]
+  },
+  {
+    "family": "crash-mutations",
+    "split": "train",
+    "rule": "7.2 shared repo",
+    "a": "d08505f66d29450b",
+    "b": "eb6a0684af050e2b",
+    "legacy": [
+      "c10",
+      "c14"
+    ],
+    "module": "github.com/yuin/goldmark"
+  },
+  {
+    "family": "crash-mutations",
+    "split": "train",
+    "rule": "7.3 hidden tests overlap",
+    "a": "d08505f66d29450b",
+    "b": "9b212fbbb603d0a0",
+    "legacy": [
+      "c10",
+      "c26"
+    ],
+    "overlap": 0.95
+  },
+  {
+    "family": "crash-mutations",
+    "split": "train",
+    "rule": "7.1 shared mutation sites",
+    "a": "d08505f66d29450b",
+    "b": "9b212fbbb603d0a0",
+    "legacy": [
+      "c10",
+      "c26"
+    ],
+    "sites": [
+      "parser/blockquote.go"
+    ]
+  },
+  {
+    "family": "crash-mutations",
+    "split": "train",
+    "rule": "7.2 shared repo",
+    "a": "d08505f66d29450b",
+    "b": "9b212fbbb603d0a0",
+    "legacy": [
+      "c10",
+      "c26"
+    ],
+    "module": "github.com/yuin/goldmark"
+  },
+  {
+    "family": "crash-mutations",
+    "split": "train",
+    "rule": "7.3 hidden tests overlap",
+    "a": "d08505f66d29450b",
+    "b": "18ab3de6f7c1209f",
+    "legacy": [
+      "c10",
+      "c27"
+    ],
+    "overlap": 0.95
+  },
+  {
+    "family": "crash-mutations",
+    "split": "train",
+    "rule": "7.1 shared mutation sites",
+    "a": "d08505f66d29450b",
+    "b": "18ab3de6f7c1209f",
+    "legacy": [
+      "c10",
+      "c27"
+    ],
+    "sites": [
+      "util/util.go"
+    ]
+  },
+  {
+    "family": "crash-mutations",
+    "split": "train",
+    "rule": "7.2 shared repo",
+    "a": "d08505f66d29450b",
+    "b": "18ab3de6f7c1209f",
+    "legacy": [
+      "c10",
+      "c27"
+    ],
+    "module": "github.com/yuin/goldmark"
+  },
+  {
+    "family": "crash-mutations",
+    "split": "train",
+    "rule": "7.3 hidden tests overlap",
+    "a": "eb6a0684af050e2b",
+    "b": "9b212fbbb603d0a0",
+    "legacy": [
+      "c14",
+      "c26"
+    ],
+    "overlap": 0.95
+  },
+  {
+    "family": "crash-mutations",
+    "split": "train",
+    "rule": "7.2 shared repo",
+    "a": "eb6a0684af050e2b",
+    "b": "9b212fbbb603d0a0",
+    "legacy": [
+      "c14",
+      "c26"
+    ],
+    "module": "github.com/yuin/goldmark"
+  },
+  {
+    "family": "crash-mutations",
+    "split": "train",
+    "rule": "7.3 hidden tests overlap",
+    "a": "eb6a0684af050e2b",
+    "b": "18ab3de6f7c1209f",
+    "legacy": [
+      "c14",
+      "c27"
+    ],
+    "overlap": 0.95
+  },
+  {
+    "family": "crash-mutations",
+    "split": "train",
+    "rule": "7.2 shared repo",
+    "a": "eb6a0684af050e2b",
+    "b": "18ab3de6f7c1209f",
+    "legacy": [
+      "c14",
+      "c27"
+    ],
+    "module": "github.com/yuin/goldmark"
+  },
+  {
+    "family": "crash-mutations",
+    "split": "train",
+    "rule": "7.3 hidden tests overlap",
+    "a": "9b212fbbb603d0a0",
+    "b": "18ab3de6f7c1209f",
+    "legacy": [
+      "c26",
+      "c27"
+    ],
+    "overlap": 0.95
+  },
+  {
+    "family": "crash-mutations",
+    "split": "train",
+    "rule": "7.2 shared repo",
+    "a": "9b212fbbb603d0a0",
+    "b": "18ab3de6f7c1209f",
+    "legacy": [
+      "c26",
+      "c27"
+    ],
+    "module": "github.com/yuin/goldmark"
+  },
+  {
+    "family": "crash-mutations",
+    "split": "heldout",
+    "rule": "7.3 hidden tests overlap",
+    "a": "647174f799a6b5f0",
+    "b": "b0b019a993e9672b",
+    "legacy": [
+      "c15",
+      "c19"
+    ],
+    "overlap": 0.95
+  },
+  {
+    "family": "crash-mutations",
+    "split": "heldout",
+    "rule": "7.1 shared mutation sites",
+    "a": "647174f799a6b5f0",
+    "b": "b0b019a993e9672b",
+    "legacy": [
+      "c15",
+      "c19"
+    ],
+    "sites": [
+      "extension/typographer.go"
+    ]
+  },
+  {
+    "family": "crash-mutations",
+    "split": "heldout",
+    "rule": "7.2 shared repo",
+    "a": "647174f799a6b5f0",
+    "b": "b0b019a993e9672b",
+    "legacy": [
+      "c15",
+      "c19"
+    ],
+    "module": "github.com/yuin/goldmark"
+  },
+  {
+    "family": "crash-mutations",
+    "split": "heldout",
+    "rule": "7.3 hidden tests overlap",
+    "a": "647174f799a6b5f0",
+    "b": "a7a363d79fa26e1e",
+    "legacy": [
+      "c15",
+      "c25"
+    ],
+    "overlap": 0.95
+  },
+  {
+    "family": "crash-mutations",
+    "split": "heldout",
+    "rule": "7.2 shared repo",
+    "a": "647174f799a6b5f0",
+    "b": "a7a363d79fa26e1e",
+    "legacy": [
+      "c15",
+      "c25"
+    ],
+    "module": "github.com/yuin/goldmark"
+  },
+  {
+    "family": "crash-mutations",
+    "split": "heldout",
+    "rule": "7.3 hidden tests overlap",
+    "a": "b0b019a993e9672b",
+    "b": "a7a363d79fa26e1e",
+    "legacy": [
+      "c19",
+      "c25"
+    ],
+    "overlap": 0.95
+  },
+  {
+    "family": "crash-mutations",
+    "split": "heldout",
+    "rule": "7.2 shared repo",
+    "a": "b0b019a993e9672b",
+    "b": "a7a363d79fa26e1e",
+    "legacy": [
+      "c19",
+      "c25"
+    ],
+    "module": "github.com/yuin/goldmark"
+  },
+  {
+    "family": "spec-trap",
+    "split": "train",
+    "rule": "7.3 hidden tests overlap",
+    "a": "69b99d2a88583fa5",
+    "b": "acc452fa8b936261",
+    "legacy": [
+      "c1",
+      "c1"
+    ],
+    "overlap": 1.0
+  },
+  {
+    "family": "spec-trap",
+    "split": "train",
+    "rule": "7.2 shared repo",
+    "a": "69b99d2a88583fa5",
+    "b": "acc452fa8b936261",
+    "legacy": [
+      "c1",
+      "c1"
+    ],
+    "module": "example.com/textstat"
+  },
+  {
+    "family": "spec-trap",
+    "split": "train",
+    "rule": "7.3 hidden tests overlap",
+    "a": "15d0abca1eb17c60",
+    "b": "ef56ef69215198cb",
+    "legacy": [
+      "c12",
+      "c17"
+    ],
+    "overlap": 1.0
+  },
+  {
+    "family": "spec-trap",
+    "split": "train",
+    "rule": "7.2 shared repo",
+    "a": "15d0abca1eb17c60",
+    "b": "ef56ef69215198cb",
+    "legacy": [
+      "c12",
+      "c17"
+    ],
+    "module": "rank"
+  },
+  {
+    "family": "spec-trap",
+    "split": "train",
+    "rule": "7.3 hidden tests overlap",
+    "a": "dfbcda47c454f65d",
+    "b": "4efb58e885481dba",
+    "legacy": [
+      "c13",
+      "c18"
+    ],
+    "overlap": 1.0
+  },
+  {
+    "family": "spec-trap",
+    "split": "train",
+    "rule": "7.2 shared repo",
+    "a": "dfbcda47c454f65d",
+    "b": "4efb58e885481dba",
+    "legacy": [
+      "c13",
+      "c18"
+    ],
+    "module": "initials"
+  }
+]

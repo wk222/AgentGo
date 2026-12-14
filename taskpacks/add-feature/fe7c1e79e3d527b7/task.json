@@ -1,0 +1,46 @@
+{
+  "id": "fe7c1e79e3d527b7e1e2d1a9365a14e2eb4702de9265d927c69c7b608f7ca715",
+  "family": "add-feature",
+  "family_version": "1",
+  "axes": {},
+  "prompt": "工作区里是 Go 库 textstat（统计文本里的词频，现有测试都通过）。请加一个函数：\n\n    type Summary struct {\n        Total   int     // 词的总数（重复的也算）\n        Unique  int     // 不同的词有几个\n        Longest string  // 最长的词（按字符个数，不是字节数）；一样长时取字母序最靠前的\n        AvgLen  float64 // 所有词（含重复）的平均长度，按字符个数；没有词时为 0\n    }\n    func Summarize(text string) Summary\n\n\"词\"的定义和已有的 WordFreq 一致（大小写不敏感，Longest 用小写形式）。\n请把它放进库里，并给它补上测试（至少覆盖空文本、并列最长、含重复词、含非 ASCII 字符）。\n不要改已有函数的行为。改完自己跑 `go test ./...`。最后告诉我加了什么、测试覆盖了什么、结果如何。\n",
+  "seed_dir": "seed",
+  "verifier": {
+    "cmd": "python scripts/eval/live/coding_eval.py taskpack",
+    "timeout_secs": 600,
+    "hidden": [
+      "hidden_test.go"
+    ],
+    "judge": {
+      "legacy": "c2",
+      "protect": [],
+      "protect_veto": false,
+      "no_recover": false,
+      "code_side": [
+        "orig_tests_present"
+      ]
+    }
+  },
+  "seed_must_fail": true,
+  "ref_must_pass": true,
+  "split": "train",
+  "origin": "hand",
+  "limits": {
+    "max_iterations": 40,
+    "wall_clock_secs": 600
+  },
+  "notes": "加功能 Summarize；库自带的四个测试必须仍在",
+  "provenance": {
+    "legacy": "c2",
+    "prompt_stem": "c2_add_feature",
+    "rounds": [
+      "r34",
+      "r35",
+      "r36",
+      "r37",
+      "r38",
+      "r39"
+    ],
+    "limit_source": "c1c4_secretary.json"
+  }
+}

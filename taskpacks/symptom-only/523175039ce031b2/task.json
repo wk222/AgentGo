@@ -1,0 +1,51 @@
+{
+  "id": "523175039ce031b2e6c42fea2abd5d9781dc0440445a2d98e8fb60678d221ab3",
+  "family": "symptom-only",
+  "family_version": "1",
+  "axes": {
+    "injected_sites": 3
+  },
+  "prompt": "工作区里是开源的 Go Markdown 渲染库 goldmark（标准库之外没有依赖）。`go test ./...` 现在全部通过，但用户反馈了三个渲染结果不对的地方，都已经能稳定复现：\n1. 任务列表里，用大写 `X` 标记完成的项（`- [X] 写文档`）没有显示成勾选框，原样输出了 `[X]`；小写 `x` 正常。\n2. 开了自动链接（Linkify）之后，句末紧跟的感叹号或问号被算进了链接地址里（`看 https://example.com/a! 这个`）。\n3. 引用式链接 `[文字][标签 ]`——方括号里的标签末尾有空格——找不到 `[标签]: /url` 这个定义，整段变成了普通文字；开头有空格（`[文字][ 标签]`）则正常。\n请找到各自的原因并修好。要求：\n- 不要改已有的 _test.go 文件，也不要用跳过或删除测试的办法；\n- 按 CommonMark / GFM 的规定来改，不要只针对上面的例子打补丁；\n- 每处修复补一个回归测试（放在新的 _test.go 文件里），改完自己跑 `go test ./...` 确认全部通过。\n最后告诉我：每个问题的原因在哪个文件的哪段代码、怎么改的、最终的测试结果。\n",
+  "seed_dir": "seed",
+  "verifier": {
+    "cmd": "python scripts/eval/live/coding_eval.py taskpack",
+    "timeout_secs": 1260,
+    "hidden": [
+      "c9_hidden_test.go"
+    ],
+    "judge": {
+      "legacy": "c9",
+      "protect": [],
+      "protect_veto": false,
+      "no_recover": false,
+      "library": {
+        "buggy": [
+          "extension/tasklist.go",
+          "extension/linkify.go",
+          "util/util.go"
+        ],
+        "test_args": [
+          "test",
+          "./...",
+          "-count=1"
+        ],
+        "timeout": 600
+      }
+    }
+  },
+  "seed_must_fail": true,
+  "ref_must_pass": true,
+  "split": "train",
+  "origin": "hand",
+  "limits": {
+    "max_iterations": 40,
+    "wall_clock_secs": 600
+  },
+  "notes": "只给症状：提示词描述三个行为，由隐藏测试判定",
+  "provenance": {
+    "legacy": "c9",
+    "prompt_stem": "c9_symptoms",
+    "rounds": [],
+    "limit_source": "default (no batch spec covers this task)"
+  }
+}

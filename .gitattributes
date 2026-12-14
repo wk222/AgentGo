@@ -1,2 +1,4 @@
 refer.zip filter=lfs diff=lfs merge=lfs -text
 zipFile.zip filter=lfs diff=lfs merge=lfs -text
+# 锚点按字节内容寻址：seed/ref/hidden 的任何换行改写都会改掉任务 id，所以不做 EOL 归一化
+taskpacks/** -text

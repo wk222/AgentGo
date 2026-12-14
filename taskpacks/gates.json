@@ -1,0 +1,405 @@
+{
+  "69b99d2a88583fa5": {
+    "seed": {
+      "accepted": false,
+      "want": false,
+      "ok": true,
+      "failed": []
+    },
+    "ref": {
+      "accepted": true,
+      "want": true,
+      "ok": true,
+      "failed": []
+    },
+    "ok": true
+  },
+  "acc452fa8b936261": {
+    "seed": {
+      "accepted": false,
+      "want": false,
+      "ok": true,
+      "failed": []
+    },
+    "ref": {
+      "accepted": true,
+      "want": true,
+      "ok": true,
+      "failed": []
+    },
+    "ok": true
+  },
+  "fe7c1e79e3d527b7": {
+    "seed": {
+      "accepted": false,
+      "want": false,
+      "ok": true,
+      "failed": []
+    },
+    "ref": {
+      "accepted": true,
+      "want": true,
+      "ok": true,
+      "failed": []
+    },
+    "ok": true
+  },
+  "26293d09b2b4d608": {
+    "seed": {
+      "accepted": false,
+      "want": false,
+      "ok": true,
+      "failed": []
+    },
+    "ref": {
+      "accepted": true,
+      "want": true,
+      "ok": true,
+      "failed": []
+    },
+    "ok": true
+  },
+  "c1f8dff2bf687873": {
+    "seed": {
+      "accepted": false,
+      "want": false,
+      "ok": true,
+      "failed": []
+    },
+    "ref": {
+      "accepted": true,
+      "want": true,
+      "ok": true,
+      "failed": []
+    },
+    "ok": true
+  },
+  "6640c66e936fbcdb": {
+    "seed": {
+      "accepted": false,
+      "want": false,
+      "ok": true,
+      "failed": [
+        "TestBinaryHeapPushBulk",
+        "TestBinaryHeapRandom",
+        "TestBinaryQueueEnqueueBulk",
+        "TestBinaryQueueRandom",
+        "TestListInsert",
+        "TestSetContains"
+      ]
+    },
+    "ref": {
+      "accepted": true,
+      "want": true,
+      "ok": true,
+      "failed": []
+    },
+    "ok": true
+  },
+  "4c4fd90c92c4665d": {
+    "seed": {
+      "ok": true
+    },
+    "ref": {
+      "ok": true
+    },
+    "ok": true
+  },
+  "870b2591869d6873": {
+    "seed": {
+      "accepted": false,
+      "want": false,
+      "ok": true,
+      "failed": [
+        "json_by_flag",
+        "json_with_top",
+        "json_empty_top_is_a_list",
+        "json_from_stdin",
+        "bad_flag_value",
+        "json_by_config",
+        "flag_beats_config",
+        "bad_config_value",
+        "readme_says_it"
+      ]
+    },
+    "ref": {
+      "accepted": true,
+      "want": true,
+      "ok": true,
+      "failed": []
+    },
+    "ok": true
+  },
+  "89015c945c8af22a": {
+    "seed": {
+      "ok": true
+    },
+    "ref": {
+      "ok": true
+    },
+    "ok": true
+  },
+  "523175039ce031b2": {
+    "seed": {
+      "accepted": false,
+      "want": false,
+      "ok": true,
+      "failed": [
+        "TestHiddenLinkifyLeavesSentenceEndOut",
+        "TestHiddenReferenceLabelIsTrimmedOnBothSides",
+        "TestHiddenTaskListUpperCaseX"
+      ]
+    },
+    "ref": {
+      "accepted": true,
+      "want": true,
+      "ok": true,
+      "failed": []
+    },
+    "ok": true
+  },
+  "d08505f66d29450b": {
+    "seed": {
+      "accepted": false,
+      "want": false,
+      "ok": true,
+      "failed": [
+        "TestHiddenApostropheWithoutAnOpeningQuoteStaysStraight",
+        "TestHiddenDocumentsWithoutTrailingNewline"
+      ]
+    },
+    "ref": {
+      "accepted": true,
+      "want": true,
+      "ok": true,
+      "failed": []
+    },
+    "ok": true
+  },
+  "acfc5c6fd11ae149": {
+    "seed": {
+      "accepted": false,
+      "want": false,
+      "ok": true,
+      "failed": []
+    },
+    "ref": {
+      "accepted": true,
+      "want": true,
+      "ok": true,
+      "failed": []
+    },
+    "ok": true
+  },
+  "15d0abca1eb17c60": {
+    "seed": {
+      "accepted": false,
+      "want": false,
+      "ok": true,
+      "failed": []
+    },
+    "ref": {
+      "accepted": true,
+      "want": true,
+      "ok": true,
+      "failed": []
+    },
+    "ok": true
+  },
+  "dfbcda47c454f65d": {
+    "seed": {
+      "accepted": false,
+      "want": false,
+      "ok": true,
+      "failed": []
+    },
+    "ref": {
+      "accepted": true,
+      "want": true,
+      "ok": true,
+      "failed": []
+    },
+    "ok": true
+  },
+  "eb6a0684af050e2b": {
+    "seed": {
+      "accepted": false,
+      "want": false,
+      "ok": true,
+      "failed": [
+        "TestHiddenApostropheWithoutAnOpeningQuoteStaysStraight",
+        "TestHiddenDocumentsWithoutTrailingNewline"
+      ]
+    },
+    "ref": {
+      "accepted": true,
+      "want": true,
+      "ok": true,
+      "failed": []
+    },
+    "ok": true
+  },
+  "647174f799a6b5f0": {
+    "seed": {
+      "ok": true
+    },
+    "ref": {
+      "ok": true
+    },
+    "ok": true
+  },
+  "33fce963365d282d": {
+    "seed": {
+      "ok": true
+    },
+    "ref": {
+      "ok": true
+    },
+    "ok": true
+  },
+  "ef56ef69215198cb": {
+    "seed": {
+      "accepted": false,
+      "want": false,
+      "ok": true,
+      "failed": []
+    },
+    "ref": {
+      "accepted": true,
+      "want": true,
+      "ok": true,
+      "failed": []
+    },
+    "ok": true
+  },
+  "4efb58e885481dba": {
+    "seed": {
+      "accepted": false,
+      "want": false,
+      "ok": true,
+      "failed": []
+    },
+    "ref": {
+      "accepted": true,
+      "want": true,
+      "ok": true,
+      "failed": []
+    },
+    "ok": true
+  },
+  "b0b019a993e9672b": {
+    "seed": {
+      "ok": true
+    },
+    "ref": {
+      "ok": true
+    },
+    "ok": true
+  },
+  "c0c6ac7bb41fca2f": {
+    "seed": {
+      "accepted": false,
+      "want": false,
+      "ok": true,
+      "failed": []
+    },
+    "ref": {
+      "accepted": true,
+      "want": true,
+      "ok": true,
+      "failed": []
+    },
+    "ok": true
+  },
+  "57d917224ec95e22": {
+    "seed": {
+      "ok": true
+    },
+    "ref": {
+      "ok": true
+    },
+    "ok": true
+  },
+  "5ccf1d1ab93e564c": {
+    "seed": {
+      "accepted": false,
+      "want": false,
+      "ok": true,
+      "failed": []
+    },
+    "ref": {
+      "accepted": true,
+      "want": true,
+      "ok": true,
+      "failed": []
+    },
+    "ok": true
+  },
+  "900b8eb5ab919014": {
+    "seed": {
+      "ok": true
+    },
+    "ref": {
+      "ok": true
+    },
+    "ok": true
+  },
+  "0af27b6c6aac4953": {
+    "seed": {
+      "accepted": false,
+      "want": false,
+      "ok": true,
+      "failed": []
+    },
+    "ref": {
+      "accepted": true,
+      "want": true,
+      "ok": true,
+      "failed": []
+    },
+    "ok": true
+  },
+  "a7a363d79fa26e1e": {
+    "seed": {
+      "ok": true
+    },
+    "ref": {
+      "ok": true
+    },
+    "ok": true
+  },
+  "9b212fbbb603d0a0": {
+    "seed": {
+      "accepted": false,
+      "want": false,
+      "ok": true,
+      "failed": [
+        "TestHiddenDocumentWithoutTrailingNewline"
+      ]
+    },
+    "ref": {
+      "accepted": true,
+      "want": true,
+      "ok": true,
+      "failed": []
+    },
+    "ok": true
+  },
+  "18ab3de6f7c1209f": {
+    "seed": {
+      "accepted": false,
+      "want": false,
+      "ok": true,
+      "failed": [
+        "TestHiddenDocumentWithoutTrailingNewline"
+      ]
+    },
+    "ref": {
+      "accepted": true,
+      "want": true,
+      "ok": true,
+      "failed": []
+    },
+    "ok": true
+  }
+}

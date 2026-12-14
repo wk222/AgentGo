@@ -1,0 +1,11 @@
+2026-03-01T10:00:00Z INFO api request ok
+2026-03-01T10:00:01Z INFO api request ok
+2026-03-01T10:00:02Z ERROR db connection reset
+2026-03-01T10:00:03Z WARN api slow response
+2026-03-01T10:00:04Z DEBUG auth token check
+2026-03-01T10:00:05Z ERROR api upstream timeout
+this line is not a log entry
+2026-03-01T10:00:06Z INFO auth login ok
+2026-03-01T10:00:07Z INFO db query ok
+2026-03-01T10:00:08Z ERROR db deadlock detected
+2026-03-01T10:00:09Z TRACE api unknown level

@@ -1,0 +1,9 @@
+$ go run .
+panic: assignment to entry in nil map
+
+goroutine 1 [running]:
+main.(*Warehouse).Fill(0xc0000a4000, 0x1, {{0xc0000160f8, 0x4}, 0x3})
+	C:/work/inventory/warehouse.go:35 +0x1a5
+main.main()
+	C:/work/inventory/main.go:32 +0x2c5
+exit status 2

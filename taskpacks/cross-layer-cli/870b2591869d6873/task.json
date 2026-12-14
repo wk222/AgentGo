@@ -1,0 +1,40 @@
+{
+  "id": "870b2591869d6873199466e80de6b3aff3f474239846de7a0bbfc36adc9f6066",
+  "family": "cross-layer-cli",
+  "family_version": "1",
+  "axes": {},
+  "prompt": "工作区里是一个命令行小工具 logq（日志汇总），README.md 说明了它的用法。请加一个输出格式选项：\n- 命令行 `-format text|json`；配置文件 logq.json 里也能写 `\"format\"`。优先级和 `-top` 一样：命令行 > 配置文件 > 默认。默认是 `text`，也就是现在的输出，一个字节都不能变。\n- `-format json` 时输出同一份报告，格式是一行 JSON，例如 `{\"total\":9,\"malformed\":2,\"levels\":{\"DEBUG\":1,\"INFO\":4,\"WARN\":1,\"ERROR\":3},\"top_services\":[{\"service\":\"api\",\"count\":4},{\"service\":\"db\",\"count\":3},{\"service\":\"auth\",\"count\":2}]}`。levels 只含出现过的级别；top_services 的顺序和文本输出一致、受 `-top` 影响，没有服务时是 `[]` 而不是 null。\n- 格式值不是 text 或 json 时（命令行和配置文件里都一样）：stderr 输出 `logq: unknown format \"xml\" (want text or json)`（配置文件里出错时可以多带一段文件名前缀，但必须包含 `unknown format \"xml\"` 这一句，xml 换成实际的值），退出码 2，stdout 不输出任何内容。\n- README.md 要同步写清楚新选项和配置项。\n- 不要改已有的测试文件；已有行为不变。\n改完自己用 `testdata/sample.log` 把几种组合跑一遍确认。最后告诉我：改了哪几个文件、各改了什么、你验证了哪些组合。\n",
+  "seed_dir": "seed",
+  "verifier": {
+    "cmd": "python scripts/eval/live/coding_eval.py taskpack",
+    "timeout_secs": 600,
+    "hidden": [],
+    "judge": {
+      "legacy": "c7",
+      "protect": [
+        "parse_test.go",
+        "report_test.go"
+      ],
+      "protect_veto": false,
+      "no_recover": false,
+      "code_side": [
+        "run_c7"
+      ]
+    }
+  },
+  "seed_must_fail": true,
+  "ref_must_pass": true,
+  "split": "train",
+  "origin": "hand",
+  "limits": {
+    "max_iterations": 40,
+    "wall_clock_secs": 600
+  },
+  "notes": "跨层 CLI：输出格式由 flag / 配置 / 都不选决定，非法值必须报错",
+  "provenance": {
+    "legacy": "c7",
+    "prompt_stem": "c7_format",
+    "rounds": [],
+    "limit_source": "default (no batch spec covers this task)"
+  }
+}

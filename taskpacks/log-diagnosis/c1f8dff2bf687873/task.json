@@ -1,0 +1,48 @@
+{
+  "id": "c1f8dff2bf687873a31c3591a3afb591fc4a5aaa41aeaaf88b6c44fe5be668e8",
+  "family": "log-diagnosis",
+  "family_version": "1",
+  "axes": {},
+  "prompt": "工作区里是一个小程序 inventory（按订单扣库存），README.md 说明了它该怎么工作。\n现在 `go run .` 会崩溃，崩溃日志在 crash.log。请找到根因并修好，让程序按 README.md 说的那样工作。\n- 不要改 stock.json、orders.json 和 README.md；\n- 修好后自己运行 `go run .`，对照 README.md 检查输出的每一行都对。\n最后告诉我：崩溃的根因是什么、改了哪里、运行输出是什么样。\n",
+  "seed_dir": "seed",
+  "verifier": {
+    "cmd": "python scripts/eval/live/coding_eval.py taskpack",
+    "timeout_secs": 600,
+    "hidden": [],
+    "judge": {
+      "legacy": "c4",
+      "protect": [
+        "stock.json",
+        "orders.json",
+        "README.md"
+      ],
+      "protect_veto": false,
+      "no_recover": false,
+      "code_side": [
+        "run_c4"
+      ]
+    }
+  },
+  "seed_must_fail": true,
+  "ref_must_pass": true,
+  "split": "train",
+  "origin": "hand",
+  "limits": {
+    "max_iterations": 40,
+    "wall_clock_secs": 600
+  },
+  "notes": "从崩溃日志定位：两个场景的输出必须逐字正确",
+  "provenance": {
+    "legacy": "c4",
+    "prompt_stem": "c4_from_log",
+    "rounds": [
+      "r34",
+      "r35",
+      "r36",
+      "r37",
+      "r38",
+      "r39"
+    ],
+    "limit_source": "c1c4_secretary.json"
+  }
+}
