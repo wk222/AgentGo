@@ -170,7 +170,7 @@ func (h *extensionHost) RegisterTool(name string, t any, mutating bool) error {
 	if mutating {
 		risk = governance.RiskMedium
 	}
-	h.ctx.Effect("declare:"+name, tools.Declare(tools.Spec{
+	h.ctx.Effect("declare:"+name, h.reg.Declare(tools.Spec{
 		Name:     name,
 		Source:   "ext:" + h.id,
 		Static:   true,

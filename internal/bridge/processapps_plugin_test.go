@@ -75,28 +75,28 @@ func TestProcessAppsPluginContributesTheFamily(t *testing.T) {
 	if rt.processApps.Load() == nil {
 		t.Error("the plugin did not hand its service to the runtime, so the desktop screen cannot start anything")
 	}
-	balanced := agent.SessionMode{Profile: agent.ModeAssistant, Canvas: agent.CanvasBalanced}.StaticToolAllowlist()
+	balanced := agent.SessionMode{Profile: agent.ModeAssistant, Canvas: agent.CanvasBalanced}.StaticToolAllowlistIn(rt.toolReg.Declarations())
 	for _, name := range processAppToolNames {
 		registryTool(t, rt.toolReg, name)
 		if st, ok := grantStatus(rt.capBus, "tool", "process-apps", name); !ok || st != capability.StatusPublished {
 			t.Errorf("grant %s: %v %v", name, st, ok)
 		}
-		tr, ok := governance.ToolTraitsOf(name)
+		tr, ok := rt.toolReg.Declarations().Traits.Of(name)
 		if !ok || tr.Source != "process-apps" {
 			t.Errorf("%s traits = %+v ok=%v", name, tr, ok)
 		}
 		// The three the model would not think to search for are visible, the other two are found on request.
 		static := name == tools.ScaffoldProcessAppTool || name == tools.StartProcessAppTool || name == tools.VerifyProcessAppTool
-		if tools.IsStaticTool(name) != static || balanced[name] != static {
-			t.Errorf("%s: static=%v on the balanced allowlist=%v, want %v", name, tools.IsStaticTool(name), balanced[name], static)
+		if rt.toolReg.IsStaticTool(name) != static || balanced[name] != static {
+			t.Errorf("%s: static=%v on the balanced allowlist=%v, want %v", name, rt.toolReg.IsStaticTool(name), balanced[name], static)
 		}
 	}
 	for _, g := range rt.capBus.List("tool") {
-		if strings.HasSuffix(g.ID, ":plugin:process-apps") && g.RiskLevel != toolRiskLabel(g.Name) {
-			t.Errorf("bus risk of %s = %q, policy says %q", g.Name, g.RiskLevel, toolRiskLabel(g.Name))
+		if strings.HasSuffix(g.ID, ":plugin:process-apps") && g.RiskLevel != toolRiskLabel(rt.declarations(), g.Name) {
+			t.Errorf("bus risk of %s = %q, policy says %q", g.Name, g.RiskLevel, toolRiskLabel(rt.declarations(), g.Name))
 		}
 	}
-	if got := governance.StaticRisk(tools.StartProcessAppTool); got != governance.RiskCritical {
+	if got := governance.StaticRiskIn(rt.toolReg.Declarations().Traits, tools.StartProcessAppTool); got != governance.RiskCritical {
 		t.Errorf("start_process_app static risk = %s, want critical", got)
 	}
 

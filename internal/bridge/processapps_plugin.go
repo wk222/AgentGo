@@ -70,7 +70,7 @@ func processAppsPlugin(rt *Runtime) (plugin.Plugin, bool) {
 				name := pt.Spec.Name
 				// Declared before the tool is added, so the capability grant this contribution creates
 				// already sees the risk.
-				c.Effect("declare:"+name, tools.Declare(pt.Spec))
+				c.Effect("declare:"+name, reg.Declare(pt.Spec))
 				reg.AddTool(pt.Tool)
 				c.Contribute("tool", name, func() { reg.RemoveTool(name) })
 			}

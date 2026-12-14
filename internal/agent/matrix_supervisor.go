@@ -162,7 +162,7 @@ func (r *Runner) RunMatrixSupervisor(ctx context.Context, cfg LLMSettings, sessi
 	if sessionID == "" {
 		sessionID = MatrixCoordinatorSession
 	}
-	ctx = WithSessionMode(BindRunContext(ctx, sessionID), SessionMode{
+	ctx = WithSessionMode(r.withToolDeclarations(BindRunContext(ctx, sessionID)), SessionMode{
 		Profile: ModeAppMatrix, Canvas: CanvasDeep,
 	})
 
@@ -209,7 +209,7 @@ func (r *Runner) ResumeMatrixSupervisor(ctx context.Context, cfg LLMSettings, se
 	if sessionID == "" {
 		sessionID = MatrixCoordinatorSession
 	}
-	ctx = WithSessionMode(BindRunContext(ctx, sessionID), SessionMode{
+	ctx = WithSessionMode(r.withToolDeclarations(BindRunContext(ctx, sessionID)), SessionMode{
 		Profile: ModeAppMatrix, Canvas: CanvasDeep,
 	})
 	coordinator, err := r.BuildMatrixCoordinatorAgent(ctx, cfg)

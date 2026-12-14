@@ -357,6 +357,12 @@ func (r *Runtime) buildGovernancePolicyAtLocked(root string) governance.Policy {
 		mode = "balanced"
 	}
 	p := governance.BuildPolicy(mode, root)
+	// The policy decides from the declarations of the tools this Runtime actually
+	// loaded. Reading the process-wide set instead would let a plugin another
+	// Runtime unloaded keep granting risk here, and hide this one's own edits.
+	if r.toolReg != nil {
+		p.Traits = r.toolReg.Declarations().Traits
+	}
 	if len(r.governanceCfg.Surfaces) > 0 {
 		p = p.WithSurfaces(r.governanceCfg.Surfaces)
 	}
@@ -407,6 +413,15 @@ func (r *Runtime) Sessions() *sessions.Store                         { return r.
 func (r *Runtime) AgentRunner() *agent.Runner                        { return r.agentRunner }
 func (r *Runtime) CapabilityBus() *capability.Bus                    { return r.capBus }
 func (r *Runtime) ToolRegistry() *tools.Registry                     { return r.toolReg }
+
+// declarations is the set this Runtime's tools were declared in, looked up when
+// asked: the plugin host exists before the tools plugin has built the registry.
+func (r *Runtime) declarations() *tools.Declarations {
+	if r == nil || r.toolReg == nil {
+		return nil
+	}
+	return r.toolReg.Declarations()
+}
 func (r *Runtime) WorkspaceRoot() string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -430,7 +445,7 @@ func (r *Runtime) syncAllCapabilities(ctx context.Context) {
 					Name:        info.Name,
 					Description: info.Desc,
 					Scope:       "agent",
-					RiskLevel:   toolRiskLabel(info.Name),
+					RiskLevel:   toolRiskLabel(r.declarations(), info.Name),
 				})
 			}
 		}

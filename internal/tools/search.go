@@ -85,7 +85,7 @@ func registerUnifiedSearch(r *Registry, name, forcedProvider string, backend sea
 	if err != nil {
 		return err
 	}
-	Declare(Spec{Name: name, Source: "builtin", Risk: governance.RiskLow})
+	r.Declare(Spec{Name: name, Source: "builtin", Risk: governance.RiskLow})
 	r.AddTool(t)
 	return nil
 }

@@ -46,7 +46,7 @@ func (r *Runner) RunAdminTask(ctx context.Context, sessionID, goal string) (stri
 		}
 	}
 
-	actx := WithSessionMode(BindRunContext(ctx, sessionID), SessionMode{Profile: ModeAdmin, Canvas: CanvasDeep})
+	actx := WithSessionMode(r.withToolDeclarations(BindRunContext(ctx, sessionID)), SessionMode{Profile: ModeAdmin, Canvas: CanvasDeep})
 	res, err := r.Generate(actx, cfg, sessionID, goal, nil)
 	if err != nil {
 		return "", err

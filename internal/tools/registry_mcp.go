@@ -191,7 +191,7 @@ func (r *Registry) loadMCP(ctx context.Context, server string, target mcpTarget)
 			risk = governance.RiskHigh
 		}
 		r.mcpRisks[server+"\x00"+remote] = risks[remote]
-		binding.dispose = append(binding.dispose, Declare(Spec{Name: name, Source: "mcp:" + server, Risk: risk, Mutating: risk == governance.RiskHigh, DefinitionID: t.definition}))
+		binding.dispose = append(binding.dispose, r.Declare(Spec{Name: name, Source: "mcp:" + server, Risk: risk, Mutating: risk == governance.RiskHigh, DefinitionID: t.definition}))
 		r.tools[name] = t
 		summary.Tools = append(summary.Tools, name)
 	}

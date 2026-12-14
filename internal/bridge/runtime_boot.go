@@ -143,7 +143,7 @@ func newRuntimeWith(dataDir string, adjust func([]plugin.Plugin) []plugin.Plugin
 		workspaceReviews: newWorkspaceReviewStore(),
 		turnCheckpoints:  newTurnCheckpointStore(),
 	}
-	rt.host = plugin.NewHost(governanceHooksFor(func() *capability.Bus { return rt.capBus }))
+	rt.host = plugin.NewHost(governanceHooksFor(func() *capability.Bus { return rt.capBus }, rt.declarations))
 	if _, err := rt.host.Provide(svcEngines, rt.engineRouter); err != nil {
 		return nil, err
 	}

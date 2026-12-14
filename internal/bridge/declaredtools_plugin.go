@@ -51,7 +51,7 @@ func declaredtoolsPlugin(dataDir string) (plugin.Plugin, bool) {
 				decl := tool.Declaration()
 				// Declare before AddTool: the capability grant created by this contribution must already
 				// see the risk, or the first call could be approved at the wrong level.
-				disposeDecl := tools.Declare(tools.Spec{
+				disposeDecl := reg.Declare(tools.Spec{
 					Name:     decl.Name,
 					Source:   DeclaredToolSource,
 					Static:   true,

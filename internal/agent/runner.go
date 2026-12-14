@@ -538,6 +538,17 @@ func (r *Runner) modeForRun(ctx context.Context, sessionID string) SessionMode {
 	return r.SessionModeForSession(sessionID)
 }
 
+// withToolDeclarations binds the declaration set of the tools this Runner offers,
+// so the mode filters, the code-mode host, the parallel barrier and the tool
+// snapshot all classify a tool by the declaration its own registry made. Without
+// it they would read the process-wide set and see nothing this Runtime loaded.
+func (r *Runner) withToolDeclarations(ctx context.Context) context.Context {
+	if r == nil || r.toolReg == nil {
+		return ctx
+	}
+	return tools.WithDeclarations(ctx, r.toolReg.Declarations())
+}
+
 func (r *Runner) withSessionMode(ctx context.Context, sessionID string) context.Context {
 	if ctx == nil {
 		ctx = context.Background()
@@ -708,7 +719,7 @@ func (r *Runner) run(ctx context.Context, cfg LLMSettings, sessionID, userText s
 	// copy, so everything that runs after it returns (maybeContinue, and the
 	// armor-break continuation behind it) saw DefaultSessionMode and could never
 	// reach the reverse profile's armor break. See TestArmorBreakSeesReverseProfile.
-	runCtx = r.withSessionMode(BindRunContext(runCtx, sessionID), sessionID)
+	runCtx = r.withSessionMode(r.withToolDeclarations(BindRunContext(runCtx, sessionID)), sessionID)
 	runCtx = r.withSessionWorkspace(runCtx, sessionID)
 	EmitTrace(runCtx, "start", "Runner", "run", "开始处理")
 

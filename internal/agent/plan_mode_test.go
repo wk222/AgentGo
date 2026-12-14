@@ -74,7 +74,7 @@ func TestOnlyThePlanningCanvasShowsSubmitPlanToTheModel(t *testing.T) {
 			np, nc := m.normalized()
 			want := np == ModeAssistant && nc == CanvasFocused
 
-			infos := filterToolInfos([]*schema.ToolInfo{{Name: tools.SubmitPlanTool}, {Name: "ask_user"}}, m)
+			infos := filterToolInfos([]*schema.ToolInfo{{Name: tools.SubmitPlanTool}, {Name: "ask_user"}}, m, nil)
 			if got := hasInfo(infos, tools.SubmitPlanTool); got != want {
 				t.Errorf("%s/%s: filterToolInfos keeps submit_plan = %v, want %v", p, c, got, want)
 			}

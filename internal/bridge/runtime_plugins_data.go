@@ -184,7 +184,7 @@ func (rt *Runtime) dataPlugins() []plugin.Plugin {
 			if err != nil {
 				return err
 			}
-			reg := tools.NewRegistry()
+			reg := tools.NewRegistryWithDeclarations(tools.NewDeclarations())
 			if err := reg.SetMCPStateDB(db); err != nil {
 				return err
 			}

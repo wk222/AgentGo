@@ -17,7 +17,7 @@ func RegistryToolsForMode(reg *tools.Registry, sm SessionMode) []einotool.BaseTo
 	if reg == nil {
 		return nil
 	}
-	a := sm.toolAccess(true)
+	a := sm.toolAccessIn(true, reg.Declarations())
 	list := reg.GetStaticToolsForMode(a.allowStatic)
 	if len(list) == 0 {
 		// Registry.ToolsForMode historically fell back to every registered tool
@@ -36,7 +36,7 @@ func RegistryToolsWithoutSearch(reg *tools.Registry, sm SessionMode) []einotool.
 	if reg == nil {
 		return nil
 	}
-	a := sm.toolAccess(false)
+	a := sm.toolAccessIn(false, reg.Declarations())
 	list := RegistryToolsForMode(reg, sm)
 	have := make(map[string]bool, len(list))
 	for _, t := range list {
@@ -44,7 +44,7 @@ func RegistryToolsWithoutSearch(reg *tools.Registry, sm SessionMode) []einotool.
 			have[info.Name] = true
 		}
 	}
-	for _, t := range reg.GetDeferredToolsForMode(sm.AllowsDynamicTool) {
+	for _, t := range reg.GetDeferredToolsForMode(func(name string) bool { return sm.AllowsDynamicToolIn(name, reg.Declarations()) }) {
 		info, err := t.Info(context.Background())
 		if err != nil || info == nil || have[info.Name] || a.visibilityOf(info.Name) != toolDirect {
 			continue
@@ -78,11 +78,11 @@ func RegistryDynamicToolsForMode(reg *tools.Registry, sm SessionMode) []einotool
 	if reg == nil {
 		return nil
 	}
-	a := sm.toolAccess(true)
+	a := sm.toolAccessIn(true, reg.Declarations())
 	var out []einotool.BaseTool
 	for _, t := range reg.GetAllTools() {
 		info, err := t.Info(context.Background())
-		if err != nil || info == nil || info.Name == "" || tools.IsStaticTool(info.Name) {
+		if err != nil || info == nil || info.Name == "" || reg.IsStaticTool(info.Name) {
 			continue
 		}
 		if a.reachable(info.Name) {
@@ -113,7 +113,7 @@ func FirstTurnToolInfos(reg *tools.Registry, sm SessionMode) []*schema.ToolInfo 
 			infos = append(infos, info)
 		}
 	}
-	return filterToolInfos(infos, sm)
+	return filterToolInfos(infos, sm, reg.Declarations())
 }
 
 // FirstTurnToolNames lists the names of FirstTurnToolInfos, sorted. A tool the mode allows but this list does not
@@ -131,11 +131,11 @@ func FirstTurnToolNames(reg *tools.Registry, sm SessionMode) []string {
 // in model state. It keeps reachable tools, including ones fetched by an
 // earlier tool_search: this runs before every model call, so dropping every
 // non-direct tool here would remove a searched-for schema on the next turn.
-func filterToolInfos(infos []*schema.ToolInfo, sm SessionMode) []*schema.ToolInfo {
+func filterToolInfos(infos []*schema.ToolInfo, sm SessionMode, decl *tools.Declarations) []*schema.ToolInfo {
 	if len(infos) == 0 {
 		return infos
 	}
-	a := sm.toolAccess(true)
+	a := sm.toolAccessIn(true, decl)
 	out := make([]*schema.ToolInfo, 0, len(infos))
 	for _, ti := range infos {
 		if ti == nil || !a.reachable(ti.Name) {

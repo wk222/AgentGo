@@ -326,13 +326,14 @@ func (rt *Runtime) registerBuiltinTools(c *plugin.Context, reg *tools.Registry, 
 		mutating bool
 	}{{"extension_catalog", false}, {"manage_extension_versions", true}, {"save_workflow_definition", true},
 		{"define_workflow_node", true}, {"list_workflow_nodes", false}} {
-		c.Effect("extension-static-"+declaration.name, tools.RegisterStaticTool(declaration.name, declaration.mutating))
-		c.Effect("extension-traits-"+declaration.name, governance.RegisterToolTraits(declaration.name, governance.ToolTraits{Source: "extensions", Mutating: declaration.mutating}))
+		c.Effect("extension-declare-"+declaration.name, reg.Declare(tools.Spec{
+			Name: declaration.name, Source: "extensions", Static: true, Mutating: declaration.mutating,
+		}))
 	}
 
 	// Compaction keeps a path ledger; which tools change files is declared above that package.
 	c.Effect("sessions-file-mutation", sessions.SetFileMutationLookup(func(name string) bool {
-		t, ok := governance.ToolTraitsOf(name)
+		t, ok := reg.Declarations().Traits.Of(name)
 		return ok && t.Mutating
 	}))
 
@@ -343,9 +344,9 @@ func (rt *Runtime) registerBuiltinTools(c *plugin.Context, reg *tools.Registry, 
 		noteReg("RegisterDocumentLearningTools", tools.RegisterDocumentLearningTools(reg, pipe, agent.SessionIDFromContext, rt.WorkspaceRoot))
 		// Held behind tool_search like the other bulky packs (see tools.Spec.Deferred); AGENTGO_EAGER_TOOLS=memory
 		// sends them on every request.
-		c.Effect("learning-neighbors", tools.Declare(tools.Spec{Name: "read_learned_neighbors", Source: "memory", Deferred: true}))
-		c.Effect("learning-document", tools.Declare(tools.Spec{Name: "learn_document", Source: "memory", Deferred: true, Mutating: true}))
-		c.Effect("learning-status", tools.Declare(tools.Spec{Name: "memory_learning_status", Source: "memory", Deferred: true}))
+		c.Effect("learning-neighbors", reg.Declare(tools.Spec{Name: "read_learned_neighbors", Source: "memory", Deferred: true}))
+		c.Effect("learning-document", reg.Declare(tools.Spec{Name: "learn_document", Source: "memory", Deferred: true, Mutating: true}))
+		c.Effect("learning-status", reg.Declare(tools.Spec{Name: "memory_learning_status", Source: "memory", Deferred: true}))
 	}
 	noteReg("RegisterRecallTool", tools.RegisterRecallTool(reg, func(ctx context.Context, query string, opts memory.RecallOptions) ([]memory.Record, error) {
 		if opts.Scope == "" {

@@ -89,7 +89,7 @@ func rekitPlugin(env rekitEnv) (plugin.Plugin, bool) {
 					return err
 				}
 				name := info.Name
-				c.Effect("declare:"+name, tools.Declare(tools.Spec{
+				c.Effect("declare:"+name, reg.Declare(tools.Spec{
 					Name:     name,
 					Source:   rekit.Source,
 					Static:   true,

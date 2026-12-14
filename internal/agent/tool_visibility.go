@@ -27,10 +27,20 @@ type toolAccess struct {
 	mode        SessionMode
 	allowStatic map[string]bool // nil = every registered static tool
 	withSearch  bool
+	decl        *tools.Declarations // the set this run's tools were declared in
 }
 
 func (m SessionMode) toolAccess(withSearch bool) toolAccess {
-	return toolAccess{mode: m.Normalized(), allowStatic: m.StaticToolAllowlist(), withSearch: withSearch}
+	return m.toolAccessIn(withSearch, nil)
+}
+
+// toolAccessIn is toolAccess reading a specific declaration set. nil means the
+// process-wide one, which is what a caller with no Registry or run context has.
+func (m SessionMode) toolAccessIn(withSearch bool, decl *tools.Declarations) toolAccess {
+	if decl == nil {
+		decl = tools.DefaultDeclarations()
+	}
+	return toolAccess{mode: m.Normalized(), allowStatic: m.StaticToolAllowlistIn(decl), withSearch: withSearch, decl: decl}
 }
 
 // visibilityOf classifies name. The order matters:
@@ -48,13 +58,13 @@ func (a toolAccess) visibilityOf(name string) toolVisibility {
 	if name == tools.SubmitPlanTool && !a.mode.offersPlanTool() {
 		return toolHidden
 	}
-	if tools.IsStaticTool(name) {
+	if a.decl.IsStatic(name) {
 		if a.allowStatic == nil || a.allowStatic[name] {
 			return toolDirect
 		}
 		return toolHidden
 	}
-	if !a.mode.AllowsDynamicTool(name) {
+	if !a.mode.AllowsDynamicToolIn(name, a.decl) {
 		return toolHidden
 	}
 	// A name explicitly present in a non-nil allowlist was traditionally added
@@ -66,7 +76,7 @@ func (a toolAccess) visibilityOf(name string) toolVisibility {
 	if a.withSearch {
 		return toolSearchable
 	}
-	if tools.IsDeferredTool(name) {
+	if a.decl.IsDeferred(name) {
 		return toolDirect
 	}
 	return toolHidden

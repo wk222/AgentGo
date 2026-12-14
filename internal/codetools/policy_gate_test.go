@@ -15,24 +15,27 @@ import (
 // codetools' own Approver is nil in AgentGo (allow everything), so governance
 // is the only gate and a gap here means silent writes.
 
-// newToolbox returns a toolbox whose traits are registered the way the plugin
-// does it, and withdrawn again when the test ends.
-func newToolbox(t *testing.T) []coderuntime.Tool {
+// newToolbox returns a toolbox and the declaration set its traits were registered
+// into, the way the plugin does it, withdrawn again when the test ends.
+func newToolbox(t *testing.T) ([]coderuntime.Tool, *governance.TraitRegistry) {
 	t.Helper()
 	box := nativeBox(t, t.TempDir())
-	t.Cleanup(RegisterTraits(box.Tools()))
-	return box.Tools()
+	reg := governance.NewTraitRegistry()
+	t.Cleanup(RegisterTraits(reg, box.Tools()))
+	return box.Tools(), reg
 }
 
 // ranWithoutApproval reports whether the call went straight through.
-func ranWithoutApproval(t *testing.T, mode, tool string) bool {
+func ranWithoutApproval(t *testing.T, mode, tool string, reg *governance.TraitRegistry) bool {
 	t.Helper()
 	queue, err := governance.NewApprovalQueue(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = queue.Close() })
-	mw := governance.NewGovernanceMiddleware(queue, governance.BuildPolicy(mode, t.TempDir()))
+	policy := governance.BuildPolicy(mode, t.TempDir())
+	policy.Traits = reg
+	mw := governance.NewGovernanceMiddleware(queue, policy)
 	ran := false
 	_, err = mw.InvokeWithPolicy(context.Background(), tool, `{}`, func(context.Context, string) (string, error) {
 		ran = true
@@ -43,14 +46,14 @@ func ranWithoutApproval(t *testing.T, mode, tool string) bool {
 }
 
 func TestMutatingCodeToolsNeedApprovalUnderDefaultPolicies(t *testing.T) {
-	tb := newToolbox(t)
+	tb, reg := newToolbox(t)
 	for _, mode := range []string{"balanced", "strict"} {
 		for _, tool := range tb {
 			if !IsMutating(tool.Name) {
 				continue
 			}
 			name := ToolName(tool.Name)
-			if ranWithoutApproval(t, mode, name) {
+			if ranWithoutApproval(t, mode, name, reg) {
 				t.Errorf("%s policy: %s changes files but ran without approval", mode, name)
 			}
 		}
@@ -58,13 +61,13 @@ func TestMutatingCodeToolsNeedApprovalUnderDefaultPolicies(t *testing.T) {
 }
 
 func TestReadOnlyCodeToolsAreNotGated(t *testing.T) {
-	tb := newToolbox(t)
+	tb, reg := newToolbox(t)
 	for _, tool := range tb {
 		if IsMutating(tool.Name) {
 			continue
 		}
 		name := ToolName(tool.Name)
-		if !ranWithoutApproval(t, "balanced", name) {
+		if !ranWithoutApproval(t, "balanced", name, reg) {
 			t.Errorf("%s is read-only but is being held for approval", name)
 		}
 	}
@@ -73,7 +76,7 @@ func TestReadOnlyCodeToolsAreNotGated(t *testing.T) {
 // New tools must be classified on purpose: if the toolbox grows, this fails
 // until IsMutating and the governance risk table have been looked at.
 func TestCodeToolSetIsKnown(t *testing.T) {
-	tb := newToolbox(t)
+	tb, _ := newToolbox(t)
 	var got []string
 	for _, tool := range tb {
 		got = append(got, tool.Name)

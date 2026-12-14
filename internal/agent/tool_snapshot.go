@@ -67,6 +67,7 @@ func (r *Runner) writeToolSnapshot(ctx context.Context, sm SessionMode, modelNam
 		Model:     modelName,
 		WrittenAt: time.Now(),
 	}
+	decl := tools.DeclarationsFromContext(ctx)
 	seen := map[string]bool{}
 	add := func(list []einotool.BaseTool, isOffered bool) {
 		for _, t := range list {
@@ -79,13 +80,13 @@ func (r *Runner) writeToolSnapshot(ctx context.Context, sm SessionMode, modelNam
 				Name:    info.Name,
 				Kind:    "dynamic",
 				Offered: isOffered,
-				Risk:    string(governance.StaticRisk(info.Name)),
-				Surface: string(governance.SurfaceOf(info.Name)),
+				Risk:    string(governance.StaticRiskIn(decl.Traits, info.Name)),
+				Surface: string(governance.SurfaceOfIn(decl.Traits, info.Name)),
 			}
-			if tools.IsStaticTool(info.Name) {
+			if decl.IsStatic(info.Name) {
 				row.Kind = "static"
 			}
-			if tr, ok := governance.ToolTraitsOf(info.Name); ok {
+			if tr, ok := decl.Traits.Of(info.Name); ok {
 				row.Mutating = tr.Mutating
 				row.Source = tr.Source
 			}

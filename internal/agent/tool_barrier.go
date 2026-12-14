@@ -7,6 +7,7 @@ import (
 
 	"agentgo/internal/config"
 	"agentgo/internal/governance"
+	"agentgo/internal/tools"
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
@@ -51,12 +52,13 @@ func barrierKey(ctx context.Context, callID string) string {
 
 // parallelSafeTool is true only for a tool that declared itself read-only and
 // low risk. An undeclared tool is treated as one that may change anything.
-func parallelSafeTool(name string) bool {
-	t, ok := governance.ToolTraitsOf(name)
+func parallelSafeTool(name string, decl *tools.Declarations) bool {
+	t, ok := decl.Traits.Of(name)
 	return ok && !t.Mutating && (t.Risk == "" || t.Risk == governance.RiskLow)
 }
 
 func (p *barrierPlans) plan(ctx context.Context, calls []schema.ToolCall) {
+	decl := tools.DeclarationsFromContext(ctx)
 	slots := make([]*barrierSlot, len(calls))
 	seen := make(map[string]bool, len(calls))
 	anyBarrier := false
@@ -65,7 +67,7 @@ func (p *barrierPlans) plan(ctx context.Context, calls []schema.ToolCall) {
 			return
 		}
 		seen[c.ID] = true
-		slots[i] = &barrierSlot{barrier: !parallelSafeTool(c.Function.Name), done: make(chan struct{}), born: time.Now()}
+		slots[i] = &barrierSlot{barrier: !parallelSafeTool(c.Function.Name, decl), done: make(chan struct{}), born: time.Now()}
 		anyBarrier = anyBarrier || slots[i].barrier
 	}
 	if !anyBarrier {
