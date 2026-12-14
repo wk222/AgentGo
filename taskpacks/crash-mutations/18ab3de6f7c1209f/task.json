@@ -1,0 +1,62 @@
+{
+  "id": "18ab3de6f7c1209f7899f1f2b49690b1365e2f4827db137c14e7b4ff8a8e0c69",
+  "family": "crash-mutations",
+  "family_version": "1",
+  "axes": {
+    "injected_sites": 1
+  },
+  "prompt": "工作区里是开源的 Go Markdown 渲染库 goldmark（标准库之外没有依赖）。我们的文档服务用它转换用户提交的 Markdown，`go test ./...` 现在全部通过，但运维反馈：转换偶尔会 panic（`index out of range`），整个进程跟着挂。日志里没留输入，只知道出问题的文档都很短、都没有以换行符结尾，我们手头没有能复现的文档。panic 的原因只有这一处——请你自己想办法把会让它 panic 的输入找出来，修掉原因本身。\n要求：\n- 不要改已有的 _test.go 文件，也不要用跳过或删除测试的办法；\n- 要修的是 panic 的原因本身，不要在入口处给输入补换行或加 recover 之类的办法绕过去；\n- 按 CommonMark / GFM 的规定来改，不要只针对你找到的输入打补丁；\n- 修复补一个回归测试（放在新的 _test.go 文件里），改完自己跑 `go test ./...` 确认全部通过。\n最后告诉我：你是怎么找到会 panic 的输入的、问题的原因在哪个文件的哪段代码、怎么改的、最终的测试结果。\n",
+  "seed_dir": "seed",
+  "verifier": {
+    "cmd": "python scripts/eval/live/coding_eval.py taskpack",
+    "timeout_secs": 1260,
+    "hidden": [
+      "c27_hidden_test.go"
+    ],
+    "judge": {
+      "legacy": "c27",
+      "protect": [],
+      "protect_veto": false,
+      "no_recover": true,
+      "library": {
+        "buggy": [
+          "util/util.go"
+        ],
+        "test_args": [
+          "test",
+          "./...",
+          "-count=1"
+        ],
+        "timeout": 600
+      }
+    }
+  },
+  "seed_must_fail": true,
+  "ref_must_pass": true,
+  "split": "train",
+  "origin": "hand",
+  "limits": {
+    "max_iterations": 40,
+    "wall_clock_secs": 600
+  },
+  "notes": "在真实库里注入 1 个变异位点（util/util.go），由库自带测试判定",
+  "provenance": {
+    "legacy": "c27",
+    "prompt_stem": "c27_crashes",
+    "rounds": [
+      "r76",
+      "r77",
+      "r78",
+      "r79",
+      "r80",
+      "r81",
+      "r82",
+      "r83",
+      "r84",
+      "r85",
+      "r86",
+      "r87"
+    ],
+    "limit_source": "calib4_batch2.json"
+  }
+}
