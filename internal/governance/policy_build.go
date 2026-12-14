@@ -5,7 +5,10 @@ import (
 	"strings"
 )
 
-// NormalizeControl fills zero-value Control with balanced preset (legacy tests / bare Policy{}).
+// NormalizeControl fills zero-value Control with the balanced preset. It is a
+// construction-time fallback for a hand-built Policy (tests, embedders): every
+// enforcement path reads Policy.Control directly, so a Policy that reaches one
+// must already have been through BuildPolicy or NewGovernanceMiddleware.
 func (p Policy) NormalizeControl() ControlPolicy {
 	if p.Control.Mode != "" {
 		return p.Control
@@ -91,25 +94,47 @@ func (p Policy) WithSurfaces(surfaces map[string]string) Policy {
 // A plain workspace edit may skip the prompt when the current turn has a
 // checkpoint that can put the files back (see turn_net.go).
 func (p Policy) RequiresApprovalFor(ctx context.Context, toolName string, pipeline ToolControlDecision) bool {
-	// A session that waives approval (local red-team runs) still asks before
-	// anything gets administrator rights.
-	if p.SessionAutoApprove && toolName != ElevatedTool {
-		return false
-	}
-	if p.BlockedTools != nil && p.BlockedTools[toolName] {
-		return true
-	}
-	if contains(alwaysApproveTools, toolName) {
-		return true
-	}
-	if p.mutationNeedsApproval(toolName) && !p.editCoveredByTurnNet(ctx, toolName) {
-		return true
-	}
-	if pipeline.RequiresApproval && !p.editCoveredByTurnNet(ctx, toolName) {
-		return true
-	}
-	return p.requiresApproval(toolName)
+	required, _ := p.ApprovalReasonFor(ctx, toolName, pipeline)
+	return required
 }
+
+// ApprovalReasonFor is the whole approval decision, in the order the rules are
+// applied; the first rule that fires decides. The tag is stable so an approval
+// request, an audit record or a test can name the reason without matching prose.
+//
+// Order matters: the session waiver comes first (but never for elevation), a
+// block or an always-approve tool outranks the turn net, and the turn net only
+// ever covers a plain edit or a pipeline requirement.
+func (p Policy) ApprovalReasonFor(ctx context.Context, toolName string, pipeline ToolControlDecision) (bool, string) {
+	switch {
+	case p.SessionAutoApprove && toolName != ElevatedTool:
+		// A session that waives approval (local red-team runs) still asks before
+		// anything gets administrator rights.
+		return false, ApprovalRuleSessionWaiver
+	case p.BlockedTools != nil && p.BlockedTools[toolName]:
+		return true, ApprovalRuleBlocked
+	case contains(alwaysApproveTools, toolName):
+		return true, ApprovalRuleAlwaysApprove
+	case p.mutationNeedsApproval(toolName) && !p.editCoveredByTurnNet(ctx, toolName):
+		return true, ApprovalRuleMutation
+	case pipeline.RequiresApproval && !p.editCoveredByTurnNet(ctx, toolName):
+		return true, ApprovalRulePipeline
+	case p.requiresApproval(toolName):
+		return true, ApprovalRuleRisk
+	}
+	return false, ApprovalRuleBelowThreshold
+}
+
+// The reason tags of ApprovalReasonFor, in decision order.
+const (
+	ApprovalRuleSessionWaiver  = "session_waiver"
+	ApprovalRuleBlocked        = "blocked"
+	ApprovalRuleAlwaysApprove  = "always_approve"
+	ApprovalRuleMutation       = "mutation"
+	ApprovalRulePipeline       = "pipeline"
+	ApprovalRuleRisk           = "risk"
+	ApprovalRuleBelowThreshold = "below_threshold"
+)
 
 // EffectiveRisk returns merged risk from pipeline and static map.
 func (p Policy) EffectiveRisk(toolName string, pipeline ToolControlDecision) RiskLevel {

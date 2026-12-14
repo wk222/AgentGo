@@ -77,7 +77,7 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 	if m.pipeline != nil {
 		pipeDecision = m.pipeline.Evaluate(pipeCtx)
 	} else {
-		pipeDecision = m.policy.NormalizeControl().EvaluateToolCall(toolName, isDynamic)
+		pipeDecision = m.policy.Control.EvaluateToolCall(toolName, isDynamic)
 	}
 	if !pipeDecision.Allowed {
 		reason := pipeDecision.Reason
@@ -110,7 +110,8 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 		return out, err
 	}
 
-	if !m.policy.RequiresApprovalFor(ctx, toolName, pipeDecision) {
+	needsApproval, approvalRule := m.policy.ApprovalReasonFor(ctx, toolName, pipeDecision)
+	if !needsApproval {
 		out, err := m.execute(ctx, toolName, argumentsInJSON, risk, endpoint, "", payloadHash, len(pipeDecision.GrantDirs) > 0)
 		resStr := "success"
 		if err != nil {
@@ -218,6 +219,7 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 		"arguments":       argumentsInJSON,
 		"risk":            risk,
 		"hash":            payloadHash,
+		"approval_rule":   approvalRule,
 	}
 	if cp := coderuntime.CheckpointIDFromContext(ctx); cp != "" {
 		approvalReq.Metadata["checkpoint_id"] = cp

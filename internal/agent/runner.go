@@ -594,7 +594,9 @@ func (r *Runner) effectivePolicy() governance.Policy {
 
 func (r *Runner) effectivePolicyForCtx(ctx context.Context) governance.Policy {
 	p := r.effectivePolicy()
-	p.Control = p.NormalizeControl()
+	if root, ok := governance.WorkspaceRootFromContext(ctx); ok {
+		p.WorkspaceRoot = root
+	}
 	sm := SessionModeFromContext(ctx)
 	// Armor-break relaxes approval only for a session the person has approved it for. Being in a
 	// profile that can armor-break is not the same as having said yes: the reverse profile asks
