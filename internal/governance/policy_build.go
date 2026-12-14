@@ -145,12 +145,12 @@ func (p Policy) EffectiveRisk(toolName string, pipeline ToolControlDecision) Ris
 	if static := p.ToolRiskLevels[toolName]; static != "" {
 		risk = maxRisk(risk, static)
 	}
-	if declared := declaredRisk(toolName); declared != "" {
+	if declared := p.declaredRisk(toolName); declared != "" {
 		risk = maxRisk(risk, declared)
 	}
 	// A declared file-changing tool is never "low": the middleware lets low-risk
 	// calls bypass approval before RequiresApprovalFor is even asked.
-	if declaredMutating(toolName) {
+	if p.declaredMutating(toolName) {
 		risk = maxRisk(risk, RiskMedium)
 	}
 	return risk

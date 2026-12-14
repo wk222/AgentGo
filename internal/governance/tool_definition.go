@@ -18,7 +18,7 @@ func ToolDefinitionMatches(ctx context.Context, definition string) bool {
 	return !governed || expected == definition
 }
 
-func withToolDefinition(ctx context.Context, name string) context.Context {
-	traits, _ := ToolTraitsOf(name)
+func withToolDefinition(ctx context.Context, reg *TraitRegistry, name string) context.Context {
+	traits, _ := reg.Of(name)
 	return context.WithValue(ctx, toolDefinitionKey{}, traits.DefinitionID)
 }

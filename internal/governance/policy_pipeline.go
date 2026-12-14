@@ -26,6 +26,16 @@ type ToolPolicyContext struct {
 	IdenticalCalls int
 	Control        ControlPolicy
 	AllowedRoot    string
+	// Traits is the declaration set the surface classifier reads. nil = the
+	// process-wide set.
+	Traits *TraitRegistry
+}
+
+func (c ToolPolicyContext) registry() *TraitRegistry {
+	if c.Traits != nil {
+		return c.Traits
+	}
+	return defaultTraits
 }
 
 // PolicyStage is one step in the PyBot-style tool_policy_pipeline.
@@ -45,7 +55,7 @@ func NewToolPolicyPipeline(stages ...PolicyStage) *ToolPolicyPipeline {
 
 func (p *ToolPolicyPipeline) Evaluate(ctx ToolPolicyContext) ToolControlDecision {
 	if p == nil || len(p.stages) == 0 {
-		return ctx.Control.EvaluateToolCall(ctx.ToolName, ctx.IsDynamic)
+		return ctx.Control.evaluateToolCall(ctx.registry(), ctx.ToolName, ctx.IsDynamic)
 	}
 	var tags, grantDirs, grantHosts []string
 	risk := RiskLow
@@ -76,7 +86,7 @@ func (p *ToolPolicyPipeline) Evaluate(ctx ToolPolicyContext) ToolControlDecision
 			}
 		}
 	}
-	base := ctx.Control.EvaluateToolCall(ctx.ToolName, ctx.IsDynamic)
+	base := ctx.Control.evaluateToolCall(ctx.registry(), ctx.ToolName, ctx.IsDynamic)
 	risk = maxRisk(risk, base.Risk)
 	tags = dedupeTags(append(tags, base.ControlTags...))
 	if !base.Allowed {
@@ -450,5 +460,6 @@ func PipelineContext(goCtx context.Context, policy Policy, toolName, args string
 		SessionID:   SessionIDFromContext(goCtx),
 		Control:     policy.Control,
 		AllowedRoot: policy.WorkspaceRoot,
+		Traits:      policy.Traits,
 	}
 }
