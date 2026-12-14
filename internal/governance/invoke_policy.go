@@ -36,7 +36,7 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 		// not to this call, so it must not be mistaken for a resume of it.
 		wasInterrupted, hasState = false, false
 	}
-	ctx = withToolDefinition(ctx, toolName)
+	ctx = withToolDefinition(ctx, m.policy.registry(), toolName)
 	if wasInterrupted && hasState {
 		if st.DefinitionID != ToolDefinitionFromContext(ctx) {
 			return "", fmt.Errorf("governance: tool definition changed; request fresh approval")
@@ -77,7 +77,7 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 	if m.pipeline != nil {
 		pipeDecision = m.pipeline.Evaluate(pipeCtx)
 	} else {
-		pipeDecision = m.policy.Control.EvaluateToolCall(toolName, isDynamic)
+		pipeDecision = m.policy.Control.evaluateToolCall(m.policy.registry(), toolName, isDynamic)
 	}
 	if !pipeDecision.Allowed {
 		reason := pipeDecision.Reason

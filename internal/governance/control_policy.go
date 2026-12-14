@@ -250,6 +250,10 @@ func (c ControlPolicy) approvalSet() map[string]bool {
 
 // EvaluateToolCall applies control-policy rules before HITL (risk + allow/deny).
 func (c ControlPolicy) EvaluateToolCall(toolName string, isDynamic bool) ToolControlDecision {
+	return c.evaluateToolCall(defaultTraits, toolName, isDynamic)
+}
+
+func (c ControlPolicy) evaluateToolCall(reg *TraitRegistry, toolName string, isDynamic bool) ToolControlDecision {
 	name := strings.TrimSpace(toolName)
 	tags := classifyTags(name, isDynamic)
 	if name == "" {
@@ -293,7 +297,7 @@ func (c ControlPolicy) EvaluateToolCall(toolName string, isDynamic bool) ToolCon
 	// The approval gate follows the tool's surface, so the same policy can hold
 	// commands tight while letting workspace edits through (surface.go). A surface
 	// only moves this line; the "not allowed" returns above are unaffected.
-	surface := SurfaceOf(name)
+	surface := surfaceOfIn(reg, name)
 	effectiveMode := c.ModeFor(surface)
 	req := c.approvalSetFor(surface, name)[name] || (isDynamic && c.ApprovalRequiredDynamicTools)
 	if effectiveMode == ControlOpen && !contains(alwaysApproveTools, name) {

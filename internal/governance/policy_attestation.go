@@ -145,13 +145,11 @@ func (p Policy) effectiveApprovalSet() []string {
 			add(n)
 		}
 	}
-	traitsMu.RLock()
-	for n, t := range traits {
+	for n, t := range p.registry().All() {
 		if t.Mutating || t.Risk == RiskHigh || t.Risk == RiskCritical {
 			add(n)
 		}
 	}
-	traitsMu.RUnlock()
 	// Blocked tools are deliberately NOT subtracted here. Approval and blocking are
 	// independent axes: a blocked tool never reaches approval, but subtracting it
 	// would make "the block disappeared" invisible, because the tool would then be
