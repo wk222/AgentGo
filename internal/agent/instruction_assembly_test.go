@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -54,5 +55,60 @@ func TestChatAgentInstructionAssembly(t *testing.T) {
 func TestJoinInstructionBlocksOmitsEmptyBlocks(t *testing.T) {
 	if got := joinInstructionBlocks(" a ", "", "  ", "b"); got != "a b" {
 		t.Fatalf("join = %q, want %q", got, "a b")
+	}
+}
+
+// The snapshot per mode: the standing text plus exactly the fragments whose
+// condition holds for that mode. A mode cannot gain or lose a sentence without
+// this expectation changing, and the fragments are derived from the same
+// toolAccess decision the tool list is built from.
+func TestInstructionSnapshotPerMode(t *testing.T) {
+	const model = "deepseek-v4"
+	names := []string{
+		tools.CodeModeTool, tools.SubmitPlanTool, "read_workspace_file", "execute_bash",
+		"external_agent", "session_message",
+	}
+	for _, profile := range allProfiles {
+		for _, canvas := range allCanvases {
+			sm := SessionMode{Profile: profile, Canvas: canvas}
+			a := sm.toolAccess(true)
+			var direct, dynamic []einotool.BaseTool
+			for _, n := range names {
+				switch a.visibilityOf(n) {
+				case toolDirect:
+					direct = append(direct, stubTool{n})
+				case toolSearchable:
+					dynamic = append(dynamic, stubTool{n})
+				}
+			}
+			in := instructionInput{ctx: context.Background(), model: model, toolList: direct, dynamicTools: dynamic, withSessionHistory: true}
+
+			var want []string
+			if strings.TrimSpace(toolSearchInstructionHint(model)) != "" {
+				want = append(want, "tool_search")
+			}
+			if a.visibilityOf(tools.CodeModeTool) == toolDirect {
+				want = append(want, "code_mode")
+			}
+			if a.visibilityOf("external_agent") == toolSearchable || a.visibilityOf("session_message") == toolSearchable {
+				want = append(want, "deferred_capabilities")
+			}
+			want = append(want, "session_history")
+			if got := activeInstructionFragments(in); !slices.Equal(got, want) {
+				t.Errorf("%s/%s fragments = %v, want %v", profile, canvas, got, want)
+			}
+
+			text := chatAgentInstruction(in.ctx, model, direct, dynamic, true)
+			if !strings.HasPrefix(text, baseInstruction(model)) {
+				t.Errorf("%s/%s: the standing instruction must stay first:\n%s", profile, canvas, text)
+			}
+			if strings.Contains(text, "  ") {
+				t.Errorf("%s/%s: a switched-off fragment left a double space:\n%s", profile, canvas, text)
+			}
+			withoutHistory := chatAgentInstruction(in.ctx, model, direct, dynamic, false)
+			if strings.Contains(withoutHistory, "read_session_history") {
+				t.Errorf("%s/%s: session history leaked without a session store:\n%s", profile, canvas, withoutHistory)
+			}
+		}
 	}
 }
