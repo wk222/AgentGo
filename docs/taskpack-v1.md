@@ -191,6 +191,8 @@ taskpacks/
 
 2026-12-14 重建后重跑复核：仍是 28/28、0 拒绝。第一次重跑曾在第 5 个锚点（c4）中断——判定刚跑完的 `inv.exe` 被 Windows 短暂占用，`remove_tree` 抛 PermissionError 把整个闸门带崩；已改为退避重试，且闸门的临时目录清理失败只警告不中断。
 
+2026-12-14 入库：提交 `4ea5f82` 把 20 个 train 锚点、`scripts/eval/` 与两份登记文档纳入版本控制（heldout 仍在仓库外的金库）。`.gitattributes` 里 `taskpacks/** -text` 是必需的：`core.autocrlf=true` 会把锚点里的 LF 换成 CRLF，而 id 按字节算，换行一改全新克隆就会算出另一套 id。入库前 1472 个锚点文件的暂存 blob 与磁盘 `git hash-object` 逐一相同。
+
 ### 11.2 §7 独立性：28 条违规
 
 `taskpacks/independence.json` 记了 28 条违规：
