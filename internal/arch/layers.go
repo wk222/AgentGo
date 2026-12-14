@@ -25,7 +25,6 @@ var PackageLayer = map[string]Layer{
 	"applog":                          LayerFoundation,
 	"buildinfo":                       LayerFoundation, // release version stamped at build time + toolchain/OS identity for support; stdlib and x/sys only
 	"config":                          LayerFoundation, // typed AGENTGO_* runtime settings (single read point); stdlib only
-	"event":                           LayerFoundation,
 	"governance":                      LayerSystems,
 	"armorbreak":                      LayerSystems, // refusal-recovery policy, detection, ephemeral memories & session grants; stdlib, config and governance only
 	"memory":                          LayerSystems,

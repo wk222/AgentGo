@@ -216,32 +216,38 @@ func TestRealADKChainUsesScopedProgressiveMemory(t *testing.T) {
 		t.Fatal("dynamic memory tool was not mounted or its output was lost", model)
 	}
 }
-func TestAgenticMemoryRefreshDoesNotAppendRepeatedly(t *testing.T) {
+
+// Every model call of a run rewrites the state: the injected memory context must be replaced,
+// never stacked, or the prompt grows on each call. (This is the invariant the deleted Agentic
+// test guarded; it belongs to the live middleware now.)
+func TestMemoryRewriteKeepsExactlyOneInjectedContextAcrossCalls(t *testing.T) {
 	s, err := memory.NewSQLiteStore(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.DB().Close()
-	p := memory.NewPipeline(s)
-	p.SetContextPromptHook(func(context.Context, string) (string, error) { return "bounded reference", nil })
-	m := NewAgenticMemoryMiddleware(p)
-	original := schema.SystemAgenticMessage("BASE")
-	originalText := original.String()
-	state := &adk.TypedChatModelAgentState[*schema.AgenticMessage]{Messages: []*schema.AgenticMessage{original, schema.UserAgenticMessage("hello")}}
+	m := NewMemoryMiddleware(memory.NewPipeline(s))
 	ctx := BindRunContext(context.Background(), "s")
+	ctx, _, err = m.BeforeAgent(ctx, &adk.ChatModelAgentContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := &adk.ChatModelAgentState{Messages: []*schema.Message{schema.SystemMessage("BASE"), schema.UserMessage("hello")}}
 	for i := 0; i < 20; i++ {
-		var err error
-		ctx, state, err = m.BeforeModelRewriteState(ctx, state, nil)
-		if err != nil {
+		if ctx, state, err = m.BeforeModelRewriteState(ctx, state, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if len(state.Messages) != 3 || original.String() != originalText {
-		t.Fatal("repeated injection or archived system was changed", len(state.Messages), original)
+	injected := 0
+	for _, msg := range state.Messages {
+		if msg != nil && msg.Extra["agentgo.memory_context"] == true {
+			injected++
+		}
 	}
-	p.SetContextPromptHook(func(context.Context, string) (string, error) { return "", nil })
-	_, state, err = m.BeforeModelRewriteState(ctx, state, nil)
-	if err != nil || len(state.Messages) != 2 {
-		t.Fatal("stale injected memory survived refresh", state, err)
+	if injected != 1 {
+		t.Fatalf("the memory context was injected %d times, want exactly 1", injected)
+	}
+	if len(state.Messages) != 3 || state.Messages[1].Content != "BASE" || state.Messages[2].Content != "hello" {
+		t.Fatalf("the base conversation was changed: %d messages", len(state.Messages))
 	}
 }

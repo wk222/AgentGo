@@ -179,5 +179,3 @@ func (m SessionMode) SummarizationTokenTrigger() int {
 func EinoAgentsMDEnabled() bool   { return !config.DisableAgentsMD.On() }
 func EinoSkillMWEnabled() bool    { return config.EinoSkillMW.On() }
 func EinoPlanTaskMWEnabled() bool { return config.EinoPlanTaskMW.On() }
-
-func TurnLoopEnabled() bool { return config.TurnLoop.On() }

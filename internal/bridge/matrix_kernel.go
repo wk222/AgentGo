@@ -180,11 +180,6 @@ func matrixFollowupTierName(t agent.MatrixTier) string {
 	return "none"
 }
 
-// matrixLedgerEnabled reports whether the admission ledger writes.
-func matrixLedgerEnabled() bool { return config.MatrixLedger.On() }
-
-// matrixProactiveEnabled reports whether the proactive shadow loop collects.
-func matrixProactiveEnabled() bool   { return config.Proactive.On() }
 func matrixSummaryHint(s string) int { return len(strings.TrimSpace(s)) }
 
 // chainTokenObserver feeds every model call's tokens into one chain's budget,
