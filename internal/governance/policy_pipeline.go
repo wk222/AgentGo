@@ -448,7 +448,7 @@ func PipelineContext(goCtx context.Context, policy Policy, toolName, args string
 		Arguments:   args,
 		IsDynamic:   isDynamic,
 		SessionID:   SessionIDFromContext(goCtx),
-		Control:     policy.NormalizeControl(),
+		Control:     policy.Control,
 		AllowedRoot: policy.WorkspaceRoot,
 	}
 }

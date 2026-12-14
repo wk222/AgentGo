@@ -1,0 +1,58 @@
+package governance
+
+import (
+	"context"
+	"testing"
+)
+
+// The decision order is the contract: the first rule that fires decides, and its
+// tag is what the approval request carries. These cases pin both, including the
+// two places where the order is easy to get wrong — the session waiver outranks a
+// block but never covers elevation, and the turn net only covers a plain edit.
+func TestApprovalRulesDecideInOrder(t *testing.T) {
+	t.Cleanup(RegisterToolTraits("code_edit", ToolTraits{Source: "codetools", Mutating: true, Risk: RiskMedium}))
+	bare := context.Background()
+	covered := WithTurnNet(bare, true)
+
+	balanced := BuildPolicy("balanced", t.TempDir())
+	open := BuildPolicy("open", t.TempDir())
+	waived := balanced
+	waived.SessionAutoApprove = true
+	blocked := balanced
+	blocked.BlockedTools = map[string]bool{"read_workspace_file": true}
+	waivedBlocked := waived
+	waivedBlocked.BlockedTools = map[string]bool{"execute_bash": true}
+
+	cases := []struct {
+		name string
+		p    Policy
+		ctx  context.Context
+		tool string
+		pipe ToolControlDecision
+		want bool
+		tag  string
+	}{
+		{"open reader", open, bare, "read_workspace_file", ToolControlDecision{Allowed: true}, false, ApprovalRuleBelowThreshold},
+		{"always approve", balanced, bare, "execute_bash", ToolControlDecision{Allowed: true}, true, ApprovalRuleAlwaysApprove},
+		{"session waiver", waived, bare, "execute_bash", ToolControlDecision{Allowed: true}, false, ApprovalRuleSessionWaiver},
+		{"waiver never elevates", waived, bare, ElevatedTool, ToolControlDecision{Allowed: true}, true, ApprovalRuleAlwaysApprove},
+		{"waiver outranks a block", waivedBlocked, bare, "execute_bash", ToolControlDecision{Allowed: true}, false, ApprovalRuleSessionWaiver},
+		{"block", blocked, bare, "read_workspace_file", ToolControlDecision{Allowed: true}, true, ApprovalRuleBlocked},
+		{"mutation without a net", balanced, bare, "code_edit", ToolControlDecision{Allowed: true, Risk: RiskMedium}, true, ApprovalRuleMutation},
+		{"mutation covered by the net", balanced, covered, "code_edit", ToolControlDecision{Allowed: true, Risk: RiskMedium}, false, ApprovalRuleBelowThreshold},
+		{"pipeline asks", balanced, bare, "read_workspace_file", ToolControlDecision{Allowed: true, RequiresApproval: true}, true, ApprovalRulePipeline},
+		{"pipeline covered by the net", balanced, covered, "code_edit", ToolControlDecision{Allowed: true, RequiresApproval: true, Risk: RiskMedium}, false, ApprovalRuleBelowThreshold},
+		{"static risk", balanced, bare, "external_agent", ToolControlDecision{Allowed: true}, true, ApprovalRuleRisk},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, tag := c.p.ApprovalReasonFor(c.ctx, c.tool, c.pipe)
+			if got != c.want || tag != c.tag {
+				t.Fatalf("ApprovalReasonFor(%s) = (%v, %q), want (%v, %q)", c.tool, got, tag, c.want, c.tag)
+			}
+			if c.p.RequiresApprovalFor(c.ctx, c.tool, c.pipe) != got {
+				t.Fatal("RequiresApprovalFor must be the same decision")
+			}
+		})
+	}
+}

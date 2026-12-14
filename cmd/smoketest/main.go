@@ -52,11 +52,7 @@ func main() {
 	// 3. Setup Middlewares
 	memMiddleware := agent.NewMemoryMiddleware(store)
 	_ = memMiddleware // Keep compiler happy for this test
-	govMiddleware := governance.NewGovernanceMiddleware(queue, governance.Policy{
-		ToolRiskLevels: map[string]governance.RiskLevel{
-			"execute_bash": governance.RiskCritical,
-		},
-	})
+	govMiddleware := governance.NewGovernanceMiddleware(queue, governance.BuildPolicy("balanced", tempDir))
 	wsMiddleware := workspace.NewContextMiddleware(tempDir)
 
 	fmt.Println("✔ Created Memory, Governance, and Workspace Eino ADK middlewares.")

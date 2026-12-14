@@ -94,5 +94,5 @@ func StaticRisk(name string) RiskLevel {
 // tools for approval, matching the built-in workspace mutation tools. The mode is
 // read per surface, so "fileEdit: open" relaxes edits without touching commands.
 func (p Policy) mutationNeedsApproval(name string) bool {
-	return declaredMutating(name) && p.NormalizeControl().ModeFor(SurfaceOf(name)) != ControlOpen
+	return declaredMutating(name) && p.Control.ModeFor(SurfaceOf(name)) != ControlOpen
 }
