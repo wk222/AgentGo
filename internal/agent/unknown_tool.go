@@ -62,7 +62,7 @@ func toolsCallableInMode(reg *tools.Registry, sm SessionMode) []tool.BaseTool {
 		return nil
 	}
 	all := append(reg.GetStaticToolsForMode(sm.StaticToolAllowlist()), reg.GetDynamicToolsForMode(sm.AllowsDynamicTool)...)
-	return withoutUnofferedPlanTool(all, sm)
+	return filterByAccess(all, sm.toolAccess(true))
 }
 
 // unknownToolReply tells the model that nothing ran, and which tools are closest to what it asked for.

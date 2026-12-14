@@ -35,68 +35,23 @@ func BuildPolicy(mode string, workspaceRoot string) Policy {
 	return p
 }
 
+// defaultRiskTable is the static baseline risk of every built-in tool that has
+// one, derived from the built-in tool table (control_policy.go). A row with no
+// risk is deliberately absent: isLikelyDynamicTool reads "not in the base table"
+// as "registered at runtime", and applyControlToRiskLevels lifts the
+// always-approve tools to CRITICAL when a policy is built.
+//
+// Plugin tools (e.g. the codetools plugin's code_* / lsp_*) are NOT listed: a
+// plugin declares the risk of the tools it contributes through
+// RegisterToolTraits, and StaticRisk / EffectiveRisk read it from there.
 func defaultRiskTable() map[string]RiskLevel {
-	return map[string]RiskLevel{
-		"execute_bash":              RiskCritical,
-		"shell_start":               RiskCritical,
-		"execute_code":              RiskCritical, // a Python script that also calls other tools; the person sees the script
-		"shell_input":               RiskMedium,   // answers a program the user already approved; it cannot start anything
-		"manage_python_env":         RiskCritical,
-		"manage_code_env":           RiskCritical,
-		"run_uv_skill":              RiskCritical,
-		"run_batch_script":          RiskCritical,
-		ElevatedTool:                RiskCritical,
-		"replace_workspace_text":    RiskMedium,
-		"create_workspace_file":     RiskMedium,
-		"create_tool":               RiskHigh,
-		"define_workflow_node":      RiskHigh, // a node can carry Python and its tests run it
-		"create_tool_from_template": RiskHigh,
-		"mcp_filesystem":            RiskHigh,
-		"execute_dynamic_tool":      RiskHigh,
-		"invoke_subagent":           RiskHigh,
-		"external_agent":            RiskHigh,
-		"schedule_task":             RiskMedium, // arms future unattended turns
-		"session_message":           RiskMedium, // starts a turn in another conversation
-		"conversation_create":       RiskMedium, // adds a conversation to the user's list
-		"run_swarm":                 RiskHigh,
-		"workflow_trigger":          RiskMedium,
-		"send_email":                RiskMedium,
-		"manage_mcp_server":         RiskHigh,
-		"manage_channel":            RiskMedium,
-		"send_file":                 RiskHigh,
-		"run_skill_script":          RiskHigh,
-		"deliver_file":              RiskMedium,
-		"manage_adapter":            RiskHigh,
-		// Plugin tools (e.g. the codetools plugin's code_* / lsp_*) are NOT listed
-		// here: a plugin declares the risk of the tools it contributes through
-		// RegisterToolTraits, and StaticRisk / EffectiveRisk read it from there.
-		// OpenIPA Distributed RPA & Automation Tools (5 大领域分层治理策略)
-		"open_ipa_list_projects":           RiskLow,
-		"open_ipa_inspect_project":         RiskLow,
-		"open_ipa_validate_project":        RiskLow,
-		"open_ipa_inspect_ipa_project":     RiskLow,
-		"open_ipa_list_workers":            RiskLow,
-		"open_ipa_list_cluster_workers":    RiskLow,
-		"open_ipa_get_worker_health":       RiskLow,
-		"open_ipa_get_job_detail":          RiskLow,
-		"open_ipa_get_cluster_task_status": RiskLow,
-		"open_ipa_get_logs":                RiskLow,
-		"open_ipa_get_trace":               RiskLow,
-		"open_ipa_diagnose_failure":        RiskLow,
-		"open_ipa_desktop_screenshot":      RiskLow,
-		"open_ipa_window_list":             RiskLow,
-		"open_ipa_window_focus":            RiskLow,
-		"open_ipa_step_flow":               RiskMedium,
-		"open_ipa_run_flow":                RiskMedium,
-		"open_ipa_run_ipa_flow":            RiskMedium,
-		"open_ipa_cancel_flow":             RiskMedium,
-		"open_ipa_execute_step":            RiskMedium,
-		"open_ipa_execute_rpa_step":        RiskMedium,
-		"open_ipa_desktop_click":           RiskMedium,
-		"open_ipa_desktop_type":            RiskMedium,
-		"open_ipa_dispatch_job":            RiskMedium,
-		"open_ipa_dispatch_cluster_task":   RiskMedium,
+	out := make(map[string]RiskLevel, len(builtinToolFacts))
+	for _, f := range builtinToolFacts {
+		if f.risk != "" {
+			out[f.name] = f.risk
+		}
 	}
+	return out
 }
 
 func applyControlToRiskLevels(p *Policy, ctrl ControlPolicy) {

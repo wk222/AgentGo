@@ -12,6 +12,7 @@ import (
 	"context"
 
 	"agentgo/internal/governance"
+	"agentgo/internal/processutil"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -135,6 +136,7 @@ func runGitCommand(ctx context.Context, root string, args ...string) (string, st
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", args...)
+	processutil.HideWindow(cmd) // the desktop build has no console: a bare git would flash one
 	cmd.Dir = root
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout
