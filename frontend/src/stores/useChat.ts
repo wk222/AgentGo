@@ -1065,16 +1065,22 @@ export function useChat() {
         })
       }
     } else if (event.type === 'done') {
-      const streamed = st.msgs.slice(st.segStart).some(m => m.role === 'assistant' && m.type === 'text' && m.content)
-      const rows = (p.messages || []).filter((m: any) => {
-        if (m.type === 'approval' || m.type === 'question') return !st.msgs.some(x => x.approval_id === m.approval_id)
-        return !streamed
-      })
-      appendServerMessages(st, rows, event.session_id)
+      if (event.replayed) {
+        // 回放补齐时断线期间的流式 delta 已经没了：done 表示 transcript 已提交，以库里的为准。
+        st.loaded = false
+      } else {
+        const streamed = st.msgs.slice(st.segStart).some(m => m.role === 'assistant' && m.type === 'text' && m.content)
+        const rows = (p.messages || []).filter((m: any) => {
+          if (m.type === 'approval' || m.type === 'question') return !st.msgs.some(x => x.approval_id === m.approval_id)
+          return !streamed
+        })
+        appendServerMessages(st, rows, event.session_id)
+      }
       handleDone(st, Number(p.elapsed_ms) || undefined)
       if (p.error && p.error !== 'cancelled') handleError(st, p.error)
       else if (p.error === 'cancelled') st.status = '已停止'
       else if (p.pending) { st.awaiting = true; st.status = '等待交互…' }
+      if (event.replayed && foreground) void reloadCurrentSession()
     }
   }
 
