@@ -30,6 +30,7 @@ import (
 	"github.com/bytedance/sonic"
 	"github.com/eino-contrib/jsonschema"
 	"github.com/meguminnnnnnnnn/go-openai"
+	orderedmap "github.com/wk8/go-ordered-map/v2"
 
 	"github.com/cloudwego/eino/callbacks"
 	"github.com/cloudwego/eino/components/model"
@@ -1249,34 +1250,51 @@ func (b *streamMessageBuilder) build(resp openai.ChatCompletionStreamResponse) (
 	return msg, found, nil
 }
 
-func toTools(tis []*schema.ToolInfo) ([]tool, error) {
-	var sortArrayFields func(*jsonschema.Schema)
-	sortArrayFields = func(sc *jsonschema.Schema) {
-		if sc == nil {
-			return
-		}
-
-		switch sc.Type {
-		case string(schema.Object):
-			if len(sc.Required) == 0 {
-				return
-			}
-
-			sort.Strings(sc.Required)
-			for pair := sc.Properties.Oldest(); pair != nil; pair = pair.Next() {
-				sortArrayFields(pair.Value)
-			}
-
-		case string(schema.Array):
-			if sc.Items != nil {
-				sortArrayFields(sc.Items)
-			}
-
-		default:
-			return
-		}
+// sortedSchema returns sc with every object's Required list sorted, so the
+// request is stable. It never changes sc: a ToolInfo's schema is shared by every
+// request that offers the tool (ParamsOneOf.ToJSONSchema hands back the stored
+// schema as it is), so sorting that slice in place made two model calls at once
+// race on the same backing array.
+func sortedSchema(sc *jsonschema.Schema) *jsonschema.Schema {
+	if sc == nil {
+		return nil
 	}
 
+	switch sc.Type {
+	case string(schema.Object):
+		if len(sc.Required) == 0 {
+			return sc
+		}
+
+		clone := *sc
+		required := make([]string, len(sc.Required))
+		copy(required, sc.Required)
+		sort.Strings(required)
+		clone.Required = required
+		if sc.Properties != nil {
+			props := orderedmap.New[string, *jsonschema.Schema]()
+			for pair := sc.Properties.Oldest(); pair != nil; pair = pair.Next() {
+				props.Set(pair.Key, sortedSchema(pair.Value))
+			}
+			clone.Properties = props
+		}
+		return &clone
+
+	case string(schema.Array):
+		if sc.Items == nil {
+			return sc
+		}
+
+		clone := *sc
+		clone.Items = sortedSchema(sc.Items)
+		return &clone
+
+	default:
+		return sc
+	}
+}
+
+func toTools(tis []*schema.ToolInfo) ([]tool, error) {
 	tools := make([]tool, len(tis))
 	for i := range tis {
 		ti := tis[i]
@@ -1289,13 +1307,11 @@ func toTools(tis []*schema.ToolInfo) ([]tool, error) {
 			return nil, fmt.Errorf("failed to convert tool parameters to JSONSchema: %w", err)
 		}
 
-		sortArrayFields(paramsJSONSchema)
-
 		tools[i] = tool{
 			Function: &functionDefinition{
 				Name:        ti.Name,
 				Description: ti.Desc,
-				Parameters:  paramsJSONSchema,
+				Parameters:  sortedSchema(paramsJSONSchema),
 			},
 		}
 	}

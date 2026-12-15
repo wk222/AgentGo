@@ -38,4 +38,4 @@ require (
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
 
-replace github.com/cloudwego/eino => github.com/wk222/eino v0.10.0-alpha.35.0.20261118024735-f64056c6d518
+replace github.com/cloudwego/eino => github.com/wk222/eino v0.10.0-agentgo.1
