@@ -3,7 +3,7 @@
 // wailsCall 才会给出参数/返回类型检查。未登记的方法仍可用旧签名调用（返回 unknown）。
 import type {
   APITestResult, AgentPackExportReply, AgentPackImportReply, AgentPackInspectReply, AgentPackManifestReply, AgentPackImportResultReply, AppInfo, ArtifactRecord, BrowserFrameReply, BrowserSettingsReply, CallTraceEvent, BackgroundTask, CapabilityGrant, ChannelStatus, CompletionReply, ConfigEntry, DiagnosticsExport, DiagnosticsSnapshot, ExpertInfo, ExpertListReply, ForkSessionReply, FrictionReply, GovernanceAuditReply, GovernancePolicyReply, HooksStatus, IMLoginState, IMSaveRequest, IMStatus, KanbanBoardReply, KanbanTaskReply, MCPConnectorList, MCPConnectorRequest, MCPTestResult, MemoryContradiction, MemoryRecord, NewSessionWithExpertReply, PackItemReply, PathGrantRevokeReply, PathGrantsReply, PatternRuleItem, SessionExpertReply,
-  MemoryTreeNode, MemoryTreeOverview, MemoryGraphData, ApplyTruthReply, ContextReport, FeatureFlagsReply, FlowgramReply, LLMConfigReply, ProjectInfo, ProjectListReply, Reply, ResolveApplyTruthReply, SessionExport, SessionSearchHit, SessionSummary, TerminalInfo,
+  MemoryTreeNode, MemoryTreeOverview, MemoryGraphData, ApplyTruthReply, ContextReport, FeatureFlagsReply, FlowgramReply, LLMConfigReply, ProjectInfo, ProjectListReply, Reply, ResolveApplyTruthReply, SessionExport, SessionMessagesPageReply, SessionPageReply, SessionSearchHit, SessionSummary, TerminalInfo,
   RunningWork, TruthResolution, UsageSummary, WorkflowDefinition, WorkflowLineageEntry, WorkspaceEntry, WorkspaceInfoReply,
   ProactiveSettings, ProactiveSettingsReply, ProactiveInboxReply, ActiveWatchesReply, ProactiveReportDTO, ProactiveDelivery, ProactiveMuteRule,
   ProactiveWorldStateReply, ProactiveSystemOverviewReply, AdminDurableTaskDTO, AdminStepTrace, ArmorBreakStatusReply, ExtensionPackListReply, ExtensionPackOpReply, ExtensionRegistryReply, ExportExtensionPackReply, ExtensionServicesReply, ExtensionServiceOpReply, ExtensionLLMPresetsReply, ApplyExtensionLLMPresetReply, UnifiedCapabilityHubReply, UserPropositionDTO,
@@ -72,8 +72,11 @@ export interface IpcContract {
   AssignSessionProject: M<[sessionID: string, projectID: string], Reply<{ project?: ProjectInfo }>>
   // 会话 / 模式
   ListSessions: M<[], SessionSummary[]>
+  // 分页读会话（offset 从最新一条起跳）：侧栏按页加载，has_more 说明后面还有，不必先读全部
+  ListSessionsPage: M<[offset: number, limit: number], SessionPageReply>
   NewSession: M<[title: string], Reply>
-  DeleteSession: M<[sessionID: string], Reply>
+  // cancelled 表示删除前已发出停止信号；stopped 表示那轮运行确实已经退出
+  DeleteSession: M<[sessionID: string], Reply<{ id?: string; cancelled?: boolean; stopped?: boolean }>>
   // 重命名：返回清理后（单行、≤80 字）实际保存的标题；导出：生成 Markdown，url 可下载，filename 是建议的保存名
   RenameSession: M<[sessionID: string, title: string], Reply<{ id?: string; title?: string }>>
   ExportSession: M<[sessionID: string], Reply<Partial<SessionExport>>>
@@ -89,10 +92,13 @@ export interface IpcContract {
   GetSessionExpert: M<[sessionID: string], Reply<SessionExpertReply>>
   SetSessionExpert: M<[sessionID: string, expert: string], Reply<SessionExpertReply>>
   NewSessionWithExpert: M<[title: string, expert: string], Reply<NewSessionWithExpertReply>>
-  DeleteSessionsBatch: M<[sessionIDs: string[]], Reply<{ deleted?: number }>>
-  DeleteOtherSessions: M<[keepSessionID: string], Reply<{ deleted?: number; keep_id?: string }>>
-  DeleteSessionsByTitle: M<[title: string, keepSessionID: string], Reply<{ deleted?: number }>>
+  // cancelled 是被发了停止信号的会话数；stopped 表示它们是不是都真的停了
+  DeleteSessionsBatch: M<[sessionIDs: string[]], Reply<{ deleted?: number; cancelled?: number; stopped?: number }>>
+  DeleteOtherSessions: M<[keepSessionID: string], Reply<{ deleted?: number; keep_id?: string; cancelled?: number; stopped?: boolean }>>
+  DeleteSessionsByTitle: M<[title: string, keepSessionID: string], Reply<{ deleted?: number; cancelled?: number; stopped?: boolean }>>
   GetSessionMessages: M<[sessionID: string], Reply>
+  // 分页读消息（offset 从最新一条起跳，页内仍是从旧到新）；total 是整条对话的长度
+  GetSessionMessagesPage: M<[sessionID: string, offset: number, limit: number], SessionMessagesPageReply>
   GetRunEvents: M<[sessionID: string, afterSeq: number, limit: number], Reply<{ session_id?: string; events?: unknown[]; run?: { run_id?: string; status?: string; error?: string; seq?: number } }>>
   GetSessionModeForSession: M<[sessionID: string], Reply>
   SetSessionMode: M<[profile: string, canvas: string], Reply>
