@@ -20,8 +20,12 @@ const protocolVersion = 1
 
 // Config describes one agent to run.
 type Config struct {
-	Name       string     // shown in messages, e.g. "claude"
-	Command    string     // shell command line that starts the agent's ACP server on stdio
+	Name    string // shown in messages, e.g. "claude"
+	Command string // shell command line that starts the agent's ACP server on stdio
+	// URL reaches an agent that already runs somewhere else and speaks ACP over a WebSocket
+	// (ws:// or wss://); set it instead of Command. Cwd and Env then belong to the agent's own host
+	// and are passed on as they are.
+	URL        string
 	Cwd        string     // the agent's working directory
 	Env        []string   // extra KEY=VALUE entries for the agent process
 	Permission Permission // what the agent may do without asking us; the zero value is ReadOnly
@@ -102,11 +106,20 @@ type turnState struct {
 
 // Launch starts the agent described by cfg and opens a session in cfg.Cwd.
 func Launch(ctx context.Context, cfg Config) (*Conn, error) {
-	tr, err := startProcess(cfg)
+	tr, err := startTransport(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
 	return connect(ctx, cfg, tr)
+}
+
+// startTransport runs the agent where it lives: a program here (Command) or a WebSocket address
+// (URL).
+func startTransport(ctx context.Context, cfg Config) (transport, error) {
+	if strings.TrimSpace(cfg.URL) != "" {
+		return startRemote(ctx, cfg)
+	}
+	return startProcess(cfg)
 }
 
 // connect speaks the opening of the protocol over an already-running transport.

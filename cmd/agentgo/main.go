@@ -7,8 +7,10 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	frontendui "agentgo/frontend"
 	"agentgo/internal/bridge"
@@ -158,6 +160,24 @@ func main() {
 	if hasArg("--acp") || hasArg("acp") {
 		if err := bridge.ServeACP(context.Background(), rt, os.Stdin, os.Stdout); err != nil && err != io.EOF {
 			log.Fatalf("ACP server error: %v", err)
+		}
+		return
+	}
+
+	// 1a. MCP server mode: another agent asks AgentGo to do a turn. It speaks stdio unless
+	// AGENTGO_MCP_ADDR names a loopback address to serve Streamable HTTP on.
+	if hasArg("--mcp") {
+		if addr := strings.TrimSpace(config.MCPServeAddr.Get()); addr != "" {
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			log.Printf("[AgentGo] MCP server on http://%s", addr)
+			if err := bridge.ServeMCPHTTP(ctx, rt, addr); err != nil && err != io.EOF {
+				log.Fatalf("MCP server error: %v", err)
+			}
+			return
+		}
+		if err := bridge.ServeMCP(context.Background(), rt, os.Stdin, os.Stdout); err != nil && err != io.EOF {
+			log.Fatalf("MCP server error: %v", err)
 		}
 		return
 	}

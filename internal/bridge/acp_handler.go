@@ -9,6 +9,7 @@ import (
 
 	"agentgo/internal/acp"
 	"agentgo/internal/agent"
+	"agentgo/internal/engine"
 )
 
 // ServeACP starts the ACP JSON-RPC stdio server using the given runtime.
@@ -96,7 +97,30 @@ func (h *ACPBridgeHandler) HandlePrompt(ctx context.Context, sessionID, prompt s
 		})
 	}
 
-	res := h.appService.sendMessageCore(ctx, sessionID, prompt, nil, streamEmit)
+	res := h.rt.runEngineTurn(ctx, engine.RunRequest{
+		Engine: EinoEngineID, SessionID: sessionID, Input: prompt,
+	}, engine.SinkFunc(func(ev engine.Event) {
+		switch ev.Type {
+		case engine.EventToken:
+			if delta, _ := ev.Payload["delta"].(string); delta != "" {
+				streamEmit(delta)
+			}
+		case engine.EventReasoning:
+			if delta, _ := ev.Payload["delta"].(string); delta != "" {
+				emit(acp.SessionUpdate{
+					SessionUpdate: "agent_thought_chunk",
+					Content:       &acp.UpdateContent{Type: "text", Text: delta},
+				})
+			}
+		case engine.EventNotice:
+			if text, _ := ev.Payload["text"].(string); text != "" {
+				emit(acp.SessionUpdate{
+					SessionUpdate: "agent_notice",
+					Content:       &acp.UpdateContent{Type: "text", Text: text},
+				})
+			}
+		}
+	}))
 	if res.Error != "" {
 		return "", fmt.Errorf("%s", res.Error)
 	}

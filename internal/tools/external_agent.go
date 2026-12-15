@@ -32,6 +32,7 @@ type externalAgentInput struct {
 type externalAgentInfo struct {
 	ID        string `json:"id"`
 	Installed bool   `json:"installed"`
+	Remote    bool   `json:"remote,omitempty"`
 	Note      string `json:"note,omitempty"`
 }
 
@@ -59,7 +60,8 @@ func RegisterExternalAgentTool(r *Registry, workspaceRoot string) error {
 		"Delegate a task to ANOTHER coding agent installed on this machine (Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, …) and get its answer back. "+
 			"Use it for a second opinion from a different model, for work that agent is better at, or to run a long independent task. "+
 			"It runs in the workspace with its own tools and its own login; by default it may only read (permission=read_only). "+
-			"Give it a self-contained prompt. With a session label it stays open so you can send follow-ups, and the same label carries on later even after the agent was stopped.",
+			"Give it a self-contained prompt. With a session label it stays open so you can send follow-ups, and the same label carries on later even after the agent was stopped. "+
+			"An agent the user configured may instead be a remote ws:// or wss:// address, which works on its own host.",
 		func(ctx context.Context, in externalAgentInput) (externalAgentOutput, error) {
 			action := strings.ToLower(strings.TrimSpace(in.Action))
 			if action == "" {
@@ -73,7 +75,7 @@ func RegisterExternalAgentTool(r *Registry, workspaceRoot string) error {
 			case "list":
 				out := externalAgentOutput{Success: true, Action: action, Sessions: acpclient.Default.List()}
 				for _, p := range acpclient.Agents(custom) {
-					out.Agents = append(out.Agents, externalAgentInfo{ID: p.ID, Installed: p.Installed(), Note: p.Note})
+					out.Agents = append(out.Agents, externalAgentInfo{ID: p.ID, Installed: p.Installed(), Remote: p.Remote(), Note: p.Note})
 				}
 				for _, s := range out.Sessions {
 					if !s.Live {
@@ -123,9 +125,17 @@ func runExternalAgent(ctx context.Context, in externalAgentInput, custom map[str
 	if err != nil {
 		return fail("%v", err)
 	}
-	cwd, err := externalCwd(workspaceRoot, in.Cwd)
-	if err != nil {
-		return fail("%v", err)
+	cfg := acpclient.Config{Name: preset.ID, Command: preset.Command, URL: preset.URL, Permission: perm}
+	if preset.Remote() {
+		// The agent works on its own host, so a directory here means nothing to it: only what the
+		// caller wrote is passed on, and nothing is checked against this workspace.
+		cfg.Cwd = strings.TrimSpace(in.Cwd)
+	} else {
+		cwd, err := externalCwd(workspaceRoot, in.Cwd)
+		if err != nil {
+			return fail("%v", err)
+		}
+		cfg.Cwd = cwd
 	}
 
 	limit := time.Duration(clampMinutes(config.ExternalAgentMinutes.Get(), 20)) * time.Minute
@@ -136,8 +146,7 @@ func runExternalAgent(ctx context.Context, in externalAgentInput, custom map[str
 	defer cancel()
 
 	label := strings.TrimSpace(in.Session)
-	turn, err := acpclient.Default.Run(rctx, label, preset.ID,
-		acpclient.Config{Name: preset.ID, Command: preset.Command, Cwd: cwd, Permission: perm}, prompt, nil)
+	turn, err := acpclient.Default.Run(rctx, label, preset.ID, cfg, prompt, nil)
 	if err != nil {
 		return fail("%v", err)
 	}

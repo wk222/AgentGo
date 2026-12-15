@@ -8,12 +8,23 @@ import (
 	"strings"
 )
 
-// Preset is a coding agent known to speak ACP, with the command line that starts it.
+// Preset is a coding agent known to speak ACP, with the command line that starts it or the address
+// of one that runs somewhere else.
 type Preset struct {
 	ID      string `json:"id"`
-	Command string `json:"command"`
-	Binary  string `json:"binary"` // the program that must be on PATH for Command to work
+	Command string `json:"command,omitempty"`
+	URL     string `json:"url,omitempty"`    // a remote agent: ws:// or wss://, reached instead of started
+	Binary  string `json:"binary,omitempty"` // the program that must be on PATH for Command to work
 	Note    string `json:"note,omitempty"`
+}
+
+// Remote reports whether the agent is reached over a WebSocket instead of started on this machine.
+func (p Preset) Remote() bool { return strings.TrimSpace(p.URL) != "" }
+
+// isRemoteURL reports whether a configured entry is an address rather than a command line.
+func isRemoteURL(line string) bool {
+	l := strings.ToLower(strings.TrimSpace(line))
+	return strings.HasPrefix(l, "ws://") || strings.HasPrefix(l, "wss://")
 }
 
 // presets are agents that speak ACP on stdio when started this way. The npx ones are bridges the
@@ -38,6 +49,9 @@ func Agents(custom map[string]string) []Preset {
 			continue
 		}
 		p := Preset{ID: name, Command: line, Binary: firstWord(line), Note: "configured"}
+		if isRemoteURL(line) {
+			p = Preset{ID: name, URL: line, Note: "configured (remote)"}
+		}
 		replaced := false
 		for i := range out {
 			if out[i].ID == name {
@@ -67,8 +81,12 @@ func Lookup(name string, custom map[string]string) (Preset, error) {
 	return Preset{}, fmt.Errorf("unknown agent %q (known: %s)", name, strings.Join(ids, ", "))
 }
 
-// Installed reports whether the program a preset needs can be found.
+// Installed reports whether the program a preset needs can be found. A remote agent needs nothing
+// on this machine.
 func (p Preset) Installed() bool {
+	if p.Remote() {
+		return true
+	}
 	_, err := exec.LookPath(p.Binary)
 	return err == nil
 }
@@ -82,7 +100,8 @@ func firstWord(line string) string {
 }
 
 // ParseCustom reads a JSON object of name → command line, the format of the setting that adds
-// agents. An empty string is no agents; malformed JSON is an error so a typo is not silent.
+// agents; a value that is a ws:// or wss:// address adds a remote agent instead. An empty string is
+// no agents; malformed JSON is an error so a typo is not silent.
 func ParseCustom(raw string) (map[string]string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -90,7 +109,7 @@ func ParseCustom(raw string) (map[string]string, error) {
 	}
 	var m map[string]string
 	if err := json.Unmarshal([]byte(raw), &m); err != nil {
-		return nil, fmt.Errorf("the extra-agents setting must be a JSON object like {\"mine\":\"my-agent --acp\"}: %w", err)
+		return nil, fmt.Errorf("the extra-agents setting must be a JSON object like {\"mine\":\"my-agent --acp\"} or {\"far\":\"wss://host/acp\"}: %w", err)
 	}
 	return m, nil
 }
