@@ -48,8 +48,8 @@ func TestDocindexPluginContributesGovernedTools(t *testing.T) {
 		if st, ok := grantStatus(bus, "tool", "docindex", name); !ok || st != capability.StatusPublished {
 			t.Fatalf("grant %s: %v %v", name, st, ok)
 		}
-		if !tools.IsStaticTool(name) {
-			t.Errorf("%s must be always visible", name)
+		if tools.IsStaticTool(name) || !tools.IsDeferredTool(name) {
+			t.Errorf("%s must be held behind tool_search, not sent on every request (static=%v deferred=%v)", name, tools.IsStaticTool(name), tools.IsDeferredTool(name))
 		}
 		tr, ok := governance.ToolTraitsOf(name)
 		if !ok || tr.Mutating != changes || tr.Source != "docindex" {
@@ -64,15 +64,15 @@ func TestDocindexPluginContributesGovernedTools(t *testing.T) {
 		if got := governance.StaticRisk(name); got != wantRisk {
 			t.Errorf("%s risk = %s, want %s", name, got, wantRisk)
 		}
-		// Offered in the normal modes; in the read-only canvas only the tools
+		// Found through tool_search in the normal modes; in the read-only canvas only the tools
 		// that leave the index alone are.
-		open := agent.SessionMode{Profile: agent.ModeAssistant, Canvas: agent.CanvasBalanced}.StaticToolAllowlist()
-		if !open[name] {
-			t.Errorf("%s not offered in the assistant balanced mode", name)
+		open := agent.SessionMode{Profile: agent.ModeAssistant, Canvas: agent.CanvasBalanced}
+		if !open.AllowsDynamicTool(name) {
+			t.Errorf("%s cannot be searched for in the assistant balanced mode", name)
 		}
-		focused := agent.SessionMode{Profile: agent.ModeAssistant, Canvas: agent.CanvasFocused}.StaticToolAllowlist()
-		if focused[name] == changes {
-			t.Errorf("%s in the read-only canvas = %v, want %v", name, focused[name], !changes)
+		focused := agent.SessionMode{Profile: agent.ModeAssistant, Canvas: agent.CanvasFocused}
+		if got := focused.AllowsDynamicTool(name); got == changes {
+			t.Errorf("%s in the read-only canvas = %v, want %v", name, got, !changes)
 		}
 	}
 	s.StopPlugin("docindex")

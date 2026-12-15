@@ -14,15 +14,18 @@ func (c *Controller) uiAction(ctx context.Context, act string, req Request) (*Re
 		return nil, NewError(CodeUnsupported, "this system has no accessibility channel; use screenshot with click, type and key instead")
 	}
 	target := UITarget{Window: req.Window}
+	depth := uiDepth(req.MaxDepth)
 
 	if act == "ui_tree" {
-		title, nodes, err := c.ui.Tree(target, req.MaxDepth)
+		title, nodes, err := c.ui.Tree(target, depth)
 		if err != nil {
 			return nil, AsError(err)
 		}
 		if len(nodes) <= 1 {
+			c.forgetTree() // nothing addressable was shown, so no ids to check
 			return &Result{Text: fmt.Sprintf("Window %q exposes no accessibility tree (the app draws its own UI). Use screenshot with pixel actions for it.", title)}, nil
 		}
+		c.rememberTree(req.Window, depth, nodes)
 		return &Result{Text: formatTree(title, nodes, c.frame)}, nil
 	}
 
@@ -46,7 +49,15 @@ func (c *Controller) uiAction(ctx context.Context, act string, req Request) (*Re
 		kind = UIFocus
 	}
 
-	node, note, err := c.ui.Act(target, req.MaxDepth, sel, kind, req.Value)
+	// An id is only meaningful next to the tree it came from. When the model
+	// read that tree, compare the live element with it before sending input;
+	// a control that changed role, name or automation id is refused instead
+	// of being pressed blind.
+	var expect *UINode
+	if req.ElementID != nil {
+		expect = c.expectedNode(req.Window, depth, *req.ElementID)
+	}
+	node, note, err := c.ui.Act(target, depth, sel, kind, req.Value, expect)
 	if err != nil && kind == UIPress && errors.Is(err, ErrNoPattern) {
 		return c.pressByPixel(ctx, node)
 	}

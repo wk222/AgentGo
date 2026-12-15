@@ -1,5 +1,6 @@
 import { defineComponent, type PropType } from 'vue'
 import type { OpenTab, CursorPositionInfo } from '../types'
+import { BranchSwitcher } from './BranchSwitcher'
 
 export const StatusBar = defineComponent({
   name: 'StatusBar',
@@ -9,8 +10,11 @@ export const StatusBar = defineComponent({
     gitBranch: { type: String, default: 'main' },
     isTerminalOpen: { type: Boolean, default: false },
     diagnosticCount: { type: Number, default: 0 },
+    completionEnabled: { type: Boolean, default: true },
+    /** 还没保存的文件数：切分支前要拦住。 */
+    dirtyTabs: { type: Number, default: 0 },
   },
-  emits: ['toggleTerminal', 'openCommandPalette', 'changeEncoding', 'changeEOL', 'changeIndent', 'formatDocument', 'checkProblems', 'fixProblems'],
+  emits: ['branchSwitched', 'toggleTerminal', 'openCommandPalette', 'changeEncoding', 'changeEOL', 'changeIndent', 'formatDocument', 'checkProblems', 'fixProblems', 'toggleCompletion'],
   setup(props, { emit }) {
     const itemStyle = {
       display: 'inline-flex',
@@ -45,18 +49,12 @@ export const StatusBar = defineComponent({
         {/* Left Area: Git Branch & Terminal status */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           {/* Git Branch */}
-          <div
-            style={itemStyle}
-            title={`Current Branch: ${props.gitBranch}`}
-          >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="6" y1="3" x2="6" y2="15" />
-              <circle cx="18" cy="6" r="3" />
-              <circle cx="6" cy="18" r="3" />
-              <path d="M18 9a9 9 0 0 1-9 9" />
-            </svg>
-            <span>{props.gitBranch || 'git'}</span>
-          </div>
+          <BranchSwitcher
+            gitBranch={props.gitBranch}
+            dirtyTabs={props.dirtyTabs}
+            itemStyle={itemStyle}
+            onSwitched={(name: string) => emit('branchSwitched', name)}
+          />
 
           {/* Quick Terminal Button */}
           <div
@@ -107,6 +105,23 @@ export const StatusBar = defineComponent({
 
         {/* Right Area: Line/Col, Encoding, EOL, Indent, Language */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          {/* 内联补全开关：像 VS Code 一样一键停掉自动补全（Tab 仍照常缩进）。 */}
+          {props.activeTab && (
+            <div
+              style={{
+                ...itemStyle,
+                color: props.completionEnabled ? 'var(--accent, #38BDF8)' : 'inherit',
+                opacity: props.completionEnabled ? 1 : 0.6,
+              }}
+              onClick={() => emit('toggleCompletion')}
+              title={props.completionEnabled
+                ? '内联补全已开：停下打字后给出灰字建议，Tab 接受（点击关闭）'
+                : '内联补全已关（点击打开）'}
+            >
+              <span>{props.completionEnabled ? '⇥ 补全' : '⇥ 补全关'}</span>
+            </div>
+          )}
+
           {props.activeTab && (
             <>
               {/* Line & Column */}

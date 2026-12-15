@@ -48,6 +48,26 @@ type Forker interface {
 	Fork(sessionID string) (string, error)
 }
 
+// Inventoryer is implemented by backends that can describe everything the runtime
+// can do. It is separate from Backend so a test backend that only needs the chat
+// loop does not have to answer it; `agentgo-cli capabilities` says so when the
+// backend does not implement it.
+type Inventoryer interface {
+	// Inventory renders the capability document. format is "json" or "text";
+	// withSchemas adds each tool's parameter JSON Schema.
+	Inventory(format string, withSchemas bool) (string, error)
+}
+
+// Frictioner is implemented by backends that can measure how often the runtime asked
+// a person for approval and how long it waited. It is separate from Backend so a test
+// backend that only needs the chat loop does not have to answer it; `agentgo-cli
+// friction` says so when the backend does not implement it.
+type Frictioner interface {
+	// Friction renders the approval-friction report. format is "json" or "text";
+	// days <= 0 measures everything.
+	Friction(format string, days int) (string, error)
+}
+
 // SessionInfo is one saved conversation.
 type SessionInfo struct {
 	ID        string
@@ -61,6 +81,47 @@ type PluginInfo struct {
 	Name  string
 	State string
 	Error string
+	// Disabled says the plugin is kept out by configuration rather than never having started.
+	Disabled bool
+}
+
+// PluginDumper is implemented by backends that can describe the whole plugin tree, not just the
+// list: what each plugin needs, whether its needs are met, and which manifest is in effect. It is
+// separate from Backend so a test backend does not have to answer it.
+type PluginDumper interface {
+	// PluginDump renders the tree. format is "json" or "text".
+	PluginDump(format string) (string, error)
+}
+
+// PluginManifestWriter is implemented by backends that can write the plugin manifest. Without it a
+// person would have to hand-write the JSON to change the composition, which makes the manifest a
+// documented feature nobody uses.
+type PluginManifestWriter interface {
+	// WritePluginManifest writes the manifest for the plugins this build has, keeping any existing
+	// settings and disabled flags. It returns the path written.
+	WritePluginManifest() (string, error)
+}
+
+// DeclaredToolsWriter is implemented by backends that can write an example tools.json.
+type DeclaredToolsWriter interface {
+	// WriteDeclaredToolsTemplate writes an example declaration file and returns its path.
+	WriteDeclaredToolsTemplate() (string, error)
+}
+
+// DeclaredToolsReporter is implemented by backends that can report what the declaration file loaded.
+type DeclaredToolsReporter interface {
+	// DeclaredToolsStatus reports the file, the tools that loaded, and the ones that did not.
+	DeclaredToolsStatus() map[string]any
+}
+
+// AppReporter is implemented by backends that can report the app surface: the inner apps this runtime
+// knows, and the programs that describe themselves in their own directory.
+type AppReporter interface {
+	// AppList renders the apps. format is "json" or "text".
+	AppList(format string) (string, error)
+	// AppScan scans the configured directories for agentgo-app.json and reports what it found without
+	// importing anything. Discovering first is what makes "why is my app not there" answerable.
+	AppScan() map[string]any
 }
 
 // Backend is the brain as the CLI sees it.

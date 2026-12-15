@@ -291,7 +291,8 @@ func TestSummaryCancellationPropagatesWithoutCooldown(t *testing.T) {
 	cancel()
 	state := &adk.ChatModelAgentState{Messages: []*schema.Message{schema.UserMessage("short")}}
 	_, _, err = wrapper.BeforeModelRewriteState(ctx, state, nil)
-	if !errors.Is(err, context.Canceled) || m.calls != 0 || !wrapper.next.IsZero() {
+	retries, key := wrapper.retryStore(ctx)
+	if !errors.Is(err, context.Canceled) || m.calls != 0 || !retries.mayRun(key) {
 		t.Fatalf("cancel swallowed or triggered work: %v calls=%d", err, m.calls)
 	}
 }
@@ -325,7 +326,8 @@ func TestSummaryCancellationDuringModelCallDoesNotBecomeFallback(t *testing.T) {
 	wrapper := &resilientSummary[*schema.Message]{TypedChatModelAgentMiddleware: mw, timeout: time.Second}
 	state := &adk.ChatModelAgentState{Messages: []*schema.Message{schema.SystemMessage("base"), schema.UserMessage(strings.Repeat("old ", 6000)), schema.AssistantMessage("old answer", nil), schema.UserMessage("latest")}}
 	_, out, err := wrapper.BeforeModelRewriteState(ctx, state, nil)
-	if !errors.Is(err, context.Canceled) || out != state || m.calls == 0 || !wrapper.next.IsZero() {
-		t.Fatalf("cancel became fallback: err=%v calls=%d cooldown=%v", err, m.calls, wrapper.next)
+	retries, key := wrapper.retryStore(ctx)
+	if !errors.Is(err, context.Canceled) || out != state || m.calls == 0 || !retries.mayRun(key) {
+		t.Fatalf("cancel became fallback: err=%v calls=%d: it counted as a failed summary", err, m.calls)
 	}
 }

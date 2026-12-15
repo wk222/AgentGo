@@ -86,16 +86,19 @@ func (t *workflowGraphTool) InvokableRun(ctx context.Context, argsJSON string, _
 	}
 	input := strings.TrimSpace(in.Input)
 
+	// Same nesting guard as Execute: this path compiles and runs the graph itself.
+	ctx, err := EnterWorkflow(ctx, workflowKey(t.def))
+	if err != nil {
+		return "", err
+	}
+
 	// Private per-invocation RunContext: copy the static template, then give this run
 	// its own Input, RunID, Vars map and signal closures so concurrent invocations of
 	// the same tool never share mutable state.
 	rc := t.rcTmpl
 	rc.Input = input
 	rc.RunID = t.info.Name + ":" + strconv.FormatInt(time.Now().UnixNano(), 10)
-	rc.Vars = make(map[string]string, len(t.rcTmpl.Vars))
-	for k, v := range t.rcTmpl.Vars {
-		rc.Vars[k] = v
-	}
+	rc.Vars = t.rcTmpl.Vars.Clone()
 	bus := DefaultSignalBus()
 	runID := rc.RunID
 	rc.SignalWait = func(ctx context.Context, name string, timeout time.Duration) (string, error) {
@@ -110,7 +113,7 @@ func (t *workflowGraphTool) InvokableRun(ctx context.Context, argsJSON string, _
 		return "", err
 	}
 
-	state := &WorkflowState{OriginalInput: input, Vars: rc.Vars}
+	state := &WorkflowState{OriginalInput: input, Vars: rc.Vars.Snapshot()}
 	wid := t.info.Name
 	out, err := runnable.Invoke(ctx, state, invokeCheckpointOptions(&rc, wid)...)
 	if err != nil {

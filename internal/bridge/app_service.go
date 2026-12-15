@@ -13,9 +13,11 @@ import (
 
 	"github.com/google/uuid"
 
+	"agentgo/internal/applog"
 	"agentgo/internal/coderuntime"
 	"agentgo/internal/config"
 	"agentgo/internal/engine"
+	"agentgo/internal/governance"
 	"agentgo/internal/memory"
 	"agentgo/internal/plugin"
 	"agentgo/internal/taskhub"
@@ -81,6 +83,13 @@ func NewAppService(rt *Runtime) *AppService {
 // startTaskEvents forwards background task events to the UI event stream.
 // Desktop builds call it from ServiceStartup, the web shell calls it directly.
 func (s *AppService) startTaskEvents() {
+	if s.rt != nil {
+		s.rt.SetProactiveUpdatedHook(func() {
+			if s.eventsOn() {
+				s.emit("proactive:updated", map[string]any{"at": time.Now().Unix()})
+			}
+		})
+	}
 	if s.rt.taskHub != nil {
 		s.rt.taskHub.AddEmitter(func(taskID string, ev taskhub.Event) {
 			if s.eventsOn() {
@@ -99,10 +108,11 @@ type ChatMessageDTO struct {
 	Type    string `json:"type"`
 	Content string `json:"content,omitempty"`
 	// approval fields
-	ApprovalID string `json:"approval_id,omitempty"`
-	ToolName   string `json:"tool_name,omitempty"`
-	Arguments  string `json:"arguments,omitempty"`
-	Status     string `json:"status,omitempty"`
+	ApprovalID string                      `json:"approval_id,omitempty"`
+	ToolName   string                      `json:"tool_name,omitempty"`
+	Arguments  string                      `json:"arguments,omitempty"`
+	Status     string                      `json:"status,omitempty"`
+	Patch      *governance.FilePatchIntent `json:"patch,omitempty"`
 	// A2UI fields
 	Component  string `json:"component,omitempty"`
 	DataJSON   string `json:"data_json,omitempty"`
@@ -116,15 +126,21 @@ type SendMessageResult struct {
 	// tool-less chat instead. The text is not a result of the task: callers
 	// that act on a reply (quick fix, automation) must not treat it as done.
 	Degraded string `json:"degraded,omitempty"`
+	// ElapsedMS is how long the user waited for this turn, measured from the
+	// first byte of work to the last. The UI shows it next to the action
+	// summary so a turn that took 6 minutes does not look like one that took
+	// 40 seconds.
+	ElapsedMS int64 `json:"elapsed_ms,omitempty"`
 }
 
 type ApprovalDTO struct {
-	ID        string `json:"approval_id"`
-	Summary   string `json:"summary"`
-	Prompt    string `json:"prompt"`
-	ToolName  string `json:"tool_name,omitempty"`
-	Arguments string `json:"arguments,omitempty"`
-	Status    string `json:"status"`
+	ID        string                      `json:"approval_id"`
+	Summary   string                      `json:"summary"`
+	Prompt    string                      `json:"prompt"`
+	ToolName  string                      `json:"tool_name,omitempty"`
+	Arguments string                      `json:"arguments,omitempty"`
+	Status    string                      `json:"status"`
+	Patch     *governance.FilePatchIntent `json:"patch,omitempty"`
 }
 
 // GetLLMConfig returns current LLM settings (api_key masked).
@@ -268,6 +284,14 @@ func (s *AppService) ListPendingApprovals() []ApprovalDTO {
 			if v, ok := p.Metadata["arguments"].(string); ok {
 				dto.Arguments = v
 			}
+			if raw, ok := p.Metadata["patch"]; ok {
+				if b, err := json.Marshal(raw); err == nil {
+					var patch governance.FilePatchIntent
+					if json.Unmarshal(b, &patch) == nil && patch.Hash != "" {
+						dto.Patch = &patch
+					}
+				}
+			}
 		}
 		out = append(out, dto)
 	}
@@ -277,12 +301,57 @@ func (s *AppService) ListPendingApprovals() []ApprovalDTO {
 // ResolveApproval records the user's decision on a pending request and, when
 // approved, resumes the paused run. The work is done by resolveApproval; this is
 // the desktop binding.
-func (s *AppService) ResolveApproval(approvalID string, approved bool, note string, overrideArgs ...string) map[string]any {
-	var finalArgs string
-	if len(overrideArgs) > 0 {
-		finalArgs = overrideArgs[0]
-	}
+func (s *AppService) ResolveApproval(approvalID string, approved bool, note, finalArgs string) map[string]any {
 	return s.resolveApproval(context.Background(), approvalID, approved, note, "desktop_user", finalArgs)
+}
+
+// ResolveApprovalAsync records the decision and returns as soon as it is
+// recorded, without waiting for the resumed run.
+//
+// Why: approving used to block the binding for as long as the resumed turn ran,
+// so the desktop held a call open with a 16-minute timeout and the UI could not
+// tell "approved, working" from "still deciding". The decision and the work are
+// two different things, and only the first one needs the caller to wait.
+//
+// The caller gets success + accepted, and follows the work through the same
+// engine events a fresh turn emits (tool calls, deltas, and a final chat:done).
+// A resumed run that fails reports that through those events; it cannot be
+// reported in this reply because the reply has already gone.
+func (s *AppService) ResolveApprovalAsync(approvalID string, approved bool, note, finalArgs string) map[string]any {
+	id := strings.TrimSpace(approvalID)
+	if id == "" {
+		return map[string]any{"success": false, "error": "approval id is required"}
+	}
+
+	// Take the decision synchronously, so a double click cannot start two resumes
+	// and the pending store no longer holds a request this call has settled. The
+	// flow claims the run atomically (ApprovalFlow.Decide); only the continuation
+	// moves to the background.
+	decided, cont := s.decideApproval(context.Background(), id, approved, note, "desktop_user", finalArgs)
+	if decided["success"] == false || cont == nil {
+		if cont != nil {
+			cont.cleanup()
+		}
+		return decided
+	}
+	decided["accepted"] = true
+
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				applog.Warn("resume panic for approval %s: %v", id, r)
+				if s.eventsOn() {
+					s.emit("chat:error", map[string]any{
+						"approval_id": id,
+						"error":       fmt.Sprintf("resume failed: %v", r),
+					})
+				}
+			}
+		}()
+		s.continueResume(id, decided, cont)
+	}()
+
+	return decided
 }
 
 // SendMessage runs workspace + memory + ReAct/LLM.

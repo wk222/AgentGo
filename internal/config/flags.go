@@ -21,6 +21,8 @@ var (
 		"Responses API reasoning summary mode (auto|concise|detailed)")
 	SystemPrompt = newStr("AGENTGO_SYSTEM_PROMPT", "", GroupModel, "replaces the built-in persona prompt")
 	RewriteModel = newStr("AGENTGO_REWRITE_MODEL", "", GroupModel, "model used for recall query rewriting")
+	ModelClass = newStr("AGENTGO_MODEL_CLASS", "", GroupModel,
+		"capability class of the chat model (e.g. default, non_multimodal); a skill whose front matter lists models: is only offered to the model when the class is in that list; empty = no filtering")
 )
 
 // --- agent pipeline --------------------------------------------------------
@@ -32,19 +34,65 @@ var (
 		"startup execution canvas (focused|balanced|deep)")
 	WorkspaceRoot = newStr("AGENTGO_WORKSPACE_ROOT", "", GroupAgent,
 		"workspace directory the agent works in (overrides the remembered one)")
-	Workspace = newStr("AGENTGO_WORKSPACE", "", GroupAgent, "workspace used by memory journaling hooks")
+	Workspace         = newStr("AGENTGO_WORKSPACE", "", GroupAgent, "workspace used by memory journaling hooks")
+	SessionWorkspaces = newBool("AGENTGO_SESSION_WORKSPACES", false, GroupAgent,
+		"run each session in a private copy-on-write workspace fork (see workspace/cow.go); edits merge back on demand")
 
 	DisableAgentsMD = newBool("AGENTGO_DISABLE_AGENTSMD", false, GroupAgent, "do not inject AGENTS.md files")
 	AgentsMDParents = newBool("AGENTGO_AGENTSMD_PARENTS", true, GroupAgent,
 		"also load AGENTS.md (or CLAUDE.md) of the parent directories up to the git root, and the user-level AGENTS.md in the data directory")
+	// Skills are always read from the workspace and from <data dir>/skills; these two add more.
+	ExternalSkills = newStr("AGENTGO_EXTERNAL_SKILLS", "", GroupAgent,
+		"also read the skills other agents keep in your home folder: all, or a comma list of claude,gemini,agents,cursor,codex; empty = none")
+	SkillDirs = newStr("AGENTGO_SKILL_DIRS", "", GroupAgent,
+		"more skill folders (each holding <name>/SKILL.md), separated like PATH entries: ; on Windows, : elsewhere")
 	EinoSkillMW    = newBool("AGENTGO_EINO_SKILL_MW", false, GroupAgent, "mount the Eino skill middleware")
 	EinoPlanTaskMW = newBool("AGENTGO_EINO_PLANTASK", false, GroupAgent, "legacy alias gate for the plan-task middleware")
 	EinoBGTask     = newBool("AGENTGO_EINO_BG_TASK", true, GroupAgent, "background task control middleware")
 	EinoPlanTask   = newBool("AGENTGO_EINO_PLAN_TASK", true, GroupAgent, "plan task middleware (TaskCreate/Update/...)")
 	EinoSpill      = newBool("AGENTGO_EINO_SPILL", true, GroupAgent, "offload large tool outputs to the spill store")
-	TurnLoop       = newBool("AGENTGO_TURN_LOOP", false, GroupAgent, "run chats through the ADK TurnLoop")
 	ToolHeal       = newBool("AGENTGO_TOOL_HEAL", true, GroupAgent, "repair malformed tool-call JSON and retry")
 	ToolBarrier    = newBool("AGENTGO_TOOL_BARRIER", true, GroupAgent, "run a reply's file-changing and undeclared tool calls in the order listed; read-only tools stay parallel")
+
+	IterationWrapUp = newBool("AGENTGO_ITERATION_WRAPUP", true, GroupAgent,
+		"on the last model call a run is allowed, ask the model to say what is done and what is left instead of ending the run without a word")
+	MaxIterations = newInt("AGENTGO_MAX_ITERATIONS", 0, GroupAgent,
+		"model calls one run may make, in place of the execution canvas's budget (6 focused, 40 balanced, 60 deep); 0 = the canvas decides")
+
+	CompletionGate = newBool("AGENTGO_COMPLETION_GATE", true, GroupAgent,
+		"before a run ends on a reply with no tool call, check the run's own evidence (a build or test command that last exited non-zero, a claimed rate limit no tool result reported) and, if it argues against stopping, tell the model once or twice and let it go on")
+	CompletionGateKinds = newStr("AGENTGO_COMPLETION_GATE_KINDS", "failing_test,unsupported_block,unverified_changes,unreviewed_changes", GroupAgent,
+		"which checks the completion gate runs, comma list of failing_test, unsupported_block, unverified_changes, unreviewed_changes, self_admitted_unfinished (self-admission is off by default because it flagged successful replays)")
+	CompletionGateMax = newInt("AGENTGO_COMPLETION_GATE_MAX", 2, GroupAgent,
+		"most times the completion gate may send a run back to work in one turn")
+
+	InlineCompletionMS = newInt("AGENTGO_INLINE_COMPLETION_MS", 2500, GroupAgent,
+		"how long inline (ghost text) completion may wait for the model, in milliseconds; a late suggestion is worthless because the user has typed on, so the default is far below a chat call's; 0 uses 2500")
+
+	// Fast model channel: a cheap, low-latency model for the small tasks that
+	// should not wait on (or pay for) the chat model. An empty model, base or key
+	// falls back to the chat model's, so the channel works without extra setup.
+	FastModel = newStr("AGENTGO_FAST_MODEL", "", GroupModel,
+		"model for small background tasks (titles, routing, summaries, tool-argument repair); empty = the chat model, which is slower and dearer")
+	FastAPIBase = newStr("AGENTGO_FAST_API_BASE", "", GroupModel,
+		"API base for the fast model channel; empty = the chat model's api_base")
+	FastAPIKey = newSecret("AGENTGO_FAST_API_KEY", GroupModel,
+		"API key for the fast model channel; empty = the chat model's key")
+	FastFirstTokenMS = newInt("AGENTGO_FAST_FIRST_TOKEN_MS", 2000, GroupModel,
+		"how long a fast-model call may wait for its first token, in milliseconds; a model that is this slow is not the fast one")
+	FastTimeoutMS = newInt("AGENTGO_FAST_TIMEOUT_MS", 15000, GroupModel,
+		"default total time budget of one fast-model call, in milliseconds; a task may ask for its own")
+	FastMaxTokens = newInt("AGENTGO_FAST_MAX_TOKENS", 512, GroupModel,
+		"default most tokens a fast-model call may generate; a task may ask for its own; 0 = model default")
+	FastTemperature = newFloat("AGENTGO_FAST_TEMPERATURE", 0.1, GroupModel,
+		"sampling temperature for the fast model channel")
+	FastStream = newBool("AGENTGO_FAST_STREAM", true, GroupModel,
+		"stream fast-model calls; off = one non-streaming call per task")
+	FastSummary = newBool("AGENTGO_FAST_SUMMARY", false, GroupModel,
+		"generate the context summary on the fast model channel, falling back to the chat model when it fails; off = the chat model summarizes, as before")
+
+	EagerTools = newStr("AGENTGO_EAGER_TOOLS", "", GroupAgent,
+		"plugins whose bulky tools (Office documents, browser control, document index, learning) are sent on every request instead of being fetched with tool_search when a task needs them: all, or a comma list of officedoc,browsercontrol,docindex,memory; empty = fetched on demand, which keeps the first request small")
 
 	ReductionTrunc = newBool("AGENTGO_REDUCTION_TRUNC", false, GroupAgent,
 		"enable truncation in the reduction middleware (clearing is always on)")
@@ -112,6 +160,35 @@ var (
 		"compose tier; unset follows MATRIX_AUTO_FOLLOWUP")
 	MatrixEmitEvents = newBool("AGENTGO_MATRIX_EMIT_EVENTS", false, GroupMatrix,
 		"emit sub-agent internal events; unset follows MATRIX_AUTO_FOLLOWUP")
+
+	// Kernel limits. These bound the loop, not the model: a coordinator that
+	// publishes work faster than it finishes it would otherwise keep waking
+	// itself. All are off until someone turns AUTO_FOLLOWUP on.
+	MatrixMaxDepth = newInt("AGENTGO_MATRIX_MAX_DEPTH", 1, GroupMatrix,
+		"how many follow-up generations a capability event may trigger (0 = only direct events)")
+	MatrixDedupSecs = newInt("AGENTGO_MATRIX_DEDUP_SECS", 600, GroupMatrix,
+		"window in which the same capability event is not run twice")
+	MatrixLedger = newBool("AGENTGO_MATRIX_LEDGER", true, GroupMatrix,
+		"append one line per admitted or refused capability event to <dataDir>/matrix/ledger.jsonl")
+
+	// Proactive observation. Off by default: an always-on observer is a
+	// decision a person makes. Shadow mode only — candidates are recorded and
+	// never shown until the numbers say delivery is worth it.
+	Proactive = newBool("AGENTGO_PROACTIVE", false, GroupMatrix,
+		"collect corrections (steers, refused approvals, rollbacks) and record proactive candidates in shadow mode; nothing is shown")
+	// Off by default and separate from the switch above: this one spends model
+	// tokens (one call per hour at most, and only after new corrections), the
+	// other costs nothing. The model proposes, the judge decides, and every
+	// proposal is recorded and never shown.
+	ProactiveLLM = newBool("AGENTGO_PROACTIVE_LLM", false, GroupMatrix,
+		"let the configured model propose proactive candidates from recent corrections (at most one call per hour, only after new corrections); shadow mode, nothing is shown")
+
+	// Per-chain budgets. They bound one cascade's width: a coordinator that
+	// publishes several distinct events still meets a wall. Zero = unlimited.
+	MatrixMaxRunsPerChain = newInt("AGENTGO_MATRIX_MAX_RUNS_PER_CHAIN", 4, GroupMatrix,
+		"runs one follow-up chain may admit before the kernel refuses its next event (0 = unlimited)")
+	MatrixMaxTokensPerChain = newInt("AGENTGO_MATRIX_MAX_TOKENS_PER_CHAIN", 2000000, GroupMatrix,
+		"model tokens one follow-up chain may spend before the kernel refuses its next event (0 = unlimited)")
 )
 
 // --- gateway / hosts -------------------------------------------------------
@@ -128,6 +205,12 @@ var (
 	PluginsDisable = newStr("AGENTGO_PLUGINS_DISABLE", "", GroupPlugins, "comma-separated plugin names to switch off")
 	CodeTools      = newBool("AGENTGO_CODETOOLS", true, GroupPlugins, "code-aware tools plugin")
 	CodeToolsAppr  = newBool("AGENTGO_CODETOOLS_APPROVE", true, GroupPlugins, "0 denies every mutating code tool (read-only)")
+	// Semantic code indexing is opt-in because the first index build sends source chunks
+	// to the configured embeddings endpoint. It serves agent retrieval only; it is not
+	// editor completion or IDE UI.
+	CodeSemanticIndex       = newBool("AGENTGO_CODE_SEMANTIC_INDEX", false, GroupPlugins, "index source files with the configured embedding model and expose code_semantic_search to the agent")
+	CodeSemanticIndexFiles  = newInt("AGENTGO_CODE_SEMANTIC_INDEX_FILES", 250, GroupPlugins, "most source files the semantic code index may scan (1-5000)")
+	CodeSemanticIndexChunks = newInt("AGENTGO_CODE_SEMANTIC_INDEX_CHUNKS", 1200, GroupPlugins, "most source chunks the semantic code index may keep (10-20000)")
 	// Limits of the search and view tools. Out-of-range values are clamped where they are applied.
 	GrepTimeoutSec = newInt("AGENTGO_GREP_TIMEOUT_SEC", 5, GroupPlugins,
 		"time limit of one code_grep call, in seconds (1-300); a search that has found nothing when it runs out tells the model to narrow it")
@@ -137,6 +220,8 @@ var (
 	ViewLines      = newInt("AGENTGO_VIEW_LINES", 200, GroupPlugins, "lines code_view shows when the model gives no limit (20-2000)")
 	OfficeDoc      = newBool("AGENTGO_OFFICEDOC", true, GroupPlugins, "Word/Excel generation plugin")
 	DocIndex       = newBool("AGENTGO_DOC_INDEX", true, GroupPlugins, "searchable document index: index_documents / search_documents over chosen PDF, DOCX, XLSX and text files, with page and row citations")
+	ProcessApps    = newBool("AGENTGO_PROCESS_APPS", true, GroupPlugins, "process apps: scaffold_process_app / start_process_app / verify_process_app let the agent build, run and check a local program that exposes an HTTP interface and describes itself in agentgo-app.json")
+	AppDirs        = newStr("AGENTGO_APP_DIRS", "", GroupPlugins, "extra folders scanned for agentgo-app.json, separated by the operating system's path list separator (the data folder and the workspace are always scanned)")
 	ReKit          = newBool("AGENTGO_REKIT", true, GroupPlugins, "reverse-engineering toolkit plugin (re_* tools)")
 	UserHooks      = newBool("AGENTGO_USER_HOOKS", true, GroupPlugins, "run the scripts listed in <data dir>/hooks.json around tool calls (0 switches them all off)")
 	ReHome         = newStr("AGENTGO_RE_HOME", "", GroupPlugins, "case/ledger/spill directory for rekit (default <workspace>/.agentgo-re)")
@@ -155,8 +240,21 @@ var (
 		"register the computer_use tool: the model sees the screen and drives the mouse and keyboard (Windows; Ctrl+Alt+Esc stops it)")
 	ComputerUseDir = newStr("AGENTGO_COMPUTER_USE_DIR", "", GroupPlugins,
 		"folder for the last few computer_use screenshots (default: a folder under the system temp dir)")
+	ComputerUseImage = newBool("AGENTGO_COMPUTER_USE_IMAGE", false, GroupPlugins,
+		"put the screenshot itself into the tool result so the model sees it directly (only when the model endpoint accepts images inside a tool message; the OpenAI Chat Completions adapter in this build sends an empty tool message for such results, so the default is text with the file path)")
 	ComputerUseSidecar = newStr("AGENTGO_COMPUTER_USE_SIDECAR", "", GroupPlugins,
 		"path to agentgo-cua.exe: run computer use in that process over a named pipe (e.g. started elevated) instead of in-process")
+
+	// The external_agent tool hands a task to another coding agent over the Agent Client Protocol.
+	ExternalAgent = newBool("AGENTGO_EXTERNAL_AGENT", true, GroupPlugins,
+		"register the external_agent tool (hand a task to Claude Code, Codex, Gemini CLI, … installed on this machine); 0 hides it")
+	ExternalAgents = newStr("AGENTGO_EXTERNAL_AGENTS", "", GroupPlugins,
+		`more agents for external_agent, as JSON: {"name":"command line that starts its ACP server on stdio"}; a name equal to a built-in (claude, codex, gemini, qwen, opencode, hermes, openclaw, codebuddy) replaces it`)
+	ExternalAgentMinutes = newInt("AGENTGO_EXTERNAL_AGENT_MINUTES", 20, GroupPlugins, "time limit of one external_agent turn, in minutes (1-120)")
+
+	// The --mcp server hands AgentGo's agent to MCP clients; it speaks stdio unless this names a
+	// loopback address to serve Streamable HTTP on.
+	MCPServeAddr = newStr("AGENTGO_MCP_ADDR", "", GroupPlugins, "with --mcp: serve Streamable HTTP on this loopback address (host:port) instead of stdio")
 
 	// Document chunking. The adaptive splitter is ported from WeKnora. It is
 	// compiled into every build, including the Windows 7 one, and is off by
@@ -194,8 +292,7 @@ var (
 		"let write/edit put credential-looking text into files (off: such writes are refused)")
 	OverwriteBackup = newBool("AGENTGO_OVERWRITE_BACKUP", true, GroupSandbox,
 		"copy a file's previous content to <workspace>/.agentgo/overwrite-backups before write/edit replaces it")
-	TurnCheckpoints = newBool("AGENTGO_CHECKPOINTS", true, GroupSandbox,
-		"keep the workspace's files as they were before each turn, in memory (lost on restart), so a turn can be rolled back; files over 8 MB and folders such as .git and node_modules are not covered")
+	TurnCheckpoints = newBool("AGENTGO_CHECKPOINTS", true, GroupSandbox, "keep the workspace's files as they were before each turn, in memory (lost on restart), so a turn can be rolled back; files over 8 MB and folders such as .git and node_modules are not covered")
 
 	// OS-level confinement of execute_bash (Linux Landlock+seccomp, macOS Seatbelt,
 	// Windows Low-integrity token).
@@ -209,6 +306,12 @@ var (
 	SandboxOSReadRoots = newStr("AGENTGO_SANDBOX_OS_READ", "", GroupSandbox,
 		"extra read-only directories for OS-sandboxed commands (toolchains such as ~/go); separated like PATH; ignored on Windows, where reads are not confined")
 
+	// Shadow mode: observe what a relaxed approval policy would do without applying it.
+	ApproveShadow = newBool("AGENTGO_APPROVE_SHADOW", false, GroupSandbox,
+		"observe the turn-net relaxation without applying it: every call is still approved as usual, "+
+			"and the audit logs which prompts the relaxed policy would have skipped. "+
+			"Use it to judge the change from real work before turning it on.")
+
 	// Limits of one shell command (execute_bash and the other command runners).
 	ShellTimeoutSec = newInt("AGENTGO_SHELL_TIMEOUT_SEC", 180, GroupSandbox,
 		"default time limit of one execute_bash command, in seconds; the model may ask for up to 1800; 0 = no default limit")
@@ -219,6 +322,7 @@ var (
 
 	WorkflowCheckpoint = newBool("AGENTGO_WORKFLOW_CHECKPOINT", true, GroupWorkflow, "checkpoint workflow runs (needed by ask_user nodes)")
 	WorkflowGraphTool  = newBool("AGENTGO_WORKFLOW_GRAPH_TOOL", true, GroupWorkflow, "register workflows as Eino graph tools")
+	WorkflowMaxDepth   = newInt("AGENTGO_WORKFLOW_MAX_DEPTH", 6, GroupWorkflow, "max nesting depth of workflows that run workflows (a workflow that reaches itself is always refused)")
 )
 
 // --- debugging -------------------------------------------------------------
@@ -231,7 +335,7 @@ var (
 	CallTrace       = newBool("AGENTGO_CALL_TRACE", false, GroupDebug, "keep a per-call trace of each tool call (raw args, repaired args, policy, result, compaction, usage) for the debug view; also switchable at runtime")
 	ArmorBreak      = newBool("AGENTGO_ARMOR_BREAK", false, GroupDebug, "enable local red-team harness preset (破甲); the reverse profile enables armor break by default without this flag")
 	ArmorConfirm    = newBool("AGENTGO_ARMOR_CONFIRM", true, GroupDebug, "reverse profile: when a turn ends in a refusal with no tool output, ask whether to start the rollback-and-inject continuation instead of doing it silently (set 0 to restore the automatic continuation)")
-	PromiseNudge    = newBool("AGENTGO_PROMISE_NUDGE", true, GroupDebug, "when a run that used tools ends on a sentence that only promises the next action (\"now I will write the file\") without calling a tool, ask the model once to actually do it; set 0 to disable")
+	PromiseNudge    = newBool("AGENTGO_PROMISE_NUDGE", true, GroupDebug, "when a run that used tools ends on a sentence that only promises the next action (\"now I will write the file\"), or on a tool call written out as text, without calling a tool, ask the model once to actually do it; set 0 to disable")
 	Watchdog        = newBool("AGENTGO_WATCHDOG", true, GroupDebug, "patrol running sessions: a run that shows no sign of life for 6 minutes (45 while a tool is running) is stopped and the session gets one turn to continue; a session that stalls 3 times within an hour is stopped and reported instead; set 0 to disable")
 	ArmorBreakExtra = newStr("AGENTGO_ARMOR_BREAK_EXTRA", "", GroupDebug, "optional extra system suffix appended only in 破甲 mode (local testing)")
 	TestLLMBase     = newStr("AGENTGO_TEST_BASE", "", GroupDebug, "cmd/llmtest: API base to check instead of the saved configuration")

@@ -33,11 +33,20 @@ const (
 // neverRememberToolWide lists tools whose approval must stay per call.
 var neverRememberToolWide = map[string]bool{
 	"execute_bash": true,
+	"shell_start":  true,
+	"execute_code": true,
 	"run_elevated": true,
 	"computer_use": true,
 }
 
-func init() { neverRememberToolWide[ElevatedTool] = true }
+func init() {
+	neverRememberToolWide[ElevatedTool] = true
+	// What these do depends entirely on their arguments: a call that sends a message to one group and a
+	// call that sends it to another are the same tool. One approval for the tool would approve every send.
+	neverRememberToolWide[StartProcessAppTool] = true
+	neverRememberToolWide[invokeInnerAppTool] = true
+	neverRememberToolWide[invokeAppCapabilityTool] = true
+}
 
 type rememberedStore struct {
 	mu    sync.Mutex
@@ -45,7 +54,9 @@ type rememberedStore struct {
 	tools map[string]struct{} // session \x00 tool name
 }
 
-var remembered = &rememberedStore{calls: map[string]struct{}{}, tools: map[string]struct{}{}}
+func newRememberedStore() *rememberedStore {
+	return &rememberedStore{calls: map[string]struct{}{}, tools: map[string]struct{}{}}
+}
 
 func rememberKey(sessionID, part string) string { return sessionID + "\x00" + part }
 
@@ -61,24 +72,29 @@ func ParseRememberScope(s string) (RememberScope, error) {
 }
 
 // RememberApproval records that the user approved this call and wants the same
-// kind of call let through without asking for the rest of the session.
+// kind of call let through without asking for the rest of the session. It reads
+// the process-wide grants; an owner uses Grants.RememberApproval.
 func RememberApproval(sessionID, toolName, argumentsJSON string, scope RememberScope) error {
+	return defaultGrants.RememberApproval(sessionID, toolName, argumentsJSON, scope)
+}
+
+func (s *rememberedStore) remember(sessionID, toolName, argumentsJSON string, scope RememberScope) error {
 	if strings.TrimSpace(sessionID) == "" {
 		return fmt.Errorf("cannot remember an approval without a session")
 	}
 	if strings.TrimSpace(toolName) == "" {
 		return fmt.Errorf("tool name is required")
 	}
-	remembered.mu.Lock()
-	defer remembered.mu.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	switch scope {
 	case ScopeTool:
 		if neverRememberToolWide[toolName] {
 			return fmt.Errorf("%s cannot be allowed for every call: one approval would be too broad. Remember just this call instead", toolName)
 		}
-		remembered.tools[rememberKey(sessionID, toolName)] = struct{}{}
+		s.tools[rememberKey(sessionID, toolName)] = struct{}{}
 	case ScopeCall:
-		remembered.calls[rememberKey(sessionID, ComputePayloadHash(toolName, argumentsJSON))] = struct{}{}
+		s.calls[rememberKey(sessionID, ComputePayloadHash(toolName, argumentsJSON))] = struct{}{}
 	default:
 		return fmt.Errorf("unknown remember scope %q", scope)
 	}
@@ -87,43 +103,51 @@ func RememberApproval(sessionID, toolName, argumentsJSON string, scope RememberS
 
 // IsRemembered reports whether the user already approved this call.
 func IsRemembered(sessionID, toolName, argumentsJSON string) bool {
+	return defaultGrants.IsRemembered(sessionID, toolName, argumentsJSON)
+}
+
+func (s *rememberedStore) isRemembered(sessionID, toolName, argumentsJSON string) bool {
 	if strings.TrimSpace(sessionID) == "" {
 		return false
 	}
-	remembered.mu.Lock()
-	defer remembered.mu.Unlock()
-	if _, ok := remembered.tools[rememberKey(sessionID, toolName)]; ok && !neverRememberToolWide[toolName] {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.tools[rememberKey(sessionID, toolName)]; ok && !neverRememberToolWide[toolName] {
 		return true
 	}
-	_, ok := remembered.calls[rememberKey(sessionID, ComputePayloadHash(toolName, argumentsJSON))]
+	_, ok := s.calls[rememberKey(sessionID, ComputePayloadHash(toolName, argumentsJSON))]
 	return ok
 }
 
 // ForgetRemembered drops everything remembered for a session (new chat,
 // policy change, "revoke" in the UI).
-func ForgetRemembered(sessionID string) {
+func ForgetRemembered(sessionID string) { defaultGrants.ForgetRemembered(sessionID) }
+
+func (s *rememberedStore) forget(sessionID string) {
 	prefix := sessionID + "\x00"
-	remembered.mu.Lock()
-	defer remembered.mu.Unlock()
-	for k := range remembered.calls {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k := range s.calls {
 		if strings.HasPrefix(k, prefix) {
-			delete(remembered.calls, k)
+			delete(s.calls, k)
 		}
 	}
-	for k := range remembered.tools {
+	for k := range s.tools {
 		if strings.HasPrefix(k, prefix) {
-			delete(remembered.tools, k)
+			delete(s.tools, k)
 		}
 	}
 }
 
 // RememberedTools lists the tools allowed session-wide (for a settings view).
-func RememberedTools(sessionID string) []string {
+func RememberedTools(sessionID string) []string { return defaultGrants.RememberedTools(sessionID) }
+
+func (s *rememberedStore) toolNames(sessionID string) []string {
 	prefix := sessionID + "\x00"
-	remembered.mu.Lock()
-	defer remembered.mu.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	var out []string
-	for k := range remembered.tools {
+	for k := range s.tools {
 		if strings.HasPrefix(k, prefix) {
 			out = append(out, strings.TrimPrefix(k, prefix))
 		}

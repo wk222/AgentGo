@@ -44,6 +44,27 @@ var (
 	sessionInspector = make(map[string]ContextBudgetReport)
 )
 
+// ConversationTokens is what the canvas budget governs: the whole context except the tool schemas.
+//
+// The schemas are fixed for the session and nothing the gate can drop, while the budget exists to bound
+// history and tool output, which the gate can tighten. Charging the schemas to it makes the budget
+// unsatisfiable as soon as a build carries many tools: 62 tools weigh about 22k tokens, which is most of
+// a 32k budget, so a run died on its fourth model call with nothing left to compact. The model's own input
+// limit is a different matter - the model does receive the schemas - and is still checked against
+// TotalTokens.
+func (r ContextBudgetReport) ConversationTokens() int {
+	n := r.TotalTokens
+	for _, s := range r.Segments {
+		if s.Source == "tool_schemas" {
+			n -= s.TokenCount
+		}
+	}
+	if n < 0 {
+		return 0
+	}
+	return n
+}
+
 // SaveContextBudgetReport records the latest report for the session ID.
 func SaveContextBudgetReport(sessionID string, report ContextBudgetReport) {
 	inspectorMu.Lock()

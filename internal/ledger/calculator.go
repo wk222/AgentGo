@@ -6,10 +6,10 @@ import (
 
 // ModelPricing defines per-million token costs in USD.
 type ModelPricing struct {
-	PromptPerMUSD      float64
-	CompletionPerMUSD  float64
-	CacheReadPerMUSD   float64
-	CacheWritePerMUSD  float64
+	PromptPerMUSD       float64
+	CompletionPerMUSD   float64
+	CacheReadPerMUSD    float64
+	CacheWritePerMUSD   float64
 	ReasoningMultiplier float64
 }
 
@@ -90,4 +90,25 @@ func CalculateCost(model string, promptTokens, completionTokens, reasoningTokens
 
 	costCNY = costUSD * USDToCNYRate
 	return costUSD, costCNY
+}
+
+// CalculateKnownCost is CalculateCost without the unknown-model fallback: zero
+// means "no local price", not "free". Use it for operational estimates where an
+// invented DeepSeek price would be misleading.
+func CalculateKnownCost(model string, promptTokens, completionTokens, reasoningTokens, cacheReadTokens, cacheWriteTokens int) (costUSD, costCNY float64, known bool) {
+	normModel := strings.ToLower(strings.TrimSpace(model))
+	if _, ok := defaultPricings[normModel]; !ok {
+		known := false
+		for k := range defaultPricings {
+			if strings.Contains(normModel, k) {
+				known = true
+				break
+			}
+		}
+		if !known {
+			return 0, 0, false
+		}
+	}
+	usd, cny := CalculateCost(model, promptTokens, completionTokens, reasoningTokens, cacheReadTokens, cacheWriteTokens)
+	return usd, cny, true
 }

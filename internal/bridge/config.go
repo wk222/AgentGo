@@ -8,11 +8,13 @@ import (
 
 	"agentgo/internal/agent"
 	"agentgo/internal/config"
+	"agentgo/internal/governance"
 )
 
 // LLMConfig mirrors PyBot llm_config (OpenAI-compatible endpoint).
 type LLMConfig struct {
 	APIBase         string `json:"api_base"`
+	Provider        string `json:"provider,omitempty"`
 	APIKey          string `json:"api_key"`
 	Model           string `json:"model"`
 	FallbackModel   string `json:"fallback_model,omitempty"`
@@ -20,9 +22,13 @@ type LLMConfig struct {
 	MaxOutputTokens int    `json:"max_output_tokens,omitempty"`
 }
 
-// GovernanceConfig persists control preset (strict / balanced / open).
+// GovernanceConfig persists control preset (strict / balanced / open) plus the
+// per-surface overrides. An empty Surfaces map (or an absent key) means "same as
+// ControlMode", so an existing config file loads and behaves exactly as before.
 type GovernanceConfig struct {
 	ControlMode string `json:"control_mode"`
+	// Surfaces maps a surface name ("hostShell", "fileEdit", …) to its mode.
+	Surfaces map[string]string `json:"surfaces,omitempty"`
 }
 
 // WorkspaceConfig persists the trusted workspace root used by the desktop IDE.
@@ -87,6 +93,9 @@ func loadAppConfig(dataDir string) (LLMConfig, GovernanceConfig, WorkspaceConfig
 		if stored.LLM.APIKey != "" {
 			cfg.APIKey = stored.LLM.APIKey
 		}
+		if stored.LLM.Provider != "" {
+			cfg.Provider = stored.LLM.Provider
+		}
 		if stored.LLM.Model != "" {
 			cfg.Model = stored.LLM.Model
 		}
@@ -97,6 +106,19 @@ func loadAppConfig(dataDir string) (LLMConfig, GovernanceConfig, WorkspaceConfig
 		}
 		if stored.Governance.ControlMode != "" {
 			gov.ControlMode = stored.Governance.ControlMode
+		}
+		if len(stored.Governance.Surfaces) > 0 {
+			clean := make(map[string]string, len(stored.Governance.Surfaces))
+			for name, mode := range stored.Governance.Surfaces {
+				s := governance.Surface(strings.TrimSpace(name))
+				m := strings.TrimSpace(strings.ToLower(mode))
+				if governance.ValidSurface(s) && (m == "strict" || m == "balanced" || m == "open") {
+					clean[string(s)] = m
+				}
+			}
+			if len(clean) > 0 {
+				gov.Surfaces = clean
+			}
 		}
 		if stored.Workspace.Root != "" {
 			ws.Root = stored.Workspace.Root
@@ -147,5 +169,9 @@ func saveConfig(dataDir string, cfg LLMConfig) error {
 }
 
 func (c LLMConfig) agentSettings() agent.LLMSettings {
-	return agent.LLMSettings{APIBase: c.APIBase, APIKey: c.APIKey, Model: c.Model, FallbackModel: c.FallbackModel, ContextWindow: c.ContextWindow, MaxOutputTokens: c.MaxOutputTokens}
+	provider := c.Provider
+	if provider == "" {
+		provider = agent.InferProvider(c.APIBase)
+	}
+	return agent.LLMSettings{APIBase: c.APIBase, Provider: provider, APIKey: c.APIKey, Model: c.Model, FallbackModel: c.FallbackModel, ContextWindow: c.ContextWindow, MaxOutputTokens: c.MaxOutputTokens}
 }

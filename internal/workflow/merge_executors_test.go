@@ -43,7 +43,7 @@ func TestParallelMergeFlow(t *testing.T) {
 		t.Fatalf("merge parallel_id: %#v", merge.Config)
 	}
 
-	rc := RunContext{Vars: map[string]string{}}
+	rc := RunContext{Vars: NewVarBag()}
 	parEx := &ParallelNodeExecutor{}
 	out, err := parEx.Execute(context.Background(), par, "", "x", rc)
 	if err != nil {

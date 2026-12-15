@@ -16,8 +16,8 @@ import (
 	"agentgo/internal/governance"
 	"agentgo/internal/memory"
 	"agentgo/internal/plugin"
+	"agentgo/internal/projects"
 	"agentgo/internal/sessions"
-	"agentgo/internal/skills"
 	"agentgo/internal/tools"
 	"agentgo/internal/workspace"
 )
@@ -104,6 +104,23 @@ func (rt *Runtime) dataPlugins() []plugin.Plugin {
 			return c.Provide(svcSessions, st)
 		}),
 
+		// The folders this AgentGo works in. Nothing to start; applyWorkspaceRoot
+		// registers the current root as a project every time it is applied. It is
+		// optional on purpose: without it sessions simply carry no project, which
+		// is how every database before this feature behaves.
+		optionalPlugin("projects", []string{svcProjects}, []string{svcDB}, nil, func(c *plugin.Context) error {
+			db, err := plugin.Use[*sql.DB](c, svcDB)
+			if err != nil {
+				return err
+			}
+			st, err := projects.Open(db)
+			if err != nil {
+				return err
+			}
+			rt.projects = st
+			return c.Provide(svcProjects, st)
+		}),
+
 		corePlugin("checkpoints", []string{svcCheckpoints}, []string{svcDB}, nil, func(c *plugin.Context) error {
 			db, err := plugin.Use[*sql.DB](c, svcDB)
 			if err != nil {
@@ -172,11 +189,11 @@ func (rt *Runtime) dataPlugins() []plugin.Plugin {
 				return err
 			}
 			rt.workspace = wsRoot
-			rt.policy = governance.BuildPolicy(rt.governanceCfg.ControlMode, wsRoot)
+			// Surfaces included: this is the same policy the rest of the runtime
+			// builds, not a second copy that forgets the per-surface settings.
+			rt.policy = rt.buildGovernancePolicyAtLocked(wsRoot)
 			rt.wsMiddleware = workspace.NewContextMiddleware(wsRoot)
-			rt.skillLoader = skills.NewLoader(wsRoot)
-			rt.skillLoader.SetCredentialFile(filepath.Join(rt.dataDir, skillCredentialsFile))
-			rt.skillLoader.Reload()
+			rt.skillLoader = newSkillLoader(wsRoot, rt.dataDir)
 			return c.Provide(svcWorkspace, rt.wsMiddleware)
 		}),
 
@@ -185,11 +202,12 @@ func (rt *Runtime) dataPlugins() []plugin.Plugin {
 			if err != nil {
 				return err
 			}
-			reg := tools.NewRegistry()
+			reg := tools.NewRegistryWithDeclarations(tools.NewDeclarations())
 			if err := reg.SetMCPStateDB(db); err != nil {
 				return err
 			}
 			c.Effect("close MCP clients", reg.CloseMCPServers)
+			reg.SetMCPConfigDir(rt.dataDir) // connectors added in the settings page live here
 			if err := tools.Bootstrap(context.Background(), reg, rt.workspace); err != nil {
 				return err
 			}

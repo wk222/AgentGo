@@ -3,21 +3,44 @@ package governance
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"agentgo/internal/hostgrant"
 	"agentgo/internal/pathgrant"
 )
 
 // ToolPolicyContext carries per-invocation state for staged evaluation.
 type ToolPolicyContext struct {
-	ToolName    string
-	Arguments   string
-	IsDynamic   bool
-	SessionID   string
+	ToolName  string
+	Arguments string
+	IsDynamic bool
+	SessionID string
+	// RecentCalls is how many times this tool ran in this run, whatever the arguments were. It is a measure of
+	// volume and drives the rate limit.
 	RecentCalls int
-	Control     ControlPolicy
-	AllowedRoot string
+	// IdenticalCalls is how many times this exact call (this tool, these arguments) already ran in this run. It is
+	// what tells a loop from work: six different reads are six calls of one tool, the same read six times is a loop.
+	IdenticalCalls int
+	Control        ControlPolicy
+	AllowedRoot    string
+	// Traits is the declaration set the surface classifier reads. nil = the
+	// process-wide set.
+	Traits *TraitRegistry
+	// Grants is what the person already agreed to, as this run's owner holds it.
+	// nil = the process-wide set.
+	Grants *Grants
+}
+
+func (c ToolPolicyContext) grants() *Grants { return c.Grants.orDefault() }
+
+func (c ToolPolicyContext) registry() *TraitRegistry {
+	if c.Traits != nil {
+		return c.Traits
+	}
+	return defaultTraits
 }
 
 // PolicyStage is one step in the PyBot-style tool_policy_pipeline.
@@ -37,9 +60,9 @@ func NewToolPolicyPipeline(stages ...PolicyStage) *ToolPolicyPipeline {
 
 func (p *ToolPolicyPipeline) Evaluate(ctx ToolPolicyContext) ToolControlDecision {
 	if p == nil || len(p.stages) == 0 {
-		return ctx.Control.EvaluateToolCall(ctx.ToolName, ctx.IsDynamic)
+		return ctx.Control.evaluateToolCall(ctx.registry(), ctx.ToolName, ctx.IsDynamic)
 	}
-	var tags, grantDirs []string
+	var tags, grantDirs, grantHosts []string
 	risk := RiskLow
 	approvalRequired := false
 	var approvalReason string
@@ -55,6 +78,7 @@ func (p *ToolPolicyPipeline) Evaluate(ctx ToolPolicyContext) ToolControlDecision
 		risk = maxRisk(risk, dec.Risk)
 		tags = append(tags, dec.ControlTags...)
 		grantDirs = append(grantDirs, dec.GrantDirs...)
+		grantHosts = append(grantHosts, dec.GrantHosts...)
 		if !dec.Allowed {
 			dec.ControlTags = dedupeTags(append(tags, dec.ControlTags...))
 			dec.Risk = risk
@@ -67,7 +91,7 @@ func (p *ToolPolicyPipeline) Evaluate(ctx ToolPolicyContext) ToolControlDecision
 			}
 		}
 	}
-	base := ctx.Control.EvaluateToolCall(ctx.ToolName, ctx.IsDynamic)
+	base := ctx.Control.evaluateToolCall(ctx.registry(), ctx.ToolName, ctx.IsDynamic)
 	risk = maxRisk(risk, base.Risk)
 	tags = dedupeTags(append(tags, base.ControlTags...))
 	if !base.Allowed {
@@ -85,6 +109,7 @@ func (p *ToolPolicyPipeline) Evaluate(ctx ToolPolicyContext) ToolControlDecision
 		Reason:           approvalReason,
 		ControlTags:      tags,
 		GrantDirs:        dedupeTags(grantDirs),
+		GrantHosts:       dedupeTags(grantHosts),
 	}
 }
 
@@ -195,6 +220,64 @@ func GrantOutsideDirs(workspaceRoot, arguments string) {
 	}
 }
 
+// browserOpenTool is the browser plugin's navigation tool. It is named here, not imported, so governance does not
+// depend on the browser package.
+const browserOpenTool = "browser_open"
+
+// HostPolicyStage holds a browser_open call to a private-network host that nobody has allowed yet for the person's
+// decision. The browser itself refuses such hosts (a web page must not be able to send the agent to other systems
+// inside the company), so without this the only way in would be a setting nobody knows about. Approving the call
+// allows that host from then on, saved (see GrantApprovedHosts and package hostgrant). Strict mode never asks: it
+// refuses. Auto-approval and "always allow in this conversation" do not cover it (see invoke_policy.go): allowing a
+// host is not the same decision as opening one page.
+type HostPolicyStage struct{}
+
+func (HostPolicyStage) Name() string { return "host_policy" }
+
+func (HostPolicyStage) Evaluate(ctx ToolPolicyContext) *ToolControlDecision {
+	if ctx.ToolName != browserOpenTool {
+		return nil
+	}
+	raw, _ := parseToolArgsJSON(ctx.Arguments)["url"].(string)
+	if raw == "" {
+		return nil
+	}
+	probe, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	host, needs := hostgrant.Default.NeedsGrant(probe, raw)
+	if !needs {
+		return nil
+	}
+	if ctx.Control.Mode == ControlStrict {
+		return &ToolControlDecision{
+			Allowed: false, Risk: RiskHigh,
+			Reason:      "严格模式下不能访问还没有放行的内网地址: " + host,
+			ControlTags: []string{"host-policy", "private-host-refused"},
+		}
+	}
+	return &ToolControlDecision{
+		Allowed: true, Risk: RiskHigh, RequiresApproval: true,
+		Reason: "首次访问内网地址 " + host + "。这是公司内网里的系统，AI 默认不能打开。" +
+			"同意后会记住这个地址，以后访问它不再询问（可以在“设置 → 浏览器”里撤销）。",
+		ControlTags: []string{"host-policy", "private-host", "needs-host-grant"},
+		GrantHosts:  []string{host},
+	}
+}
+
+// GrantApprovedHosts allows the private-network host that an approved browser_open call names. Like
+// GrantOutsideDirs it runs only once the call has been approved.
+func GrantApprovedHosts(toolName, arguments string) {
+	if toolName != browserOpenTool {
+		return
+	}
+	raw, _ := parseToolArgsJSON(arguments)["url"].(string)
+	probe, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if host, needs := hostgrant.Default.NeedsGrant(probe, raw); needs {
+		hostgrant.Default.Grant(host)
+	}
+}
+
 // RateLimitStage enforces per-session per-tool call caps.
 type RateLimitStage struct{}
 
@@ -216,7 +299,13 @@ func (s RateLimitStage) Evaluate(ctx ToolPolicyContext) *ToolControlDecision {
 	}
 }
 
-// StuckLoopStage blocks when the same tool repeats too often in one session.
+// StuckLoopStage blocks a call that has already run too often with the same arguments in one run.
+//
+// It counts the call, not the tool. It used to count the tool, and the sixth call of any tool was refused as a
+// loop whatever its arguments: an agent asked to add two items, list, preview a delete, delete and list again made
+// six calls to the one tool that does all of that, and the last of them was refused. The same was true of reading
+// six files. The volume of a tool's calls is the rate limit's business (RateLimitStage); admitExecution counts
+// identical calls the same way this does.
 type StuckLoopStage struct{}
 
 func (StuckLoopStage) Name() string { return "stuck_loop" }
@@ -226,13 +315,13 @@ func (s StuckLoopStage) Evaluate(ctx ToolPolicyContext) *ToolControlDecision {
 	if kill <= 0 {
 		return nil
 	}
-	n := ctx.RecentCalls
+	n := ctx.IdenticalCalls
 	if n < kill {
 		return nil
 	}
 	return &ToolControlDecision{
 		Allowed: false, Risk: RiskCritical,
-		Reason:      "检测到工具循环调用，已阻断",
+		Reason:      fmt.Sprintf("检测到工具循环调用，已阻断：同一调用（相同工具、相同参数）已执行 %d 次", n),
 		ControlTags: []string{"stuck-loop", "kill"},
 	}
 }
@@ -243,7 +332,7 @@ type BashPatternStage struct{}
 func (BashPatternStage) Name() string { return "bash_pattern" }
 
 func (BashPatternStage) Evaluate(ctx ToolPolicyContext) *ToolControlDecision {
-	if ctx.ToolName != "execute_bash" {
+	if ctx.ToolName != "execute_bash" && ctx.ToolName != "shell_start" {
 		return nil
 	}
 	lower := strings.ToLower(ctx.Arguments)
@@ -287,8 +376,10 @@ func (BashPatternStage) Evaluate(ctx ToolPolicyContext) *ToolControlDecision {
 func BuildDefaultToolPolicyPipeline() *ToolPolicyPipeline {
 	return NewToolPolicyPipeline(
 		PathPolicyStage{},
+		HostPolicyStage{},
 		BashPatternStage{},
 		ElevatedStage{},
+		AppActionStage{},
 		RateLimitStage{},
 		StuckLoopStage{},
 	)
@@ -372,7 +463,9 @@ func PipelineContext(goCtx context.Context, policy Policy, toolName, args string
 		Arguments:   args,
 		IsDynamic:   isDynamic,
 		SessionID:   SessionIDFromContext(goCtx),
-		Control:     policy.NormalizeControl(),
+		Control:     policy.Control,
 		AllowedRoot: policy.WorkspaceRoot,
+		Traits:      policy.Traits,
+		Grants:      policy.Grants,
 	}
 }

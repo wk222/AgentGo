@@ -1,0 +1,49 @@
+/*
+ * The sidebar's task list beyond "newest first" (components/Sidebar.tsx, TaskMenu.tsx): the pin on a row, tasks put
+ * away behind a fold at the end of the list, and the menu a row opens.
+ */
+
+/* a task with its menu open keeps its buttons in sight, like one under the pointer */
+.mt-task.menu-open { background: var(--surface-hover); }
+.mt-task.menu-open .mt-task-actions { display: flex; }
+.mt-task.menu-open .mt-task-when, .mt-task.menu-open .mt-task-state { display: none; }
+.mt-task-actions button.on { color: var(--accent-text); }
+
+/* put away */
+.mt-task.away { color: var(--text-2); }
+.mt-task.away.active { color: var(--text-strong); }
+.mt-fold {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: left;
+}
+.mt-fold:hover { color: var(--text); }
+.mt-fold svg { flex: none; transition: transform 0.12s; }
+.mt-fold[aria-expanded='true'] svg { transform: rotate(90deg); }
+.mt-fold em { font-style: normal; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* the menu itself: placed with fixed coordinates so the list's scrolling area cannot clip it */
+.mt-ctx {
+  position: fixed;
+  z-index: 80;
+  box-sizing: border-box;
+  width: 184px;
+  padding: 6px;
+  border: 1px solid var(--border2);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.mt-ctx .mt-menu-item { align-items: center; padding: 7px 10px; }
+.mt-ctx .mt-menu-item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.mt-ctx .mt-menu-divider { margin: 4px 6px; }

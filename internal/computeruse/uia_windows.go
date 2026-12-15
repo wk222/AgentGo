@@ -445,15 +445,7 @@ func session(t UITarget, fn func(auto, root comObj, title string) (count int, er
 	})
 }
 
-func clampDepth(d int) int {
-	switch {
-	case d <= 0:
-		return defaultUIDepth
-	case d > maxUIDepth:
-		return maxUIDepth
-	}
-	return d
-}
+func clampDepth(d int) int { return uiDepth(d) }
 
 func (winAccessibility) Tree(t UITarget, maxDepth int) (string, []UINode, error) {
 	maxDepth = clampDepth(maxDepth)
@@ -469,13 +461,14 @@ func (winAccessibility) Tree(t UITarget, maxDepth int) (string, []UINode, error)
 	return title, nodes, err
 }
 
-func (winAccessibility) Act(t UITarget, maxDepth int, sel UISelector, act UIAction, value string) (UINode, string, error) {
+func (winAccessibility) Act(t UITarget, maxDepth int, sel UISelector, act UIAction, value string, expect *UINode) (UINode, string, error) {
 	maxDepth = clampDepth(maxDepth)
 	var (
-		found  UINode
-		note   string
-		actErr error
-		hit    bool
+		found    UINode
+		note     string
+		actErr   error
+		hit      bool
+		mismatch *UINode
 	)
 	err := session(t, func(auto, root comObj, _ string) (int, error) {
 		hit = false
@@ -489,6 +482,12 @@ func (winAccessibility) Act(t UITarget, maxDepth int, sel UISelector, act UIActi
 					return true
 				}
 				hit, found = true, n
+				if expect != nil && !sameUINode(*expect, n) {
+					// The id still resolves, but to something else: refuse to
+					// actuate and hand back what is there now.
+					mismatch = &n
+					return false
+				}
 				note, actErr = doAction(el, n, act, value)
 				return false
 			})
@@ -510,6 +509,9 @@ func (winAccessibility) Act(t UITarget, maxDepth int, sel UISelector, act UIActi
 		return UINode{}, "", NewError(CodeInvalidArguments,
 			"no element matches role=%q name=%q name_exact=%q automation_id=%q. Run ui_tree to see what the window exposes (apps that expose no tree need pixel clicks)",
 			sel.Role, sel.Name, sel.NameExact, sel.AutomationID)
+	}
+	if mismatch != nil {
+		return *mismatch, "", staleNodeError(*expect, *mismatch)
 	}
 	return found, note, actErr
 }

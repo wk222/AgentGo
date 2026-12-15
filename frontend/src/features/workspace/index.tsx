@@ -320,6 +320,8 @@ export const Workspace = defineComponent({
     }
 
     const diagnosticCount = ref(0)
+    // 内联补全默认开。关掉后不再发请求（省钱），Tab 仍照常缩进。
+    const completionEnabled = ref(true)
     const refreshDiagnostics = async () => {
       try {
         const res = await wailsCall('WorkspaceDiagnostics')
@@ -435,6 +437,7 @@ export const Workspace = defineComponent({
       sidebarWidth,
       isSidebarVisible,
       isTerminalOpen,
+      completionEnabled,
       isMarkdownPreview,
       isSplitMarkdown,
       rootPickerVisible,
@@ -809,6 +812,16 @@ export const Workspace = defineComponent({
             activeTab={this.tabState.activeTab.value}
             cursorPos={this.cursorPos}
             gitBranch={this.wsState.gitBranch.value}
+            dirtyTabs={this.tabState.openTabs.value.filter(t => t.isDirty).length}
+            onBranchSwitched={(name: string) => {
+              // 切完分支磁盘内容变了：能确定都已保存（切换前拦过），所以直接关掉旧标签，
+              // 免得留着旧分支的内容、之后被保存回来；目录树和分支名重新读。
+              // 分支名先按刚切到的设上：重新读取依赖终端命令，失败时不该还显示旧分支。
+              this.wsState.gitBranch.value = name
+              this.tabState.closeAllTabs()
+              this.wsState.resetForNewRoot()
+              void this.wsState.loadWorkspaceRoot()
+            }}
             isTerminalOpen={this.isTerminalOpen}
             diagnosticCount={this.diagnosticCount}
             onToggleTerminal={() => { this.isTerminalOpen = !this.isTerminalOpen }}
@@ -816,6 +829,11 @@ export const Workspace = defineComponent({
             onFormatDocument={() => this.editorViewRef?.formatCode()}
             onCheckProblems={this.refreshDiagnostics}
             onFixProblems={this.onFixProblems}
+            completionEnabled={this.completionEnabled}
+            onToggleCompletion={() => {
+              this.completionEnabled = !this.completionEnabled
+              this.editorViewRef?.setCompletionEnabled(this.completionEnabled)
+            }}
           />
         </div>
 

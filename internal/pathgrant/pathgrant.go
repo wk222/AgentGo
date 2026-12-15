@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 )
@@ -21,6 +22,9 @@ type Registry struct {
 	mu        sync.RWMutex
 	grants    map[string][]string
 	protected []string
+	// store is the file the grants are remembered in (persist.go). nil keeps the
+	// registry memory-only.
+	store *grantStore
 }
 
 // New returns an empty registry.
@@ -92,7 +96,9 @@ func underNorm(p, d string) bool {
 }
 
 // Grant lets the agent use path (a folder, or a single file) while working in
-// the workspace at root. Forbidden locations are refused.
+// the workspace at root. Forbidden locations are refused. The grant is remembered
+// (persist.go) when a store file is configured, so the same folder does not have
+// to be approved again in every later session.
 func (r *Registry) Grant(root, path string) bool {
 	if r == nil || strings.TrimSpace(root) == "" || strings.TrimSpace(path) == "" || r.Forbidden(path) != "" {
 		return false
@@ -106,6 +112,7 @@ func (r *Registry) Grant(root, path string) bool {
 		}
 	}
 	r.grants[key] = append(r.grants[key], Resolve(path))
+	r.saveLocked()
 	return true
 }
 
@@ -134,7 +141,7 @@ func (r *Registry) List(root string) []string {
 	return append([]string(nil), r.grants[norm(root)]...)
 }
 
-// Revoke drops every grant of the workspace.
+// Revoke drops every grant of the workspace, on disk too.
 func (r *Registry) Revoke(root string) {
 	if r == nil {
 		return
@@ -142,6 +149,56 @@ func (r *Registry) Revoke(root string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.grants, norm(root))
+	r.saveLocked()
+}
+
+// RevokeOne drops a single granted path from the workspace's grants and returns
+// whether anything matched. The comparison uses the resolved spelling, so a
+// caller that echoes back what List returned always matches.
+func (r *Registry) RevokeOne(root, path string) bool {
+	if r == nil || strings.TrimSpace(root) == "" || strings.TrimSpace(path) == "" {
+		return false
+	}
+	key, want := norm(root), norm(path)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	kept := r.grants[key][:0:0]
+	removed := false
+	for _, g := range r.grants[key] {
+		if norm(g) == want {
+			removed = true
+			continue
+		}
+		kept = append(kept, g)
+	}
+	if !removed {
+		return false
+	}
+	if len(kept) == 0 {
+		delete(r.grants, key)
+	} else {
+		r.grants[key] = kept
+	}
+	r.saveLocked()
+	return true
+}
+
+// Roots lists the workspace roots that currently hold at least one grant, in a
+// stable order, for a settings view that has to show the whole picture.
+func (r *Registry) Roots() []string {
+	if r == nil {
+		return nil
+	}
+	r.mu.RLock()
+	out := make([]string, 0, len(r.grants))
+	for root, paths := range r.grants {
+		if len(paths) > 0 {
+			out = append(out, root)
+		}
+	}
+	r.mu.RUnlock()
+	sort.Strings(out)
+	return out
 }
 
 // Protect marks a folder that can never be granted, such as the application's
@@ -162,6 +219,23 @@ func (r *Registry) Forbidden(path string) string {
 	if _, err := filepath.Abs(path); err != nil {
 		return "路径无法解析"
 	}
+	if r == nil {
+		return forbiddenPath(path, nil)
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.forbiddenLocked(path)
+}
+
+// forbiddenLocked is Forbidden for a caller that already holds r.mu, used while
+// loading the remembered grants: a hand-edited file must not open a folder the
+// program refuses.
+func (r *Registry) forbiddenLocked(path string) string {
+	return forbiddenPath(path, r.protected)
+}
+
+// forbiddenPath applies the rules that do not depend on the registry lock.
+func forbiddenPath(path string, protected []string) string {
 	// Judge the real location: a short name, a junction or a symlink that leads
 	// into a closed folder is that folder.
 	abs := Resolve(path)
@@ -182,13 +256,9 @@ func (r *Registry) Forbidden(path string) string {
 			}
 		}
 	}
-	if r != nil {
-		r.mu.RLock()
-		defer r.mu.RUnlock()
-		for _, d := range r.protected {
-			if underNorm(p, norm(d)) {
-				return "AgentGo 自身的数据目录"
-			}
+	for _, d := range protected {
+		if underNorm(p, norm(d)) {
+			return "AgentGo 自身的数据目录"
 		}
 	}
 	return ""

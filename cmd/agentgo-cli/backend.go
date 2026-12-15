@@ -1,9 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"agentgo/internal/applog"
 	"agentgo/internal/bridge"
@@ -164,7 +166,7 @@ func (b *bridgeBackend) Sessions() ([]cli.SessionInfo, error) {
 func (b *bridgeBackend) Plugins() []cli.PluginInfo {
 	var out []cli.PluginInfo
 	for _, p := range b.svc.ListPlugins() {
-		out = append(out, cli.PluginInfo{Name: p.Name, State: string(p.State), Error: p.Error})
+		out = append(out, cli.PluginInfo{Name: p.Name, State: string(p.State), Error: p.Error, Disabled: p.Disabled})
 	}
 	return out
 }
@@ -184,6 +186,117 @@ func (b *bridgeBackend) Pending() []cli.Message {
 }
 
 func (b *bridgeBackend) Tools() []string { return b.svc.ListRegisteredTools() }
+
+// Inventory describes everything the runtime can do (cli.Inventoryer). The
+// document comes from the capability bus, so it lists what is actually
+// registered rather than a hand-written copy that drifts. withSchemas adds each
+// tool's parameter JSON Schema.
+func (b *bridgeBackend) Inventory(format string, withSchemas bool) (string, error) {
+	out := b.svc.GetCapabilityInventory(format, withSchemas)
+	if e := str(out["error"]); e != "" {
+		return "", fmt.Errorf("%s", e)
+	}
+	if s, ok := out["text"].(string); ok && s != "" {
+		return s, nil
+	}
+	if s, ok := out["json"].(string); ok {
+		return s, nil
+	}
+	return "", fmt.Errorf("the capability inventory came back empty")
+}
+
+// Friction measures how often the runtime asked for approval and how long it waited
+// (cli.Frictioner). days <= 0 measures the whole log. The report is the product: the
+// text form is what a person reads to decide whether a policy change helped.
+// AppList renders the inner apps (cli.AppReporter).
+func (b *bridgeBackend) AppList(format string) (string, error) {
+	if strings.EqualFold(strings.TrimSpace(format), "json") {
+		return b.svc.AppListJSON()
+	}
+	return b.svc.AppListText(), nil
+}
+
+// AppScan scans the configured directories for agentgo-app.json (cli.AppReporter).
+func (b *bridgeBackend) AppScan() map[string]any {
+	return b.svc.AppScan()
+}
+
+// WritePluginManifest writes the plugin manifest (cli.PluginManifestWriter) and returns its path.
+func (b *bridgeBackend) WritePluginManifest() (string, error) {
+	return b.svc.WritePluginManifest()
+}
+
+// WriteDeclaredToolsTemplate writes an example tools.json (cli.DeclaredToolsWriter).
+func (b *bridgeBackend) WriteDeclaredToolsTemplate() (string, error) {
+	return b.svc.WriteDeclaredToolsTemplate()
+}
+
+// DeclaredToolsStatus reports what tools.json loaded (cli.DeclaredToolsReporter).
+func (b *bridgeBackend) DeclaredToolsStatus() map[string]any {
+	return b.svc.DeclaredToolsStatus()
+}
+
+// PluginDump describes the plugin tree (cli.PluginDumper): every plugin's state and needs, which
+// manifest is in effect, and which manifest entries name a plugin this build does not have.
+func (b *bridgeBackend) PluginDump(format string) (string, error) {
+	if strings.EqualFold(strings.TrimSpace(format), "json") {
+		out := b.svc.PluginDump()
+		if ok, _ := out["success"].(bool); !ok {
+			if e, _ := out["error"].(string); e != "" {
+				return "", fmt.Errorf("%s", e)
+			}
+			return "", fmt.Errorf("the plugin tree is unavailable")
+		}
+		raw, err := json.MarshalIndent(out, "", "  ")
+		if err != nil {
+			return "", err
+		}
+		return string(raw), nil
+	}
+	return b.svc.PluginDumpText(), nil
+}
+
+func (b *bridgeBackend) Friction(format string, days int) (string, error) {
+	since := int64(0)
+	if days > 0 {
+		since = time.Now().Add(-time.Duration(days) * 24 * time.Hour).Unix()
+	}
+	out := b.svc.GetApprovalFriction(since)
+	if e := str(out["error"]); e != "" {
+		return "", fmt.Errorf("%s", e)
+	}
+	if strings.EqualFold(strings.TrimSpace(format), "json") {
+		rep, ok := out["report"]
+		if !ok {
+			return "", fmt.Errorf("the friction report came back empty")
+		}
+		b, err := json.MarshalIndent(rep, "", "  ")
+		if err != nil {
+			return "", err
+		}
+		return string(b), nil
+	}
+	if s, ok := out["text"].(string); ok {
+		return s, nil
+	}
+	return "", fmt.Errorf("the friction report came back empty")
+}
+
+// MatrixLedger renders the App Matrix kernel ledger. The runtime builds the
+// kernel on first use, so this works before any capability event has arrived.
+func (b *bridgeBackend) MatrixLedger(format string, limit int) (string, error) {
+	return b.svc.MatrixKernelLedger(format, limit)
+}
+
+// ProactiveScan runs one proactive scan now and says what it did.
+func (b *bridgeBackend) ProactiveScan() (string, error) {
+	return b.svc.ProactiveScan()
+}
+
+// ProactiveReport renders the proactive shadow report.
+func (b *bridgeBackend) ProactiveReport(format string, days int) (string, error) {
+	return b.svc.ProactiveReport(format, days)
+}
 
 // History replays a saved conversation for the TUI (tui.Historian): the user
 // and assistant text, in order.

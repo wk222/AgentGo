@@ -9,12 +9,15 @@ import {
   wailsCallWithTimeout,
   wailsEvents,
   waitForWailsEvents,
+  onRuntimeStatus,
   resetIpcQueue,
 } from '../shared/wails'
+import { setupEventsWhenReady, type EventsChannel, type EventsReadyHandle } from '../shared/ipc/events-ready'
 import { notify } from '../shared/ui/notify'
 import { forkNotice, forkedId } from './forkModel'
 import { checkpointWarning, rowMeta, tagStartedCheckpoint } from './turnCheckpointModel'
 import { projectToolToStage } from './agentBridge'
+import { retryStatusLine } from '../features/chat/retryNotice'
 import {
   createRun, runBadge, sameConversation, isPlaceholderMessage,
   type SessionRun, type RunBadge,
@@ -36,6 +39,10 @@ export interface Session {
   parent_id?: string
   parent_title?: string
   parent_gone?: boolean
+  /** 这条对话属于哪个项目（ListSessions 带出）；没有归属时不出现。 */
+  project_id?: string
+  project_root?: string
+  project_name?: string
 }
 
 export interface Message {
@@ -53,6 +60,15 @@ export interface Message {
   toolName?: string
   arguments?: string
   status?: string
+  patch?: {
+    kind?: string
+    files?: string[]
+    hash?: string
+    added?: number
+    removed?: number
+    edits?: number
+    summary?: string
+  }
   meta?: any
   _key?: string
 }
@@ -642,8 +658,15 @@ export function useChat() {
     }
   }
 
-  const handleDone = (st: SessionRun) => {
+  const handleDone = (st: SessionRun, elapsedMs?: number) => {
     endStreamingUI(st)
+    // The turn's wall-clock time rides on the last message so the transcript can
+    // show "用时 43 秒" without a second source of truth. It is metadata for the
+    // UI only: nothing reads it back into the conversation.
+    if (elapsedMs && elapsedMs > 0 && st.msgs.length > 0) {
+      const last = st.msgs.length - 1
+      st.msgs[last] = { ...st.msgs[last], meta: { ...(st.msgs[last].meta || {}), elapsedMs } }
+    }
     void loadSessions()
   }
 
@@ -681,7 +704,17 @@ export function useChat() {
     await new Promise(res => setTimeout(res, RESUME_SETTLE_MS))
     // 等待期间用户又发了新消息 / 点了停止：现在的运行不是这次续跑，不能替它收尾。
     if (!st.sending || st.sendSeq !== seq) return
+    // The resumed run reports itself through the engine done event (payload.resume),
+    // which already appended its messages and closed the turn. This is only the
+    // fallback for a backend that answered with messages inline (the synchronous
+    // path, and older hosts): with nothing inline there is nothing to add.
     const msgs: any[] = Array.isArray(result?.messages) ? result.messages : []
+    if (msgs.length === 0) {
+      // No inline result: the run is either still streaming (events will finish it)
+      // or it ended without events. Trust the stream rather than closing the turn
+      // on a timer, which would cut a long resumed turn short.
+      return
+    }
     const streamed = st.msgs.slice(st.segStart).some(m => m.role === 'assistant' && m.type === 'text' && m.content)
     const rows = msgs.filter(m => {
       if (m.type === 'approval' || m.type === 'question') return !st.msgs.some(x => x.approval_id === m.approval_id)
@@ -695,7 +728,7 @@ export function useChat() {
     }
   }
 
-  const handleApprove = async (approvalId: string, note = '', overrideArgs = '', remember: '' | 'call' | 'tool' = '') => {
+  const handleApprove = async (approvalId: string, note = '', overrideArgs = '', remember: '' | 'call' | 'tool' | 'pattern' = '') => {
     const st = cur.value
     const seq = st.sendSeq
     st.awaiting = false
@@ -716,7 +749,7 @@ export function useChat() {
     try {
       const r = remember && !overrideArgs
         ? await wailsCall('ApproveAndRemember', approvalId, remember, note)
-        : await wailsCall('ResolveApproval', approvalId, true, note, overrideArgs)
+        : await wailsCall('ResolveApprovalAsync', approvalId, true, note, overrideArgs)
       if (!r?.success || r?.resume_error) {
         st.sending = false
         st.awaiting = false
@@ -728,6 +761,13 @@ export function useChat() {
           handleError(st, errMsg || '批准失败')
         }
       } else {
+        if (remember === 'pattern') {
+          if (r?.pattern) notify.info(`已保存规则：以后「${r.pattern} …」这类命令在本工作区不再询问`)
+          else if (r?.remember_note) notify.info(String(r.remember_note))
+        }
+        // The decision is recorded; the resumed run reports itself through the
+        // engine events it emits (deltas, tool calls, and a final done with
+        // payload.resume=true). Nothing here waits for it.
         void settleAfterResume(st, r, seq)
       }
     } catch (e: any) {
@@ -779,9 +819,16 @@ export function useChat() {
     }
   }
 
-  const submitQuestion = async (msg: Message, answer: string, index: number) => {
+  /**
+   * Answer a question a paused run is waiting on. Returns whether the paused run took the answer.
+   * When it did not (the pause is gone: an old task, an expired checkpoint) the answer is sent as a new message
+   * instead, so a click on a choice always does something. A caller whose answer is a token rather than words
+   * (a plan's approval) passes `sendOnFail: false` and decides for itself.
+   */
+  const submitQuestion = async (msg: Message, answer: string, index: number, opts: { sendOnFail?: boolean } = {}): Promise<boolean> => {
+    const sendOnFail = opts.sendOnFail !== false
     const cleanAns = String(answer || '').trim()
-    if (!cleanAns) return
+    if (!cleanAns) return false
     const st = cur.value
     const interruptID = msg.interactId || msg.approval_id || ''
     msg.resolved = true
@@ -794,9 +841,10 @@ export function useChat() {
 
     if (!interruptID) {
       st.sending = false
+      if (!sendOnFail) return false
       st.status = '已提交选择…'
       await sendMessage(cleanAns)
-      return
+      return false
     }
     // 回答会把暂停的运行续跑到结束才返回，期间界面保持"运行中"。
     st.sending = true
@@ -829,14 +877,16 @@ export function useChat() {
           }
         }
         void loadSessions()
-      } else {
-        // 历史问题或检查点已过期：自动将所选选项作为新消息发送，保证选项点击 100% 可用
-        st.sending = false
-        await sendMessage(cleanAns)
+        return true
       }
+      // 历史问题或检查点已过期：自动将所选选项作为新消息发送，保证选项点击 100% 可用
+      st.sending = false
+      if (sendOnFail) await sendMessage(cleanAns)
+      return false
     } catch {
       st.sending = false
-      await sendMessage(cleanAns)
+      if (sendOnFail) await sendMessage(cleanAns)
+      return false
     }
   }
 
@@ -963,6 +1013,10 @@ export function useChat() {
       handleChunk(st, String(p.delta ?? ''))
     } else if (event.type === 'reasoning') {
       appendReasoning(st, event, String(p.delta ?? ''))
+    } else if (event.type === 'notice') {
+      // 只改状态栏：重试不是回答，也不是失败，不进对话。
+      const line = retryStatusLine(p)
+      if (line) st.status = line
     } else if (event.type === 'tool_call') {
       closeReasoning(st)
       st.reasoningIdx = -1
@@ -979,6 +1033,8 @@ export function useChat() {
       if (item) {
         item.content = p.output
         item.status = p.is_error ? 'error' : 'success'
+        // The engine's one-line account of what the call found ("3 处匹配，分布在 2 个文件"), when the tool gave one.
+        if (typeof p.summary === 'string' && p.summary) item.meta = { ...item.meta, summary: p.summary }
         if (!p.is_error && foreground) projectToolToStage(item.toolName, item.arguments, true)
       }
     } else if (event.type === 'approval_request') {
@@ -1009,16 +1065,22 @@ export function useChat() {
         })
       }
     } else if (event.type === 'done') {
-      const streamed = st.msgs.slice(st.segStart).some(m => m.role === 'assistant' && m.type === 'text' && m.content)
-      const rows = (p.messages || []).filter((m: any) => {
-        if (m.type === 'approval' || m.type === 'question') return !st.msgs.some(x => x.approval_id === m.approval_id)
-        return !streamed
-      })
-      appendServerMessages(st, rows, event.session_id)
-      handleDone(st)
+      if (event.replayed) {
+        // 回放补齐时断线期间的流式 delta 已经没了：done 表示 transcript 已提交，以库里的为准。
+        st.loaded = false
+      } else {
+        const streamed = st.msgs.slice(st.segStart).some(m => m.role === 'assistant' && m.type === 'text' && m.content)
+        const rows = (p.messages || []).filter((m: any) => {
+          if (m.type === 'approval' || m.type === 'question') return !st.msgs.some(x => x.approval_id === m.approval_id)
+          return !streamed
+        })
+        appendServerMessages(st, rows, event.session_id)
+      }
+      handleDone(st, Number(p.elapsed_ms) || undefined)
       if (p.error && p.error !== 'cancelled') handleError(st, p.error)
       else if (p.error === 'cancelled') st.status = '已停止'
       else if (p.pending) { st.awaiting = true; st.status = '等待交互…' }
+      if (event.replayed && foreground) void reloadCurrentSession()
     }
   }
 
@@ -1029,16 +1091,53 @@ export function useChat() {
     applyRuntimeEvent(st, event)
   }
 
-  /** 旧通道（chat:* / approval:pending 等）的事件带不带 session_id 都有：没带就当作当前会话。 */
+  /** 旧通道（approval:pending 等）的事件带不带 session_id 都有：没带就当作当前会话。 */
   function routeLegacy(payload: any): SessionRun | undefined {
     const sid = String(payload?.session_id || payload?.sessionId || '')
     return sid ? runs.get(sid) : cur.value
   }
 
-  const setupWailsEvents = async () => {
-    const Ev = await waitForWailsEvents(3000)
-    if (!Ev?.On) { console.warn('[AgentGo] Wails Events 未就绪（非桌面环境）'); return }
-    cleanup()
+  /**
+   * SSE 的补偿窗口补不上这段断档时（后端发 stream:resync），以服务端记录为准重新对齐
+   * 当前会话：先重读消息，再用运行日志确认这一轮到底结束没有，别让界面永远停在“生成中”。
+   */
+  const resyncCurrentSession = async () => {
+    const st = cur.value
+    const sid = st.sid
+    if (!sid) return
+    try {
+      const resp = await wailsCallWithTimeout('GetSessionMessages', 8000, sid)
+      if (st.sid !== sid) return // 用户已经切到别的会话
+      const next = parseResp(resp, sid)
+      if (next.length) applyMessages(sid, next)
+    } catch {
+      // 下次事件还会再触发对齐；这里不打扰用户。
+    }
+    if (!st.sending) return
+    // 运行日志是权威的：这一轮还在写日志就继续等 engine:event，已经收尾才结束流式状态。
+    let status = 'unfinished'
+    try {
+      const log = await wailsCallWithTimeout('GetRunEvents', 8000, sid, 0, 1)
+      const run = log?.run || {}
+      if (st.runID && run.run_id === st.runID) status = String(run.status || 'unfinished')
+    } catch {
+      return // 读不到日志就按仍在运行处理，宁可等事件也不要误判结束
+    }
+    if (status === 'unfinished') return
+    endStreamingUI(st)
+    st.sending = false
+    if (status === 'awaiting_approval') {
+      st.awaiting = true
+      st.status = '等待交互…'
+    } else {
+      st.status = '连接中断过，已按服务端记录对齐'
+    }
+  }
+
+  const releaseSubscriptions = () => { cleanupFn?.(); cleanupFn = null }
+
+  const subscribeRuntimeEvents = (Ev: EventsChannel) => {
+    releaseSubscriptions()
     unsubs = []
 
     const sub = (ev: string, cb: (...a: any[]) => void) => {
@@ -1052,26 +1151,10 @@ export function useChat() {
     // 所有会话的运行事件都收，由 handleRuntimeEvent 按 session_id 分发。
     unsubs.push(runtime.subscribe(null, handleRuntimeEvent))
 
+    // 断线太久、hub 的历史补偿不够时会收到这个：以服务端记录重新对齐当前会话。
+    sub('stream:resync', () => { void resyncCurrentSession() })
+
     // ── Core chat events (actual bridge event names) ──────────────────────
-    sub('chat:chunk', (payload: any) => {
-      const st = routeLegacy(payload)
-      if (!st || st.runID || st.starting) return
-      const text = String(payload?.delta || payload?.content || payload?.text || '')
-      handleChunk(st, text)
-    })
-
-    sub('chat:done', (payload: any) => {
-      const st = routeLegacy(payload)
-      if (!st || st.runID || st.starting) return
-      if (payload?.error) handleError(st, payload.error)
-      else {
-        if (payload?.resume && Array.isArray(payload?.messages)) {
-          appendServerMessages(st, payload.messages, st.sid)
-        }
-        handleDone(st)
-      }
-    })
-
     sub('a2ui:render', handleA2UI)
 
     sub('approval:pending', (payload: any) => {
@@ -1177,13 +1260,33 @@ export function useChat() {
     console.info('[AgentGo] Wails 事件已绑定', unsubs.length, '个')
   }
 
-  const cleanup = () => { cleanupFn?.(); cleanupFn = null }
+  let eventsRetry: EventsReadyHandle | null = null
+
+  // runtime 还没就绪时先挂起，等它变 ready 自动重跑订阅（不再整场没有订阅）。
+  const setupWailsEvents = async () => {
+    eventsRetry?.stop()
+    const retry = setupEventsWhenReady({
+      wait: waitForWailsEvents,
+      watch: onRuntimeStatus,
+      maxMs: 3000,
+      onUnavailable: () => console.warn('[AgentGo] Wails Events 未就绪（非桌面环境），runtime 就绪后自动重试'),
+      setup: subscribeRuntimeEvents,
+    })
+    eventsRetry = retry
+    await retry.ready
+  }
+
+  const cleanup = () => {
+    eventsRetry?.stop()
+    eventsRetry = null
+    releaseSubscriptions()
+  }
 
   return {
     messages, sessions, sessionId, sessionLoading, sending,
     awaitingInteract, runStatusLine, chatPaneKey, streamMsgIndex, formInputs, runBadges,
     loadSessions, newSession, selectSession, deleteSession, renameSession, forkSession, forking, deleteSessionsBatch, deleteOtherSessions, deleteSessionsByTitle, clearSession, stopGeneration, stopSessionById, sendMessage,
     handleApprove, handleReject, steerSession, submitQuestion, submitAUIForm, submitAUIAction,
-    reloadCurrentSession, setupWailsEvents, cleanup,
+    reloadCurrentSession, setupWailsEvents, cleanup, leaveCurrent,
   }
 }

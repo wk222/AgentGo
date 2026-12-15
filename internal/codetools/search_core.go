@@ -10,7 +10,6 @@ package codetools
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -92,7 +91,7 @@ func decode(argsJSON string, into any) (coderuntime.ToolResult, bool) {
 	if strings.TrimSpace(argsJSON) == "" {
 		argsJSON = "{}"
 	}
-	if err := json.Unmarshal([]byte(argsJSON), into); err != nil {
+	if err := coderuntime.DecodeArgs(argsJSON, into); err != nil {
 		return toolErr("The arguments are not valid JSON for this tool: " + err.Error()), true
 	}
 	return coderuntime.ToolResult{}, false

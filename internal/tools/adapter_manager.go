@@ -92,7 +92,7 @@ func RegisterAdapterManagerTool(r *Registry, workspaceRoot string) error {
 	if ws == "" {
 		ws = "."
 	}
-	Declare(Spec{
+	r.Declare(Spec{
 		Name:     "manage_adapter",
 		Source:   "builtin",
 		Static:   false,

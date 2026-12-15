@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"agentgo/internal/config"
 )
 
 // GetSystemStatus returns current model, active mode, workspace root and health state.
@@ -24,7 +26,7 @@ func (s *AppService) GetSystemStatus() map[string]any {
 		}
 	}
 
-	return map[string]any{
+	status := map[string]any{
 		"model":          modelName,
 		"mode":           mode,
 		"workspace":      s.rt.WorkspaceRoot(),
@@ -32,6 +34,11 @@ func (s *AppService) GetSystemStatus() map[string]any {
 		"memory_enabled": true,
 		"status":         "ready",
 	}
+	if runner != nil {
+		// A rising count means the model is missing lines the person can see.
+		status["transcript_mirror_failures"] = runner.MirrorFailures()
+	}
+	return status
 }
 
 // SwitchIDEProfile switches AgentGo runtime session mode.
@@ -89,7 +96,7 @@ func (s *AppService) TerminalQuickFix(command, output string, exitCode int, cwd 
 	}
 }
 
-// GenerateCompletion generates inline code completion (Ghost Text) for OpenSumi / Monaco.
+// GenerateCompletion generates inline code completion (Ghost Text) for Monaco inline completion.
 func (s *AppService) GenerateCompletion(prefix, suffix, language string) map[string]any {
 	if strings.TrimSpace(prefix) == "" {
 		return map[string]any{"items": []any{}}
@@ -105,7 +112,13 @@ func (s *AppService) GenerateCompletion(prefix, suffix, language string) map[str
 	system := "You are a code completion engine (Fill In The Middle). Only output the code that should be inserted between the prefix and suffix. Do not wrap in markdown quotes. Do not repeat code from prefix or suffix."
 	user := fmt.Sprintf("<PREFIX>\n%s\n<SUFFIX>\n%s\n<INSERT_POINT>", prefix, suffix)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	// 补全的等待上限远小于聊天调用：用户已经在往下打字了，两秒后才出现的建议
+	// 没有用，只会白烧一次模型调用。超时后返回空建议，界面什么都不显示。
+	waitMS := config.InlineCompletionMS.Get()
+	if waitMS <= 0 {
+		waitMS = 2500
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(waitMS)*time.Millisecond)
 	defer cancel()
 
 	resp, err := ChatOnce(ctx, s.rt.LLMConfig(), system, user)

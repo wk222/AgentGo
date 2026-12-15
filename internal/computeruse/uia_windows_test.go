@@ -49,7 +49,7 @@ func TestLiveUIAReadByID(t *testing.T) {
 	}
 	pick := nodes[len(nodes)/2]
 	id := pick.ID
-	got, _, err := ax.Act(UITarget{}, 5, UISelector{ID: &id}, UIRead, "")
+	got, _, err := ax.Act(UITarget{}, 5, UISelector{ID: &id}, UIRead, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

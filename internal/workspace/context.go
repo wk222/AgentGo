@@ -122,15 +122,37 @@ func ContextFromContext(ctx context.Context) (string, bool) {
 type ContextMiddleware struct {
 	adk.BaseChatModelAgentMiddleware
 	manager *WorkspaceManager
+	// managers holds the rule cache for projects scoped to individual runs.
+	// The active workspace keeps manager; another project gets its own cache so
+	// concurrent runs do not reread or overwrite each other's rules.
+	managers sync.Map // root -> *WorkspaceManager
 }
 
 func NewContextMiddleware(rootDir string) *ContextMiddleware {
 	return &ContextMiddleware{manager: NewWorkspaceManager(rootDir)}
 }
 
+// managerFor returns the rule reader for the project this run is scoped to.
+func (m *ContextMiddleware) managerFor(ctx context.Context) *WorkspaceManager {
+	root, ok := WorkspaceRootFromContext(ctx)
+	if !ok || sameRoot(root, m.manager.rootDir) {
+		return m.manager
+	}
+	if cached, ok := m.managers.Load(root); ok {
+		return cached.(*WorkspaceManager)
+	}
+	created := NewWorkspaceManager(root)
+	actual, _ := m.managers.LoadOrStore(root, created)
+	return actual.(*WorkspaceManager)
+}
+
+func sameRoot(a, b string) bool {
+	return filepath.Clean(strings.TrimSpace(a)) == filepath.Clean(strings.TrimSpace(b))
+}
+
 // Keep workspace rules in a replaceable message, never append into the base prompt.
 func (m *ContextMiddleware) BeforeModelRewriteState(ctx context.Context, state *adk.ChatModelAgentState, mc *adk.ModelContext) (context.Context, *adk.ChatModelAgentState, error) {
-	text := m.manager.BuildContext()
+	text := m.managerFor(ctx).BuildContext()
 	out := make([]*schema.Message, 0, len(state.Messages)+1)
 	for _, msg := range state.Messages {
 		if msg != nil && msg.Extra != nil && msg.Extra[ExtraWorkspaceContext] == true {

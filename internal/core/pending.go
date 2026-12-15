@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"log"
 	"os"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -142,9 +144,58 @@ func (s *PendingStore) Len() int {
 	return len(s.byID)
 }
 
+// SessionIDs lists the sessions with a pending run, without duplicates and in a
+// stable order, so a caller can say which conversations are blocking instead of
+// only how many. Nil-safe like Len.
+func (s *PendingStore) SessionIDs() []string {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	seen := make(map[string]bool, len(s.byID))
+	out := make([]string, 0, len(s.byID))
+	for _, p := range s.byID {
+		if p.SessionID == "" || seen[p.SessionID] {
+			continue
+		}
+		seen[p.SessionID] = true
+		out = append(out, p.SessionID)
+	}
+	s.mu.Unlock()
+	sort.Strings(out)
+	return out
+}
+
 func (s *PendingStore) Delete(approvalID string) {
 	s.mu.Lock()
 	delete(s.byID, approvalID)
 	s.mu.Unlock()
 	s.unpersist(approvalID)
+}
+
+// DeleteBySession drops every pause filed under a conversation and returns how
+// many. A deleted conversation has nothing left to resume.
+func (s *PendingStore) DeleteBySession(sessionID string) int {
+	if s == nil {
+		return 0
+	}
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return 0
+	}
+	s.mu.Lock()
+	var ids []string
+	for id, p := range s.byID {
+		if p.SessionID == sessionID {
+			ids = append(ids, id)
+		}
+	}
+	for _, id := range ids {
+		delete(s.byID, id)
+	}
+	s.mu.Unlock()
+	for _, id := range ids {
+		s.unpersist(id)
+	}
+	return len(ids)
 }

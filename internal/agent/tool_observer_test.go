@@ -94,6 +94,35 @@ func TestToolWithoutObserverIsUnaffected(t *testing.T) {
 	}
 }
 
+// The code tools hand a failure to the model as a result that starts with "ERROR: " (an error return would end
+// the turn). Frontends and the run log read the failure flag, so such a result must carry it: in the live runs
+// five of 1073 results were failures (a missing file, an old_string that was not there) and every one was
+// shown with the check mark.
+func TestToolObserverFlagsAnInBandErrorResult(t *testing.T) {
+	cases := []struct {
+		out    string
+		failed bool
+	}{
+		{"ERROR: old_string was not found in the file", true},
+		{"ERROR: No such file: a.go", true},
+		{"Edited a.go: replaced 1 occurrence.", false},
+		{"a.go (lines 1-3)\n   1\tfmt.Println(\"ERROR: x\")", false},
+		{"no ERROR: here", false},
+		{`{"stdout":"ERROR: from a program","stderr":"","exit_code":0}`, false},
+	}
+	for _, c := range cases {
+		obs := &recObs{}
+		ctx := WithToolObserver(context.Background(), obs)
+		out, err := wrapAndRun(t, ctx, func(context.Context, string, ...tool.Option) (string, error) { return c.out, nil })
+		if err != nil || out != c.out {
+			t.Fatalf("the result must pass through unchanged: out=%q err=%v", out, err)
+		}
+		if got := strings.HasSuffix(obs.lines[1], " ERR"); got != c.failed {
+			t.Errorf("%q: flagged=%v, want %v", c.out, got, c.failed)
+		}
+	}
+}
+
 // ask_user stops the run with an interrupt signal. That is a pause for the
 // user, not a failed tool, so frontends must not see an error result.
 func TestToolObserverReportsInterruptAsPauseNotFailure(t *testing.T) {

@@ -3,6 +3,8 @@ import { AppsPanel } from './AppsPanel'
 import { CapabilityPanel } from './CapabilityPanel'
 import { SkillsPanel } from './SkillsPanel'
 import { ChannelsPanel } from './ChannelsPanel'
+import AgentPackCard from './AgentPackCard'
+import SubagentsPanel from './SubagentsPanel'
 import { sendToAgent, stageState } from '../../stores/agentBridge'
 
 // "扩展"= 以前分散在导航里的 内置应用 / 能力中心 / Skills / Channels，作为同一视图的页签。
@@ -11,6 +13,8 @@ const TABS = [
   { id: 'capabilities', label: '能力' },
   { id: 'skills', label: 'Skills' },
   { id: 'channels', label: '渠道' },
+  { id: 'subagents', label: '子智能体' },
+  { id: 'share', label: '分享包' },
 ] as const
 type TabId = typeof TABS[number]['id']
 
@@ -46,6 +50,8 @@ export default defineComponent({
           {tab.value === 'capabilities' && <CapabilityPanel onSendToAgent={sendToAgent} />}
           {tab.value === 'skills' && <SkillsPanel onSendToAgent={sendToAgent} />}
           {tab.value === 'channels' && <ChannelsPanel />}
+          {tab.value === 'subagents' && <SubagentsPanel />}
+          {tab.value === 'share' && <AgentPackCard />}
         </div>
       </div>
     )

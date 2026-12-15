@@ -3,6 +3,7 @@ package bridge
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"agentgo/internal/applog"
 	"agentgo/internal/codetools"
 	"agentgo/internal/config"
+	"agentgo/internal/externalcontent"
 	"agentgo/internal/governance"
 	"agentgo/internal/plugin"
 	"agentgo/internal/userhooks"
@@ -21,6 +23,9 @@ const userHooksFile = "hooks.json"
 
 // skillCredentialsFile 放技能脚本要用的密钥（{"名称":"值"}），在数据目录里。技能只写名称，值在脚本运行时才取。
 const skillCredentialsFile = "skill-credentials.json"
+
+// skillUsageFile 记录工作区技能被调用的次数和最近一次时间，供“技能清理”判断哪些技能已经没人用。
+const skillUsageFile = "skill-usage.json"
 
 // claudeToolAliases lets a hook written for Claude Code or Codex name our tools
 // the way those products do: a matcher "Bash" selects execute_bash, "Edit"
@@ -50,7 +55,7 @@ func (rt *Runtime) userHooksPlugin() plugin.Plugin {
 			CheckEvery: 300 * time.Millisecond,
 		})
 		rt.setHooksEngine(engine)
-		withdraw := governance.RegisterToolHook(userToolHook(engine))
+		withdraw := rt.grants().RegisterToolHook(userToolHook(rt, engine))
 		c.Effect("withdraw user hooks", func() {
 			withdraw()
 			rt.setHooksEngine(nil) // a stopped plugin must not look as if it were running
@@ -69,7 +74,7 @@ func (rt *Runtime) setHooksEngine(e *userhooks.Engine) { rt.userHooks.Store(e) }
 // governance calls it only for a call that is about to run: one that is still
 // waiting for approval, was rejected, or was denied by policy never reaches
 // the user's scripts.
-func userToolHook(e *userhooks.Engine) governance.ToolHook {
+func userToolHook(rt *Runtime, e *userhooks.Engine) governance.ToolHook {
 	return governance.ToolHook{
 		// The name reaches the model in the refusal ("blocked by user hook: ..."),
 		// so it says whose rule this is.
@@ -81,6 +86,29 @@ func userToolHook(e *userhooks.Engine) governance.ToolHook {
 			})
 			logHookWarnings(out.Warnings)
 			if out.Blocked {
+				if rt != nil {
+					reason := strings.TrimSpace(out.Reason)
+					if reason == "" {
+						reason = "命令触发扩展安全策略被拦截"
+					}
+					safeReason := externalcontent.Sanitize(reason, 1200)
+					rt.RouteAttention(AttentionEvent{
+						Source:    "hook",
+						Category:  "security",
+						Title:     fmt.Sprintf("安全钩子拦截了工具 %s", call.Name),
+						Body:      safeReason,
+						SessionID: call.SessionID,
+						ToolName:  call.Name,
+						Priority:  "high",
+					})
+					st := rt.ProactiveSettings()
+					if st.Enabled && !st.IsPaused(storeNow()) {
+						diff := rt.world().ApplyExternalSignal("hook_blocked", "hook", call.Name, safeReason, true, storeNow())
+						if diff.Significant {
+							go rt.runStateDiscoveryPass(diff)
+						}
+					}
+				}
 				return errors.New(out.Reason)
 			}
 			return nil

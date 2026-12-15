@@ -6,6 +6,7 @@ import (
 	"log"
 	"strings"
 
+	"agentgo/internal/artifact"
 	"agentgo/internal/config"
 	"agentgo/internal/governance"
 	"agentgo/internal/officedoc"
@@ -29,7 +30,9 @@ func (s *AppService) officedocEnv() officedocEnv {
 // read_xlsx, edit_xlsx, create_pptx and inspect_pptx. Everything runs in-process
 // in Go: no Office install, no Python or Node and no sidecar, so it works on an
 // intranet PC that cannot download anything. Files are read and written inside
-// the current workspace only. The tools are always visible to the model. The
+// the current workspace only. The tools are held behind tool_search (their
+// schemas are 24 000 bytes, and most conversations never touch an Office file;
+// AGENTGO_EAGER_TOOLS=officedoc sends them on every request). The
 // writers (create_*, edit_xlsx) are held back in the read-only canvas, go
 // through approval like other file writes and are MEDIUM risk; the readers
 // (read_xlsx, inspect_pptx) change nothing, stay available in the read-only
@@ -56,7 +59,16 @@ func officedocPlugin(env officedocEnv) (plugin.Plugin, bool) {
 				}
 				return tools.ResolveWorkspaceFile(root, rel)
 			}
-			ts, err := officedoc.Tools(officedoc.Env{Resolve: resolve})
+			// Writing a document hands it over on its own. Delivering a finished file
+			// used to be a separate tool (deliver_file) the model had to remember to call after create_docx: measured with
+			// qwen3.7-max it wrote the .docx, said "文件路径为 …" and stopped, so the 产物 panel stayed empty. The title is
+			// the same one deliver_file would use: the file's own name.
+			deliver := func(ctx context.Context, abs, rel string) {
+				if _, err := artifact.Deliver(ctx, abs, ""); err != nil {
+					log.Printf("[officedoc] %s was written but not recorded as a deliverable: %v", rel, err)
+				}
+			}
+			ts, err := officedoc.Tools(officedoc.Env{Resolve: resolve, Deliver: deliver})
 			if err != nil {
 				return err
 			}
@@ -66,11 +78,11 @@ func officedocPlugin(env officedocEnv) (plugin.Plugin, bool) {
 					return err
 				}
 				name := info.Name
-				spec := tools.Spec{Name: name, Source: officedoc.Source, Static: true, Mutating: true, Risk: governance.RiskMedium}
+				spec := tools.Spec{Name: name, Source: officedoc.Source, Deferred: true, Mutating: true, Risk: governance.RiskMedium}
 				if officedoc.ReadOnly(name) {
 					spec.Mutating, spec.Risk = false, governance.RiskLow
 				}
-				c.Effect("declare:"+name, tools.Declare(spec))
+				c.Effect("declare:"+name, reg.Declare(spec))
 				reg.AddTool(t)
 				c.Contribute("tool", name, func() { reg.RemoveTool(name) })
 			}

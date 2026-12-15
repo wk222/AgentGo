@@ -59,6 +59,7 @@ func (s *AppService) emitPendingMessages(sessionID string, messages []ChatMessag
 			s.emit("approval:pending", map[string]any{
 				"session_id": sessionID, "approval_id": m.ApprovalID,
 				"tool_name": m.ToolName, "arguments": m.Arguments, "prompt": m.Content,
+				"patch": m.Patch,
 			})
 		}
 	}
@@ -77,13 +78,14 @@ func (rt *Runtime) registerPending(sessionID, userText string, p *agent.PendingA
 		SessionID: sessionID, UserText: userText,
 		ToolName: p.ToolName, Arguments: p.Arguments,
 		ApprovalID: approvalID, InterruptID: interruptID,
+		ResumeKind: p.Kind,
 	})
 	if p.ToolName == "ask_user" && p.Question != nil {
+		// The card needs the whole question (choices, multiple, free text) and resuming rebuilds it from these
+		// arguments; p.Arguments alone is only the prompt text, which would leave a question without its options.
 		qArgs := p.Arguments
-		if strings.TrimSpace(qArgs) == "" {
-			if raw, err := json.Marshal(p.Question); err == nil {
-				qArgs = string(raw)
-			}
+		if raw, err := json.Marshal(p.Question); err == nil {
+			qArgs = string(raw)
 		}
 		return ChatMessageDTO{
 			Role: "assistant", Type: "question", ApprovalID: p.ApprovalID,
@@ -97,9 +99,21 @@ func (rt *Runtime) registerPending(sessionID, userText string, p *agent.PendingA
 	if why := rt.approvalReason(p.ApprovalID); why != "" {
 		prompt = why
 	}
+	rt.RouteAttention(AttentionEvent{
+		Source:     "approval",
+		Category:   "approval_policy",
+		Title:      "操作等待确认：" + p.ToolName,
+		Body:       prompt,
+		SessionID:  sessionID,
+		Priority:   "high",
+		ApprovalID: approvalID,
+		ToolName:   p.ToolName,
+		Arguments:  p.Arguments,
+	})
 	return ChatMessageDTO{
 		Role: "assistant", Type: "approval", ApprovalID: p.ApprovalID,
 		ToolName: p.ToolName, Arguments: p.Arguments, Status: "pending",
+		Patch:   p.Patch,
 		Content: prompt,
 	}
 }
@@ -128,25 +142,51 @@ func (rt *Runtime) approvalReason(approvalID string) string {
 
 // resumeAgent continues a paused agent run with the user's decision.
 func (rt *Runtime) resumeAgent(ctx context.Context, pr core.PendingRun, resume *governance.ResumePayload) (*agent.RunResult, error) {
+	ctx = rt.scopeResumeToApprovalWorkspace(ctx, pr.ApprovalID)
 	if rt.resumeFn != nil {
 		return rt.resumeFn(ctx, pr, resume)
+	}
+	// A contributed kind resolves its own handler before anything else is required. Armor-
+	// break is one: it is a question about the next step, not a paused tool call, so it has
+	// no checkpoint and starts a fresh run instead. Asking the registry first also means a
+	// kind that does not need the agent runner is not refused because of it.
+	if r, ok := core.ResumerFor(pr.ResumeKind); ok {
+		return r.Resume(ctx, pr, resume)
 	}
 	runner := rt.AgentRunner()
 	if runner == nil {
 		return nil, errors.New("智能体运行器不可用，无法恢复")
 	}
-	if pr.ToolName == agent.ArmorBreakToolName {
-		// "Start the jailbreak?" is not a paused tool call: there is no checkpoint,
-		// approving it is what starts the rollback and the continuation.
-		return runner.ContinueArmorBreak(ctx, rt.AgentLLMSettings(), pr.SessionID, pr.Arguments, nil)
-	}
 	if pr.InterruptID == "" {
 		return nil, errors.New("该审批没有对应的检查点，无法恢复")
 	}
 	if pr.ResumeKind == "matrix" {
+		// The pause was holding the session so a second capability event could
+		// not overwrite the checkpoint this resume needs. Free it after the
+		// resumed run, not before: the checkpoint is still in use until then.
+		defer rt.resumeMatrixEvent()
 		return runner.ResumeMatrixSupervisor(ctx, rt.AgentLLMSettings(), pr.SessionID, pr.InterruptID, resume)
 	}
 	return runner.ContinueAfterApproval(ctx, rt.AgentLLMSettings(), pr.SessionID, pr.InterruptID, pr.ToolName, pr.Arguments, true)
+}
+
+// scopeResumeToApprovalWorkspace restores the project a paused tool call was
+// raised in. The approval row remembers it even after a restart or a workspace
+// switch; without it the resumed tool would run against the currently active
+// folder while its approval was bound to another one.
+func (rt *Runtime) scopeResumeToApprovalWorkspace(ctx context.Context, approvalID string) context.Context {
+	if rt == nil || rt.approvals == nil || strings.TrimSpace(approvalID) == "" {
+		return ctx
+	}
+	req, err := rt.approvals.GetRequest(ctx, approvalID)
+	if err != nil || req == nil || req.Metadata == nil {
+		return ctx
+	}
+	root, _ := req.Metadata["workspace"].(string)
+	if root == "" || sameWorkspacePath(root, rt.WorkspaceRoot()) {
+		return ctx
+	}
+	return governance.WithWorkspaceRoot(ctx, root)
 }
 
 // resolveApproval records the decision and, when granted, resumes the paused
@@ -156,21 +196,56 @@ func (rt *Runtime) resumeAgent(ctx context.Context, pr core.PendingRun, resume *
 // could not be resumed or failed), messages (what the resumed run produced,
 // including a further pending approval) and workflow_output.
 func (s *AppService) resolveApproval(ctx context.Context, approvalID string, approved bool, note, resolvedBy, finalArgs string) map[string]any {
+	decided, cont := s.decideApproval(ctx, approvalID, approved, note, resolvedBy, finalArgs)
+	if cont == nil {
+		return decided
+	}
+	defer cont.cleanup()
+	return s.runResume(ctx, decided, cont)
+}
+
+// resumeContinuation is what is left to do after a decision: the values
+// runResume needs plus the cleanup that releases the decision's claims.
+type resumeContinuation struct {
+	approvalID string
+	resume     *governance.ResumePayload
+	pr         core.PendingRun
+	found      bool
+	approve    bool
+	cleanup    func()
+}
+
+// decideApproval records the decision and reports what the continuation should
+// do. cont is nil when there is nothing to continue (a refusal, an unknown
+// approval, a workflow that already finished).
+//
+// Splitting this out is what lets the desktop answer the click immediately while
+// the continuation runs in the background: the decision must be taken and claimed
+// synchronously (a second click must not start a second resume), but the work it
+// unblocks does not have to be done inside the caller's call.
+func (s *AppService) decideApproval(ctx context.Context, approvalID string, approved bool, note, resolvedBy, finalArgs string) (map[string]any, *resumeContinuation) {
+	// Held from before the pending entry is consumed until the resumed run has
+	// registered its own cancel handle, so GetRunningWork never finds the
+	// conversation in neither place.
+	endResuming := func() {}
 	if approved {
-		// A conversation that is about to carry on is at work before it leaves the
-		// pending store, and until the resumed run registers its cancel handle: the
-		// two overlap, so a reader of GetRunningWork never finds it in neither place.
 		if p, ok := s.rt.pending.Get(approvalID); ok && p.ResumeKind != "workflow" && p.ResumeKind != "matrix" {
-			defer s.rt.resuming.begin(p.SessionID)()
+			endResuming = s.rt.resuming.begin(p.SessionID)
 		}
 	}
 	flow := core.ApprovalFlow{Approvals: s.rt.Approvals(), Pending: s.rt.pending, Relay: &s.rt.relay}
 	dec, out, complete, ok := flow.Decide(ctx, approvalID, approved, note, resolvedBy, finalArgs)
 	if !ok {
-		return out
+		endResuming()
+		return out, nil
 	}
-	defer complete()
 	resume, pr := dec.Resume, dec.Run
+	// A refusal is the person looking at what the agent was about to do and
+	// saying no. That is a correction, and the proactive loop keeps it: it is
+	// the highest-signal input the runtime produces without any new permission.
+	if !approved && dec.Found {
+		s.rt.ObserveApprovalRejected(pr.SessionID, approvalID, pr.ToolName, note)
+	}
 	if s.eventsOn() {
 		s.emit("approval:resolved", map[string]any{
 			"approval_id": approvalID,
@@ -178,10 +253,41 @@ func (s *AppService) resolveApproval(ctx context.Context, approvalID string, app
 			"arguments":   finalArgs,
 		})
 	}
-
 	if !dec.Found {
-		return out
+		complete()
+		endResuming()
+		return out, nil
 	}
+	cont := &resumeContinuation{
+		approvalID: approvalID,
+		resume:     resume, pr: pr, found: true, approve: approved,
+		cleanup: func() {
+			complete()
+			endResuming()
+		},
+	}
+	return out, cont
+}
+
+// continueResume runs a decided approval's continuation in the background. The
+// decision is already recorded; this only does the work and reports it the way a
+// fresh turn reports itself, through the engine events the desktop already
+// listens to.
+func (s *AppService) continueResume(approvalID string, decided map[string]any, cont *resumeContinuation) {
+	defer cont.cleanup()
+	ctx, cancel := context.WithTimeout(context.Background(), engineRunTimeout)
+	defer cancel()
+	out := s.runResume(ctx, decided, cont)
+	// A failure cannot be returned to a caller that has already gone, so it goes
+	// out on the event channel the UI is watching.
+	if e, _ := out["resume_error"].(string); e != "" && s.eventsOn() {
+		s.emit("chat:error", map[string]any{"approval_id": approvalID, "error": e})
+	}
+}
+
+// runResume performs the continuation of a decided approval.
+func (s *AppService) runResume(ctx context.Context, out map[string]any, cont *resumeContinuation) map[string]any {
+	resume, pr, approved, approvalID := cont.resume, cont.pr, cont.approve, cont.approvalID
 
 	if pr.ResumeKind == "workflow" {
 		wfOut, err := s.rt.resumeWorkflowAfterApproval(ctx, pr, resume)
@@ -249,6 +355,10 @@ func (s *AppService) resolveApproval(ctx context.Context, approvalID string, app
 		if finish != nil {
 			finish(engine.RunResult{})
 		}
+		// The paused turn is over for good: lines that waited for its end can be written.
+		if runner := s.rt.AgentRunner(); runner != nil {
+			runner.EndPausedTurn(pr.SessionID)
+		}
 		return out
 	}
 
@@ -283,9 +393,13 @@ func (s *AppService) resolveApproval(ctx context.Context, approvalID string, app
 	}
 	final := engine.RunResult{
 		Pending: runRes.PendingApproval != nil, Messages: toEngineMessages(msgs),
+		// The done event says this turn was a continuation, which the old
+		// chat:done(resume=true) used to carry on a second protocol.
+		DoneExtra: map[string]any{"resume": true},
 	}
 	if live != nil {
 		final = sendResultToEngine(SendMessageResult{Messages: msgs}, live)
+		final.DoneExtra = map[string]any{"resume": true}
 	}
 	s.commitRun(pr.SessionID, runID, final)
 	if finish != nil {
@@ -293,13 +407,6 @@ func (s *AppService) resolveApproval(ctx context.Context, approvalID string, app
 			desktop.Emit(ev)
 		}
 		finish(final)
-	}
-	if s.eventsOn() && pr.ResumeKind != "matrix" {
-		s.emit("chat:done", map[string]any{
-			"session_id": pr.SessionID,
-			"messages":   msgs,
-			"resume":     true,
-		})
 	}
 	return out
 }
@@ -346,7 +453,7 @@ func (s *AppService) persistResumedMessage(sessionID string, m ChatMessageDTO) {
 			"arguments": m.Arguments, "status": m.Status,
 		}
 	}
-	if err := s.rt.Sessions().AppendMessage(context.Background(), sessionID, m.Role, m.Content, m.Type, meta); err != nil {
+	if _, err := s.rt.Sessions().AppendMessage(context.Background(), sessionID, m.Role, m.Content, m.Type, meta); err != nil {
 		log.Printf("[approval] persist resumed message session=%s: %v", sessionID, err)
 	}
 }

@@ -76,6 +76,11 @@ func (r *Renderer) Emit(e engine.Event) {
 		r.endLine()
 		p, _ := e.Payload["path"].(string)
 		r.line(r.Err, r.dim("  ± "+p))
+	case engine.EventNotice:
+		r.endLine()
+		if s, _ := e.Payload["text"].(string); s != "" {
+			r.line(r.Err, r.dim("… "+s))
+		}
 	case engine.EventError:
 		r.endLine()
 		m, _ := e.Payload["message"].(string)

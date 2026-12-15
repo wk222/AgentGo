@@ -50,7 +50,7 @@ export const CapabilityPanel = defineComponent({
     const transition = async (g: any, next: string) => {
       status.value = ''
       try {
-        await wailsCall('TransitionCapabilityGrant', g.id, next)
+        await wailsCall('TransitionCapabilityGrant', String(g.id), next)
         await load()
       } catch (e: any) {
         status.value = e?.message || '状态切换失败'
@@ -60,7 +60,7 @@ export const CapabilityPanel = defineComponent({
     const verify = async (g: any, result = 'pass') => {
       status.value = ''
       try {
-        await wailsCall('VerifyCapabilityGrant', g.id, result)
+        await wailsCall('VerifyCapabilityGrant', String(g.id), result)
         await load()
       } catch (e: any) {
         status.value = e?.message || '验证失败'

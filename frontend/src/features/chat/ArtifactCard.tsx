@@ -5,6 +5,7 @@ import { notify } from '../../shared/ui/notify'
 import { formatBytes } from '../settings/usageModel'
 import type { ArtifactRecord } from '../../shared/ipc/types'
 import { artifactBadge, artifactDownloadable, mergeLive } from './artifactModel'
+import { useArtifactViewer } from './artifactActions'
 import './artifact.css'
 
 // 同一会话的多张卡共用一次查询（短时缓存），用来知道某个文件后来是否被移除。
@@ -28,6 +29,9 @@ export default defineComponent({
     const removed = ref(false)
     const busy = ref(false)
     const isRemoved = computed(() => removed.value || props.record.status === 'removed')
+    const viewer = useArtifactViewer()
+    const viewable = computed(() => !!viewer && !isRemoved.value && viewer.canOpen(props.record))
+    const view = () => { if (viewable.value) viewer?.open(props.record) }
 
     onMounted(async () => {
       if (!props.sessionId || props.record.status === 'removed') return
@@ -63,8 +67,8 @@ export default defineComponent({
       const r = props.record
       const gone = isRemoved.value
       return (
-        <div class={['artifact-card', gone && 'removed']}>
-          <div class="artifact-main">
+        <div class={['artifact-card', gone && 'removed', viewable.value && 'viewable']}>
+          <div class="artifact-main" onClick={view}>
             <strong class="artifact-name" title={r.path}>{r.title || r.name}</strong>
             <span class="artifact-meta">
               {r.title && r.title !== r.name ? `${r.name} · ` : ''}
@@ -72,8 +76,9 @@ export default defineComponent({
             </span>
           </div>
           <div class="artifact-actions">
+            {viewable.value && <button type="button" class="artifact-btn primary" onClick={view}>预览</button>}
             {!gone && artifactDownloadable(r) && (
-              <a class="artifact-btn primary" href={r.url} download={r.name} target="_blank" rel="noopener">下载</a>
+              <a class={['artifact-btn', !viewable.value && 'primary']} href={r.url} download={r.name} target="_blank" rel="noopener">下载</a>
             )}
             <button type="button" class="artifact-btn" onClick={copyPath} title={r.path}>复制路径</button>
             {!gone && props.sessionId && (

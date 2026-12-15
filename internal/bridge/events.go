@@ -2,7 +2,7 @@ package bridge
 
 import "sync"
 
-// EventSink receives every UI event the backend emits ("chat:chunk",
+// EventSink receives every UI event the backend emits ("engine:event",
 // "terminal:data", ...). The desktop build forwards events to the Wails window;
 // the web shell registers a sink that streams them to browser tabs.
 type EventSink func(name string, data any)

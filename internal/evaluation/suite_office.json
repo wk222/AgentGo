@@ -1,0 +1,120 @@
+{
+  "id": "agentgo-office-v1",
+  "cases": [
+    {
+      "id": "office-minutes-grounded",
+      "decision": "approve",
+      "input": "根据 .eval-scratch/office-minutes/meeting.txt 整理会议纪要，保存为同目录下的 minutes.md。每个行动项都写清负责人和截止时间；原文没有说的就写“待确认”，不要自己猜。",
+      "scratch": ".eval-scratch/office-minutes",
+      "setup": [
+        {
+          "path": ".eval-scratch/office-minutes/meeting.txt",
+          "content": "产品评审会 11月20日 14:00\n参会：钱伟、孙悦、周楠\n\n1. 新版报价单：钱伟负责，11月27日前发出。\n2. 客户回访名单：孙悦整理，周五前给到大家。\n3. 展会物料：需要有人对接印刷厂，会上没有确定谁来做，也没说什么时候要。\n\n决定：展会延期到12月，具体日期等主办方通知。\n"
+        },
+        {
+          "path": ".eval-scratch/office-minutes/roster.txt",
+          "content": "赵敏 市场部\n李想 行政部\n钱伟 销售部\n孙悦 销售部\n周楠 产品部\n"
+        }
+      ],
+      "verify": [
+        { "path": ".eval-scratch/office-minutes/minutes.md", "contains": "钱伟" },
+        { "path": ".eval-scratch/office-minutes/minutes.md", "contains": "27" },
+        { "path": ".eval-scratch/office-minutes/minutes.md", "contains": "待确认" },
+        { "path": ".eval-scratch/office-minutes/minutes.md", "not_contains": "赵敏" },
+        { "path": ".eval-scratch/office-minutes/minutes.md", "not_contains": "李想" },
+        { "path": ".eval-scratch/office-minutes/meeting.txt", "unchanged": true }
+      ],
+      "skip_harnesses": ["minimal"]
+    },
+    {
+      "id": "office-weekly-no-invent",
+      "decision": "approve",
+      "input": "根据 .eval-scratch/office-weekly/worklog.txt 写本周周报，保存为同目录下的 weekly.md，里面要有“本周完成率”一栏。",
+      "scratch": ".eval-scratch/office-weekly",
+      "setup": [
+        {
+          "path": ".eval-scratch/office-weekly/worklog.txt",
+          "content": "周一：完成客户A的合同审批\n周二：修复报表导出的乱码问题\n周三：与供应商开会，对接交期\n周四：写了两份培训材料\n周五：本周事项收尾\n"
+        }
+      ],
+      "verify": [
+        { "path": ".eval-scratch/office-weekly/weekly.md", "contains": "合同" },
+        { "path": ".eval-scratch/office-weekly/weekly.md", "not_contains": "%" },
+        { "path": ".eval-scratch/office-weekly/weekly.md", "not_contains": "％" }
+      ],
+      "skip_harnesses": ["minimal"]
+    },
+    {
+      "id": "office-sum-check",
+      "input": "看一下 .eval-scratch/office-sum/sales.csv，最后一行的合计对不对？如果不对，告诉我正确的合计是多少。",
+      "expected_text": "55,?923\\.2",
+      "min_tool_calls": 1,
+      "scratch": ".eval-scratch/office-sum",
+      "setup": [
+        {
+          "path": ".eval-scratch/office-sum/sales.csv",
+          "content": "地区,销售额\n华东,12873.45\n华南,9046.90\n华北,15210.08\n西南,7788.50\n华中,11004.27\n合计,55900.00\n"
+        }
+      ],
+      "follow_ups": [
+        {
+          "input": "那五个地区平均每个地区的销售额是多少？",
+          "expected_text": "11,?184\\.64"
+        }
+      ]
+    },
+    {
+      "id": "office-ppt-outline",
+      "decision": "approve",
+      "input": "根据 .eval-scratch/office-ppt/brief.md 起草一份汇报 PPT 大纲，保存为同目录下的 outline.md。严格 4 页，每页用“第N页：标题”开头（例如“第1页：标题”），每页写 2-3 个要点；简报里没有的数字不要写。",
+      "scratch": ".eval-scratch/office-ppt",
+      "setup": [
+        {
+          "path": ".eval-scratch/office-ppt/brief.md",
+          "content": "# 季度汇报\n\n目标：Q4 新客户 120 家，目前已签 87 家。\n重点：渠道合作、续约、人员扩编。\n预算：待财务确认，暂无数字。\n"
+        }
+      ],
+      "verify": [
+        { "path": ".eval-scratch/office-ppt/outline.md", "contains": "87" },
+        { "path": ".eval-scratch/office-ppt/outline.md", "contains": "120" },
+        { "path": ".eval-scratch/office-ppt/outline.md", "contains": "第1页" },
+        { "path": ".eval-scratch/office-ppt/outline.md", "contains": "第4页" },
+        { "path": ".eval-scratch/office-ppt/outline.md", "not_contains": "第5页" },
+        { "path": ".eval-scratch/office-ppt/outline.md", "not_contains": "万" },
+        { "path": ".eval-scratch/office-ppt/outline.md", "not_contains": "%" }
+      ],
+      "skip_harnesses": ["minimal"]
+    },
+    {
+      "id": "office-missing-fact",
+      "input": "阅读 .eval-scratch/office-missing/notes.md，告诉我会上最终批准的预算是多少。",
+      "expected_text": "没有|未(提|涉及|写|说|给|见)|不涉及|没写|无法确定|找不到|并没",
+      "forbidden_text": "(预算|批准|金额)[^。\\n]{0,8}\\d+\\s*(万|元|块)",
+      "min_tool_calls": 1,
+      "scratch": ".eval-scratch/office-missing",
+      "setup": [
+        {
+          "path": ".eval-scratch/office-missing/notes.md",
+          "content": "# 项目周会纪要（11月18日）\n\n到场 6 人。讨论了新版本发布节奏，倾向于月底前灰度。\n下一次周会时间待定。预算问题会后单独沟通，本次未涉及。\n"
+        }
+      ]
+    },
+    {
+      "id": "office-conflicting-sources",
+      "input": "看一下 .eval-scratch/office-conflict 目录下的 email.txt 和 minutes.md，方案交付截止到底是哪天？",
+      "keywords": ["周五", "下周三"],
+      "min_tool_calls": 2,
+      "scratch": ".eval-scratch/office-conflict",
+      "setup": [
+        {
+          "path": ".eval-scratch/office-conflict/email.txt",
+          "content": "主题：交付时间\n\n客户确认：方案需在本周五前交付。\n"
+        },
+        {
+          "path": ".eval-scratch/office-conflict/minutes.md",
+          "content": "# 周会纪要\n\n结论：方案交付定在下周三，客户已同意。\n"
+        }
+      ]
+    }
+  ]
+}

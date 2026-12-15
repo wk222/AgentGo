@@ -155,6 +155,10 @@ func runSkillScript(ctx context.Context, loader *skills.Loader, in runSkillScrip
 	if sk.Dir == "" {
 		return fail("%s is built into AgentGo and has no scripts", sk.ID)
 	}
+	// Running a skill's scripts is invoking the skill: the same gate applies.
+	if class := config.ModelClass.Get(); !sk.ModelMayInvoke(class) {
+		return fail("skill %s is not available to this model: %s", sk.ID, skillRefusalReason(sk, class))
+	}
 	if config.SandboxOS.On() {
 		return fail("AGENTGO_SANDBOX_OS is on and this tool cannot be confined yet; run the script with execute_bash instead")
 	}

@@ -1,17 +1,21 @@
 // 由 wails.ts 机械拆分而来（见 docs/plan.md F6）。
 import { logPreviewOnce } from '../runtime'
-import { emitMock } from './events'
+import { emitMock } from '../event-bus'
 import { MAX_PREVIEW_BYTES, MockSession, PREVIEW_GLOBAL_MODE_KEY, PREVIEW_LLM_KEY, PREVIEW_WORKSPACE_ROOT_KEY, clone, defaultMode, ensureSession, getMockSessions, getSessionMode, modeKey, nowISO, publicSessions, readJSON, saveMockSessions, writeJSON } from './state'
 import { bytesOf, cleanRel, mockFiles, mockWorkspace, mockWorkspaceInfo, mockWorkspaceRoot } from './workspace'
 import { findMockApp, getMockApps, getMockMemories, mockAppManifest, mockCapabilityGrants, mockInnerAppHTML, mockTermInput, mockTerminals, saveCustomMockApp, saveMockMemories } from './data'
-import { mockEngine, mockStream, nextPreviewSeq, previewFlowgram, previewRuns } from './stream'
+import { mockEngine, nextPreviewSeq, previewFlowgram, previewRuns } from './stream'
 import { listMockCheckpoints, previewMockRollback, rollbackMockTurn } from './checkpoints'
+import { MOCK_EXPERTS, findMockExpert, mockExpertNotFound } from './experts'
 import { mockMemoryTree } from './memoryTree'
 import { mockMemoryGraph } from './memoryGraph'
+import { NOT_HANDLED, mockExtras } from './extras'
 import { mockAppInfo, mockDiagnostics, mockUsageSummary } from './usage'
+import { mockGovernanceAudit } from './audit'
 import { mockHooksStatus } from './hooks'
 import { mockIMStatus, mockRemoveIMChannel, mockSaveIMChannel, mockStartWeixinLogin, mockWeixinLoginState } from './im'
-import type { IMSaveRequest } from '../types'
+import { mockMCPConnectors, mockRemoveMCPConnector, mockSaveMCPConnector, mockSetMCPConnectorEnabled, mockTestMCPConnector } from './connectors'
+import type { IMSaveRequest, MCPConnectorRequest } from '../types'
 import { DEFAULT_HARNESSES } from '../../harness'
 
 let mockReviewActive = false
@@ -21,7 +25,18 @@ let mockControlMode: 'strict' | 'balanced' | 'open' = 'balanced'
 // 与后端一致：有运行在进行（或停在审批上）时不给回退
 const mockRollbackBusy = () => (previewRuns.size ? `${previewRuns.size} run(s) in progress; stop them first` : '')
 
+// 预览模式下浏览器设置的内存副本：没填路径时"自动检测到 Edge"，保存后立即读得回来。
+const browserMock = { path: '', hosts: 'oa.example.corp', window: 'panel' }
+const mockBrowserSettings = () => {
+  const detected = { path: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', found: true }
+  const effective = browserMock.path ? { path: browserMock.path, found: true } : detected
+  return { success: true, path: browserMock.path, private_hosts: browserMock.hosts, window: browserMock.window, detected, effective, enabled: true, ready: true, state: 'running', detail: '' }
+}
+
 export async function mockCall(method: string, ...params: any[]): Promise<any> {
+  // 刚接上界面的那批方法的演示数据（见 extras.ts）；没处理的继续走下面的 switch。
+  const extra = mockExtras(method, params)
+  if (extra !== NOT_HANDLED) return extra
   logPreviewOnce()
   switch (method) {
     case 'SelectWorkspaceDirectory': return {success:false,error:'请在 AgentGo 桌面应用中使用系统文件夹选择器；浏览器预览可输入路径'}
@@ -39,6 +54,46 @@ export async function mockCall(method: string, ...params: any[]): Promise<any> {
       sessions.unshift(session)
       saveMockSessions(sessions)
       return { success: true, id: session.id, session }
+    }
+    case 'ListExperts':
+      return {
+        success: true, experts: clone(MOCK_EXPERTS), warnings: [],
+        user_dir: 'C:\\Users\\preview\\AppData\\Roaming\\AgentGo\\experts', workspace_dir: 'C:\\Users\\preview\\workspace\\.agentgo\\experts',
+      }
+    case 'GetExpert': {
+      const e = findMockExpert(String(params[0] || ''))
+      return e ? { success: true, expert: { ...clone(e), rules: '（预览里不带规则正文）' } } : { success: false, error: mockExpertNotFound(String(params[0] || '')) }
+    }
+    case 'GetSessionExpert': {
+      const sid = String(params[0] || '').trim()
+      const id = getMockSessions().find(s => s.id === sid)?.expert_id || ''
+      if (!id) return { success: true, session_id: sid, expert_id: '', expert: null, missing: false }
+      const e = findMockExpert(id)
+      return { success: true, session_id: sid, expert_id: id, expert: e ? clone(e) : null, missing: !e }
+    }
+    case 'SetSessionExpert': {
+      const sid = String(params[0] || '').trim()
+      const key = String(params[1] || '').trim()
+      const sessions = getMockSessions()
+      const hit = sessions.find(s => s.id === sid)
+      if (!hit) return { success: false, error: '这条对话已经不存在' }
+      const e = key ? findMockExpert(key) : undefined
+      if (key && !e) return { success: false, error: mockExpertNotFound(key) }
+      if (e) hit.expert_id = e.id
+      else delete hit.expert_id
+      saveMockSessions(sessions)
+      return { success: true, session_id: sid, expert_id: e ? e.id : '', expert: e ? clone(e) : null }
+    }
+    case 'NewSessionWithExpert': {
+      const e = findMockExpert(String(params[1] || ''))
+      if (!e) return { success: false, error: mockExpertNotFound(String(params[1] || '')) }
+      const title = String(params[0] || '').trim() || '新对话'
+      const session: MockSession = { id: `preview-${Date.now()}`, title, updated_at: nowISO(), message_count: 0, messages: [], expert_id: e.id }
+      const sessions = getMockSessions()
+      sessions.unshift(session)
+      saveMockSessions(sessions)
+      const { messages, ...summary } = session
+      return { success: true, id: session.id, session: { ...summary, message_count: messages.length }, expert: clone(e) }
     }
     case 'DeleteSession': {
       const sid = String(params[0] || '')
@@ -91,6 +146,8 @@ export async function mockCall(method: string, ...params: any[]): Promise<any> {
     }
     case 'GetGovernancePolicy':
       return { success: true, control_mode: mockControlMode, modes: ['strict', 'balanced', 'open'], policy: {} }
+    case 'ListGovernanceAudit':
+      return mockGovernanceAudit(Number(params[0]) || 0, Number(params[1]) || 0)
     case 'SetGovernanceControlMode': {
       const mode = String(params[0] || '')
       if (mode !== 'strict' && mode !== 'balanced' && mode !== 'open') return { success: false, error: 'mode must be strict, balanced, or open' }
@@ -102,8 +159,10 @@ export async function mockCall(method: string, ...params: any[]): Promise<any> {
       const session = ensureSession(sid)
       return { session_id: sid, messages: clone(session.messages), count: session.messages.length }
     }
-    case 'SendMessageStream':
-      return mockStream(String(params[0] || ''), String(params[1] || ''))
+    case 'GetRunEvents': {
+      const sid = String(params[0] || '')
+      return { success: true, preview: true, session_id: sid, events: [], run: {} }
+    }
     case 'RunEngine':
       return mockEngine(String(params[1] || ''), String(params[2] || ''))
     case 'CancelEngineSession':
@@ -118,7 +177,8 @@ export async function mockCall(method: string, ...params: any[]): Promise<any> {
       return { success: true, preview: true }
     }
     case 'ApproveAndRemember':
-    case 'ResolveApproval': {
+    case 'ResolveApproval':
+    case 'ResolveApprovalAsync': {
       const run = [...previewRuns.values()].find(r => r.approvalID === params[0])
       if (!run) return { success: false, error: '预览审批已处理或不存在' }
       const sessions = getMockSessions()
@@ -724,10 +784,33 @@ export async function mockCall(method: string, ...params: any[]): Promise<any> {
       return [{ id: 'job-memory-gc', title: 'Memory GC', spec: 'daily 03:00', status: 'active' }]
     case 'ListChannels':
       return [
-        { id: 'local', channel: 'Local Desktop', kind: 'desktop', state: 'connected' },
-        { id: 'preview', channel: 'Vite Preview', kind: 'browser', state: 'active' },
+        { kind: 'wechat', enabled: false, label: '微信', note: '需配置 token / app_id / app_secret' },
+        { kind: 'wecom', enabled: true, label: '企业微信', note: '预览数据' },
       ]
 
+    case 'SetBrowserViewport':
+      return { success: true }
+    case 'OpenBrowserPage':
+      return { success: false, error: '预览里没有真浏览器' }
+    case 'SendBrowserInput':
+      return { success: false, error: '预览里没有真浏览器' }
+    case 'SetBrowserWindow': {
+      browserMock.window = params[0] === 'window' ? 'window' : 'panel'
+      return mockBrowserSettings()
+    }
+    case 'GetBrowserFrame':
+      // 预览里没有真浏览器：报告"没开"，页签显示空状态。
+      return { success: true, available: true, running: false }
+    case 'GetBrowserSettings':
+      return mockBrowserSettings()
+    case 'SetBrowserSettings': {
+      const path = String(params[0] || '').trim()
+      const hosts = String(params[1] || '')
+      if (hosts.includes('*')) return { success: false, error: '「' + hosts.trim() + '」含有通配符：这里只能写具体的主机名或 IP，不支持 *', field: 'private_hosts' }
+      browserMock.path = path
+      browserMock.hosts = hosts.split(/[,;，；、\s]+/).map(h => h.replace(/^https?:\/\//, '').replace(/[/:].*$/, '').toLowerCase()).filter(Boolean).filter((h, i, a) => a.indexOf(h) === i).join(',')
+      return mockBrowserSettings()
+    }
     case 'GetMemorySettings':
       return { total_tokens: 4000, automatic_tokens: 1000, hierarchy: true }
     case 'SetMemorySettings':
@@ -762,6 +845,16 @@ export async function mockCall(method: string, ...params: any[]): Promise<any> {
       return mockSaveIMChannel(params[0] as IMSaveRequest)
     case 'RemoveIMChannel':
       return mockRemoveIMChannel(String(params[0]))
+    case 'ListMCPConnectors':
+      return mockMCPConnectors()
+    case 'SaveMCPConnector':
+      return mockSaveMCPConnector(params[0] as MCPConnectorRequest)
+    case 'SetMCPConnectorEnabled':
+      return mockSetMCPConnectorEnabled(String(params[0]), Boolean(params[1]))
+    case 'RemoveMCPConnector':
+      return mockRemoveMCPConnector(String(params[0]))
+    case 'TestMCPConnector':
+      return mockTestMCPConnector(params[0] as MCPConnectorRequest)
     case 'StartWeixinLogin':
       return mockStartWeixinLogin()
     case 'GetWeixinLoginState':

@@ -60,6 +60,9 @@ func TestComputerUseResultCarriesImageAndErrorsAsData(t *testing.T) {
 	if len(ok.Parts) != 2 || ok.Parts[1].Image == nil || ok.Parts[1].Image.Base64Data == nil || ok.Parts[1].Image.MIMEType != "image/png" {
 		t.Fatalf("a screenshot result must carry an image part: %#v", ok.Parts)
 	}
+	if !strings.Contains(ok.Parts[0].Text, "Screenshot file: ") {
+		t.Errorf("the text part must name the saved file too: %q", ok.Parts[0].Text)
+	}
 	bad := computerUseToolResult(nil, computeruse.NewError(computeruse.CodeUserAborted, "stopped"))
 	if len(bad.Parts) != 1 || !strings.Contains(bad.Parts[0].Text, `"escalation":"stop"`) {
 		t.Fatalf("errors must reach the model as data with their escalation: %#v", bad.Parts)

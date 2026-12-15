@@ -1,0 +1,25 @@
+# {{.Name}}
+
+{{.Description}}
+
+A process app for AgentGo: a local program with an HTTP interface that an agent can call. It listens on
+`127.0.0.1:{{.Port}}` and speaks `aap/1` (see `aap_kit.py`).
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `server.py` | the handlers - the only file you write |
+| `aap_kit.py` | the protocol: discover, dry_run, idempotency, validation errors, audit log |
+| `agentgo-app.json` | how AgentGo finds, starts and governs it; regenerate with `python server.py --sync-declaration` |
+| `data/audit.jsonl` | one line per call, including previews and refusals |
+| `data/idempotency.json` | answers to real calls by id, so a retry cannot repeat them |
+
+## Actions
+
+{{range .Actions}}- `{{.Name}}` - {{.Description}}{{if .Mutating}} (changes something; risk {{.Risk}}){{else}} (read only){{end}}
+{{end}}
+## Calling it
+
+Every request body is a JSON object. A mutating action needs an `id` (a new one per request); add
+`"dry_run": true` to preview. A refusal lists every problem at once, each with a field path and a code.

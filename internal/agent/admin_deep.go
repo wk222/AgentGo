@@ -7,7 +7,6 @@ import (
 
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/adk/prebuilt/deep"
-	"github.com/cloudwego/eino/compose"
 )
 
 const adminDeepSessionPrefix = "admin_deep:"
@@ -17,7 +16,7 @@ func (r *Runner) runAdminDeep(ctx context.Context, cfg LLMSettings, sessionID, u
 	if r.cpStore == nil {
 		return "", fmt.Errorf("checkpoint store required for admin deep agent")
 	}
-	ctx = WithSessionMode(ctx, SessionMode{Profile: ModeAdmin, Canvas: CanvasDeep})
+	ctx = WithSessionMode(r.withToolDeclarations(ctx), SessionMode{Profile: ModeAdmin, Canvas: CanvasDeep})
 	ctx = BindRunContext(ctx, sessionID)
 
 	chatModel, err := r.newOpenAIModel(ctx, cfg, cfg.Model)
@@ -25,19 +24,15 @@ func (r *Runner) runAdminDeep(ctx context.Context, cfg LLMSettings, sessionID, u
 		return "", err
 	}
 	sm := SessionModeFromContext(ctx)
-	toolList := RegistryToolsForMode(r.toolReg, sm)
+	toolList := RegistryToolsWithoutSearch(r.toolReg, sm) // no tool_search on this agent
 
 	deepAgent, err := deep.New(ctx, &deep.Config{
-		Name:        "agentgo_admin",
-		Description: "Persistent admin task executor with decomposition and re-planning",
-		ChatModel:   chatModel,
-		Handlers:    r.toolExecutionHandlers(ctx).all(),
-		Instruction: "你是 AgentGo 管理员智能体。将用户目标拆解为可执行步骤，调用工具完成，并输出最终执行报告。遇到失败时调整计划并重试。",
-		ToolsConfig: adk.ToolsConfig{
-			ToolsNodeConfig: compose.ToolsNodeConfig{
-				Tools: toolList,
-			},
-		},
+		Name:                   "agentgo_admin",
+		Description:            "Persistent admin task executor with decomposition and re-planning",
+		ChatModel:              chatModel,
+		Handlers:               r.toolExecutionHandlers(ctx).all(),
+		Instruction:            "你是 AgentGo 管理员智能体。将用户目标拆解为可执行步骤，调用工具完成，并输出最终执行报告。遇到失败时调整计划并重试。",
+		ToolsConfig:            adk.ToolsConfig{ToolsNodeConfig: r.toolsNodeConfig(toolList)},
 		MaxIteration:           32,
 		WithoutGeneralSubAgent: false,
 	})

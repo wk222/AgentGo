@@ -187,7 +187,7 @@ func RegisterInnerAppTools(r *Registry, store *apps.Store, inv InnerAppInvoker, 
 
 	invTool, err := utils.InferTool("invoke_inner_app",
 
-		"Invoke a registered inner app by name (workflow, agent, or ui API action).",
+		"Invoke a registered inner app by name (workflow, agent, or ui API action). For a process app (a program with an HTTP interface) capability names one of its actions, input is the JSON body of that call, and discover asks the app what it can do.",
 
 		func(ctx context.Context, in invokeInnerAppIn) (invokeInnerAppOut, error) {
 
@@ -221,7 +221,7 @@ func RegisterInnerAppTools(r *Registry, store *apps.Store, inv InnerAppInvoker, 
 
 	capTool, err := utils.InferTool("invoke_app_capability",
 
-		"Invoke an exported capability of another inner app (PyBot App Matrix style).",
+		"Invoke an exported capability of another inner app (PyBot App Matrix style). For a process app the capability is one of its actions and payload_json is the body of that call: call discover first to see the shapes. An action that changes something needs a unique id in the body, and dry_run true previews it without doing it.",
 
 		func(ctx context.Context, in invokeAppCapabilityIn) (invokeInnerAppOut, error) {
 

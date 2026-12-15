@@ -32,10 +32,65 @@ type Controller struct {
 	frame   *frame
 	zooms   map[string]zoom
 	zoomSeq int
+	// tree is the last ui_tree the model was shown for one window at one
+	// depth. Element ids are positions in that walk, so an id only means
+	// something next to it; ui_press with an id is checked against this
+	// before any input is sent (see sameUINode). It has its own lock because
+	// Stop (a hotkey thread) clears it and must never wait for a running
+	// action to finish.
+	treeMu sync.Mutex
+	tree   *uiTreeSnapshot
 
 	stopMu       sync.Mutex
 	blockedUntil time.Time
 	stopped      atomic.Bool
+}
+
+// uiTreeSnapshot is one ui_tree the model has seen: which window selector, how
+// deep, and what sat at each id. A later element action that names an id is
+// checked against it, because an id is a position in a walk, not an identity.
+type uiTreeSnapshot struct {
+	window string // the request's window selector ("" = foreground)
+	depth  int
+	nodes  map[int]UINode
+}
+
+// rememberTree keeps the tree the model was just shown. It is replaced on every
+// ui_tree: ids from an earlier walk are not valid any more.
+func (c *Controller) rememberTree(window string, depth int, nodes []UINode) {
+	m := make(map[int]UINode, len(nodes))
+	for _, n := range nodes {
+		m[n.ID] = n
+	}
+	c.treeMu.Lock()
+	c.tree = &uiTreeSnapshot{window: window, depth: depth, nodes: m}
+	c.treeMu.Unlock()
+}
+
+// forgetTree drops the remembered tree (the screen may have changed under the
+// model). It takes only treeMu so a Stop on the hotkey thread never waits for a
+// running action.
+func (c *Controller) forgetTree() {
+	c.treeMu.Lock()
+	c.tree = nil
+	c.treeMu.Unlock()
+}
+
+// expectedNode returns what the model believes sits at id, or nil when it has
+// not seen a tree for this window selector and depth. A nil result means
+// "cannot tell", which is treated as no check rather than a refusal: the
+// platform walk still validates that the id exists.
+func (c *Controller) expectedNode(window string, depth int, id int) *UINode {
+	c.treeMu.Lock()
+	defer c.treeMu.Unlock()
+	if c.tree == nil || c.tree.window != window || c.tree.depth != depth {
+		return nil
+	}
+	n, ok := c.tree.nodes[id]
+	if !ok {
+		return nil
+	}
+	return &n
 }
 
 // Option tunes a Controller.
@@ -67,6 +122,10 @@ func (c *Controller) Stop() {
 	c.blockedUntil = c.now().Add(stopHold)
 	c.stopMu.Unlock()
 	c.stopped.Store(true)
+	// The person at the machine may have changed the screen; ids and
+	// coordinates the model holds are stale. Drop the remembered tree so the
+	// next element action is not validated against a pre-intervention view.
+	c.forgetTree()
 }
 
 // Resume clears a Stop immediately (UI "continue" button).

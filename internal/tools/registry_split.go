@@ -7,9 +7,10 @@ import (
 )
 
 // Static tool names are always visible to the model (no tool_search).
-// IsStaticTool reports whether name is in the always-static ADK tool set.
+// IsStaticTool reports whether name is in the always-static ADK tool set, reading
+// the process-wide declarations. A Registry reads its own (Registry.IsStaticTool).
 func IsStaticTool(name string) bool {
-	return staticToolNames[name] || isPluginStatic(name)
+	return defaultDeclarations.IsStatic(name)
 }
 
 var staticToolNames = map[string]bool{
@@ -32,11 +33,20 @@ var staticToolNames = map[string]bool{
 	"invoke_inner_app":            true,
 	"invoke_app_capability":       true,
 	"ask_user":                    true,
+	"submit_plan":                 true, // plan hand-over; only the planning canvas lists it (agent.offersPlanMode)
 	"activate_skill":              true,
 	"invoke_subagent":             true,
 	"run_swarm":                   true,
 	"run_workflow":                true,
 	"render_ui":                   true, // 指标卡/表单等 A2UI，必须直连不可只靠 tool_search
+	// The command tool of the coding loop: the failing test before an edit, the build and the test after it. Its
+	// partners task_output and task_stop are always listed; a model that has to search for it first runs the edit
+	// before it has seen the failure (measured: 12 of 12 coding runs ran their first command last).
+	"execute_bash": true,
+	"code_verify":  true,
+	"git_status":   true,
+	"git_diff":     true,
+	"git_commit":   true,
 }
 
 func toolName(ctx context.Context, t einotool.BaseTool) string {
@@ -64,7 +74,7 @@ func (r *Registry) GetStaticToolsForMode(allow map[string]bool) []einotool.BaseT
 			continue
 		}
 		if allow == nil {
-			if IsStaticTool(name) {
+			if r.decl.IsStatic(name) {
 				list = append(list, t)
 			}
 			continue
@@ -89,7 +99,7 @@ func (r *Registry) GetDynamicToolsForMode(allowDynamic func(string) bool) []eino
 	var list []einotool.BaseTool
 	for _, t := range r.sortedToolsLocked() {
 		name := toolName(ctx, t)
-		if name == "" || IsStaticTool(name) {
+		if name == "" || r.decl.IsStatic(name) {
 			continue
 		}
 		if allowDynamic != nil && !allowDynamic(name) {

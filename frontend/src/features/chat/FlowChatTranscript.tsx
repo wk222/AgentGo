@@ -5,11 +5,17 @@ import { wailsCall } from '../../shared/wails'
 import { notify, confirmDialog } from '../../shared/ui/notify'
 import { useChatContext } from './chatContext'
 import { useTurnRollback } from './useTurnRollback'
+import { useToolNamer } from './toolDisplay'
+import { useExploreStrategy } from './exploreStrategy'
+import { patternFromApproval } from './approvalPattern'
+import { approvalDisplayText } from './approvalDisplay'
+export { approvalDisplayText } from './approvalDisplay'
 import ReasoningBubble from './ReasoningBubble'
-import ToolCallBubble from './ToolCallBubble'
+import ToolCallBubble, { extractFileEditDiff } from './ToolCallBubble'
 import AUICard from './AUICard'
 import { userDisplayText } from './userText'
 import EvidenceAnswer from './EvidenceAnswer'
+import { countTurnActions, summarizeActions, formatElapsed, turnFooterLine, EMPTY_ACTIONS, type TurnActions } from './turnActions'
 
 export function extractThinking(content: string): { thinking: string; main: string } {
   if (!content) return { thinking: '', main: '' }
@@ -127,9 +133,21 @@ export interface TurnItem {
   hasTools: boolean
   hasError: boolean
   streaming: boolean
+  /** Tool calls in this turn, by kind. Counted from the messages, not from the
+   * backend: the transcript already has every call, and a number the user can
+   * check against what is on screen is better than one they cannot. */
+  commands: number
+  edits: number
+  filesCreated: number
+  reads: number
+  /** Lines added and removed by this turn's edits, when the tool reported a diff. */
+  added: number
+  removed: number
+  /** How long the turn took, when the backend said so (done payload elapsed_ms). */
+  elapsedMs?: number
 }
 
-export function buildTranscriptAndTurns(messages: Message[]): {
+export function buildTranscriptAndTurns(messages: Message[], isExplore: (msg: Message) => boolean = isExploreToolMessage): {
   segments: TranscriptSegment[]
   turns: TurnItem[]
 } {
@@ -137,10 +155,17 @@ export function buildTranscriptAndTurns(messages: Message[]): {
   const turns: TurnItem[] = []
   let currentTurn = 0
   let i = 0
+  // Tool calls of the turn being built. They are counted at the end of the
+  // turn rather than incremented per message: the counts are a property of the
+  // whole turn (a multiedit is one call and several files), and counting in one
+  // place keeps the summary and the transcript from drifting apart.
+  let turnCalls: Array<{ toolName?: string; arguments?: string; status?: string }> = []
 
   while (i < messages.length) {
     const msg = messages[i]
     if (msg.role === 'user' && (!msg.type || msg.type === 'text')) {
+      finishTurnActions(turns[turns.length - 1], turnCalls)
+      turnCalls = []
       currentTurn++
       const rawText = userDisplayText(msg.content).trim().replace(/\s+/g, ' ')
       turns.push({
@@ -151,19 +176,28 @@ export function buildTranscriptAndTurns(messages: Message[]): {
         hasTools: false,
         hasError: false,
         streaming: false,
+        commands: 0,
+        edits: 0,
+        filesCreated: 0,
+        reads: 0,
+        added: 0,
+        removed: 0,
       })
     } else if (turns.length > 0) {
       const activeTurn = turns[turns.length - 1]
-      if (msg.type === 'tool_call') activeTurn.hasTools = true
+      if (msg.type === 'tool_call') {
+        activeTurn.hasTools = true
+        turnCalls.push({ toolName: msg.toolName, arguments: msg.arguments, status: msg.status })
+      }
       if (msg.status === 'error') activeTurn.hasError = true
       if (msg.streaming) activeTurn.streaming = true
     }
 
     // Group 2+ consecutive read-only explore tool calls into an ExploreCapsule
-    if (isExploreToolMessage(msg)) {
+    if (isExplore(msg)) {
       const group: Array<{ msg: Message; index: number }> = [{ msg, index: i }]
       let j = i + 1
-      while (j < messages.length && isExploreToolMessage(messages[j])) {
+      while (j < messages.length && isExplore(messages[j])) {
         group.push({ msg: messages[j], index: j })
         if (turns.length > 0) {
           turns[turns.length - 1].hasTools = true
@@ -191,10 +225,30 @@ export function buildTranscriptAndTurns(messages: Message[]): {
     i++
   }
 
+  // The turn still open when the transcript ends: without this its calls are
+  // never counted, and the newest turn (the one a user looks at most) is the
+  // one most likely to be still open.
+  finishTurnActions(turns[turns.length - 1], turnCalls)
+
   return { segments, turns }
 }
 
-function summarizeExploreGroup(items: Array<{ msg: Message; index: number }>): {
+/**
+ * Fills a turn's action counts from the tool calls it made. A no-op for an
+ * undefined turn (the messages before the first user message have no turn).
+ */
+function finishTurnActions(turn: TurnItem | undefined, calls: Array<{ toolName?: string; arguments?: string; status?: string }>): void {
+  if (!turn || calls.length === 0) return
+  const a: TurnActions = countTurnActions(calls)
+  turn.commands = a.commands
+  turn.edits = a.edits
+  turn.filesCreated = a.filesCreated
+  turn.reads = a.reads
+  turn.added = a.added
+  turn.removed = a.removed
+}
+
+function summarizeExploreGroup(items: Array<{ msg: Message; index: number }>, titleOf?: (items: Message[]) => string): {
   title: string
   runningCount: number
   toolBadges: string[]
@@ -223,8 +277,10 @@ function summarizeExploreGroup(items: Array<{ msg: Message; index: number }>): {
   if (otherCount > 0) parts.push(`探测 ${otherCount} 次`)
 
   const detail = parts.length > 0 ? `（${parts.join(' · ')}）` : ''
+  // A product that provided its own wording (exploreStrategy.ts) says it in its own words.
+  const own = titleOf ? titleOf(items.map(x => x.msg)) : ''
   return {
-    title: `已连续探索 ${items.length} 步上下文${detail}`,
+    title: own || `已连续探索 ${items.length} 步上下文${detail}`,
     runningCount,
     toolBadges: Array.from(badgeSet).slice(0, 4),
   }
@@ -235,7 +291,7 @@ export default defineComponent({
   props: {
     messages: { type: Array as PropType<Message[]>, required: true },
     formInputs: { type: Object as PropType<Record<string, Record<string, any>>>, required: true },
-    onApprove: { type: Function as PropType<(id: string, note?: string, overrideArgs?: string, remember?: '' | 'call' | 'tool') => void>, required: true },
+    onApprove: { type: Function as PropType<(id: string, note?: string, overrideArgs?: string, remember?: '' | 'call' | 'tool' | 'pattern') => void>, required: true },
     onReject: { type: Function as PropType<(id: string, note?: string) => void>, required: true },
     onSubmitAUI: { type: Function as PropType<(msg: Message, val: string, idx: number) => void>, required: true },
     onSubmitAUIAction: { type: Function as PropType<(msg: Message, val: string, idx: number) => void>, required: true },
@@ -243,12 +299,22 @@ export default defineComponent({
     onFormInput: { type: Function as PropType<(key: string, field: string, val: any) => void>, required: true },
     onJumpTurn: { type: Function as PropType<(msgIndex: number) => void>, required: true },
     onScrollEdge: { type: Function as PropType<(edge: 'top' | 'bottom') => void>, required: true },
+    // A product's own card for a question the agent is waiting on (a plan to approve, say). Returning nothing keeps
+    // the standard question card.
+    renderQuestion: { type: Function as PropType<(msg: Message, index: number) => any>, required: false },
+    // A product's own card for a message that is not plain conversation (a run that failed, say), recognised by whatever
+    // the product put on the message. Returning nothing keeps the standard bubble.
+    renderMessage: { type: Function as PropType<(msg: Message, index: number) => any>, required: false },
+    // Controls under an assistant's finished reply (copy, say). Called only for replies that have text.
+    renderReplyActions: { type: Function as PropType<(msg: Message, index: number) => any>, required: false },
   },
   setup(props) {
     // 必须用 AppShell 注入的那一份：useChat() 每调用一次就是一份全新的空状态（sessionId 恒为空），
     // 之前这里自己调 useChat()，「撤销未接受改动」拿到空会话 id、什么也不做。
     const chat = useChatContext()
     const rollback = useTurnRollback(chat)
+    const nameOf = useToolNamer()
+    const exploreStrategy = useExploreStrategy()
     const expandedExploreKeys = ref<Record<string, boolean>>({})
     const expandedSubagentKeys = ref<Record<string, boolean>>({})
     const questionInput = ref<Record<string, string>>({})
@@ -308,7 +374,31 @@ export default defineComponent({
         : [...list, value]
     }
 
-    const parsed = computed(() => buildTranscriptAndTurns(props.messages))
+    const parsed = computed(() => buildTranscriptAndTurns(props.messages, exploreStrategy?.isExplore))
+
+    // 回合底部的动作摘要与用时。只在最后一个回合结束后显示：正在跑的回合还没
+    // 做完，这时给一个数字反而会误导（"改了 1 处"而实际还在改）。
+    const turnFooter = computed(() => {
+      const { turns } = parsed.value
+      if (turns.length === 0) return ''
+      const last = turns[turns.length - 1]
+      if (last.streaming) return ''
+      let elapsedMs: number | undefined
+      for (let i = props.messages.length - 1; i >= 0; i--) {
+        const ms = Number(props.messages[i]?.meta?.elapsedMs) || 0
+        if (ms > 0) { elapsedMs = ms; break }
+      }
+      return turnFooterLine({
+        commands: last.commands,
+        edits: last.edits,
+        filesCreated: last.filesCreated,
+        reads: last.reads,
+        other: 0,
+        total: last.commands + last.edits + last.reads,
+        added: last.added,
+        removed: last.removed,
+      }, elapsedMs)
+    })
 
     return () => {
       const { segments, turns } = parsed.value
@@ -319,7 +409,7 @@ export default defineComponent({
             {segments.map((seg) => {
               if (seg.kind === 'explore_group') {
                 const isExpanded = !!expandedExploreKeys.value[seg.key]
-                const summary = summarizeExploreGroup(seg.messages)
+                const summary = summarizeExploreGroup(seg.messages, exploreStrategy?.title)
                 return (
                   <div key={seg.key} class="msg-row assistant tool-call-row">
                     <div class={['flowchat-explore-capsule', isExpanded && 'expanded', summary.runningCount > 0 && 'running']}>
@@ -334,7 +424,7 @@ export default defineComponent({
                           <span class="flowchat-explore-title">{summary.title}</span>
                           <div class="flowchat-explore-badges">
                             {summary.toolBadges.map(b => (
-                              <span key={b} class="flowchat-explore-badge">{b}</span>
+                              <span key={b} class="flowchat-explore-badge" title={b}>{nameOf(b)}</span>
                             ))}
                           </div>
                         </div>
@@ -351,6 +441,7 @@ export default defineComponent({
                               arguments={msg.arguments}
                               content={msg.content}
                               status={msg.status}
+                              summary={msg.meta?.summary}
                             />
                           ))}
                         </div>
@@ -392,19 +483,21 @@ export default defineComponent({
                 const editOpen = !!approvalEditOpen.value[aid]
                 const noteVal = approvalNote.value[aid] || ''
                 const argsVal = approvalArgs.value[aid]
+                const approvalDiff = extractFileEditDiff(msg.toolName || '', msg.arguments || '')
                 // 逆向档里“要不要开始越狱”：不是被暂停的工具调用，没有可改的参数，
                 // 也没有“本会话总是允许”这一说，按钮只回答一个问题。
                 const isArmor = msg.toolName === 'armor_break'
 
                 // 已处理的审批折叠为单行紧凑胶囊，不再保留大块黄框与禁用按钮
                 if (msg.resolved) {
+                  const refused = msg.status === 'rejected'
                   return (
                     <div key={seg.key} class="msg-row assistant tool-call-row" data-msg-idx={index}>
-                      <div class="flowchat-approval-resolved">
-                        <span class="flowchat-approval-resolved-icon">✓</span>
-                        <span class="flowchat-approval-resolved-label">{isArmor ? '已回答' : '已确认执行'}</span>
-                        {msg.toolName && <code class="flowchat-approval-tool">{msg.toolName}</code>}
-                        <span class="flowchat-approval-resolved-desc">{msg.content || '命令审批已完成'}</span>
+                      <div class={['flowchat-approval-resolved', refused && 'rejected']}>
+                        <span class="flowchat-approval-resolved-icon">{refused ? '✕' : '✓'}</span>
+                        <span class="flowchat-approval-resolved-label">{isArmor ? '已回答' : refused ? '已拒绝' : '已确认执行'}</span>
+                        {msg.toolName && <code class="flowchat-approval-tool" title={msg.toolName}>{nameOf(msg.toolName)}</code>}
+                        <span class="flowchat-approval-resolved-desc">{isArmor ? msg.content : approvalDisplayText(msg.content, msg.toolName, msg.arguments) || '命令审批已完成'}</span>
                       </div>
                     </div>
                   )
@@ -419,11 +512,30 @@ export default defineComponent({
                           <span>{isArmor ? '是否开始越狱' : '等待确认执行'}</span>
                         </div>
                         {msg.toolName && !isArmor && (
-                          <code class="flowchat-approval-tool">{msg.toolName}</code>
+                          <code class="flowchat-approval-tool" title={msg.toolName}>{nameOf(msg.toolName)}</code>
                         )}
                       </div>
-                      <div class="msg-approval-prompt">{msg.content || '需要您的批准才能继续'}</div>
-                      {!isArmor && !editOpen && msg.arguments && (
+                      <div class="msg-approval-prompt">{isArmor ? msg.content : approvalDisplayText(msg.content, msg.toolName, msg.arguments) || '需要您的批准才能继续'}</div>
+                      {!isArmor && msg.patch?.hash && (
+                        <div class="msg-approval-patch-meta" title={`Canonical patch sha256: ${msg.patch.hash}`}>
+                          <span>Canonical patch</span>
+                          <code>{msg.patch.hash.slice(0, 12)}…</code>
+                          <span>{msg.patch.summary || `${msg.patch.files?.length || 0} files`}</span>
+                        </div>
+                      )}
+                      {!isArmor && !editOpen && approvalDiff && approvalDiff.lines.length > 0 && (
+                        <div class="tool-inline-diff-box approval-diff-preview">
+                          <div class="tool-inline-diff-head">
+                            <span class="tool-inline-diff-path">{approvalDiff.filePath}</span>
+                            <span class="tool-inline-diff-toggle">+{approvalDiff.added} -{approvalDiff.removed}</span>
+                          </div>
+                          <div class="tool-inline-diff-lines">
+                            {approvalDiff.lines.map((line, idx) => <div key={idx} class={['tool-diff-line', `is-${line.type}`]}>{line.text}</div>)}
+                            {approvalDiff.truncated > 0 && <div class="tool-diff-more">… 还有 {approvalDiff.truncated} 行变更</div>}
+                          </div>
+                        </div>
+                      )}
+                      {!isArmor && !editOpen && msg.arguments && !approvalDiff && (
                         <pre class="msg-approval-args-preview">{msg.arguments.length > 220 ? msg.arguments.slice(0, 220) + '…' : msg.arguments}</pre>
                       )}
                       {editOpen && (
@@ -459,6 +571,17 @@ export default defineComponent({
                         >
                           {isArmor ? '⚡ 开始越狱' : argsVal !== undefined && argsVal !== msg.arguments ? '✓ 改参并批准' : '✓ 批准执行'}
                         </button>
+                        {!isArmor && patternFromApproval(msg.toolName, msg.arguments) && (
+                          <button
+                            type="button"
+                            class="msg-approve-btn ghost"
+                            title={`以后在这个工作区里，以「${patternFromApproval(msg.toolName, msg.arguments)}」开头的普通命令不再询问（带 ; & | > $ 等的组合命令仍会问）；重启后依然有效`}
+                            onMousedown={(e: MouseEvent) => e.preventDefault()}
+                            onClick={() => props.onApprove(msg.approval_id || '', noteVal.trim(), '', 'pattern')}
+                          >
+                            {`✓ 批准并允许「${patternFromApproval(msg.toolName, msg.arguments)} …」`}
+                          </button>
+                        )}
                         {!isArmor && (
                           <button
                             type="button"
@@ -495,6 +618,14 @@ export default defineComponent({
               }
 
               if (msg.type === 'question') {
+                const custom = props.renderQuestion?.(msg, index)
+                if (custom) {
+                  return (
+                    <div key={seg.key} class="msg-row assistant" data-msg-idx={index}>
+                      {custom}
+                    </div>
+                  )
+                }
                 const key = msg.interactId || msg.approval_id || String(index)
                 let qData: Record<string, any> = (msg.data && typeof msg.data === 'object') ? { ...msg.data } : {}
                 if (msg.arguments && typeof msg.arguments === 'string' && msg.arguments.trim()) {
@@ -640,6 +771,7 @@ export default defineComponent({
                       arguments={msg.arguments}
                       content={msg.content}
                       status={msg.status}
+                      summary={msg.meta?.summary}
                       sessionId={chat.sessionId}
                     />
                   </div>
@@ -654,6 +786,15 @@ export default defineComponent({
                       <span class="flowchat-rollback-note-icon">↩</span>
                       <span>{noteHeadline(msg.content)}</span>
                     </div>
+                  </div>
+                )
+              }
+
+              const custom = props.renderMessage?.(msg, index)
+              if (custom) {
+                return (
+                  <div key={seg.key} class="msg-row assistant" data-msg-idx={index}>
+                    {custom}
                   </div>
                 )
               }
@@ -715,6 +856,7 @@ export default defineComponent({
                       )}
                     </div>
                   )}
+                  {msg.role === 'assistant' && !msg.streaming && main && props.renderReplyActions?.(msg, index)}
                   {msg.role === 'user' && msg.content && (
                     <div class="msg-user-actions">
                       <button
@@ -749,6 +891,12 @@ export default defineComponent({
                 </div>
               )
             })}
+            {turnFooter.value && (
+              <div class="flowchat-turn-footer" role="status" title="本轮做了多少事、用了多久">
+                <span class="flowchat-turn-footer-dot"></span>
+                <span class="flowchat-turn-footer-text">{turnFooter.value}</span>
+              </div>
+            )}
             {rollback.undoBar.value && (
               <div class="flowchat-undo-bar" role="status">
                 <span class="flowchat-undo-text">{rollback.undoBar.value.text}</span>

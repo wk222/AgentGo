@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"strings"
 	"time"
 
@@ -34,6 +35,19 @@ func shellTimeout(requestedSeconds int) time.Duration {
 		return 0
 	}
 	return min(time.Duration(secs)*time.Second, maxShellTimeout)
+}
+
+// shellKindNote tells the model which shell reads its command line. Models write bash; on Windows the line goes to
+// cmd.exe, where cd /e/work fails and single quotes quote nothing, and pwd, ls and cat exist only when a Unix
+// toolbox happens to be on the PATH. Without this a model finds out one failed call at a time (3 of 19 calls in
+// the first coding runs that could use the tool).
+func shellKindNote() string {
+	if runtime.GOOS == "windows" {
+		return "On this Windows machine the command runs in cmd.exe, not bash: it already starts in the workspace folder (do not cd there), " +
+			"paths are Windows paths (E:\\work, not /e/work), && chains commands, and bash habits (pwd, ls, cat, export, heredocs, single quotes) " +
+			"may not work: use cd, dir, type, set and double quotes, or write a script file. "
+	}
+	return "The command runs with sh -c and already starts in the workspace folder (do not cd there). "
 }
 
 // shellTimeoutNote tells the model how long a command may run.

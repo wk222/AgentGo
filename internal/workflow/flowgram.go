@@ -72,12 +72,16 @@ func (doc FlowgramDocument) ToDefinition(name, description string) Definition {
 				"agent_name", "topic", "rounds", "description", "output_var", "branches",
 				"collection", "collection_var", "item_var", "max_iterations", "batch_size",
 				"merge_strategy", "max_workers", "branch_table", "wait_for_all",
+				"var_reducers", "max_attempts", "retry_backoff_ms", "retry_max_backoff_ms",
 			} {
 				if v, ok := n.Data[k]; ok {
 					node.Config[k] = v
 				}
 			}
 			ingestBranchTable(&node, n.Data)
+			if nt == "custom" {
+				ingestCustomNode(&node, n.Data)
+			}
 			if sc, ok := n.Data["sub_canvas"].(string); ok && strings.TrimSpace(sc) != "" {
 				node.Config["sub_flowgram"] = sc
 			}
@@ -146,6 +150,9 @@ func FromDefinition(def Definition) FlowgramDocument {
 	x := 80.0
 	for _, n := range def.Nodes {
 		fn := FlowgramNode{ID: n.ID, Type: flowgramType(n.Type), Data: map[string]any{}}
+		if IsCustomNodeType(n.Type) {
+			exportCustomNode(&fn, n)
+		}
 		if n.Prompt != "" {
 			fn.Data["prompt"] = n.Prompt
 		}
@@ -169,6 +176,7 @@ func FromDefinition(def Definition) FlowgramDocument {
 				"agent_name", "topic", "rounds", "description", "output_var", "when", "branches",
 				"collection", "collection_var", "item_var", "max_iterations", "batch_size",
 				"merge_strategy", "max_workers", "branch_table", "wait_for_all",
+				"var_reducers", "max_attempts", "retry_backoff_ms", "retry_max_backoff_ms",
 			} {
 				if v, ok := n.Config[k]; ok {
 					fn.Data[k] = v
@@ -224,6 +232,9 @@ func FromDefinition(def Definition) FlowgramDocument {
 
 func normalizeNodeType(t string) string {
 	t = strings.ToLower(strings.TrimSpace(t))
+	if IsCustomNodeType(t) {
+		return "custom" // before the substring rules: "custom:send_email" must not become an end node
+	}
 	switch {
 	case strings.Contains(t, "start"):
 		return "start"
@@ -333,6 +344,8 @@ func flowgramType(t string) string {
 		return "Merge"
 	case "foreach":
 		return "ForEach"
+	case "custom":
+		return "Custom"
 	default:
 		return "LLM"
 	}

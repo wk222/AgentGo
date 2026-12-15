@@ -3,8 +3,10 @@ package agent
 import (
 	"context"
 	"strconv"
+	"strings"
 	"sync/atomic"
 
+	"agentgo/internal/coderuntime"
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/compose"
@@ -55,6 +57,8 @@ func (m *ToolCallEventMiddleware) WrapInvokableToolCall(
 		if obs != nil {
 			obs.ToolStarted(callID, toolName, args)
 		}
+		// The tool may leave a one-line summary of what it found; it comes back through this call's own slot.
+		innerCtx, summary := coderuntime.WithSummarySlot(innerCtx)
 		result, err := endpoint(innerCtx, args, opts...)
 		if err != nil && isPauseSignal(err) {
 			// The tool stopped the run to wait for the user (ask_user): a pause,
@@ -69,13 +73,45 @@ func (m *ToolCallEventMiddleware) WrapInvokableToolCall(
 				obs.ToolFinished(callID, toolName, err.Error(), true)
 			}
 		} else {
-			EmitTrace(innerCtx, "end", "Tool", toolName, "")
+			failed := isInBandError(result)
+			if failed {
+				EmitTrace(innerCtx, "error", "Tool", toolName, firstLine(result))
+			} else {
+				EmitTrace(innerCtx, "end", "Tool", toolName, "")
+			}
 			if obs != nil {
-				obs.ToolFinished(callID, toolName, result, false)
+				finishTool(obs, callID, toolName, result, summary.Text(), failed)
 			}
 		}
 		return result, err
 	}, nil
+}
+
+// finishTool reports a finished call. A call with a summary goes through SummaryToolObserver when the observer
+// takes it, so the screen gets the result and the summary in one event; otherwise it is the plain ToolFinished.
+func finishTool(obs ToolObserver, callID, name, output, summary string, failed bool) {
+	if so, ok := obs.(SummaryToolObserver); ok && summary != "" {
+		so.ToolFinishedWithSummary(callID, name, output, summary, failed)
+		return
+	}
+	obs.ToolFinished(callID, name, output, failed)
+}
+
+// inBandErrorPrefix starts the result of a code tool that failed: the adapter in internal/codetools returns the
+// failure as text so that the model can react to it (an error return would end the turn).
+const inBandErrorPrefix = "ERROR: "
+
+// isInBandError reports whether a tool result is such a failure. Only the start of the result counts: a file
+// that contains the words, or a program's output, does not make a result a failure.
+func isInBandError(result string) bool {
+	return strings.HasPrefix(result, inBandErrorPrefix)
+}
+
+func firstLine(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return s[:i]
+	}
+	return s
 }
 
 // isPauseSignal reports whether err is Eino's interrupt signal, which a tool

@@ -16,6 +16,7 @@ import (
 	"agentgo/internal/capability"
 	"agentgo/internal/config"
 	"agentgo/internal/engine"
+	"agentgo/internal/governance"
 	"agentgo/internal/pathgrant"
 	"agentgo/internal/plugin"
 	"agentgo/internal/tools"
@@ -37,6 +38,7 @@ const (
 	svcDB          = "db"          // *sql.DB, the shared SQLite database
 	svcMemory      = "memory"      // memory.Engine
 	svcSessions    = "sessions"    // *sessions.Store
+	svcProjects    = "projects"    // *projects.Store
 	svcApprovals   = "approvals"   // *governance.ApprovalQueue
 	svcCheckpoints = "checkpoints" // *checkpoint.SQLiteStore
 	svcWorkspace   = "workspace"   // *workspace.ContextMiddleware
@@ -54,7 +56,11 @@ const (
 
 // DefaultDataDir is the user's AgentGo data directory. Surfaces that look for a
 // running host (see internal/hostlink) need it before they have a Runtime.
+// A product built on the engine can move it with SetDataDir.
 func DefaultDataDir() string {
+	if dir := dataDirOverride(); dir != "" {
+		return dir
+	}
 	p, err := xdg.DataFile("agentgo")
 	if err != nil {
 		return filepath.Join(".", "data")
@@ -67,6 +73,9 @@ func NewRuntime() (*Runtime, error) {
 	dataDir := DefaultDataDir()
 	if err := loadMemorySettings(dataDir); err != nil {
 		log.Printf("[memory] saved settings ignored: %v", err)
+	}
+	if err := loadBrowserSettings(dataDir); err != nil {
+		log.Printf("[browser] saved settings ignored: %v", err)
 	}
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return nil, err
@@ -119,6 +128,12 @@ func newRuntimeAt(dataDir string) (*Runtime, error) {
 // first: swap an implementation, add a probe. Production passes nil.
 func newRuntimeWith(dataDir string, adjust func([]plugin.Plugin) []plugin.Plugin) (*Runtime, error) {
 	pathgrant.Default.Protect(dataDir) // holds the API key: never offered for the agent to open
+	grants := governance.NewGrants()
+	grants.SetPatternRulesFile(filepath.Join(dataDir, "permission_rules.json"))
+	// Remember folder grants across restarts. Set after Protect so a file edited by
+	// hand cannot open the data dir: SetStoreFile re-checks every loaded grant
+	// against the same Forbidden rules.
+	pathgrant.Default.SetStoreFile(filepath.Join(dataDir, "path_grants.json"))
 	cfg, govCfg, wsCfg := loadAppConfig(dataDir)
 	log.Printf("[agentgo] data_dir=%s db=%s governance=%s", dataDir, filepath.Join(dataDir, "agentgo.db"), govCfg.ControlMode)
 
@@ -130,10 +145,14 @@ func newRuntimeWith(dataDir string, adjust func([]plugin.Plugin) []plugin.Plugin
 		workspaceReviews: newWorkspaceReviewStore(),
 		turnCheckpoints:  newTurnCheckpointStore(),
 	}
-	rt.host = plugin.NewHost(governanceHooksFor(func() *capability.Bus { return rt.capBus }))
+	rt.host = plugin.NewHost(governanceHooksFor(func() *capability.Bus { return rt.capBus }, rt.declarations))
 	if _, err := rt.host.Provide(svcEngines, rt.engineRouter); err != nil {
 		return nil, err
 	}
+	// Kinds this runtime can resume. Registered before the plugins start so a plugin may
+	// contribute its own kind on top; armor-break is the first one that is not a paused
+	// tool call. See core.Resumer.
+	registerContributedResumers(rt)
 
 	plugins := rt.runtimePlugins()
 	if adjust != nil {
@@ -171,7 +190,11 @@ func newRuntimeWith(dataDir string, adjust func([]plugin.Plugin) []plugin.Plugin
 // Close releases everything the runtime started: plugins stop dependents
 // first, so no consumer outlives the service it uses. Safe to call twice.
 func (rt *Runtime) Close() error {
-	if rt == nil || rt.host == nil {
+	if rt == nil {
+		return nil
+	}
+	rt.StopExtensionServices()
+	if rt.host == nil {
 		return nil
 	}
 	return rt.host.Shutdown()
@@ -181,7 +204,12 @@ func (rt *Runtime) Close() error {
 // that was assembled by hand (tests).
 func (rt *Runtime) PluginHost() *plugin.Host { return rt.host }
 
-// disabledPlugins reads the plugins configuration asks not to start.
+// disabledPlugins reads the three places a plugin can be turned off, most specific last.
+//
+// The manifest is the installation's composition (see plugin/manifest.go); config.json is what the
+// settings UI writes; AGENTGO_PLUGINS_DISABLE is a one-off override for a single run. A name in any
+// of them keeps the plugin out, so the precedence only matters for explaining why something is off,
+// not for whether it is.
 func disabledPlugins(dataDir string) []string {
 	seen := map[string]bool{}
 	var out []string
@@ -194,6 +222,17 @@ func disabledPlugins(dataDir string) []string {
 	}
 	for _, n := range strings.Split(config.PluginsDisable.Get(), ",") {
 		add(n)
+	}
+	// The manifest is the composition; a broken one is logged and ignored rather than stopping the
+	// app, because refusing to start over a plugin list would be worse than running the built-in one.
+	if m, err := plugin.LoadManifest(plugin.ManifestPath(dataDir)); err != nil {
+		log.Printf("[plugin] manifest ignored: %v", err)
+	} else {
+		for _, e := range m.Plugins {
+			if e.Disabled {
+				add(e.Name)
+			}
+		}
 	}
 	if b, err := os.ReadFile(configPath(dataDir)); err == nil {
 		var stored struct {

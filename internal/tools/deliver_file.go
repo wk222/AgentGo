@@ -9,6 +9,7 @@ import (
 	"github.com/cloudwego/eino/components/tool/utils"
 
 	"agentgo/internal/artifact"
+	"agentgo/internal/governance"
 	"agentgo/internal/pathgrant"
 )
 
@@ -53,6 +54,12 @@ func RegisterDeliverFileTool(r *Registry, workspaceRoot string) error {
 	if err != nil {
 		return err
 	}
+	// Static: a model can produce a report and never learn that handing it over is a separate tool it would have to look up
+	// — the task then ends with the file on disk and an empty 产物 panel. Measured with qwen3.7-max: it called create_docx,
+	// said "文件路径为 …", and never delivered. The office tools now deliver on their own (and are held behind tool_search),
+	// but a file made any other way, by a script or by another plugin, still needs this tool in plain view. Delivering only copies and records a finished file; it changes nothing in the workspace, so it stays
+	// available in the read-only (planning) mode too.
+	r.Declare(Spec{Name: "deliver_file", Source: "builtin", Static: true, Risk: governance.RiskMedium})
 	r.AddTool(t)
 	return nil
 }

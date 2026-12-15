@@ -42,6 +42,17 @@ func (rt *Runtime) matrixRegisterPause(res *agent.RunResult, ev capability.Event
 		ResumeKind:  "matrix",
 		MatrixEvent: ev.Type + ":" + ev.Source,
 	})
+	rt.RouteAttention(AttentionEvent{
+		Source:     "approval",
+		Category:   "approval_policy",
+		Title:      "后台矩阵等待确认：" + p.ToolName,
+		Body:       prompt,
+		SessionID:  ev.SessionID,
+		Priority:   "high",
+		ApprovalID: approvalID,
+		ToolName:   p.ToolName,
+		Arguments:  p.Arguments,
+	})
 	if !eventsOn() {
 		return
 	}

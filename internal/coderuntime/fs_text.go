@@ -5,7 +5,6 @@ package coderuntime
 // and one read shows what a model can be told.
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -21,7 +20,7 @@ func parseArgs(argsJSON string, into any) (ToolResult, bool) {
 	if strings.TrimSpace(argsJSON) == "" {
 		argsJSON = "{}"
 	}
-	if err := json.Unmarshal([]byte(argsJSON), into); err != nil {
+	if err := DecodeArgs(argsJSON, into); err != nil {
 		return errResult("The arguments are not valid JSON for this tool: " + err.Error()), true
 	}
 	return ToolResult{}, false

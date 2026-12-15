@@ -27,6 +27,7 @@ import (
 // audit.
 
 const computerUseDescription = `See and control the user's Windows desktop: take a screenshot, then click, type and press keys, like a person at the keyboard.
+This tool is in your tool list: call it directly. Do not call tool_search for it, and never claim you cannot see the screen without having called action=screenshot first.
 
 Loop: 1) action=screenshot  2) decide from the image  3) one action (click/type/key/scroll/drag)  4) every action returns a fresh screenshot - look at it before the next step.
 
@@ -35,6 +36,7 @@ Rules:
 - To read small text or hit a tiny target use action=zoom (x1,y1,x2,y2), then pass the returned zoom_id with x,y measured in the zoom image.
 - Prefer keys over mouse when a shortcut exists (ctrl+l, alt+tab, enter).
 - Prefer the accessibility actions over pixel clicks when the app exposes controls: ui_tree (window = part of the title; lists controls with ids and the center in screenshot pixels), then ui_press / ui_set_value / ui_read / ui_focus with element_id or role+name. They do not depend on layout, scaling or theme. ui_press clicks the center itself when a control has no invoke pattern. If ui_tree reports no tree (games, custom-drawn or web-content areas) fall back to screenshot + click.
+- An element id belongs to the ui_tree that produced it: if the window re-rendered since, the call comes back stale_observation (naming what the id was and what it is now) and nothing was clicked. Run ui_tree again and use the new ids, or select by role+name, which survives re-renders.
 - Use batch to run several steps with one screenshot at the end, only when nothing in between needs a look. Keys that delete, cut, close or lock need allow_destructive=true.
 - Errors carry an "escalation": retry = fix the arguments and call again; use_different_tool = take a screenshot first; ask_user = tell the user what is wrong; stop = the user pressed Stop, do not call this tool again this turn.
 - Do not type passwords or secrets. If a UAC prompt or the lock screen appears, ask the user.`
@@ -120,10 +122,12 @@ func RegisterComputerUseTool(r *Registry) error {
 	if !config.ComputerUse.On() || !computeruse.Supported() {
 		return nil
 	}
-	governance.RegisterToolTraits("computer_use", governance.ToolTraits{
-		Source: "computeruse", Risk: governance.RiskHigh,
-	})
 	backend := sharedComputerUseBackend()
+	// Enhanced, so the screenshot itself can reach the model. That needs the fork of Eino in eino-runtime: upstream
+	// built the tool message as ToolMessage("", callID) with the parts only in UserInputMultiContent, and a text-only
+	// result therefore went out as {"role":"tool","content":""} (measured 2026-11-18: the model claimed the screenshot
+	// was empty while the file sat on disk). The fork puts a text-only result into Content as well, and keeps Content
+	// empty when an image is present so go-openai does not refuse the message.
 	t, err := utils.InferEnhancedTool("computer_use", computerUseDescription,
 		func(ctx context.Context, in computeruse.Request) (*schema.ToolResult, error) {
 			ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
@@ -133,29 +137,37 @@ func RegisterComputerUseTool(r *Registry) error {
 	if err != nil {
 		return err
 	}
+	// Static: this tool is the only way to touch the desktop, and behind tool_search the model has to search for it and
+	// then call it in the same turn. Measured with moma/qwen3.7-max and moma/auto (2026-11-18): both called
+	// tool_search("select:computer_use"), got the schema, and then answered "the tool is not authorised" / invented a
+	// window title without ever calling it. It is only registered when the user turned it on, so it is not paying for
+	// its schema on the machines that do not want it. High risk stays: every call is audited.
+	r.Declare(Spec{Name: "computer_use", Source: "computeruse", Static: true, Mutating: true, Risk: governance.RiskHigh})
 	r.AddTool(t)
 	return nil
 }
 
-// computerUseToolResult turns an action outcome into a tool result. Failures
-// are returned as data, not as a Go error: the model has to read the
-// escalation, and a tool error would abort the run instead.
+// computerUseToolResult turns an action outcome into a tool result. Failures are returned as data, not as a Go error:
+// the model has to read the escalation, and a tool error would abort the run instead.
+//
+// The screenshot rides along as an image part so the model can look at it, and its path is named in the text as well
+// (some models answer better from the file, and vision_advisor can read it). This reaches the wire only with the Eino
+// fork in eino-runtime; the reason is in the comment on RegisterComputerUseTool.
 func computerUseToolResult(res *computeruse.Result, err error) *schema.ToolResult {
 	if err != nil {
 		b, _ := json.Marshal(map[string]any{"error": computeruse.AsError(err)})
 		return &schema.ToolResult{Parts: []schema.ToolOutputPart{{Type: schema.ToolPartTypeText, Text: string(b)}}}
 	}
 	text := res.Text
+	var b64 string
 	if len(res.PNG) > 0 {
-		// Not every provider accepts images inside a tool result. The file lets
-		// the model fall back to the vision_advisor tool instead of going blind.
 		if p := saveScreenshot(res.PNG); p != "" {
 			text += "\nScreenshot file: " + p
 		}
+		b64 = base64.StdEncoding.EncodeToString(res.PNG)
 	}
 	parts := []schema.ToolOutputPart{{Type: schema.ToolPartTypeText, Text: text}}
-	if len(res.PNG) > 0 {
-		b64 := base64.StdEncoding.EncodeToString(res.PNG)
+	if b64 != "" {
 		parts = append(parts, schema.ToolOutputPart{
 			Type: schema.ToolPartTypeImage,
 			Image: &schema.ToolOutputImage{MessagePartCommon: schema.MessagePartCommon{

@@ -1,0 +1,555 @@
+/*
+ * Design tokens for the Mate product.
+ *
+ * The chat components and CSS shared with AgentGo read a fixed set of variable names (--bg, --surface,
+ * --border, --accent ...), so this file defines every one of them, with Mate's own values: a quiet
+ * neutral palette where ink (black in light mode, off-white in dark) is both the accent and the primary
+ * action colour, and blue shows up only as the link colour.
+ * scripts/check-css-vars.py fails when an imported stylesheet reads a name that is missing here.
+ */
+:root {
+  color-scheme: light;
+
+  /* surfaces */
+  --bg: #ffffff;
+  --main-bg: #ffffff;
+  --editor-bg: #ffffff;
+  --sidebar: #f6f6f7;
+  --surface: #ffffff;
+  --surface-1: #f8f8f9;
+  --surface-2: #f0f0f2;
+  --surface-hover: rgba(24, 24, 27, 0.05);
+  --hover-bg: rgba(24, 24, 27, 0.06);
+  --topbar-bg: rgba(255, 255, 255, 0.86);
+  --input-bg: #ffffff;
+
+  /* lines */
+  --border: rgba(24, 24, 27, 0.1);
+  --border2: rgba(24, 24, 27, 0.18);
+  --border-subtle: rgba(24, 24, 27, 0.06);
+  --border-muted: rgba(24, 24, 27, 0.1);
+  --border-strong: rgba(24, 24, 27, 0.28);
+
+  /* text */
+  --text: #1f1f23;
+  --text-2: #52525b;
+  --text-3: #8e8e98;
+  --text-dim: #71717a;
+  --text-strong: #09090b;
+
+  /* accent: ink. Selection and emphasis are graphite; colour is left to status (error, success, warning) and links. */
+  --accent: #18181b;
+  --accent-hover: #3f3f46;
+  --accent-soft: rgba(24, 24, 27, 0.1);
+  --accent-bg: rgba(24, 24, 27, 0.05);
+  --accent-bg-strong: rgba(24, 24, 27, 0.1);
+  --accent-text: #18181b;
+  --link: #2456d6;
+  --focus-ring: rgba(24, 24, 27, 0.2);
+
+  /* code */
+  --code-bg: #f4f4f6;
+  --code-text: #3f3f46;
+
+  /* conversation */
+  --user-bubble-bg: #f1f1f3;
+  --user-bubble-border: transparent;
+  --user-bubble-text: #1f1f23;
+
+  /* status */
+  --error: #dc3d43;
+  --success: #1a9558;
+  --warning: #cc7a00;
+  --info: #52525b;
+
+  /* names read by shared CSS that came from the IDE layout */
+  --activitybar-bg: var(--sidebar);
+  --activitybar-fg: var(--text-dim);
+  --activitybar-active: var(--accent);
+  --tab-bg: var(--surface-1);
+  --tab-active-bg: var(--surface);
+
+  /* shape */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-card: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  /* type */
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  --font-mono: 'Cascadia Mono', 'JetBrains Mono', Consolas, 'SFMono-Regular', Menlo, 'Microsoft YaHei UI', monospace;
+
+  /* depth */
+  --shadow-sm: 0 1px 2px rgba(16, 16, 20, 0.06);
+  --shadow-md: 0 4px 14px rgba(16, 16, 20, 0.08);
+  --shadow-lg: 0 10px 30px rgba(16, 16, 20, 0.12);
+  --shadow-xl: 0 18px 48px rgba(16, 16, 20, 0.18);
+
+  /* layout */
+  --sb-width: 256px;
+  --rp-width: 368px;
+
+  /* Mate's own */
+  --mt-primary: #18181b;
+  --mt-primary-hover: #2e2e33;
+  --mt-primary-fg: #ffffff;
+  --mt-card: #ffffff;
+  --mt-card-hover: #fafafb;
+  --mt-chip: rgba(24, 24, 27, 0.06);
+  --mt-select: var(--hover-bg);
+}
+
+:root.dark {
+  color-scheme: dark;
+
+  --bg: #131315;
+  --main-bg: #131315;
+  --editor-bg: #131315;
+  --sidebar: #19191c;
+  --surface: #1c1c20;
+  --surface-1: #1f1f23;
+  --surface-2: #27272c;
+  --surface-hover: rgba(255, 255, 255, 0.06);
+  --hover-bg: rgba(255, 255, 255, 0.08);
+  --topbar-bg: rgba(19, 19, 21, 0.86);
+  --input-bg: #1c1c20;
+
+  --border: rgba(255, 255, 255, 0.1);
+  --border2: rgba(255, 255, 255, 0.18);
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-muted: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.3);
+
+  --text: #e8e8ec;
+  --text-2: #b4b4bd;
+  --text-3: #82828c;
+  --text-dim: #9b9ba5;
+  --text-strong: #fafafa;
+
+  --accent: #e8e8ec;
+  --accent-hover: #ffffff;
+  --accent-soft: rgba(255, 255, 255, 0.16);
+  --accent-bg: rgba(255, 255, 255, 0.08);
+  --accent-bg-strong: rgba(255, 255, 255, 0.16);
+  --accent-text: #f2f2f5;
+  --link: #8fb0ff;
+  --focus-ring: rgba(255, 255, 255, 0.28);
+
+  --code-bg: #212126;
+  --code-text: #d4d4da;
+
+  --user-bubble-bg: #27272c;
+  --user-bubble-border: transparent;
+  --user-bubble-text: #e8e8ec;
+
+  --error: #f0686d;
+  --success: #3ccb85;
+  --warning: #f0a53a;
+  --info: #b4b4bd;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.5);
+  --shadow-xl: 0 18px 48px rgba(0, 0, 0, 0.6);
+
+  --mt-primary: #f2f2f5;
+  --mt-primary-hover: #ffffff;
+  --mt-primary-fg: #131315;
+  --mt-card: #1c1c20;
+  --mt-card-hover: #212126;
+  --mt-chip: rgba(255, 255, 255, 0.08);
+}
+
+/*
+ * The "paper" palette (product.json brand.palette, default): warm alabaster outer frame,
+ * crisp warm-white inset sheet, deep espresso ink for primary actions, and restrained
+ * terracotta accents. Every colour read by Mate or shared CSS resolves cleanly in light and dark.
+ */
+:root[data-palette='paper'] {
+  --bg: #f4f1ea;
+  --main-bg: #fcfbf8;
+  --editor-bg: #fcfbf8;
+  --sidebar: #f4f1ea;
+  --surface: #ffffff;
+  --surface-1: #f6f3ec;
+  --surface-2: #ece7dd;
+  --surface-hover: rgba(38, 32, 24, 0.045);
+  --hover-bg: rgba(38, 32, 24, 0.065);
+  --topbar-bg: rgba(252, 251, 248, 0.86);
+  --input-bg: #ffffff;
+
+  --border: rgba(38, 32, 24, 0.085);
+  --border2: rgba(38, 32, 24, 0.15);
+  --border-subtle: rgba(38, 32, 24, 0.055);
+  --border-muted: rgba(38, 32, 24, 0.085);
+  --border-strong: rgba(38, 32, 24, 0.26);
+
+  --text: #2b2723;
+  --text-2: #5c554c;
+  --text-3: #968e83;
+  --text-dim: #787066;
+  --text-strong: #171411;
+
+  --accent: #b85a3a;
+  --accent-hover: #a04b2e;
+  --accent-soft: rgba(184, 90, 58, 0.15);
+  --accent-bg: rgba(184, 90, 58, 0.085);
+  --accent-bg-strong: rgba(184, 90, 58, 0.16);
+  --accent-text: #a34b2d;
+  --link: #a34b2d;
+  --focus-ring: rgba(184, 90, 58, 0.24);
+
+  --code-bg: #f5f2eb;
+  --code-text: #38322b;
+  --user-bubble-bg: #f0ece2;
+  --user-bubble-border: rgba(38, 32, 24, 0.06);
+  --user-bubble-text: #211e1a;
+
+  --error: #c93b3b;
+  --success: #1f7a52;
+  --warning: #b56a12;
+  --info: #6d655b;
+
+  --shadow-sm: 0 1px 2px rgba(28, 22, 14, 0.04), 0 2px 8px rgba(28, 22, 14, 0.03);
+  --shadow-md: 0 4px 16px rgba(28, 22, 14, 0.06), 0 1px 3px rgba(28, 22, 14, 0.04);
+  --shadow-lg: 0 12px 32px rgba(28, 22, 14, 0.1);
+  --shadow-xl: 0 20px 48px rgba(28, 22, 14, 0.15);
+
+  --mt-primary: #221f1b;
+  --mt-primary-hover: #36312b;
+  --mt-primary-fg: #fcfbf8;
+  --mt-card: #ffffff;
+  --mt-card-hover: #faf8f4;
+  --mt-chip: rgba(38, 32, 24, 0.06);
+  --mt-select: #e9e3d7;
+}
+
+:root.dark[data-palette='paper'] {
+  --bg: #151412;
+  --main-bg: #1c1a17;
+  --editor-bg: #1c1a17;
+  --sidebar: #151412;
+  --surface: #23201c;
+  --surface-1: #282520;
+  --surface-2: #322e28;
+  --surface-hover: rgba(245, 238, 226, 0.055);
+  --hover-bg: rgba(245, 238, 226, 0.085);
+  --topbar-bg: rgba(28, 26, 23, 0.86);
+  --input-bg: #23201c;
+
+  --border: rgba(245, 238, 226, 0.09);
+  --border2: rgba(245, 238, 226, 0.16);
+  --border-subtle: rgba(245, 238, 226, 0.055);
+  --border-muted: rgba(245, 238, 226, 0.09);
+  --border-strong: rgba(245, 238, 226, 0.28);
+
+  --text: #eae5dc;
+  --text-2: #b8b0a4;
+  --text-3: #857e73;
+  --text-dim: #9c9488;
+  --text-strong: #f8f5ef;
+
+  --accent: #df8666;
+  --accent-hover: #eba085;
+  --accent-soft: rgba(223, 134, 102, 0.2);
+  --accent-bg: rgba(223, 134, 102, 0.12);
+  --accent-bg-strong: rgba(223, 134, 102, 0.22);
+  --accent-text: #e89779;
+  --link: #e89779;
+  --focus-ring: rgba(223, 134, 102, 0.32);
+
+  --code-bg: #24211d;
+  --code-text: #ddd6cb;
+  --user-bubble-bg: #2a2621;
+  --user-bubble-border: rgba(245, 238, 226, 0.06);
+  --user-bubble-text: #ece7de;
+
+  --error: #eb6f6f;
+  --success: #4cc38a;
+  --warning: #e5a247;
+  --info: #b8b0a4;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.5);
+  --shadow-xl: 0 22px 52px rgba(0, 0, 0, 0.6);
+
+  --mt-primary: #eee9e0;
+  --mt-primary-hover: #ffffff;
+  --mt-primary-fg: #171411;
+  --mt-card: #221f1b;
+  --mt-card-hover: #282420;
+  --mt-chip: rgba(245, 238, 226, 0.085);
+  --mt-select: #2d2923;
+}
+
+/*
+ * The "harbor" palette (available if product.json selects it): cool paper and ink-blue. The surfaces carry a
+ * faint blue-grey tint so nothing is pure white or pure black, and the main action is a deep, quiet blue.
+ * Dark needs the longer selector so it beats the light block, and so every name the light block sets is set
+ * again there (a name missed there would leak the light value into dark mode).
+ */
+:root[data-palette='harbor'] {
+  --bg: #f4f7fd;
+  --main-bg: #f7f9fe;
+  --editor-bg: #f7f9fe;
+  --sidebar: #ecf1fa;
+  --surface: #ffffff;
+  --surface-1: #f2f5fc;
+  --surface-2: #e6ecf8;
+  --surface-hover: rgba(25, 42, 84, 0.055);
+  --hover-bg: rgba(25, 42, 84, 0.075);
+  --topbar-bg: rgba(247, 249, 254, 0.88);
+  --input-bg: #ffffff;
+
+  --border: rgba(25, 42, 84, 0.1);
+  --border2: rgba(25, 42, 84, 0.18);
+  --border-subtle: rgba(25, 42, 84, 0.06);
+  --border-muted: rgba(25, 42, 84, 0.1);
+  --border-strong: rgba(25, 42, 84, 0.28);
+
+  --text: #1b2233;
+  --text-2: #4c566e;
+  --text-3: #8a93a7;
+  --text-dim: #6c768d;
+  --text-strong: #0e1420;
+
+  --accent: #2f53a8;
+  --accent-hover: #27468f;
+  --accent-soft: rgba(47, 83, 168, 0.14);
+  --accent-bg: rgba(47, 83, 168, 0.08);
+  --accent-bg-strong: rgba(47, 83, 168, 0.16);
+  --accent-text: #2b4d9e;
+  --link: #2a56c6;
+  --focus-ring: rgba(47, 83, 168, 0.3);
+
+  --code-bg: #f2f5fb;
+  --code-text: #33405a;
+  --user-bubble-bg: #eaf0fb;
+  --user-bubble-text: #1b2233;
+
+  --error: #cf3b45;
+  --success: #178a5a;
+  --warning: #b8730a;
+  --info: #2f6fd0;
+
+  --shadow-sm: 0 1px 2px rgba(20, 32, 66, 0.06);
+  --shadow-md: 0 4px 14px rgba(20, 32, 66, 0.08);
+  --shadow-lg: 0 10px 30px rgba(20, 32, 66, 0.1);
+  --shadow-xl: 0 18px 48px rgba(20, 32, 66, 0.16);
+
+  --mt-primary: #2f53a8;
+  --mt-primary-hover: #27468f;
+  --mt-primary-fg: #ffffff;
+  --mt-card: #ffffff;
+  --mt-card-hover: #f7fafe;
+  --mt-chip: rgba(25, 42, 84, 0.065);
+  --mt-select: #dde7fb;
+}
+
+:root.dark[data-palette='harbor'] {
+  --bg: #0e131d;
+  --main-bg: #111724;
+  --editor-bg: #111724;
+  --sidebar: #121927;
+  --surface: #17202f;
+  --surface-1: #1b2534;
+  --surface-2: #232e41;
+  --surface-hover: rgba(190, 214, 255, 0.06);
+  --hover-bg: rgba(190, 214, 255, 0.095);
+  --topbar-bg: rgba(17, 23, 36, 0.88);
+  --input-bg: #17202f;
+
+  --border: rgba(206, 222, 255, 0.11);
+  --border2: rgba(206, 222, 255, 0.2);
+  --border-subtle: rgba(206, 222, 255, 0.06);
+  --border-muted: rgba(206, 222, 255, 0.11);
+  --border-strong: rgba(206, 222, 255, 0.3);
+
+  --text: #e6eaf3;
+  --text-2: #aeb7ca;
+  --text-3: #7d8699;
+  --text-dim: #949db1;
+  --text-strong: #f7f9fd;
+
+  --accent: #8fb0f0;
+  --accent-hover: #a8c3f7;
+  --accent-soft: rgba(143, 176, 240, 0.22);
+  --accent-bg: rgba(143, 176, 240, 0.13);
+  --accent-bg-strong: rgba(143, 176, 240, 0.22);
+  --accent-text: #a6c1f5;
+  --link: #93b4f7;
+  --focus-ring: rgba(143, 176, 240, 0.4);
+
+  --code-bg: #1b2230;
+  --code-text: #d2daeb;
+  --user-bubble-bg: #232b3a;
+  --user-bubble-text: #e6eaf3;
+
+  --error: #f2727a;
+  --success: #43c98a;
+  --warning: #eaa93f;
+  --info: #8fb3ea;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.42);
+  --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.5);
+  --shadow-xl: 0 18px 48px rgba(0, 0, 0, 0.58);
+
+  --mt-primary: #3a68c9;
+  --mt-primary-hover: #345fbe;
+  --mt-primary-fg: #ffffff;
+  --mt-card: #17202f;
+  --mt-card-hover: #1c2635;
+  --mt-chip: rgba(190, 214, 255, 0.09);
+  --mt-select: #25334c;
+}
+
+/*
+ * The "sage" palette (product.json brand.palette): a calm green-grey, the main action in green. It only
+ * overrides the colours above; the neutral set stays as the fallback. The <html> attribute is set by
+ * useMate().applyTheme(). Dark needs the longer selector so it beats the light block, and so every name
+ * the light block sets is set again there.
+ */
+:root[data-palette='sage'] {
+  --bg: #f7f9f6;
+  --main-bg: #f7f9f6;
+  --editor-bg: #f7f9f6;
+  --sidebar: #e6eee8;
+  --surface: #ffffff;
+  --surface-1: #f2f6f2;
+  --surface-2: #e9efea;
+  --surface-hover: rgba(31, 58, 46, 0.06);
+  --hover-bg: rgba(31, 58, 46, 0.08);
+  --topbar-bg: rgba(247, 249, 246, 0.86);
+  --input-bg: #ffffff;
+
+  --border: rgba(31, 58, 46, 0.12);
+  --border2: rgba(31, 58, 46, 0.2);
+  --border-subtle: rgba(31, 58, 46, 0.07);
+  --border-muted: rgba(31, 58, 46, 0.12);
+  --border-strong: rgba(31, 58, 46, 0.3);
+
+  --text: #1f2d26;
+  --text-2: #4a5a51;
+  --text-3: #85938b;
+  --text-dim: #66756c;
+  --text-strong: #0f1a14;
+
+  --accent: #477f63;
+  --accent-hover: #3c6d55;
+  --accent-soft: rgba(71, 127, 99, 0.16);
+  --accent-bg: rgba(71, 127, 99, 0.09);
+  --accent-bg-strong: rgba(71, 127, 99, 0.18);
+  --accent-text: #2f6a4e;
+  --link: #2f6a4e;
+  --focus-ring: rgba(71, 127, 99, 0.32);
+
+  --code-bg: #eef3ef;
+  --code-text: #34463c;
+  --user-bubble-bg: #e6eee8;
+  --user-bubble-text: #1f2d26;
+  --info: #3d74b8;
+
+  --shadow-sm: 0 1px 2px rgba(20, 40, 30, 0.06);
+  --shadow-md: 0 4px 14px rgba(20, 40, 30, 0.08);
+  --shadow-lg: 0 10px 30px rgba(20, 40, 30, 0.12);
+  --shadow-xl: 0 18px 48px rgba(20, 40, 30, 0.18);
+
+  --mt-primary: #477f63;
+  --mt-primary-hover: #3c6d55;
+  --mt-primary-fg: #ffffff;
+  --mt-card: #ffffff;
+  --mt-card-hover: #fbfcfa;
+  --mt-chip: rgba(31, 58, 46, 0.07);
+  --mt-select: #d4e6db;
+}
+
+:root.dark[data-palette='sage'] {
+  --bg: #101411;
+  --main-bg: #101411;
+  --editor-bg: #101411;
+  --sidebar: #151a17;
+  --surface: #1a201c;
+  --surface-1: #1d2420;
+  --surface-2: #252d28;
+  --surface-hover: rgba(214, 235, 222, 0.06);
+  --hover-bg: rgba(214, 235, 222, 0.09);
+  --topbar-bg: rgba(16, 20, 17, 0.86);
+  --input-bg: #1a201c;
+
+  --border: rgba(214, 235, 222, 0.11);
+  --border2: rgba(214, 235, 222, 0.2);
+  --border-subtle: rgba(214, 235, 222, 0.06);
+  --border-muted: rgba(214, 235, 222, 0.11);
+  --border-strong: rgba(214, 235, 222, 0.32);
+
+  --text: #e3ebe5;
+  --text-2: #b3c0b8;
+  --text-3: #7f8c84;
+  --text-dim: #98a69d;
+  --text-strong: #f6faf7;
+
+  --accent: #7fba9c;
+  --accent-hover: #98cbb0;
+  --accent-soft: rgba(127, 186, 156, 0.22);
+  --accent-bg: rgba(127, 186, 156, 0.14);
+  --accent-bg-strong: rgba(127, 186, 156, 0.24);
+  --accent-text: #9ad0b3;
+  --link: #9ad0b3;
+  --focus-ring: rgba(127, 186, 156, 0.4);
+
+  --code-bg: #1f2722;
+  --code-text: #d3ddd6;
+  --user-bubble-bg: #232b26;
+  --user-bubble-text: #e3ebe5;
+  --info: #7fa9d8;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.5);
+  --shadow-xl: 0 18px 48px rgba(0, 0, 0, 0.6);
+
+  --mt-primary: #7fba9c;
+  --mt-primary-hover: #98cbb0;
+  --mt-primary-fg: #0d1a13;
+  --mt-card: #1a201c;
+  --mt-card-hover: #1f2622;
+  --mt-chip: rgba(214, 235, 222, 0.09);
+  --mt-select: #26332b;
+}
+
+/* base */
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #app { height: 100%; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow: hidden;
+}
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+a { color: var(--link); }
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+::selection { background: var(--accent-bg-strong); }
+
+/* thin scrollbars that stay out of the way */
+* { scrollbar-width: thin; scrollbar-color: var(--border2) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 8px; border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-dim); background-clip: content-box; border: 3px solid transparent; }
+::-webkit-scrollbar-track { background: transparent; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+}

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+
+	"agentgo/internal/governance"
 )
 
 // Two things the model should not have to work out for itself after a tool fails:
@@ -211,11 +213,19 @@ func outcomeUnknown(err error) bool {
 }
 
 // failureText is the text the model sees for a tool error.
+//
+// A governance refusal carries hints (governance/hints.go): the next step that
+// has a chance of working. They are appended here because this is the one place
+// every tool error passes through on its way to the model, so a refusal can never
+// reach it with no guidance.
 func failureText(err error) string {
 	if outcomeUnknown(err) {
 		return "[tool error, outcome unknown] " + err.Error() +
 			"\nThe request may already have been carried out on the other side. Check the current state " +
 			"(read, list or query it) before repeating anything that sends, writes, creates or pays."
+	}
+	if text := governance.ErrorWithHints(err); text != err.Error() {
+		return "[tool refused] " + text
 	}
 	return "[tool error] " + err.Error()
 }

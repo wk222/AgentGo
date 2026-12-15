@@ -22,6 +22,9 @@ func Bootstrap(ctx context.Context, r *Registry, workspaceRoot string) error {
 	if err := registerAskUser(r); err != nil {
 		return err
 	}
+	if err := registerSubmitPlan(r); err != nil {
+		return err
+	}
 
 	// Web search: DuckDuckGo (free, no API key needed)
 	if err := registerDuckDuckGoSearch(r); err != nil {
@@ -35,6 +38,9 @@ func Bootstrap(ctx context.Context, r *Registry, workspaceRoot string) error {
 		return err
 	}
 	if err := registerReadEvidence(r); err != nil {
+		return err
+	}
+	if err := registerGitHubTools(r, workspaceRoot); err != nil {
 		return err
 	}
 
@@ -60,6 +66,12 @@ func RegisterWorkspaceBoundTools(r *Registry, workspaceRoot string) error {
 		return err
 	}
 	if err := registerExecuteBash(r, workspaceRoot); err != nil {
+		return err
+	}
+	if err := registerCodeVerify(r, workspaceRoot); err != nil {
+		return err
+	}
+	if err := registerGitTools(r, workspaceRoot); err != nil {
 		return err
 	}
 	if err := registerRunElevated(r, workspaceRoot); err != nil {
@@ -100,6 +112,23 @@ func RegisterWorkspaceBoundTools(r *Registry, workspaceRoot string) error {
 	}
 	if err := RegisterThreadSubscribeTool(r); err != nil {
 		_ = err
+	}
+	if err := RegisterScheduleTaskTool(r); err != nil {
+		_ = err
+	}
+	if err := RegisterSessionMessageTool(r); err != nil {
+		_ = err
+	}
+	if err := RegisterSessionWorkspaceTool(r); err != nil {
+		_ = err
+	}
+	if err := RegisterConversationTools(r); err != nil {
+		_ = err
+	}
+	if config.ExternalAgent.On() {
+		if err := RegisterExternalAgentTool(r, workspaceRoot); err != nil {
+			_ = err
+		}
 	}
 	if err := RegisterComputerUseTool(r); err != nil { // opt-in: AGENTGO_COMPUTER_USE
 		_ = err

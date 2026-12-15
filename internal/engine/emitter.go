@@ -26,8 +26,10 @@ type emitter struct {
 }
 
 var (
-	_ Emitter      = (*emitter)(nil)
-	_ BlockEmitter = (*emitter)(nil)
+	_ Emitter        = (*emitter)(nil)
+	_ BlockEmitter   = (*emitter)(nil)
+	_ NoticeEmitter  = (*emitter)(nil)
+	_ SummaryEmitter = (*emitter)(nil)
 )
 
 func newEmitter(sink EventSink, runID, sessionID, engine string) *emitter {
@@ -122,11 +124,19 @@ func (e *emitter) ToolCall(id, name, args string) {
 // ToolResult normalizes an empty output once, for every engine: an empty tool
 // message is dropped downstream and the next model request fails with HTTP 400.
 func (e *emitter) ToolResult(id, name, output string, isError bool) {
+	e.ToolResultWithSummary(id, name, output, "", isError)
+}
+
+// ToolResultWithSummary is ToolResult that also carries the call's one-line summary, when it has one.
+func (e *emitter) ToolResultWithSummary(id, name, output, summary string, isError bool) {
 	p := map[string]any{"id": id, "name": name, "is_error": isError}
 	out, empty := NormalizeToolOutput(output)
 	p["output"] = out
 	if empty {
 		p["empty"] = true
+	}
+	if summary != "" {
+		p["summary"] = summary
 	}
 	e.emit(EventToolResult, p)
 }
@@ -144,6 +154,19 @@ func (e *emitter) ApprovalRequest(approvalID, toolName, arguments, prompt string
 }
 
 func (e *emitter) Error(msg string) { e.emit(EventError, map[string]any{"message": msg}) }
+
+func (e *emitter) Notice(kind, text string, extra map[string]any) {
+	if text == "" {
+		return
+	}
+	p := map[string]any{"kind": kind, "text": text}
+	for k, v := range extra {
+		if k != "kind" && k != "text" {
+			p[k] = v
+		}
+	}
+	e.emit(EventNotice, p)
+}
 
 func (e *emitter) Block(t EventType, b ContentBlock) {
 	if err := b.Validate(); err != nil {
@@ -169,6 +192,13 @@ func (e *emitter) done(res RunResult) {
 	}
 	if res.Reason != "" {
 		p["reason"] = res.Reason
+	}
+	for k, v := range res.DoneExtra {
+		switch k {
+		case "messages", "error", "pending", "degraded", "reason":
+			continue // the stream's own facts cannot be overridden
+		}
+		p[k] = v
 	}
 	e.emit(EventDone, p)
 }

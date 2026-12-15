@@ -37,7 +37,7 @@ func runSubFlowgramItems(ctx context.Context, n Node, input, last string, rc Run
 	if n.Config != nil {
 		if cv, ok := n.Config["collection_var"].(string); ok && strings.TrimSpace(cv) != "" {
 			cv = strings.TrimSpace(cv)
-			if v, ok := rc.Vars[cv]; ok && strings.TrimSpace(v) != "" {
+			if v, ok := rc.Vars.Get(cv); ok && strings.TrimSpace(v) != "" {
 				collection = v
 			} else {
 				collection = expandTemplateVars("{{var."+cv+"}}", input, last, rc.Vars)
@@ -70,7 +70,7 @@ func runSubFlowgramItems(ctx context.Context, n Node, input, last string, rc Run
 	}
 
 	if rc.Vars == nil {
-		rc.Vars = make(map[string]string)
+		rc.Vars = NewVarBag()
 	}
 
 	results := make([]string, 0)
@@ -82,7 +82,7 @@ func runSubFlowgramItems(ctx context.Context, n Node, input, last string, rc Run
 			}
 			chunk := items[i:end]
 			b, _ := json.Marshal(chunk)
-			rc.Vars[itemVar] = string(b)
+			rc.Vars.Set(itemVar, string(b))
 			subRC := rc
 			subRC.Input = string(b)
 			out, err := Execute(ctx, subDef, subRC)
@@ -90,6 +90,7 @@ func runSubFlowgramItems(ctx context.Context, n Node, input, last string, rc Run
 				return "", fmt.Errorf("%s batch %d: %w", n.Type, i/batchSize, err)
 			}
 			results = append(results, out)
+			rc.EmitNodeEvent(n.ID, "item", fmt.Sprintf("batch %d finished", i/batchSize+1))
 			if len(results) >= maxIter {
 				break
 			}
@@ -100,7 +101,7 @@ func runSubFlowgramItems(ctx context.Context, n Node, input, last string, rc Run
 				break
 			}
 			itemStr := fmt.Sprint(it)
-			rc.Vars[itemVar] = itemStr
+			rc.Vars.Set(itemVar, itemStr)
 			subRC := rc
 			subRC.Input = itemStr
 			out, err := Execute(ctx, subDef, subRC)
@@ -108,6 +109,7 @@ func runSubFlowgramItems(ctx context.Context, n Node, input, last string, rc Run
 				return "", fmt.Errorf("%s item %d: %w", n.Type, i, err)
 			}
 			results = append(results, out)
+			rc.EmitNodeEvent(n.ID, "item", fmt.Sprintf("item %d of %d finished", i+1, len(items)))
 		}
 	}
 	b, _ := json.Marshal(results)

@@ -27,6 +27,8 @@ var builtinGates = []struct {
 	on     func() bool
 }{
 	{"office", config.OfficeDoc.On},
+	{"document-qa", config.DocIndex.On},
+	{"process-app", config.ProcessApps.On},
 }
 
 func builtinEnabled(name string) bool {
@@ -36,6 +38,24 @@ func builtinEnabled(name string) bool {
 		}
 	}
 	return true
+}
+
+// BuiltinNames lists the name of every skill inside the program, whatever the
+// switches say. A product that renames or hides some of them checks its list
+// against this in a test, so a skill renamed here cannot silently drop out of it.
+func BuiltinNames() []string {
+	entries, err := fs.ReadDir(builtinFS, "builtin")
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, e := range entries {
+		if e.IsDir() {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Strings(names)
+	return names
 }
 
 // builtinSkills returns the skills compiled into the binary, ordered by name.

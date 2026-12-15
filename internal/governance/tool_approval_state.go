@@ -47,7 +47,15 @@ func resumePayloadFrom(ctx context.Context) (isResume, hasData bool, data Resume
 type ToolApprovalPause struct {
 	DefinitionID string
 	ExecutionID  string
+	CheckpointID string
 	ApprovalID   string
 	ToolName     string
 	Arguments    string
+	// Workspace is the project root this call was governed under. It is restored
+	// on resume so the approval is consumed against the same folder even when the
+	// app's active workspace has changed since the prompt.
+	Workspace string
+	// Patch is the deterministic pre-execution fingerprint for structured file
+	// edits. Runtime-computed mutations such as lsp_rename leave it nil.
+	Patch *FilePatchIntent `json:"patch,omitempty"`
 }

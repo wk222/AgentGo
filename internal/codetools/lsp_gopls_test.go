@@ -114,3 +114,60 @@ func TestLSPToolsAgainstGopls(t *testing.T) {
 		}
 	}
 }
+
+func TestLSPRenameAgainstGopls(t *testing.T) {
+	needGopls(t)
+	dir := t.TempDir()
+	seedGoModule(t, dir)
+	tb := newLSP(t, dir)
+	fsTools, apply := NativeFSWithRangeEditApplier(tb, dir, nil)
+	tb.SetRangeEditApplier(apply)
+	byName := map[string]coderuntime.Tool{}
+	for _, tl := range tb.Tools() {
+		byName[tl.Name] = tl
+	}
+	for _, tl := range fsTools {
+		byName[tl.Name] = tl
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	call := func(tool, args string) coderuntime.ToolResult {
+		t.Helper()
+		r, err := byName[tool].Run(ctx, "s1", "rename-call", args)
+		if err != nil {
+			t.Fatalf("%s: %v", tool, err)
+		}
+		return r
+	}
+
+	beforeA, _ := os.ReadFile(filepath.Join(dir, "a.go"))
+	beforeB, _ := os.ReadFile(filepath.Join(dir, "b.go"))
+	res := call("lsp_rename", `{"symbol":"Add","new_name":"Sum"}`)
+	if res.IsError {
+		t.Fatalf("dry run failed: %s", res.Content)
+	}
+	if !strings.Contains(res.Content, "Dry run") || !strings.Contains(res.Content, "+func Sum(") {
+		t.Fatalf("dry run lacks combined diff:\n%s", res.Content)
+	}
+	gotA, _ := os.ReadFile(filepath.Join(dir, "a.go"))
+	gotB, _ := os.ReadFile(filepath.Join(dir, "b.go"))
+	if string(gotA) != string(beforeA) || string(gotB) != string(beforeB) {
+		t.Fatalf("default dry run wrote files")
+	}
+
+	res = call("lsp_rename", `{"symbol":"Add","new_name":"Sum","dry_run":false}`)
+	if res.IsError {
+		t.Fatalf("rename failed: %s", res.Content)
+	}
+	gotA, _ = os.ReadFile(filepath.Join(dir, "a.go"))
+	gotB, _ = os.ReadFile(filepath.Join(dir, "b.go"))
+	for _, want := range []string{"func Sum(a, b int)", "return Sum(1, 2)", "return Sum(3, 4)"} {
+		if !strings.Contains(string(gotA)+string(gotB), want) {
+			t.Fatalf("rename output lacks %q\na.go:\n%s\nb.go:\n%s", want, gotA, gotB)
+		}
+	}
+	res = call("file_changes", `{}`)
+	if res.IsError || !strings.Contains(res.Content, "lsp_rename") || !strings.Contains(res.Content, "a.go") || !strings.Contains(res.Content, "b.go") {
+		t.Fatalf("file_changes does not show the LSP transaction: %+v", res)
+	}
+}

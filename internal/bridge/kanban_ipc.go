@@ -2,7 +2,10 @@ package bridge
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
+	"agentgo/internal/externalcontent"
 	"agentgo/internal/kanban"
 	"agentgo/internal/terminal"
 )
@@ -44,7 +47,11 @@ func (s *AppService) UpdateKanbanTaskStatus(taskID, status string) map[string]an
 	if err := s.rt.Kanban().UpdateTaskStatus(ctx, taskID, status); err != nil {
 		return map[string]any{"success": false, "error": err.Error()}
 	}
-	return map[string]any{"success": true}
+	closedLoops := 0
+	if strings.EqualFold(strings.TrimSpace(status), "done") {
+		closedLoops = s.rt.closeOpenLoopForKanban(ctx, taskID)
+	}
+	return map[string]any{"success": true, "closed_open_loops": closedLoops}
 }
 
 func (s *AppService) CreateKanbanTask(boardID, title, status string) map[string]any {
@@ -64,6 +71,20 @@ func (s *AppService) RunTerminalCommand(command string) map[string]any {
 	res, err := terminal.Run(ctx, s.rt.WorkspaceRoot(), command)
 	if err != nil {
 		return map[string]any{"success": false, "error": err.Error()}
+	}
+	if res.ExitCode != 0 {
+		st := s.rt.ProactiveSettings()
+		if st.Enabled && !st.IsPaused(storeNow()) {
+			detail := strings.TrimSpace(res.Stderr)
+			if detail == "" {
+				detail = fmt.Sprintf("命令 %s 退出码 %d", strings.TrimSpace(command), res.ExitCode)
+			}
+			detail = externalcontent.Sanitize(detail, 1500)
+			diff := s.rt.world().ApplyExternalSignal("terminal_exit", "terminal", strings.TrimSpace(command), detail, true, storeNow())
+			if diff.Significant {
+				go s.rt.runStateDiscoveryPass(diff)
+			}
+		}
 	}
 	return map[string]any{
 		"success": true, "stdout": res.Stdout, "stderr": res.Stderr,

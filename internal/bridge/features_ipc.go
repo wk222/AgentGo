@@ -64,11 +64,14 @@ func (s *AppService) ListScheduledJobs() []map[string]any {
 	jobs, _ := s.rt.sched.List()
 	out := make([]map[string]any, 0, len(jobs))
 	for _, j := range jobs {
+		status, failure := s.rt.jobOutcome(j)
 		out = append(out, map[string]any{
 			"id": j.ID, "title": j.Title, "spec": j.Spec, "prompt": j.Prompt,
 			"session_id": j.SessionID, "next_run_at": j.NextRunAt,
 			"interval_sec": j.IntervalSec, "enabled": j.Enabled,
 			"last_run_at": j.LastRunAt, "created_at": j.CreatedAt,
+			"kind": j.Kind, "tz": j.TZ, "fire_count": j.FireCount, "origin": j.Origin,
+			"held_until": j.HeldUntil, "last_status": status, "last_error": failure,
 		})
 	}
 	return out
@@ -97,7 +100,8 @@ func (s *AppService) TriggerScheduledJobNow(id string) map[string]any {
 	if err != nil {
 		return map[string]any{"success": false, "error": err.Error()}
 	}
-	_ = s.rt.sched.BumpNext(j.ID, j.IntervalSec)
+	_ = s.rt.sched.MarkRan(j.ID)
+	_ = s.rt.sched.NoteTask(j.ID, t.ID)
 	return map[string]any{"success": true, "task": t}
 }
 
@@ -200,7 +204,7 @@ func (s *AppService) AnswerQuestionTap(interruptID, answerJSON string, tap engin
 	}
 	s.rt.pending.Delete(interruptID)
 	if res.Content != "" && sessionID != "" {
-		_ = s.rt.Sessions().AppendMessage(ctx, sessionID, "assistant", res.Content, "text", nil)
+		_, _ = s.rt.Sessions().AppendMessage(ctx, sessionID, "assistant", res.Content, "text", nil)
 	}
 	out := map[string]any{"success": true, "content": res.Content}
 	if res.PendingApproval != nil {
@@ -225,10 +229,22 @@ func (s *AppService) ListSkills() []map[string]any {
 	list := s.rt.skillLoader.Reload()
 	out := make([]map[string]any, 0, len(list))
 	for _, sk := range list {
+		// A skill that says user_invocable: false is not something a person picks; it stays
+		// loadable by id, so it is left out of the list rather than removed.
+		if !sk.UserMayInvoke() {
+			continue
+		}
 		s.rt.CapabilityBus().Register("skill", sk.Name, sk.Scope, map[string]string{"path": sk.Path})
-		out = append(out, map[string]any{
+		row := map[string]any{
 			"id": sk.ID, "name": sk.Name, "description": sk.Description, "path": sk.Path, "scope": sk.Scope,
-		})
+		}
+		if len(sk.Models) > 0 {
+			row["models"] = sk.Models
+		}
+		if sk.DisableModelInvocation {
+			row["disable_model_invocation"] = true
+		}
+		out = append(out, row)
 	}
 	return out
 }
@@ -285,6 +301,34 @@ func (s *AppService) ResumeWorkflow(workflowID, checkPointID, interruptID, resum
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	out, err := s.rt.wfResume(ctx, workflowID, checkPointID, interruptID, resumeJSON)
+	if err != nil {
+		if ie, ok := workflow.AsInterrupt(err); ok {
+			return s.rt.workflowInterruptResponse(workflowID, ie)
+		}
+		return map[string]any{"success": false, "error": err.Error()}
+	}
+	return map[string]any{"success": true, "output": out}
+}
+
+// ListWorkflowLineage returns every pause recorded for a run's checkpoint,
+// oldest first, so an earlier pause can be picked for a time travel.
+func (s *AppService) ListWorkflowLineage(checkPointID string) map[string]any {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	entries, err := s.rt.workflowLineage(ctx, checkPointID)
+	if err != nil {
+		return map[string]any{"success": false, "error": err.Error()}
+	}
+	return map[string]any{"success": true, "entries": entries}
+}
+
+// ResumeWorkflowFromGeneration continues a paused run from an earlier pause
+// instead of its latest one. Progress lands in the run's own checkpoint again,
+// so the generation it came from stays as it was.
+func (s *AppService) ResumeWorkflowFromGeneration(workflowID, checkPointID string, generation int, resumeJSON string) map[string]any {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	out, err := s.rt.resumeWorkflowFromGeneration(ctx, workflowID, checkPointID, generation, resumeJSON)
 	if err != nil {
 		if ie, ok := workflow.AsInterrupt(err); ok {
 			return s.rt.workflowInterruptResponse(workflowID, ie)

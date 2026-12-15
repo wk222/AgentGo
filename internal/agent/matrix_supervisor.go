@@ -7,7 +7,6 @@ import (
 
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/components/tool"
-	"github.com/cloudwego/eino/compose"
 )
 
 func (r *Runner) buildChatModelAgentWithTools(
@@ -24,9 +23,7 @@ func (r *Runner) buildChatModelAgentWithTools(
 	}
 	toolsCfg := adk.ToolsConfig{
 		EmitInternalEvents: emitInternal,
-		ToolsNodeConfig: compose.ToolsNodeConfig{
-			Tools: toolList,
-		},
+		ToolsNodeConfig:    r.toolsNodeConfig(toolList),
 	}
 	failover, err := r.modelFailoverConfig(ctx, cfg)
 	if err != nil {
@@ -165,7 +162,7 @@ func (r *Runner) RunMatrixSupervisor(ctx context.Context, cfg LLMSettings, sessi
 	if sessionID == "" {
 		sessionID = MatrixCoordinatorSession
 	}
-	ctx = WithSessionMode(BindRunContext(ctx, sessionID), SessionMode{
+	ctx = WithSessionMode(r.withToolDeclarations(BindRunContext(ctx, sessionID)), SessionMode{
 		Profile: ModeAppMatrix, Canvas: CanvasDeep,
 	})
 
@@ -180,10 +177,9 @@ func (r *Runner) RunMatrixSupervisor(ctx context.Context, cfg LLMSettings, sessi
 		EnableStreaming: false,
 	})
 
-	opts := r.queryOptions(ctx, sessionID)
-	if r.runControl != nil {
-		defer r.runControl.Clear(sessionID)
-	}
+	run := r.beginRunControl(sessionID)
+	defer run.End()
+	opts := r.queryOptions(ctx, cfg, sessionID, run)
 
 	iter := runner.Query(ctx, userText, opts...)
 	content, pause, interruptID, err := r.drainADKEvents(ctx, iter, nil)
@@ -212,7 +208,7 @@ func (r *Runner) ResumeMatrixSupervisor(ctx context.Context, cfg LLMSettings, se
 	if sessionID == "" {
 		sessionID = MatrixCoordinatorSession
 	}
-	ctx = WithSessionMode(BindRunContext(ctx, sessionID), SessionMode{
+	ctx = WithSessionMode(r.withToolDeclarations(BindRunContext(ctx, sessionID)), SessionMode{
 		Profile: ModeAppMatrix, Canvas: CanvasDeep,
 	})
 	coordinator, err := r.BuildMatrixCoordinatorAgent(ctx, cfg)

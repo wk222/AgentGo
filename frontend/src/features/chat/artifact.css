@@ -1,6 +1,8 @@
 /* 交付文件卡。只用 Chrome 109 能认的写法。 */
 .artifact-card{display:flex;align-items:center;gap:12px;margin:6px 0 2px;padding:10px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface)}
 .artifact-card.removed{opacity:.6}
+.artifact-card.viewable .artifact-main{cursor:pointer}
+.artifact-card.viewable:hover{border-color:var(--text-dim)}
 .artifact-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .artifact-name{font-size:12px;font-weight:600;color:var(--text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .artifact-card.removed .artifact-name{text-decoration:line-through}

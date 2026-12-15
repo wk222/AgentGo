@@ -21,6 +21,14 @@ const (
 	previewTailLines     = 5
 )
 
+// pagedReaders are tools that cut their own output to the slice the model asked for and end it with where to
+// continue (code_view: 200 numbered lines from an offset). Previewing such an output does not spare the model
+// anything: the lines it asked for are the ones in the middle, and it has to call fetch_spill_content to get
+// them, one extra step on nearly every file read (measured: 6 of 6 live runs that created an app). They are
+// kept whole up to the byte limit given here, which is well above what a normal window comes to; past it they
+// are offloaded like any other output.
+var pagedReaders = map[string]int{"code_view": 48 * 1024}
+
 // SpillMiddleware intercepts large tool call outputs in the message history, offloads them to a SpillStore,
 // and replaces them with a bounded preview and retrieval locator.
 type SpillMiddleware struct {
@@ -83,7 +91,7 @@ func (m *SpillMiddleware) BeforeModelRewriteState(ctx context.Context, state *ad
 		if toolName == "" {
 			toolName = toolNames[msg.ToolCallID]
 		}
-		if len(msg.Content) < m.maxBytes && strings.Count(msg.Content, "\n") < m.maxLines {
+		if m.small(toolName, msg.Content) {
 			continue
 		}
 
@@ -94,6 +102,12 @@ func (m *SpillMiddleware) BeforeModelRewriteState(ctx context.Context, state *ad
 		// writing the file anyway would leave a fresh copy on disk on every
 		// model call (the message would still look un-offloaded next time).
 		if !spillWouldShrink(msg.Content) {
+			// A command's result is one line of JSON whatever it prints; its text fields are
+			// offloaded one by one (spill_command_output.go).
+			if out, ok := m.offloadCommandFields(ctx, sessionID, msg.ToolCallID, toolName, msg.Content); ok {
+				runMeterFrom(ctx).addSpill(len(msg.Content), len(out))
+				msg.Content = out
+			}
 			continue
 		}
 
@@ -102,6 +116,7 @@ func (m *SpillMiddleware) BeforeModelRewriteState(ctx context.Context, state *ad
 
 		record, err := m.store.Save(ctx, sessionID, toolCallID, toolName, []byte(raw))
 		if err != nil {
+			warnSpillFailure(toolName, err)
 			continue
 		}
 
@@ -110,6 +125,15 @@ func (m *SpillMiddleware) BeforeModelRewriteState(ctx context.Context, state *ad
 	}
 
 	return ctx, state, nil
+}
+
+// small reports whether the output stays in the conversation as it is. A paged reader's output is judged on
+// size alone, since its line count is the window the model chose.
+func (m *SpillMiddleware) small(toolName, content string) bool {
+	if limit, ok := pagedReaders[toolName]; ok {
+		return len(content) < max(limit, m.maxBytes)
+	}
+	return len(content) < m.maxBytes && strings.Count(content, "\n") < m.maxLines
 }
 
 // minSpillSaving is the least a spill must spare the model; below it the
@@ -125,7 +149,9 @@ const minSpillSaving = 512
 // back as ONE physical line of JSON, and a line-based preview of that either
 // does nothing or cuts the file the model asked for in the middle. (Measured:
 // cutting such reads to a byte preview tripled tool calls, because the model
-// then pages through fetch_spill_content, whose offsets are lines.)
+// then pages through fetch_spill_content, whose offsets are lines.) A command's
+// JSON result is the exception: its stdout is log text, not a file the model
+// asked for, and it is previewed field by field (spill_command_output.go).
 func spillWouldShrink(raw string) bool {
 	if strings.Count(raw, "\n")+1 <= previewHeadLines+previewTailLines {
 		return false

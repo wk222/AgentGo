@@ -3,6 +3,7 @@ package bridge
 import (
 	"context"
 	"database/sql"
+	"log"
 	"os"
 	"path/filepath"
 	"time"
@@ -84,21 +85,52 @@ func (rt *Runtime) agentPlugins() []plugin.Plugin {
 				adminRunner := admin.NewAdminRunner(adminStore, runner)
 				rt.adminRunner = adminRunner
 				adminRunner.SubscribeRuntimeHeal(bus)
+				adminRunner.SetEventObserver(func(ev admin.TaskEvent) {
+					switch ev.Status {
+					case admin.StatusCompleted:
+						if rt.ProactiveSettings().Enabled {
+							rt.world().ApplyExternalSignal("durable_done", "admin", ev.Goal, ev.Output, false, storeNow())
+						}
+						rt.RouteAttention(AttentionEvent{
+							Source:   "durable",
+							Category: "task_result",
+							Title:    "长程任务已完成：" + truncateRunes(ev.Goal, 48),
+							Body:     ev.Output,
+							TaskID:   ev.TaskID,
+							Priority: "normal",
+						})
+					case admin.StatusFailed:
+						if rt.ProactiveSettings().Enabled {
+							rt.world().ApplyExternalSignal("durable_failed", "admin", ev.Goal, ev.Error, true, storeNow())
+						}
+						rt.RouteAttention(AttentionEvent{
+							Source:   "durable",
+							Category: "task_result",
+							Title:    "长程任务需人工介入：" + truncateRunes(ev.Goal, 48),
+							Body:     ev.Error,
+							TaskID:   ev.TaskID,
+							Priority: "high",
+						})
+					}
+				})
 
 				runner.SetLLMProvider(llmSettingsFrom(model))
 				runner.SetAdminRunner(adminRunner)
 				runner.SetSessionsStore(sess)
+				runner.SetExpertResolver(rt.expertResolver(sess)) // the expert a conversation was opened as
 
 				ctx := scopedContext(c)
 				adminRunner.Start(ctx, 10*time.Second)
 				c.Effect("stop admin runner", adminRunner.Stop)
 
+				// The post-turn journal, episodic compression, the summary forest
+				// and learning are small background asks: they go to the fast
+				// channel, not the chat model.
 				journalCaller := func(ctx context.Context, system, user string) (string, error) {
-					cfg := model.LLM()
-					if cfg.APIKey == "" {
+					if !rt.fastModel().Available() {
 						return "", nil
 					}
-					return ChatOnce(ctx, cfg, system, user)
+					return rt.fastTask(ctx, "background", system, user)
 				}
 				runner.SetJournalCaller(journalCaller)
 				if tracer := runner.UsageTracer(); tracer != nil {
@@ -112,7 +144,17 @@ func (rt *Runtime) agentPlugins() []plugin.Plugin {
 						runner.SetEpisodicCompressor(memory.NewEpisodicCompressor(pipe, journalCaller))
 					}
 				}
-				adminRunner.SetPlanner(admin.NewLLMPlanner(journalCaller))
+				// Planning stays on the chat model: it decides what a long-running
+				// admin task will do, and it runs rarely enough that its cost is
+				// not the problem.
+				plannerCaller := func(ctx context.Context, system, user string) (string, error) {
+					cfg := model.LLM()
+					if cfg.APIKey == "" {
+						return "", nil
+					}
+					return ChatOnce(ctx, cfg, system, user)
+				}
+				adminRunner.SetPlanner(admin.NewLLMPlanner(plannerCaller))
 				return c.Provide(svcAgent, runner)
 			}),
 
@@ -147,6 +189,17 @@ func (rt *Runtime) agentPlugins() []plugin.Plugin {
 			}
 			rt.appStore = store
 			_, _ = apps.ScanRoots(context.Background(), store, appsRoot, filepath.Join(rt.workspace, "apps"))
+			// Programs that describe themselves in their own directory also register here, so an app on
+			// disk is available on the first turn rather than after someone remembers to rescan. A bad
+			// declaration is logged and skipped; it must not stop the store from coming up.
+			if declared, problems := rt.syncDeclaredApps(context.Background()); declared > 0 || len(problems) > 0 {
+				// The plugin host logs its startup the same way, so a declared app shows up in the same
+				// stream as everything else that came up.
+				log.Printf("[apps] declared: %d imported, %d problem(s)", declared, len(problems))
+				for path, why := range problems {
+					log.Printf("[apps] %s: %s", path, why)
+				}
+			}
 			return c.Provide(svcApps, store)
 		}),
 
@@ -226,6 +279,10 @@ func (rt *Runtime) registerBuiltinTools(c *plugin.Context, reg *tools.Registry, 
 	noteReg("RegisterPyBotModeTools", tools.RegisterPyBotModeTools(reg, rt.dynStore, wsRoot, rt.dataDir, func(kind, name, scope string) {
 		bus.Register(kind, name, scope, nil)
 	}, onCompiled, onApp, wfSave))
+	noteReg("RegisterPythonEnvTools", tools.RegisterPythonEnvTools(reg, rt.dataDir))
+	noteReg("RegisterCodeEnvTools", tools.RegisterCodeEnvTools(reg, rt.dataDir))
+	noteReg("RegisterShellSessionTools", tools.RegisterShellSessionTools(reg, rt.WorkspaceRoot))
+	noteReg("RegisterNotifyPrefsTool", tools.RegisterNotifyPrefsTool(reg, rt.notifyPrefsStore()))
 	noteReg("SyncDynamicFromStore", reg.SyncDynamicFromStore(rt.dynStore))
 	if config.LegacyDynExec.On() {
 		noteReg("RegisterDynamicPythonExec", tools.RegisterDynamicPythonExec(reg, rt.dynStore, sandboxDir))
@@ -264,26 +321,31 @@ func (rt *Runtime) registerBuiltinTools(c *plugin.Context, reg *tools.Registry, 
 			}
 			return rt.SyncWorkflowTools()
 		},
+		// Contract tests of a custom node run in the same governed context as a workflow run.
+		NodeRunContext: func() *workflow.RunContext { return rt.workflowRunContextPtr("") },
+		HotLoadTool:    onCompiled,
 	}
 	rt.agentPack = agentPackEngine
 	noteReg("agentpack.RegisterTools", agentpack.RegisterTools(reg, agentPackEngine))
 	if err := agentpack.RegisterEvolutionTools(reg, agentPackEngine); err != nil {
 		return err
 	}
-	if err := tools.RegisterSkillEvolveTool(reg, wsRoot); err != nil {
+	if err := tools.RegisterSkillEvolveTool(reg, wsRoot, tools.WithSkillUsageFile(filepath.Join(rt.dataDir, skillUsageFile))); err != nil {
 		return err
 	}
 	for _, declaration := range []struct {
 		name     string
 		mutating bool
-	}{{"extension_catalog", false}, {"manage_extension_versions", true}, {"save_workflow_definition", true}} {
-		c.Effect("extension-static-"+declaration.name, tools.RegisterStaticTool(declaration.name, declaration.mutating))
-		c.Effect("extension-traits-"+declaration.name, governance.RegisterToolTraits(declaration.name, governance.ToolTraits{Source: "extensions", Mutating: declaration.mutating}))
+	}{{"extension_catalog", false}, {"manage_extension_versions", true}, {"save_workflow_definition", true},
+		{"define_workflow_node", true}, {"list_workflow_nodes", false}} {
+		c.Effect("extension-declare-"+declaration.name, reg.Declare(tools.Spec{
+			Name: declaration.name, Source: "extensions", Static: true, Mutating: declaration.mutating,
+		}))
 	}
 
 	// Compaction keeps a path ledger; which tools change files is declared above that package.
 	c.Effect("sessions-file-mutation", sessions.SetFileMutationLookup(func(name string) bool {
-		t, ok := governance.ToolTraitsOf(name)
+		t, ok := reg.Declarations().Traits.Of(name)
 		return ok && t.Mutating
 	}))
 
@@ -292,12 +354,11 @@ func (rt *Runtime) registerBuiltinTools(c *plugin.Context, reg *tools.Registry, 
 	}))
 	if pipe := memory.PipelineFromEngine(mem); pipe != nil {
 		noteReg("RegisterDocumentLearningTools", tools.RegisterDocumentLearningTools(reg, pipe, agent.SessionIDFromContext, rt.WorkspaceRoot))
-		c.Effect("learning-neighbors-static", tools.RegisterStaticTool("read_learned_neighbors", false))
-		c.Effect("learning-neighbors-traits", governance.RegisterToolTraits("read_learned_neighbors", governance.ToolTraits{Source: "memory", Mutating: false}))
-		c.Effect("learning-document-static", tools.RegisterStaticTool("learn_document", true))
-		c.Effect("learning-document-traits", governance.RegisterToolTraits("learn_document", governance.ToolTraits{Source: "memory", Mutating: true}))
-		c.Effect("learning-status-static", tools.RegisterStaticTool("memory_learning_status", false))
-		c.Effect("learning-status-traits", governance.RegisterToolTraits("memory_learning_status", governance.ToolTraits{Source: "memory", Mutating: false}))
+		// Held behind tool_search like the other bulky packs (see tools.Spec.Deferred); AGENTGO_EAGER_TOOLS=memory
+		// sends them on every request.
+		c.Effect("learning-neighbors", reg.Declare(tools.Spec{Name: "read_learned_neighbors", Source: "memory", Deferred: true}))
+		c.Effect("learning-document", reg.Declare(tools.Spec{Name: "learn_document", Source: "memory", Deferred: true, Mutating: true}))
+		c.Effect("learning-status", reg.Declare(tools.Spec{Name: "memory_learning_status", Source: "memory", Deferred: true}))
 	}
 	noteReg("RegisterRecallTool", tools.RegisterRecallTool(reg, func(ctx context.Context, query string, opts memory.RecallOptions) ([]memory.Record, error) {
 		if opts.Scope == "" {
@@ -307,6 +368,7 @@ func (rt *Runtime) registerBuiltinTools(c *plugin.Context, reg *tools.Registry, 
 	}))
 	noteReg("RegisterA2UITool", tools.RegisterA2UITool(reg, rt.interactStore, rt.renderA2UI))
 	noteReg("RegisterSubagentTool", agent.RegisterSubagentTool(reg, runner, llm, agent.SessionIDFromContext))
+	noteReg("RegisterCodeModeTool", agent.RegisterCodeModeTool(reg, runner, rt.WorkspaceRoot))
 	noteReg("registerActivateSkillOnRegistry", registerActivateSkillOnRegistry(reg, rt.skillLoader))
 	if len(regErrs) > 0 {
 		applog.Warn("tool registration: %d registration(s) failed at startup: %v", len(regErrs), regErrs)
@@ -350,6 +412,6 @@ func (rt *Runtime) renderA2UI(ctx context.Context, ev tools.A2UIRenderEvent) {
 			"interact_id": ev.InteractID,
 			"surface":     ev.Surface,
 		}
-		_ = rt.Sessions().AppendMessage(ctx, sessionID, "assistant", "", "aui", meta)
+		_, _ = rt.Sessions().AppendMessage(ctx, sessionID, "assistant", "", "aui", meta)
 	}
 }

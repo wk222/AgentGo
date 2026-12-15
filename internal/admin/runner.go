@@ -22,6 +22,41 @@ type AdminRunner struct {
 	stopOnce sync.Once
 	onHeal   func(ctx context.Context, appName, errMsg string)
 	planner  Planner
+	obsMu    sync.RWMutex
+	observer func(TaskEvent)
+}
+
+// TaskEvent is emitted when a durable task completes, fails, or replans.
+type TaskEvent struct {
+	TaskID     string
+	Goal       string
+	Status     TaskStatus
+	StepIndex  int
+	TotalSteps int
+	Output     string
+	Error      string
+}
+
+// SetEventObserver registers a callback invoked on terminal/replan task transitions.
+func (r *AdminRunner) SetEventObserver(fn func(TaskEvent)) {
+	if r == nil {
+		return
+	}
+	r.obsMu.Lock()
+	r.observer = fn
+	r.obsMu.Unlock()
+}
+
+func (r *AdminRunner) emitEvent(ev TaskEvent) {
+	if r == nil {
+		return
+	}
+	r.obsMu.RLock()
+	fn := r.observer
+	r.obsMu.RUnlock()
+	if fn != nil {
+		fn(ev)
+	}
 }
 
 // Store returns the durable task persistence layer.
@@ -126,6 +161,10 @@ func (r *AdminRunner) runOneTask(ctx context.Context, task DurableTask) {
 	idx := task.CurrentStep
 	if idx >= len(steps) {
 		_ = r.store.UpdateStatus(ctx, task.ID, StatusCompleted, "")
+		r.emitEvent(TaskEvent{
+			TaskID: task.ID, Goal: task.Goal, Status: StatusCompleted,
+			StepIndex: idx, TotalSteps: len(steps),
+		})
 		return
 	}
 
@@ -178,9 +217,18 @@ func (r *AdminRunner) runOneTask(ctx context.Context, task DurableTask) {
 
 			_ = r.store.ReplanSteps(ctx, task.ID, newSteps, StatusPending)
 			log.Printf("[AdminRunner] Task %s replanned (%d steps)", task.ID, len(newSteps))
+			r.emitEvent(TaskEvent{
+				TaskID: task.ID, Goal: task.Goal, Status: StatusPending,
+				StepIndex: idx, TotalSteps: len(newSteps),
+				Output: fmt.Sprintf("检测到异常后已自动重规划 (%d 步)", len(newSteps)), Error: runErr.Error(),
+			})
 			return
 		}
 		_ = r.store.UpdateStatus(ctx, task.ID, StatusFailed, runErr.Error())
+		r.emitEvent(TaskEvent{
+			TaskID: task.ID, Goal: task.Goal, Status: StatusFailed,
+			StepIndex: idx, TotalSteps: len(steps), Error: runErr.Error(),
+		})
 		return
 	}
 
@@ -210,6 +258,10 @@ func (r *AdminRunner) runOneTask(ctx context.Context, task DurableTask) {
 	if next >= len(steps) {
 		log.Printf("[AdminRunner] Task %s completed (%d chars final)", task.ID, len(result))
 		_ = r.store.AdvanceStep(ctx, task.ID, next, StatusCompleted)
+		r.emitEvent(TaskEvent{
+			TaskID: task.ID, Goal: task.Goal, Status: StatusCompleted,
+			StepIndex: idx, TotalSteps: len(steps), Output: result,
+		})
 		return
 	}
 	_ = r.store.AdvanceStep(ctx, task.ID, next, StatusPending)

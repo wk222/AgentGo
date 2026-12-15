@@ -13,10 +13,12 @@
 | 分析表格 | `analyze_xlsx` | 汇总、均值、排名、前后几名、未达标名单、环比同比、逐月趋势；所有统计数字都让它算，不要心算 |
 | 改表格 | `edit_xlsx` | 改单元格、公式、格式、列宽、图表等 14 种操作，全成功才保存，自动备份 |
 | 新建 PPT | `create_pptx` | 按大纲生成，含封面、图表、表格、数字卡片、时间线、备注 |
-| 检查 PPT | `inspect_pptx` | 读回每页内容，并检查溢出、越界、字号过小、重叠、空页 |
+| 检查 PPT | `inspect_pptx` | 读回每页内容，并检查溢出、越界、字号过小、重叠、空页；加 `styles` 还能读出每个形状的字体、颜色和位置 |
 | 新建 Word | `create_docx` | 用 Markdown 写正文，生成真正的 .docx |
 
 需要某类文件的细则时，用 `activate_skill` 加载对应技能：`skill:office-xlsx`、`skill:office-pptx`、`skill:office-docx`；数据分析和通报用 `skill:office-report`。
+
+按场景还有五份：会议记录、录音转写、聊天记录整理成纪要（结论、待办、待定）用 `skill:office-minutes`；看板、仪表盘、经营驾驶舱用 `skill:office-dashboard`；预算、测算、投资回报、盈亏平衡用 `skill:office-financial-model`；路演、融资、发布会、立项答辩、述职的 PPT 用 `skill:office-pitch-deck`；论文、研究报告、技术报告、可行性分析用 `skill:office-paper`。要读大量文档再写文章时，同时看 `skill:document-qa`（它不在可用列表里就跳过）。对一批文件或一大批行做同一件事（逐份提取字段、批量核对、名单清洗）时，先看 `skill:batch-work`：数清总数、统一字段、失败只重试一次、最后报覆盖率。
 
 ## 通用流程
 
@@ -29,7 +31,7 @@
 ## 边界（如实告诉用户，不要硬撑）
 
 - 只支持新格式：`.xlsx`、`.pptx`、`.docx`。旧的 `.xls`、`.ppt`、`.doc`、带宏的 `.xlsm` 先请用户另存为新格式。
-- 现在**不能原位修改**已有的 .pptx 和 .docx，也不能读取 .docx：可以读出 .pptx 的内容后按新稿重新生成，但原稿的母版、动画、自定义版式会丢失。用户有精心排版的模板时，说明这一点，不要擅自重建。
+- 现在**不能原位修改**已有的 .pptx 和 .docx，也不能读取 .docx：可以读出 .pptx 的内容和外观（`inspect_pptx` 加 `styles`）后按新稿重新生成，但原稿的母版、动画、自定义版式会丢失。用户有精心排版的模板时，说明这一点，不要擅自重建。
 - 本机没有 Office 时看不到真实渲染效果，只能依靠工具返回的检查结果；不要声称"已看过效果"。
 - 没有联网，不要建议 `pip install`、`npm install`、下载模板。没有检测到 LibreOffice 时，不要承诺导出 PDF 或截图。
 - 已存在的文件默认不覆盖（`overwrite` 为 false）；覆盖前先问用户，或者换一个文件名。

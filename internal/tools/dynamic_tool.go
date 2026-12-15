@@ -60,8 +60,12 @@ func NewPythonDynamicTool(def DynamicToolDef, sandboxDir string) (einotool.BaseT
 	return t, nil
 }
 
-// pythonInterpreter locates the interpreter dynamic Python tools run under.
+// pythonInterpreter locates the interpreter dynamic Python tools run under: the managed environment
+// (manage_python_env) once it exists, so a created tool sees the packages installed for it, else the system one.
 func pythonInterpreter() (string, error) {
+	if p := managedPythonInterpreter(); p != "" {
+		return p, nil
+	}
 	names := []string{"python3", "python"}
 	if runtime.GOOS == "windows" {
 		names = []string{"python", "python3"}
@@ -210,6 +214,13 @@ func runPythonToolBody(ctx context.Context, sandboxDir string, def DynamicToolDe
 	// Per-invocation directory: args and wrapper files used to be named
 	// <tool>_args.json / <tool>_wrapper.py directly in the sandbox, so two
 	// concurrent calls to the same tool overwrote each other's arguments.
+	// The sandbox folder is only ever named at startup; a fresh data directory
+	// has none yet, which used to fail every first run of a generated tool.
+	if sandboxDir != "" {
+		if err := os.MkdirAll(sandboxDir, 0o755); err != nil {
+			return dynamicInvokeOutput{Error: err.Error()}, nil
+		}
+	}
 	runDir, err := os.MkdirTemp(sandboxDir, def.Name+"-run-")
 	if err != nil {
 		return dynamicInvokeOutput{Error: err.Error()}, nil

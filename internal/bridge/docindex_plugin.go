@@ -80,8 +80,8 @@ func docindexPlugin(env docindexEnv) (plugin.Plugin, bool) {
 					return err
 				}
 				name := info.Name
-				spec := tools.Spec{Name: name, Source: tools.DocIndexSource, Static: true, Mutating: !tools.DocIndexReadOnly(name), Risk: governance.RiskLow}
-				c.Effect("declare:"+name, tools.Declare(spec))
+				spec := tools.Spec{Name: name, Source: tools.DocIndexSource, Deferred: true, Mutating: !tools.DocIndexReadOnly(name), Risk: governance.RiskLow}
+				c.Effect("declare:"+name, reg.Declare(spec))
 				reg.AddTool(t)
 				c.Contribute("tool", name, func() { reg.RemoveTool(name) })
 			}

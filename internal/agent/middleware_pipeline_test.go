@@ -76,7 +76,12 @@ func TestBuildADKHandlers_OrderAndDedup(t *testing.T) {
 	require.Equal(t, 0, mode, "mode hint middleware must be outermost: %v", names)
 	require.Less(t, gov, mono, names)
 	require.Less(t, mono, spine, names)
-	require.Equal(t, len(names)-1, spine, "spine must be the final context projection: %v", names)
+	// The spine is the final context projection. The wrap-up follows it: it is not a projection but the
+	// instruction of the run's last call, and nothing that reads the conversation (the spine's attachment
+	// matching and compaction among them) should take it for something the user said.
+	require.Equal(t, 1, countOfType(names, "iterationWrapUpMiddleware"), names)
+	require.Equal(t, len(names)-1, indexOfType(names, "iterationWrapUpMiddleware"), "wrap-up must be last: %v", names)
+	require.Equal(t, len(names)-2, spine, "spine must be the final context projection, followed only by the wrap-up: %v", names)
 	require.Less(t, indexOfType(names, "safeToolMiddleware"), indexOfType(names, "ADKToolHealMiddleware"), names)
 	require.Less(t, indexOfType(names, "ADKToolHealMiddleware"), gov, names)
 }

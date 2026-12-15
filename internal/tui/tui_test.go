@@ -196,6 +196,22 @@ func TestStreamingTurnBuildsTimeline(t *testing.T) {
 	h.mustView("proj")
 }
 
+func TestRetryNoticeIsShownInTheTimeline(t *testing.T) {
+	be := &fakeBE{run: func(_, _ string, sink engine.EventSink) engine.RunResult {
+		sink.Emit(ev(engine.EventNotice, map[string]any{"kind": "model_retry", "text": "model rate-limited; retrying in 4s (1 of 8)"}))
+		sink.Emit(ev(engine.EventToken, map[string]any{"delta": "ok"}))
+		return engine.RunResult{Messages: []engine.Message{{Role: "assistant", Type: "text", Content: "ok"}}}
+	}}
+	h := newHarness(t, be, Options{Workspace: "/w/proj"})
+	h.say("hi")
+	want := []kind{kUser, kNotice, kAssistant}
+	got := h.kinds()
+	if len(got) != len(want) || got[1] != kNotice {
+		t.Fatalf("kinds = %v, want %v", got, want)
+	}
+	h.mustView("retrying in 4s")
+}
+
 func TestApprovalShowsDiffPreviewAndResumes(t *testing.T) {
 	args := `{"file_path":"a.go","old_string":"x := 1","new_string":"x := 2"}`
 	be := &fakeBE{

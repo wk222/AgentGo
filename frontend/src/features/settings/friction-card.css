@@ -1,0 +1,241 @@
+/* 「审批摩擦」卡：一眼看出这台多久打断一次、每次等多久。 */
+.friction-card .settings-surface-heading {
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.friction-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.friction-range,
+.friction-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--text-secondary, #a8a8b0);
+  background: transparent;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+  border-radius: var(--radius-sm, 6px);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.friction-range:hover,
+.friction-refresh:hover:not(:disabled) {
+  color: var(--text-primary, #e8e8ea);
+  border-color: var(--border, rgba(255, 255, 255, 0.16));
+}
+
+.friction-range.active {
+  color: var(--text-primary, #e8e8ea);
+  border-color: var(--accent, #5b8def);
+  background: color-mix(in srgb, var(--accent, #5b8def) 12%, transparent);
+}
+
+.friction-refresh:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.friction-loading,
+.friction-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  font-size: 13px;
+  color: var(--text-muted, #8b8b93);
+}
+
+.friction-error {
+  color: var(--danger, #e05252);
+}
+
+.friction-summary {
+  margin: 10px 0 12px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--border, rgba(255, 255, 255, 0.16));
+  border-radius: 4px;
+  background: var(--surface-2, rgba(255, 255, 255, 0.03));
+}
+
+.friction-summary.level-low { border-left-color: var(--success, #3fb950); }
+.friction-summary.level-medium { border-left-color: var(--warning, #d29922); }
+.friction-summary.level-high { border-left-color: var(--danger, #e05252); }
+
+.friction-level {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.friction-level-tag {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary, #e8e8ea);
+}
+
+.friction-level-window {
+  font-size: 12px;
+  color: var(--text-muted, #8b8b93);
+}
+
+.friction-headline {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary, #a8a8b0);
+}
+
+.friction-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.friction-stat {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--surface-2, rgba(255, 255, 255, 0.03));
+}
+
+.friction-stat-value {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text-primary, #e8e8ea);
+  font-variant-numeric: tabular-nums;
+}
+
+.friction-stat-label {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-muted, #8b8b93);
+}
+
+.friction-outcomes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.friction-outcome {
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+
+.friction-outcome.ok {
+  color: var(--success, #3fb950);
+  background: color-mix(in srgb, var(--success, #3fb950) 12%, transparent);
+}
+
+.friction-outcome.no {
+  color: var(--danger, #e05252);
+  background: color-mix(in srgb, var(--danger, #e05252) 12%, transparent);
+}
+
+.friction-outcome.stuck {
+  color: var(--warning, #d29922);
+  background: color-mix(in srgb, var(--warning, #d29922) 14%, transparent);
+}
+
+.friction-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.friction-table th {
+  padding: 6px 8px;
+  text-align: left;
+  font-weight: 500;
+  color: var(--text-muted, #8b8b93);
+  border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+}
+
+.friction-table td {
+  padding: 6px 8px;
+  color: var(--text-secondary, #a8a8b0);
+  border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.05));
+}
+
+.friction-table td.friction-tool {
+  color: var(--text-primary, #e8e8ea);
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.friction-notes {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-muted, #8b8b93);
+}
+
+.spin {
+  animation: friction-spin 0.9s linear infinite;
+}
+
+@keyframes friction-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* 「东西存在哪」：不打诊断包就能看到几条路径。 */
+.friction-where {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+}
+
+.friction-where-title {
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary, #a8a8b0);
+}
+
+.friction-where-list {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.friction-where-list > div {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.friction-where-list dt {
+  color: var(--text-muted, #8b8b93);
+}
+
+.friction-where-list dd {
+  margin: 0;
+  color: var(--text-secondary, #a8a8b0);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.friction-where-list dd.mono {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+}

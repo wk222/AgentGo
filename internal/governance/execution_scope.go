@@ -31,6 +31,14 @@ func WithExecutionID(ctx context.Context, id string) context.Context {
 	return context.WithValue(ctx, executionScopeKey{}, &executionScope{id: id})
 }
 
+// ExecutionIDForWorkspace reports the stable execution id governance uses for
+// audit, admission, and file journals in this context. Nested agents keep the
+// root id deliberately; coordinates written beside journaled file changes must
+// use the same value rather than a nested engine run id.
+func ExecutionIDForWorkspace(ctx context.Context, workspace string) string {
+	return executionID(ctx, workspace)
+}
+
 func executionID(ctx context.Context, workspace string) string {
 	if s, ok := ctx.Value(executionScopeKey{}).(*executionScope); ok {
 		s.mu.Lock()

@@ -4,12 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"agentgo/internal/acpclient"
+	"agentgo/internal/agent"
 	"agentgo/internal/applog"
 	"agentgo/internal/config"
 	"agentgo/internal/gateway"
@@ -27,7 +30,7 @@ import (
 // newDistillScheduler builds the periodic memory distillation job. Its scope
 // and cadence follow the agent's session mode, read each time it runs.
 func newDistillScheduler(rt *Runtime) *memory.DistillScheduler {
-	return memory.NewDistillScheduler(rt.hybrid.Pipeline(),
+	s := memory.NewDistillScheduler(rt.hybrid.Pipeline(),
 		nil, // Discover actual session scopes; mode is cadence policy only.
 		func() int {
 			if ar := rt.agentRunner; ar != nil {
@@ -36,6 +39,10 @@ func newDistillScheduler(rt *Runtime) *memory.DistillScheduler {
 			return 24
 		},
 	)
+	s.SetOnDistilled(func(ctx context.Context, scope string) {
+		rt.syncMemoryToUserModel(ctx, scope)
+	})
+	return s
 }
 
 func (rt *Runtime) featurePlugins() []plugin.Plugin {
@@ -64,6 +71,19 @@ func (rt *Runtime) featurePlugins() []plugin.Plugin {
 				return err
 			}
 			hub.SetRunner(rt.runBackgroundTask)
+			// A task learns which project it belongs to from its session; a task in
+			// a session that has none falls back to the project the workspace root
+			// is in (see ensureActiveProjectLocked).
+			hub.SetProjectResolver(func(sessionID string) (string, string) {
+				if rt.sessions == nil {
+					return "", ""
+				}
+				ref, err := rt.sessions.Project(context.Background(), sessionID)
+				if err != nil {
+					return "", ""
+				}
+				return ref.ProjectID, ref.ProjectRoot
+			})
 			hub.AddEmitter(func(taskID string, ev taskhub.Event) {
 				broker.Publish(taskID, ev.Type, mustJSON(ev))
 			})
@@ -80,6 +100,36 @@ func (rt *Runtime) featurePlugins() []plugin.Plugin {
 			if ar := rt.agentRunner; ar != nil && config.Watchdog.On() {
 				ar.StartWatchdog(rt.reportStall)
 			}
+			// The completion gate knows an answer was wrong before a person had
+			// to say so. Route it into the proactive loop when that is on; the
+			// callback is a no-op otherwise.
+			if rt.proactiveEnabled() {
+				agent.SetGateObserver(func(sessionID, kind, evidence string) {
+					rt.ObserveGateHit(sessionID, kind, evidence)
+				})
+			} else {
+				// The observer is process-global. A boot with the feature off
+				// must not inherit the closure of an earlier runtime.
+				agent.SetGateObserver(nil)
+			}
+			if ar := rt.agentRunner; ar != nil && ar.Heartbeat() != nil {
+				hb := ar.Heartbeat()
+				eff := rt.ProactiveSettings()
+				if eff.Enabled && eff.OpenLoopsEnabled {
+					cfg := hb.GetConfig()
+					if !cfg.Active {
+						cfg.Active = true
+						_ = hb.UpdateConfig(cfg)
+					}
+					hb.Start()
+					c.Effect("stop heartbeat", hb.Stop)
+				} else if hb.GetConfig().Active {
+					hb.Start()
+					c.Effect("stop heartbeat", hb.Stop)
+				}
+			}
+			rt.syncProactiveObserver()
+			c.Effect("stop proactive observer", rt.StopProactiveObserver)
 			return c.Provide(svcTaskHub, hub)
 		}),
 
@@ -124,8 +174,7 @@ func (rt *Runtime) featurePlugins() []plugin.Plugin {
 			if err != nil {
 				return err
 			}
-			hub, err := plugin.Use[*taskhub.Hub](c, svcTaskHub)
-			if err != nil {
+			if _, err := plugin.Use[*taskhub.Hub](c, svcTaskHub); err != nil { // fireScheduled starts runs on it
 				return err
 			}
 			store, err := scheduler.NewStore(db)
@@ -133,10 +182,11 @@ func (rt *Runtime) featurePlugins() []plugin.Plugin {
 				return err
 			}
 			rt.sched = store
-			runner := scheduler.NewRunner(store, func(ctx context.Context, job scheduler.Job) {
-				_, _ = hub.Start("cron", job.SessionID, job.Prompt)
-			})
+			runner := scheduler.NewRunner(store, rt.fireScheduled)
+			runner.SetHold(rt.holdScheduled) // quiet hours: runs bound for a phone chat wait for the morning
 			rt.schedRunner = runner
+			tools.SetScheduleHandler(rt) // the agent's schedule_task tool sets up timed work through this
+			c.Effect("unset schedule handler", func() { tools.SetScheduleHandler(nil) })
 			// Headless hosts (MCP, terminal sidecars) set AGENTGO_DISABLE_SCHEDULER=1 so cron
 			// jobs are not fired twice when the desktop app shares the same data dir.
 			if !config.DisableScheduler.On() {
@@ -181,6 +231,29 @@ func (rt *Runtime) featurePlugins() []plugin.Plugin {
 			rt.threads = store
 			tools.SetThreadHandler(rt)
 			c.Effect("unset thread handler", func() { tools.SetThreadHandler(nil) })
+			return nil
+		}),
+
+		// One conversation talking to another: the session_message tool queues a turn in the target.
+		// conversation_create and list_experts belong here too: they open the conversation that
+		// session_message then hands work to, and name the expert it may run as.
+		optionalPlugin("session-message", nil, []string{svcAgent}, nil, func(c *plugin.Context) error {
+			tools.SetSessionMessageHandler(rt)
+			c.Effect("unset session message handler", func() { tools.SetSessionMessageHandler(nil) })
+			tools.SetSessionWorkspaceHandler(rt)
+			c.Effect("unset session workspace handler", func() { tools.SetSessionWorkspaceHandler(nil) })
+			tools.SetConversationHandler(rt)
+			c.Effect("unset conversation handler", func() { tools.SetConversationHandler(nil) })
+			return nil
+		}),
+
+		// Other coding agents started by the external_agent tool must not outlive the app. What they
+		// were working on does: the labels of their sessions are kept, so after a restart the same
+		// label carries on (for agents that can load sessions).
+		optionalPlugin("external-agents", nil, nil, nil, func(c *plugin.Context) error {
+			acpclient.Default.SetStore(filepath.Join(rt.dataDir, "external_agents.json"))
+			c.Effect("forget the external agent store", func() { acpclient.Default.SetStore("") })
+			c.Effect("close external agents", acpclient.Default.CloseAll)
 			return nil
 		}),
 
@@ -251,6 +324,15 @@ func (rt *Runtime) featurePlugins() []plugin.Plugin {
 				termSvc.OnTerminalExit(func(termID string, exitCode int) {
 					if eventsOn() {
 						emitEvent("terminal:exit", map[string]any{"term_id": termID, "exit_code": exitCode})
+					}
+					if exitCode != 0 {
+						st := rt.ProactiveSettings()
+						if st.Enabled && !st.IsPaused(storeNow()) {
+							diff := rt.world().ApplyExternalSignal("terminal_exit", "terminal", termID, fmt.Sprintf("终端 %s 异常退出 (exit=%d)", termID, exitCode), true, storeNow())
+							if diff.Significant {
+								go rt.runStateDiscoveryPass(diff)
+							}
+						}
 					}
 				})
 				if rt.workspaceFS != nil {

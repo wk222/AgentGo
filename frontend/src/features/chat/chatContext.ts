@@ -25,13 +25,14 @@ export interface ChatContext {
   stop: () => void
   toggleContext: () => void
   reload: () => void
-  newChat: () => void
+  /** 新建并切到一条空对话。可以 await：等它返回后 sessionId 已经是新对话。 */
+  newChat: () => void | Promise<void>
   clearChat: () => void
   /** 把当前对话整条复制成新对话并切过去；结果（含被拒绝的原因）用提示告诉用户。 */
   forkChat: () => void
   selectSession: (id: string) => void
   deleteSession: (id: string) => void
-  approve: (id: string, note?: string, overrideArgs?: string, remember?: '' | 'call' | 'tool') => void
+  approve: (id: string, note?: string, overrideArgs?: string, remember?: '' | 'call' | 'tool' | 'pattern') => void
   reject: (id: string, note?: string) => void
   steer: (instruction: string) => Promise<boolean>
   submitAUI: (msg: Message, val: string, idx: number) => void

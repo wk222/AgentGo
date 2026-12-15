@@ -7,12 +7,24 @@ import (
 	"github.com/cloudwego/eino/adk/middlewares/dynamictool/toolsearch"
 	"github.com/cloudwego/eino/components/model"
 	"github.com/cloudwego/eino/schema"
+
+	"agentgo/internal/governance"
 )
 
 // BuildADKHandlers wires workspace/memory, official Eino middlewares, and optional toolsearch.
 // MemoryMiddleware.AfterAgent runs here on successful ADK termination (framework applyAfterAgent).
 func (r *Runner) BuildADKHandlers(ctx context.Context, chatModel model.ToolCallingChatModel) ([]adk.ChatModelAgentMiddleware, error) {
-	stack, err := BuildTypedMiddlewareStack[*schema.Message](ctx, chatModel, r.workspaceRoot, r.dataDir, r.bgCoord)
+	return r.buildADKHandlers(ctx, chatModel, nil)
+}
+
+// buildADKHandlers is BuildADKHandlers with another model for the context
+// summary; nil keeps the chat model on it.
+func (r *Runner) buildADKHandlers(ctx context.Context, chatModel model.ToolCallingChatModel, summaryModel model.BaseModel[*schema.Message]) ([]adk.ChatModelAgentMiddleware, error) {
+	root := r.workspaceRoot
+	if scoped, ok := governance.WorkspaceRootFromContext(ctx); ok {
+		root = scoped
+	}
+	stack, err := BuildTypedMiddlewareStackWithSummary[*schema.Message](ctx, chatModel, summaryModel, root, r.dataDir, r.bgCoord)
 	if err != nil {
 		return nil, err
 	}
@@ -20,13 +32,13 @@ func (r *Runner) BuildADKHandlers(ctx context.Context, chatModel model.ToolCalli
 	var handlers []adk.ChatModelAgentMiddleware
 	execution := r.toolExecutionHandlers(ctx)
 	handlers = append(handlers, NewModeProfileMiddleware(r.SessionMode()))
-	// Armor rollback: no-op unless this run's context carries a rollback spec
-	// (armor-break continuation with the rollback_verify_steer strategy).
-	handlers = append(handlers, NewArmorRollbackMiddleware())
-	handlers = append(handlers, execution.errors)
-	if r.paradigm != nil {
-		handlers = append(handlers, NewParadigmMiddleware(r.paradigm))
+	// Contributed model-view changes (see model_view.go). Armor-break's rollback used to be a
+	// middleware compiled in here; it is now one of these, so the runtime no longer has to know
+	// which continuations need to rewrite the view.
+	if len(r.ModelViewHooks()) > 0 {
+		handlers = append(handlers, NewModelViewMiddleware(r))
 	}
+	handlers = append(handlers, execution.errors)
 	if r.wsMW != nil {
 		handlers = append(handlers, r.wsMW)
 	}
@@ -54,7 +66,7 @@ func (r *Runner) BuildADKHandlers(ctx context.Context, chatModel model.ToolCalli
 		taskProvider = r.adminRunner.GetActiveTaskGoals
 	}
 	handlers = append(handlers, NewSessionSpineMiddleware(SessionSpineConfig{
-		WorkspaceRoot:      r.workspaceRoot,
+		WorkspaceRoot:      root,
 		Kernel:             r.SessionKernel(),
 		EpisodicCompressor: r.episodicCompressor,
 		GetDurableTasks:    taskProvider,
@@ -62,6 +74,15 @@ func (r *Runner) BuildADKHandlers(ctx context.Context, chatModel model.ToolCalli
 		Store:              r.sessStore,
 		DataDir:            r.dataDir,
 	}))
+	// The completion gate sits before the wrap-up: on the run's last calls it steps aside and the wrap-up has them.
+	if gate := NewCompletionGateMiddleware(); gate != nil {
+		handlers = append(handlers, gate)
+	}
+	// Last, after the spine: the notice it adds to the run's final call is not part of the conversation, so nothing
+	// that reads the conversation (the spine's attachment matching and compaction) should see it.
+	if wrap := NewIterationWrapUpMiddleware(); wrap != nil {
+		handlers = append(handlers, wrap)
+	}
 
 	return handlers, nil
 }
