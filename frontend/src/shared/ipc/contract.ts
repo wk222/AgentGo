@@ -109,7 +109,7 @@ export interface IpcContract {
 
   // 审批 / 交互
   ResolveApproval: M<[approvalID: string, approved: boolean, note: string, finalArgs: string], Reply>
-  // 记录决定后立即返回，续跑在后台进行并通过 engine:event / chat:done(resume=true) 报告。
+  // 记录决定后立即返回，续跑在后台进行并通过 engine:event 报告（done 载荷带 resume=true）。
   // 桌面端用这个：批准不再阻塞一次调用，界面也不必等 16 分钟超时才知道结果。
   ResolveApprovalAsync: M<[approvalID: string, approved: boolean, note: string, finalArgs: string], Reply<{ accepted?: boolean }>>
   // pattern：存成「同类命令」规则（工具 + 命令前缀，限当前工作区，重启后仍在）；不适合做规则的命令只批准本次（remembered 为空）

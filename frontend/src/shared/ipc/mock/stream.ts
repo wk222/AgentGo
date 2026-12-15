@@ -15,37 +15,6 @@ export const previewFlowgram = {
   ],
 }
 
-export async function mockStream(sessionID: string, text: string) {
-  const answer = text.includes('上下文') || text.includes('解释')
-    ? '已收到上下文。我会先识别文件意图、关键结构和可能风险，再给出面向改造的建议。'
-    : '这是 localhost preview runtime 的模拟回复。你可以继续测试模式选择、A2UI 卡片、右侧上下文入口和各类面板操作。'
-  appendMockMessage(sessionID, { role: 'user', type: 'text', content: text })
-  const parts = answer.match(/.{1,10}/g) || [answer]
-  emitMock('agent:trace', { component: 'Runner', phase: 'start', name: 'preview' })
-  parts.forEach((delta, i) => {
-    setTimeout(() => emitMock('chat:chunk', { session_id: sessionID, delta }), 80 + i * 70)
-  })
-  setTimeout(() => {
-    appendMockMessage(sessionID, { role: 'assistant', type: 'text', content: answer })
-    if (/aui|a2ui|卡片|预览|模式|面板/i.test(text)) {
-      emitMock('a2ui:render', {
-        session_id: sessionID,
-        component: 'table',
-        title: 'A2UI 预览数据',
-        data: {
-          rows: [
-            { area: 'Topbar', status: 'mode wired', risk: 'narrow width' },
-            { area: 'Workspace', status: 'context actions', risk: 'large file guard' },
-            { area: 'Memory', status: 'feedback/gc/distill', risk: 'LLM unavailable in preview' },
-          ],
-        },
-      })
-    }
-    emitMock('chat:done', { session_id: sessionID })
-  }, 120 + parts.length * 80)
-  return { success: true, streaming: true, session_id: sessionID, preview: true }
-}
-
 let previewEventSeq = 0
 export function nextPreviewSeq() { return ++previewEventSeq }
 export const previewRuns = new Map<string, { runID: string; sid: string; timers: ReturnType<typeof setTimeout>[]; approvalID?: string }>()

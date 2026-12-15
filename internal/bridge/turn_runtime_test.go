@@ -189,7 +189,7 @@ func TestRuntimeTurnSharesContextEvidenceAndCompletionAcrossTransports(t *testin
 		t.Fatal(legacy.Error)
 	}
 	assertTurnStored(t, rt, "legacy-turn", "checked artifact")
-	svc.runStream("stream-turn", "/review @fixture.txt", nil)
+	svc.RunEngineSync(EinoEngineID, "stream-turn", "/review @fixture.txt", nil, engine.SinkFunc(func(engine.Event) {}))
 	assertTurnStored(t, rt, "stream-turn", "checked artifact")
 	stopHooksWG.Wait()
 	if executed.Load() != 4 {

@@ -104,6 +104,10 @@ type Runner struct {
 	usageTracer        *ledger.ModelUsageTracer
 	keyMgr             *APIKeyManager
 	forkReg            *workspace.ForkRegistry
+	// mirror holds host-authored lines waiting for the session to be idle (see
+	// conversation_mirror.go). A zero value works, so a rig-built Runner needs
+	// no construction.
+	mirror conversationMirror
 }
 
 func NewRunner(mem memory.Engine, ws *workspace.ContextMiddleware, queue *governance.ApprovalQueue, policy governance.Policy, toolReg *tools.Registry, cpStore adk.CheckPointStore, dataDir, workspaceRoot string, capBus *capability.Bus) *Runner {
@@ -723,6 +727,11 @@ func (r *Runner) run(ctx context.Context, cfg LLMSettings, sessionID, userText s
 	runCtx = r.withSessionWorkspace(runCtx, sessionID)
 	EmitTrace(runCtx, "start", "Runner", "run", "开始处理")
 
+	// Registered before the control handle is cleared, so the flush below runs
+	// after the session is no longer marked running (defers unwind in reverse).
+	var turn *RunResult
+	defer func() { r.finishTurnMirror(ctx, sessionID, turn) }()
+
 	if r.runControl != nil {
 		cleanSessionID := strings.TrimPrefix(sessionID, "agentic:")
 		if !continuingTurn(ctx) {
@@ -731,15 +740,17 @@ func (r *Runner) run(ctx context.Context, cfg LLMSettings, sessionID, userText s
 			// while it ran are still waiting for its end.
 			r.runControl.DropSteers(cleanSessionID)
 		}
-		r.runControl.SetCtxCancel(cleanSessionID, cancel)
-		defer r.runControl.Clear(cleanSessionID)
+		run := r.beginRunControl(cleanSessionID)
+		run.SetCtxCancel(cancel)
+		defer run.End()
 	}
 
 	EmitTrace(runCtx, "start", "Runner", "adk", "ADK 对话环")
 	res, err := r.runADK(runCtx, cfg, sessionID, userText, images, emit, extraOpts...)
 	if err == nil {
 		EmitTrace(runCtx, "end", "Runner", "adk", "")
-		return r.maybeContinue(runCtx, cfg, sessionID, res, emit)
+		turn, err = r.maybeContinue(runCtx, cfg, sessionID, res, emit)
+		return turn, err
 	}
 	EmitTrace(runCtx, "error", "Runner", "adk", err.Error())
 	return nil, err

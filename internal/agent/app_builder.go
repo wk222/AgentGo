@@ -82,10 +82,9 @@ func (r *Runner) RunAppBuilderAgent(ctx context.Context, cfg LLMSettings, sessio
 		CheckPointStore: r.cpStore,
 		EnableStreaming: false,
 	})
-	if r.runControl != nil {
-		defer r.runControl.Clear(sessionID)
-	}
-	iter := runner.Query(ctx, userText, r.queryOptions(ctx, cfg, sessionID)...)
+	run := r.beginRunControl(sessionID)
+	defer run.End()
+	iter := runner.Query(ctx, userText, r.queryOptions(ctx, cfg, sessionID, run)...)
 	out, _, _, err := r.drainADKEvents(ctx, iter, nil)
 	return strings.TrimSpace(out), err
 }

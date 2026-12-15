@@ -60,11 +60,11 @@ func TestExportSessionWritesTheConversationAsMarkdown(t *testing.T) {
 	svc, store, dir := sessionService(t)
 	ctx := t.Context()
 	sess, _ := store.Create(ctx, "销售周报: 分析?")
-	_ = store.AppendMessage(ctx, sess.ID, "user", "请汇总本周销量", "text", nil)
-	_ = store.AppendMessage(ctx, sess.ID, "assistant", "济南 12，青岛 9。", "text", nil)
-	_ = store.AppendMessage(ctx, sess.ID, "assistant", "", "approval", map[string]any{"tool_name": "replace_workspace_text", "arguments": `{"path":"C:\\secret\\a.xlsx"}`})
+	_, _ = store.AppendMessage(ctx, sess.ID, "user", "请汇总本周销量", "text", nil)
+	_, _ = store.AppendMessage(ctx, sess.ID, "assistant", "济南 12，青岛 9。", "text", nil)
+	_, _ = store.AppendMessage(ctx, sess.ID, "assistant", "", "approval", map[string]any{"tool_name": "replace_workspace_text", "arguments": `{"path":"C:\\secret\\a.xlsx"}`})
 	other, _ := store.Create(ctx, "other")
-	_ = store.AppendMessage(ctx, other.ID, "user", "ANOTHER-CONVERSATION", "text", nil)
+	_, _ = store.AppendMessage(ctx, other.ID, "user", "ANOTHER-CONVERSATION", "text", nil)
 
 	res := svc.ExportSession(sess.ID)
 	if res["success"] != true {

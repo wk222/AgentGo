@@ -2,11 +2,13 @@ package bridge
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
 	"agentgo/internal/agent"
 	"agentgo/internal/engine"
+	"agentgo/internal/governance"
 )
 
 // EinoEngine adapts Runtime's native chat operation to engine.AgentEngine.
@@ -93,6 +95,7 @@ func sendResultToEngine(res SendMessageResult, em engine.Emitter) engine.RunResu
 			Role: m.Role, Type: t, Content: m.Content,
 			ApprovalID: m.ApprovalID, ToolName: m.ToolName,
 			Arguments: m.Arguments, Status: m.Status,
+			Patch: m.Patch, Component: m.Component, DataJSON: m.DataJSON, InteractID: m.InteractID,
 		})
 		if (t == "approval" || t == "question") && m.Status == "pending" {
 			out.Pending = true
@@ -108,7 +111,31 @@ func sendResultFromEngine(res engine.RunResult) SendMessageResult {
 		out.Messages = append(out.Messages, ChatMessageDTO{
 			Role: m.Role, Type: m.Type, Content: m.Content, ApprovalID: m.ApprovalID,
 			ToolName: m.ToolName, Arguments: m.Arguments, Status: m.Status,
+			Patch: filePatchOf(m.Patch), Component: m.Component, DataJSON: m.DataJSON, InteractID: m.InteractID,
 		})
 	}
 	return out
+}
+
+// filePatchOf reads the file patch an engine message carries. A patch that
+// travelled as JSON (after a round trip through another transport) is accepted
+// too, so a message never loses it on the way back.
+func filePatchOf(v any) *governance.FilePatchIntent {
+	switch p := v.(type) {
+	case nil:
+		return nil
+	case *governance.FilePatchIntent:
+		return p
+	case governance.FilePatchIntent:
+		return &p
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil
+	}
+	var out governance.FilePatchIntent
+	if json.Unmarshal(b, &out) != nil {
+		return nil
+	}
+	return &out
 }

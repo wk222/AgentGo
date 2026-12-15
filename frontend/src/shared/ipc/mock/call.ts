@@ -4,7 +4,7 @@ import { emitMock } from './events'
 import { MAX_PREVIEW_BYTES, MockSession, PREVIEW_GLOBAL_MODE_KEY, PREVIEW_LLM_KEY, PREVIEW_WORKSPACE_ROOT_KEY, clone, defaultMode, ensureSession, getMockSessions, getSessionMode, modeKey, nowISO, publicSessions, readJSON, saveMockSessions, writeJSON } from './state'
 import { bytesOf, cleanRel, mockFiles, mockWorkspace, mockWorkspaceInfo, mockWorkspaceRoot } from './workspace'
 import { findMockApp, getMockApps, getMockMemories, mockAppManifest, mockCapabilityGrants, mockInnerAppHTML, mockTermInput, mockTerminals, saveCustomMockApp, saveMockMemories } from './data'
-import { mockEngine, mockStream, nextPreviewSeq, previewFlowgram, previewRuns } from './stream'
+import { mockEngine, nextPreviewSeq, previewFlowgram, previewRuns } from './stream'
 import { listMockCheckpoints, previewMockRollback, rollbackMockTurn } from './checkpoints'
 import { MOCK_EXPERTS, findMockExpert, mockExpertNotFound } from './experts'
 import { mockMemoryTree } from './memoryTree'
@@ -159,8 +159,6 @@ export async function mockCall(method: string, ...params: any[]): Promise<any> {
       const session = ensureSession(sid)
       return { session_id: sid, messages: clone(session.messages), count: session.messages.length }
     }
-    case 'SendMessageStream':
-      return mockStream(String(params[0] || ''), String(params[1] || ''))
     case 'RunEngine':
       return mockEngine(String(params[1] || ''), String(params[2] || ''))
     case 'CancelEngineSession':

@@ -2,11 +2,25 @@ package sessions
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 )
+
+// ContextScope names the model-context event log of the workspace at root. A
+// conversation opened in another folder replays another log, so the same session
+// id never mixes the histories of two workspaces.
+func ContextScope(root string) string {
+	absolute, _ := filepath.Abs(root)
+	if filepath.Separator == '\\' {
+		absolute = strings.ToLower(absolute)
+	}
+	digest := sha256.Sum256([]byte(filepath.Clean(absolute)))
+	return fmt.Sprintf("eino-v1:%x", digest[:16])
+}
 
 const contextEventsSchema = `
 CREATE TABLE IF NOT EXISTS chat_context_events (

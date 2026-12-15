@@ -31,10 +31,10 @@ func TestGetMessagesIsolatedBySessionID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.AppendMessage(ctx, a.ID, "user", "only in A", "text", nil); err != nil {
+	if _, err := store.AppendMessage(ctx, a.ID, "user", "only in A", "text", nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.AppendMessage(ctx, b.ID, "user", "only in B", "text", nil); err != nil {
+	if _, err := store.AppendMessage(ctx, b.ID, "user", "only in B", "text", nil); err != nil {
 		t.Fatal(err)
 	}
 	msgsA, err := store.GetMessages(ctx, a.ID, 50)

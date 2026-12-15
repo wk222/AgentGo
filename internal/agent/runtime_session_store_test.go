@@ -153,6 +153,62 @@ func TestRuntimeSessionRunnerReplaysHistoryOnce(t *testing.T) {
 	}
 }
 
+// A line the host writes between turns (a rollback notice, a watchdog report)
+// must land in the log the model replays, and only once that log exists: before
+// the first run the transcript is imported wholesale instead.
+func TestHostConversationLineReachesTheModelLog(t *testing.T) {
+	ctx := context.Background()
+	s, _ := testRuntimeStore(t, filepath.Join(t.TempDir(), "lines.db"))
+	r := &Runner{runtimeSessions: s}
+	if err := r.AppendConversationLine(ctx, "chat", "assistant", "written too early", ""); err != nil {
+		t.Fatal(err)
+	}
+	if exists, err := s.store.HasContextEvents(ctx, "chat", s.scope); err != nil || exists {
+		t.Fatalf("an early line must not create the log: exists=%v err=%v", exists, err)
+	}
+
+	if err := s.bootstrap(ctx, "chat", []*schema.Message{schema.UserMessage("earlier turn")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.AppendConversationLine(ctx, "agentic:chat", "assistant", "files rolled back", "msg_note"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.AppendConversationLine(ctx, "chat", "system", "【系统记录】the watchdog gave up", "msg_watch"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.LoadEvents(ctx, "chat", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Events) != 3 {
+		t.Fatalf("events = %d, want the imported turn plus two lines", len(got.Events))
+	}
+	note, report := got.Events[1], got.Events[2]
+	if note.Kind != adk.SessionEventMessage || note.Message == nil || note.Message.Role != schema.Assistant || note.Message.Content != "files rolled back" {
+		t.Fatalf("assistant line: %+v", note)
+	}
+	if note.EventID != "msg_note" || report.EventID != "msg_watch" {
+		t.Fatalf("the transcript id must be the event id: %q %q", note.EventID, report.EventID)
+	}
+	if report.Message == nil || report.Message.Role != schema.User || report.Message.Content != "【系统记录】the watchdog gave up" {
+		t.Fatalf("a system line must reach the model as host context: %+v", report)
+	}
+	if kind := report.Message.Extra[sessions.ExtraAgentKind]; kind != sessions.ContextSystemNote {
+		t.Fatalf("the system line must be tagged %s=%q, got %v", sessions.ExtraAgentKind, sessions.ContextSystemNote, report.Message.Extra)
+	}
+	if report.Extra[sessions.ExtraAgentKind] != sessions.ContextSystemNote {
+		t.Fatalf("the event must carry the tag too: %v", report.Extra)
+	}
+
+	// Retrying with the same transcript id is a replay, not a second line.
+	if err := r.AppendConversationLine(ctx, "chat", "system", "【系统记录】the watchdog gave up", "msg_watch"); err != nil {
+		t.Fatalf("an idempotent retry must succeed: %v", err)
+	}
+	if again, _ := s.LoadEvents(ctx, "chat", nil); len(again.Events) != 3 {
+		t.Fatalf("a retried line must not be stored twice: %d", len(again.Events))
+	}
+}
+
 type rejectBootstrapSerializer struct{}
 
 func (*rejectBootstrapSerializer) Marshal(any) ([]byte, error) {
