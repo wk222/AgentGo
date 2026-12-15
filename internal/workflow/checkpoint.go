@@ -92,7 +92,7 @@ func AsInterrupt(err error) (*InterruptError, bool) {
 	return nil, false
 }
 
-func wrapInterrupt(workflowID string, rc *RunContext, err error) error {
+func wrapInterrupt(ctx context.Context, workflowID string, rc *RunContext, err error) error {
 	info, ok := compose.ExtractInterruptInfo(err)
 	if !ok {
 		return err
@@ -110,11 +110,23 @@ func wrapInterrupt(workflowID string, rc *RunContext, err error) error {
 	} else if len(info.InterruptContexts) > 0 && info.InterruptContexts[0] != nil {
 		iid = info.InterruptContexts[0].ID
 	}
-	return &InterruptError{CheckPointID: cpID, InterruptID: iid, Info: info}
+	ie := &InterruptError{CheckPointID: cpID, InterruptID: iid, Info: info}
+	if rc != nil && rc.CheckPointStore != nil {
+		// Best effort: a pause must stay a pause even when the lineage copy fails.
+		_ = recordLineage(ctx, rc.CheckPointStore, cpID, ie, rc.lineageParent)
+	}
+	return ie
 }
 
 // ResumeExecute continues a checkpointed workflow after compose.ResumeWithData.
 func ResumeExecute(ctx context.Context, def Definition, rc RunContext, interruptID string, resumeData any) (string, error) {
+	return resumeFrom(ctx, def, rc, interruptID, resumeData, "", "")
+}
+
+// resumeFrom continues a paused run. loadID and writeID are empty on the normal
+// path, which reads and writes the run's own checkpoint slot; a time travel
+// loads an earlier generation and writes progress back into the run's slot.
+func resumeFrom(ctx context.Context, def Definition, rc RunContext, interruptID string, resumeData any, loadID, writeID string) (string, error) {
 	if rc.CheckPointStore == nil {
 		return "", fmt.Errorf("checkpoint store required for resume")
 	}
@@ -125,7 +137,7 @@ func ResumeExecute(ctx context.Context, def Definition, rc RunContext, interrupt
 		rc.OnEvent = func(e Event) {}
 	}
 	if rc.Vars == nil {
-		rc.Vars = make(map[string]string)
+		rc.Vars = NewVarBag()
 	}
 	rcPtr := &rc
 	runnable, err := CompileToCompose(ctx, def, rcPtr)
@@ -136,12 +148,18 @@ func ResumeExecute(ctx context.Context, def Definition, rc RunContext, interrupt
 	if wid == "" {
 		wid = def.Name
 	}
-	initial := &WorkflowState{OriginalInput: rc.Input, Vars: rc.Vars}
+	initial := &WorkflowState{OriginalInput: rc.Input, Vars: rc.Vars.Snapshot()}
 	opts := invokeCheckpointOptions(rcPtr, wid)
+	if strings.TrimSpace(loadID) != "" {
+		opts = []compose.Option{compose.WithCheckPointID(loadID)}
+	}
+	if strings.TrimSpace(writeID) != "" {
+		opts = append(opts, compose.WithWriteToCheckPointID(writeID))
+	}
 	rCtx := compose.ResumeWithData(ctx, interruptID, resumeData)
 	out, err := runnable.Invoke(rCtx, initial, opts...)
 	if err != nil {
-		return "", wrapInterrupt(wid, rcPtr, err)
+		return "", wrapInterrupt(ctx, wid, rcPtr, err)
 	}
 	if out != nil {
 		return out.LastOutput, nil

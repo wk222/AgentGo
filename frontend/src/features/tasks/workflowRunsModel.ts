@@ -5,8 +5,9 @@
 //   - GetWorkflowRun(runID) -> {success, run, steps}
 //   时间戳是 Unix 秒。status: running / paused / completed / failed。
 //
-// 这里只做"看"，不做"续跑"：续跑要 checkPointID 和 interruptID，它们只在工作流暂停那一刻的
-// 响应里出现，运行记录里没存。拿不到就不假装能续——一个点了必然失败的按钮比没有更糟。
+// 这里看运行、也看暂停点的谱系：续跑要 checkPointID 和 interruptID，它们只在工作流暂停那一刻的
+// 响应里出现，运行记录里没存。检查点 id 能按后端公式算出来，interruptID 由谱系给出，所以"从更早的
+// 一代继续"是能点的东西；最新那一代的普通续跑仍然不在这里（它属于暂停那一刻的响应）。
 
 export interface RunRow {
   id: string
@@ -117,4 +118,90 @@ export function runsHeadline(rows: RunRow[], nowSec: number): string {
   if (paused > 0) parts.push(`${paused} 次停在暂停`)
   if (stale > 0) parts.push(`${stale} 次疑似中断（超过 30 分钟没有更新）`)
   return parts.join('，') + '。'
+}
+
+// —— 检查点谱系 / 时间旅行 ——
+//
+// 后端的检查点 id 是 wf:<workflowID>:<runID>（internal/workflow.CheckpointID），运行记录里
+// workflow_id 和 id 都有，所以这里算得出来，不是猜的。谱系本身由 ListWorkflowLineage 给出。
+
+/** 这次运行的检查点 id。 */
+export function checkpointIDFor(r: Pick<RunRow, 'workflow_id' | 'id'>): string {
+  return `wf:${r.workflow_id}:${r.id}`
+}
+
+export interface LineageRow {
+  generation: number
+  checkpoint_id: string
+  interrupt_id: string
+  kind: string
+  /** 这一支从哪一代恢复出来的；0 = 这次运行自己的起点。 */
+  parent: number
+  created_at: number
+}
+
+/** 把 IPC 的 entries 变成能安全渲染的行：形状不对的丢掉，按代排序。 */
+export function normalizeLineage(raw: unknown): LineageRow[] {
+  if (!Array.isArray(raw)) return []
+  const out: LineageRow[] = []
+  for (const e of raw) {
+    if (!e || typeof e !== 'object') continue
+    const x = e as Record<string, unknown>
+    const generation = Number(x.generation)
+    if (!Number.isFinite(generation) || generation <= 0) continue
+    out.push({
+      generation,
+      checkpoint_id: String(x.checkpoint_id || ''),
+      interrupt_id: String(x.interrupt_id || ''),
+      kind: String(x.kind || ''),
+      parent: Number(x.parent) || 0,
+      created_at: Number(x.created_at) || 0,
+    })
+  }
+  return out.sort((a, b) => a.generation - b.generation)
+}
+
+export function lineageKindLabel(kind: string): string {
+  switch (kind) {
+    case 'ask_user': return '等待回答'
+    case 'tool_approval': return '等待审批'
+    case 'wait_signal': return '等待信号'
+    default: return kind || '暂停'
+  }
+}
+
+/**
+ * 从某个暂停点继续要带的数据。ask_user 节点收 {"payload": 文本}；审批走待办面板、信号要等
+ * emit，各自的恢复通道不在这里，所以返回 null——不给一个点了必然失败的按钮。
+ */
+export function resumePayloadFor(kind: string, answer: string): string | null {
+  if (kind !== 'ask_user') return null
+  const text = String(answer || '').trim()
+  if (!text) return null
+  return JSON.stringify({ payload: text })
+}
+
+// —— 节点进度 ——
+//
+// 节点跑的过程中可以自己报进度（后端 workflow:node-event），不落库，只在运行时推给界面。
+// 形状不对的丢掉：事件通道是松的，不能让一条脏事件把列表弄坏。
+
+export interface NodeEventRow {
+  run_id: string
+  node_id: string
+  kind: string
+  text: string
+}
+
+export function normalizeNodeEvent(raw: unknown): NodeEventRow | null {
+  if (!raw || typeof raw !== 'object') return null
+  const x = raw as Record<string, unknown>
+  const nodeID = String(x.node_id || '')
+  if (!nodeID) return null
+  return {
+    run_id: String(x.run_id || ''),
+    node_id: nodeID,
+    kind: String(x.kind || ''),
+    text: String(x.text || ''),
+  }
 }

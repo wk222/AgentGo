@@ -9,6 +9,12 @@ import (
 )
 
 // ParallelNodeExecutor runs multiple branch sub-flowgrams concurrently (Coze Parallel).
+//
+// Every branch writes into its own VarBag, so two branches can never write the
+// same map at once. After they finish, what each branch wrote is merged into the
+// node's own bag in branch declaration order through the reducer configured for
+// that variable (see varbag.go); the default, "last", keeps the old behaviour of
+// letting one branch win, but it is now deterministic.
 type ParallelNodeExecutor struct{}
 
 func (e *ParallelNodeExecutor) Execute(ctx context.Context, n Node, input, last string, rc RunContext) (string, error) {
@@ -18,6 +24,10 @@ func (e *ParallelNodeExecutor) Execute(ctx context.Context, n Node, input, last 
 	}
 	merge := "json_array"
 	maxWorkers := 4
+	reducers, err := parseVarReducers(n.Config)
+	if err != nil {
+		return "", fmt.Errorf("parallel node %s: %w", n.ID, err)
+	}
 	if n.Config != nil {
 		if s, ok := n.Config["merge_strategy"].(string); ok && s != "" {
 			merge = s
@@ -27,13 +37,20 @@ func (e *ParallelNodeExecutor) Execute(ctx context.Context, n Node, input, last 
 			maxWorkers = 1
 		}
 	}
+	parent := rc.Vars
+	if parent == nil {
+		parent = NewVarBag()
+		rc.Vars = parent
+	}
 	sem := make(chan struct{}, maxWorkers)
 	var wg sync.WaitGroup
 	mu := sync.Mutex{}
 	results := make([]string, len(branches))
 	errs := make([]error, len(branches))
+	branchBags := make([]*VarBag, len(branches))
 
 	for i, br := range branches {
+		branchBags[i] = parent.Clone()
 		wg.Add(1)
 		go func(i int, br map[string]any) {
 			defer wg.Done()
@@ -57,6 +74,7 @@ func (e *ParallelNodeExecutor) Execute(ctx context.Context, n Node, input, last 
 			subDef := doc.ToDefinition(n.ID+"_parallel", "")
 			subRC := rc
 			subRC.Input = last
+			subRC.Vars = branchBags[i]
 			out, err := Execute(ctx, subDef, subRC)
 			mu.Lock()
 			if err != nil {
@@ -74,14 +92,19 @@ func (e *ParallelNodeExecutor) Execute(ctx context.Context, n Node, input, last 
 			return "", fmt.Errorf("parallel node %s: %w", n.ID, err)
 		}
 	}
+	// Reported after the fan-in, in branch order: an event from a node must not
+	// depend on which goroutine finished first.
+	for i := range results {
+		rc.EmitNodeEvent(n.ID, "branch", fmt.Sprintf("branch %d of %d finished", i+1, len(branches)))
+	}
+	if err := mergeBranchVars(parent, branchBags, reducers); err != nil {
+		return "", fmt.Errorf("parallel node %s: %w", n.ID, err)
+	}
 	b, _ := json.Marshal(results)
 	out := string(b)
 	if n.Config != nil {
 		if mergeTarget, ok := n.Config["merge_target"].(string); ok && strings.TrimSpace(mergeTarget) != "" {
-			if rc.Vars == nil {
-				rc.Vars = make(map[string]string)
-			}
-			rc.Vars["parallel."+n.ID+".results"] = out
+			rc.Vars.Set("parallel."+n.ID+".results", out)
 			return out, nil
 		}
 	}

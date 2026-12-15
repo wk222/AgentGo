@@ -65,7 +65,7 @@ func openFlow(t *testing.T, dbPath string, d Deps) flowEnv {
 
 func (e flowEnv) rc(runID, input string) workflow.RunContext {
 	return workflow.RunContext{
-		Vars: map[string]string{}, RunID: runID, Input: input, CheckPointStore: e.cp,
+		Vars: workflow.NewVarBag(), RunID: runID, Input: input, CheckPointStore: e.cp,
 		CheckPointID: workflow.CheckpointID(SliceWorkflowID, runID),
 	}
 }

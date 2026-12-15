@@ -26,7 +26,7 @@ func (e *MergeNodeExecutor) Execute(ctx context.Context, n Node, input, last str
 
 func parseMergeParts(last string, n Node, rc RunContext) []string {
 	if varKey := mergeVarKey(n); varKey != "" && rc.Vars != nil {
-		if v, ok := rc.Vars[varKey]; ok && strings.TrimSpace(v) != "" {
+		if v, ok := rc.Vars.Get(varKey); ok && strings.TrimSpace(v) != "" {
 			last = v
 		}
 	}

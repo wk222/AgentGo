@@ -15,7 +15,7 @@ func TestCodingAgentNode(t *testing.T) {
 		return CodingResult{Summary: "fixed", Engine: "crush", ToolCalls: 2,
 			ChangedFiles: []CodingChange{{Path: "a.go", Before: "x", After: "y"}}}, nil
 	}}
-	rc := RunContext{RunID: "r1", Vars: map[string]string{}}
+	rc := RunContext{RunID: "r1", Vars: NewVarBag()}
 	n := Node{ID: "fix", Type: "coding_agent", Prompt: "fix: {{input}}",
 		Config: map[string]any{"work_dir": "C:/proj", "engine": "crush"}}
 	out, err := ex.Execute(context.Background(), n, "the bug", "", rc)
@@ -29,8 +29,8 @@ func TestCodingAgentNode(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &res); err != nil || res.Summary != "fixed" || len(res.ChangedFiles) != 1 {
 		t.Fatalf("output = %s (%v)", out, err)
 	}
-	if rc.Vars["fix.summary"] != "fixed" {
-		t.Fatalf("vars = %v", rc.Vars)
+	if v, _ := rc.Vars.Get("fix.summary"); v != "fixed" {
+		t.Fatalf("vars = %v", rc.Vars.Snapshot())
 	}
 }
 

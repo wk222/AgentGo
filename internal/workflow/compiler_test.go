@@ -66,7 +66,7 @@ func TestCompileVueFlow_LLMChain(t *testing.T) {
 	initialState := &WorkflowState{
 		OriginalInput: rc.Input,
 		LastOutput:    "",
-		Vars:          make(map[string]string),
+		Vars:          map[string]string{},
 	}
 
 	finalState, err := runnable.Invoke(ctx, initialState)
@@ -143,7 +143,7 @@ func TestCompileVueFlow_ToolNode(t *testing.T) {
 	initialState := &WorkflowState{
 		OriginalInput: rc.Input,
 		LastOutput:    "",
-		Vars:          make(map[string]string),
+		Vars:          map[string]string{},
 	}
 
 	finalState, err := runnable.Invoke(ctx, initialState)

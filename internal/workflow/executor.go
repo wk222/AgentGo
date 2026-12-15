@@ -45,11 +45,14 @@ type RunContext struct {
 	LeaseStore     *LeaseStore
 	RunID          string
 	Input          string
-	Vars           map[string]string
+	Vars           *VarBag
 	OnEvent        func(e Event)
 	// CheckPointStore enables Eino compose checkpoint persist/resume (shared with ADK SQLite store).
 	CheckPointStore compose.CheckPointStore
 	CheckPointID    string
+	// lineageParent is the generation this run was resumed from (0 = its own start);
+	// the next pause records it so the lineage shows where the branch came from.
+	lineageParent int
 }
 
 // NodeExecutor defines the interface for executing a specific type of workflow node.
@@ -158,7 +161,7 @@ func Execute(ctx context.Context, def Definition, rc RunContext) (string, error)
 		rc.OnEvent = func(e Event) {}
 	}
 	if rc.Vars == nil {
-		rc.Vars = make(map[string]string)
+		rc.Vars = NewVarBag()
 	}
 
 	// Refuse cycles and runaway nesting before anything runs: agent-authored
@@ -177,7 +180,7 @@ func Execute(ctx context.Context, def Definition, rc RunContext) (string, error)
 	initialState := &WorkflowState{
 		OriginalInput: rc.Input,
 		LastOutput:    "",
-		Vars:          rc.Vars,
+		Vars:          rc.Vars.Snapshot(),
 	}
 
 	wid := strings.TrimSpace(def.ID)
@@ -186,7 +189,7 @@ func Execute(ctx context.Context, def Definition, rc RunContext) (string, error)
 	}
 	finalState, err := runnable.Invoke(ctx, initialState, invokeCheckpointOptions(rcPtr, wid)...)
 	if err != nil {
-		return "", wrapInterrupt(wid, rcPtr, err)
+		return "", wrapInterrupt(ctx, wid, rcPtr, err)
 	}
 
 	if finalState != nil {
@@ -234,7 +237,7 @@ func CompileToCompose(ctx context.Context, def Definition, rc *RunContext, compi
 
 		lambda := compose.InvokableLambda(func(ctx context.Context, state *WorkflowState) (*WorkflowState, error) {
 			if state == nil {
-				state = &WorkflowState{OriginalInput: rc.Input, Vars: rc.Vars}
+				state = &WorkflowState{OriginalInput: rc.Input, Vars: rc.Vars.Snapshot()}
 			}
 			// A node resumed from a checkpoint can arrive with an empty state; the run's own input is still known.
 			if state.OriginalInput == "" {
@@ -256,15 +259,24 @@ func CompileToCompose(ctx context.Context, def Definition, rc *RunContext, compi
 					Timestamp: time.Now().Unix(),
 				})
 			}
-			out, err := exec.Execute(ctx, node, state.OriginalInput, state.LastOutput, *rc)
+			out, err := runNodeWithRetry(ctx, exec, node, state.OriginalInput, state.LastOutput, rc, stepID, stepInput)
 			if err != nil {
 				if rc.OnEvent != nil {
+					// A pause is not a failure: the host turns node_error into a failed
+					// step, a proactive signal and an attention event, while a paused
+					// node runs again on resume. NodeType stays empty for the same
+					// reason as on node_retry — the host keys notifications on it.
+					typ := "node_error"
+					nodeType := node.Type
+					if isNodePause(err) {
+						typ, nodeType = "node_pause", ""
+					}
 					rc.OnEvent(Event{
 						ID:        stepID,
 						RunID:     rc.RunID,
 						NodeID:    node.ID,
-						NodeType:  node.Type,
-						Type:      "node_error",
+						NodeType:  nodeType,
+						Type:      typ,
 						Input:     stepInput,
 						Error:     err.Error(),
 						Timestamp: time.Now().Unix(),
@@ -288,7 +300,7 @@ func CompileToCompose(ctx context.Context, def Definition, rc *RunContext, compi
 			newState := &WorkflowState{
 				OriginalInput: state.OriginalInput,
 				LastOutput:    out,
-				Vars:          rc.Vars, // shared
+				Vars:          rc.Vars.Snapshot(), // a checkpoint keeps one plain map
 			}
 			return newState, nil
 		})
@@ -433,10 +445,10 @@ func expandTemplate(s, input, last string) string {
 	return expandTemplateVars(s, input, last, nil)
 }
 
-func expandTemplateVars(s, input, last string, vars map[string]string) string {
+func expandTemplateVars(s, input, last string, vars *VarBag) string {
 	s = strings.ReplaceAll(s, "{{input}}", input)
 	s = strings.ReplaceAll(s, "{{last}}", last)
-	for k, v := range vars {
+	for k, v := range vars.Snapshot() {
 		s = strings.ReplaceAll(s, "{{var."+k+"}}", v)
 		s = strings.ReplaceAll(s, "{{"+k+"}}", v)
 	}

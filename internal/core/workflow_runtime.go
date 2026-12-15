@@ -58,7 +58,7 @@ func (r *WorkflowRuntime) RunContext(workflowID string) *workflow.RunContext {
 func (r *WorkflowRuntime) RunContextWithCallbacks(workflowID string, toolCallbacks []callbacks.Handler) *workflow.RunContext {
 	wid := workflowID
 	rc := &workflow.RunContext{
-		Vars: make(map[string]string),
+		Vars: workflow.NewVarBag(),
 	}
 	cfg := r.LLM
 	rc.LLMGenerate = func(ctx context.Context, prompt string) (string, error) {
@@ -242,11 +242,52 @@ func (r *WorkflowRuntime) Resume(ctx context.Context, workflowID, checkPointID, 
 	if prefix := "wf:" + workflowID + ":"; strings.HasPrefix(checkPointID, prefix) {
 		runID = strings.TrimPrefix(checkPointID, prefix)
 	}
+	rc := r.resumeRunContext(workflowID, checkPointID, runID)
+	r.markRunRunning(workflowID, runID)
+
+	out, err := workflow.ResumeExecute(ctx, def, *rc, interruptID, parseWorkflowResumeData(resumeJSON))
+	r.saveRunOutcome(workflowID, runID, out, err)
+	return out, err
+}
+
+// ResumeFromGeneration continues a run from an earlier pause instead of its
+// latest one (checkpoint time travel). The run's own slot is where progress
+// lands again, so the generation it came from stays as it was.
+func (r *WorkflowRuntime) ResumeFromGeneration(ctx context.Context, workflowID, checkPointID string, generation int, resumeJSON string) (string, error) {
+	if r.Store == nil {
+		return "", errNoWorkflowStore
+	}
+	def, err := r.Store.Get(workflowID)
+	if err != nil {
+		return "", err
+	}
+	runID := checkPointID
+	if prefix := "wf:" + workflowID + ":"; strings.HasPrefix(checkPointID, prefix) {
+		runID = strings.TrimPrefix(checkPointID, prefix)
+	}
+	rc := r.resumeRunContext(workflowID, checkPointID, runID)
+	r.markRunRunning(workflowID, runID)
+
+	out, err := workflow.ResumeFromGeneration(ctx, def, *rc, generation, parseWorkflowResumeData(resumeJSON))
+	r.saveRunOutcome(workflowID, runID, out, err)
+	return out, err
+}
+
+// Lineage lists the pauses recorded for a run's checkpoint, oldest first.
+func (r *WorkflowRuntime) Lineage(ctx context.Context, checkPointID string) ([]workflow.LineageEntry, error) {
+	if r.Checkpoints == nil || !workflowCheckpointEnabled() {
+		return nil, fmt.Errorf("workflow checkpoints are unavailable")
+	}
+	return workflow.LoadLineage(ctx, r.Checkpoints, strings.TrimSpace(checkPointID))
+}
+
+// resumeRunContext builds the context a resumed run needs: its own slot, the
+// input it started with (the resumed graph does not carry it) and the signal bus.
+func (r *WorkflowRuntime) resumeRunContext(workflowID, checkPointID, runID string) *workflow.RunContext {
 	bus := workflow.DefaultSignalBus()
 	rc := r.RunContextWithCallbacks(workflowID, r.ToolCallbacks())
 	rc.RunID = runID
 	rc.CheckPointID = strings.TrimSpace(checkPointID)
-	// The resumed graph does not carry the run's original input; nodes after the pause still need it.
 	if r.Store != nil {
 		if runRec, getErr := r.Store.GetRun(runID); getErr == nil {
 			rc.Input = runRec.Input
@@ -259,65 +300,74 @@ func (r *WorkflowRuntime) Resume(ctx context.Context, workflowID, checkPointID, 
 		bus.Emit(runID, name, payload)
 	}
 	rc.OnEvent = r.OnEvent
+	return rc
+}
 
-	if r.Store != nil {
-		if runRec, getErr := r.Store.GetRun(runID); getErr == nil {
-			runRec.Status = "running"
-			_ = r.Store.SaveRun(runRec)
-		} else {
-			_ = r.Store.SaveRun(workflow.RunRecord{
-				ID:         runID,
-				WorkflowID: workflowID,
-				Status:     "running",
-			})
-		}
+func (r *WorkflowRuntime) markRunRunning(workflowID, runID string) {
+	if r.Store == nil {
+		return
 	}
+	if runRec, getErr := r.Store.GetRun(runID); getErr == nil {
+		runRec.Status = "running"
+		_ = r.Store.SaveRun(runRec)
+		return
+	}
+	_ = r.Store.SaveRun(workflow.RunRecord{
+		ID:         runID,
+		WorkflowID: workflowID,
+		Status:     "running",
+	})
+}
 
+func (r *WorkflowRuntime) saveRunOutcome(workflowID, runID, out string, err error) {
+	if r.Store == nil {
+		return
+	}
+	status := "completed"
+	var errStr string
+	if err != nil {
+		if _, ok := workflow.AsInterrupt(err); ok {
+			status = "paused"
+		} else {
+			status = "failed"
+		}
+		errStr = err.Error()
+	}
+	if runRec, getErr := r.Store.GetRun(runID); getErr == nil {
+		runRec.Status = status
+		runRec.Output = out
+		runRec.Error = errStr
+		runRec.UpdatedAt = time.Now().Unix()
+		_ = r.Store.SaveRun(runRec)
+		return
+	}
+	_ = r.Store.SaveRun(workflow.RunRecord{
+		ID:         runID,
+		WorkflowID: workflowID,
+		Status:     status,
+		Output:     out,
+		Error:      errStr,
+	})
+}
+
+// parseWorkflowResumeData turns the IPC payload into what the paused node
+// expects: an approval payload when it looks like one, otherwise the raw JSON.
+func parseWorkflowResumeData(resumeJSON string) any {
+	if strings.TrimSpace(resumeJSON) == "" {
+		return nil
+	}
 	var resumeData any
-	if strings.TrimSpace(resumeJSON) != "" {
-		var probe struct {
-			Approved *bool `json:"approved"`
-		}
-		if err := json.Unmarshal([]byte(resumeJSON), &probe); err == nil && probe.Approved != nil {
-			var approvalResume governance.ResumePayload
-			if err := json.Unmarshal([]byte(resumeJSON), &approvalResume); err == nil {
-				resumeData = approvalResume
-			}
-		}
-		if resumeData == nil {
-			_ = json.Unmarshal([]byte(resumeJSON), &resumeData)
+	var probe struct {
+		Approved *bool `json:"approved"`
+	}
+	if err := json.Unmarshal([]byte(resumeJSON), &probe); err == nil && probe.Approved != nil {
+		var approvalResume governance.ResumePayload
+		if err := json.Unmarshal([]byte(resumeJSON), &approvalResume); err == nil {
+			resumeData = approvalResume
 		}
 	}
-
-	out, err := workflow.ResumeExecute(ctx, def, *rc, interruptID, resumeData)
-
-	if r.Store != nil {
-		status := "completed"
-		var errStr string
-		if err != nil {
-			if _, ok := workflow.AsInterrupt(err); ok {
-				status = "paused"
-			} else {
-				status = "failed"
-			}
-			errStr = err.Error()
-		}
-		if runRec, getErr := r.Store.GetRun(runID); getErr == nil {
-			runRec.Status = status
-			runRec.Output = out
-			runRec.Error = errStr
-			runRec.UpdatedAt = time.Now().Unix()
-			_ = r.Store.SaveRun(runRec)
-		} else {
-			_ = r.Store.SaveRun(workflow.RunRecord{
-				ID:         runID,
-				WorkflowID: workflowID,
-				Status:     status,
-				Output:     out,
-				Error:      errStr,
-			})
-		}
+	if resumeData == nil {
+		_ = json.Unmarshal([]byte(resumeJSON), &resumeData)
 	}
-
-	return out, err
+	return resumeData
 }

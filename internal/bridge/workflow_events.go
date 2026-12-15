@@ -36,6 +36,15 @@ func (r *Runtime) recordWorkflowEvent(e workflow.Event) {
 			})
 		}
 	}
+	// A node reporting progress while it runs: nothing to persist, just forward it.
+	if e.Type == workflow.NodeEventType && eventsOn() {
+		emitEvent("workflow:node-event", map[string]any{
+			"run_id":  e.RunID,
+			"node_id": e.NodeID,
+			"kind":    e.Input,
+			"text":    e.Output,
+		})
+	}
 	if e.Type == "notify" || e.NodeType == "notify" {
 		if eventsOn() {
 			emitEvent("workflow:notify", map[string]any{

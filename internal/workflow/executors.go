@@ -137,14 +137,14 @@ func (e *VariableNodeExecutor) Execute(_ context.Context, n Node, input, last st
 			} else {
 				val = last
 			}
-			rc.Vars[name] = val
+			rc.Vars.Set(name, val)
 		}
 		for k, v := range n.Config {
 			if k == "name" || k == "value" {
 				continue
 			}
 			if s, ok := v.(string); ok {
-				rc.Vars[k] = expandTemplateVars(s, input, last, rc.Vars)
+				rc.Vars.Set(k, expandTemplateVars(s, input, last, rc.Vars))
 			}
 		}
 	}

@@ -37,7 +37,7 @@ func (e *nodeTestEnv) add(t *testing.T, s NodeSpec) NodeManifest {
 
 func (e *nodeTestEnv) rc() RunContext {
 	return RunContext{
-		Vars:        map[string]string{},
+		Vars:        NewVarBag(),
 		ResolveNode: func(id string) (NodeManifest, bool) { m, ok := e.nodes[id]; return m, ok },
 		ToolRunner: ToolRunnerFunc(func(ctx context.Context, name, args string) (string, error) {
 			f, ok := e.tools[name]
@@ -88,8 +88,8 @@ func TestCustomNodeRunsToolBackendEndToEnd(t *testing.T) {
 	if out != `{"upper":"HELLO"}` {
 		t.Fatalf("out = %s", out)
 	}
-	if rc.Vars["n1.upper"] != "HELLO" {
-		t.Fatalf("outputs are published as variables, got %v", rc.Vars)
+	if v, _ := rc.Vars.Get("n1.upper"); v != "HELLO" {
+		t.Fatalf("outputs are published as variables, got %v", rc.Vars.Snapshot())
 	}
 }
 
