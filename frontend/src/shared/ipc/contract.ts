@@ -93,6 +93,7 @@ export interface IpcContract {
   DeleteOtherSessions: M<[keepSessionID: string], Reply<{ deleted?: number; keep_id?: string }>>
   DeleteSessionsByTitle: M<[title: string, keepSessionID: string], Reply<{ deleted?: number }>>
   GetSessionMessages: M<[sessionID: string], Reply>
+  GetRunEvents: M<[sessionID: string, afterSeq: number, limit: number], Reply<{ session_id?: string; events?: unknown[]; run?: { run_id?: string; status?: string; error?: string; seq?: number } }>>
   GetSessionModeForSession: M<[sessionID: string], Reply>
   SetSessionMode: M<[profile: string, canvas: string], Reply>
   SetSessionModeForSession: M<[sessionID: string, profile: string, canvas: string], Reply>

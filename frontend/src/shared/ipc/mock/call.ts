@@ -159,6 +159,10 @@ export async function mockCall(method: string, ...params: any[]): Promise<any> {
       const session = ensureSession(sid)
       return { session_id: sid, messages: clone(session.messages), count: session.messages.length }
     }
+    case 'GetRunEvents': {
+      const sid = String(params[0] || '')
+      return { success: true, preview: true, session_id: sid, events: [], run: {} }
+    }
     case 'RunEngine':
       return mockEngine(String(params[1] || ''), String(params[2] || ''))
     case 'CancelEngineSession':
