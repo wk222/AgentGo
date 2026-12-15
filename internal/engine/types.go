@@ -83,7 +83,11 @@ type RunRequest struct {
 	// Input/Images when it is empty (see NormalizeRequest). New code writes Blocks.
 	Blocks    []ContentBlock
 	Workspace string         // optional cwd override
-	Meta      map[string]any // engine-specific options
+	// UseSessionProject lets an interactive turn run in the project its session
+	// is bound to when Workspace is empty. The bridge still verifies the binding;
+	// transports that do not set it keep the active-workspace refusal.
+	UseSessionProject bool
+	Meta              map[string]any // engine-specific options
 	// StartedExtra is merged into the payload of the "started" status event, so a
 	// client learns what the turn was filed under (its workspace checkpoint, for
 	// one) before the first token arrives. Clients must ignore keys they do not know.

@@ -16,6 +16,7 @@ import (
 	"agentgo/internal/governance"
 	"agentgo/internal/memory"
 	"agentgo/internal/plugin"
+	"agentgo/internal/projects"
 	"agentgo/internal/sessions"
 	"agentgo/internal/tools"
 	"agentgo/internal/workspace"
@@ -101,6 +102,23 @@ func (rt *Runtime) dataPlugins() []plugin.Plugin {
 			}
 			rt.sessions = st
 			return c.Provide(svcSessions, st)
+		}),
+
+		// The folders this AgentGo works in. Nothing to start; applyWorkspaceRoot
+		// registers the current root as a project every time it is applied. It is
+		// optional on purpose: without it sessions simply carry no project, which
+		// is how every database before this feature behaves.
+		optionalPlugin("projects", []string{svcProjects}, []string{svcDB}, nil, func(c *plugin.Context) error {
+			db, err := plugin.Use[*sql.DB](c, svcDB)
+			if err != nil {
+				return err
+			}
+			st, err := projects.Open(db)
+			if err != nil {
+				return err
+			}
+			rt.projects = st
+			return c.Provide(svcProjects, st)
 		}),
 
 		corePlugin("checkpoints", []string{svcCheckpoints}, []string{svcDB}, nil, func(c *plugin.Context) error {

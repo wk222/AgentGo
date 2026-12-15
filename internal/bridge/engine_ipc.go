@@ -62,6 +62,7 @@ func (s *AppService) RunEngine(engineID, sessionID, input string, images []strin
 		res := s.runEngineTurn(context.Background(), engine.RunRequest{
 			RunID: runID, Engine: strings.TrimSpace(engineID),
 			SessionID: sessionID, Input: input, Images: images,
+			UseSessionProject: true,
 		}, s.wailsSink())
 		if s.rt.runTrack != nil {
 			phase := "done"
@@ -127,6 +128,16 @@ func (rt *Runtime) runEngineTurn(parent context.Context, req engine.RunRequest, 
 	// transport instead misses the rest: the desktop's streaming path never
 	// reached the single call site this used to have.
 	if req.SessionID != "" {
+		// One workspace at a time by default. An explicit req.Workspace is the
+		// caller choosing the conversation's own project for this run; the
+		// resolver verifies that against the stored binding before allowing it.
+		projectRoot, err := rt.resolveTurnProject(req.SessionID, req.Workspace, req.UseSessionProject)
+		if err != nil {
+			return engine.RunResult{RunID: req.RunID, Error: err.Error()}
+		}
+		if projectRoot != "" {
+			parent = governance.WithWorkspaceRoot(parent, projectRoot)
+		}
 		rt.ObserveUserAsked(req.SessionID, req.RunID, req.Input)
 	}
 	parent = governance.WithExecutionID(parent, req.RunID)

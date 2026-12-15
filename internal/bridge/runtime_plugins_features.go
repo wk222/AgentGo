@@ -71,6 +71,19 @@ func (rt *Runtime) featurePlugins() []plugin.Plugin {
 				return err
 			}
 			hub.SetRunner(rt.runBackgroundTask)
+			// A task learns which project it belongs to from its session; a task in
+			// a session that has none falls back to the project the workspace root
+			// is in (see ensureActiveProjectLocked).
+			hub.SetProjectResolver(func(sessionID string) (string, string) {
+				if rt.sessions == nil {
+					return "", ""
+				}
+				ref, err := rt.sessions.Project(context.Background(), sessionID)
+				if err != nil {
+					return "", ""
+				}
+				return ref.ProjectID, ref.ProjectRoot
+			})
 			hub.AddEmitter(func(taskID string, ev taskhub.Event) {
 				broker.Publish(taskID, ev.Type, mustJSON(ev))
 			})

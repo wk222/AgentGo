@@ -18,6 +18,7 @@ import (
 	backgroundtaskmw "github.com/cloudwego/eino/adk/middlewares/backgroundtask"
 	"github.com/cloudwego/eino/schema"
 
+	"agentgo/internal/governance"
 	"agentgo/internal/processutil"
 	"agentgo/internal/shellcmd"
 )
@@ -317,7 +318,11 @@ func (s *OSRecoverableShell) StartCommand(ctx context.Context, req *backgroundsh
 		return existing, nil
 	}
 
-	run := newOSCommandRun(req.TaskID, req.Command, s.workspaceRoot)
+	root := s.workspaceRoot
+	if scoped, ok := governance.WorkspaceRootFromContext(ctx); ok {
+		root = scoped
+	}
+	run := newOSCommandRun(req.TaskID, req.Command, root)
 	s.runs[req.TaskID] = run
 	run.start()
 

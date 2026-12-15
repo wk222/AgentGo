@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"agentgo/internal/governance"
 )
 
 func TestWorkspaceRootForPrefersSessionOverride(t *testing.T) {
@@ -21,6 +23,17 @@ func TestWorkspaceRootForPrefersSessionOverride(t *testing.T) {
 	ctx = WithSessionWorkspace(context.Background(), "  ")
 	if _, ok := SessionWorkspaceFrom(ctx); ok {
 		t.Error("blank root must not register")
+	}
+}
+
+func TestWorkspaceRootForPrefersForkThenRunProjectThenDefault(t *testing.T) {
+	ctx := governance.WithWorkspaceRoot(context.Background(), "/project")
+	if got := workspaceRootFor(ctx, "/base"); got != "/project" {
+		t.Fatalf("run project = %q, want /project", got)
+	}
+	ctx = WithSessionWorkspace(ctx, "/fork")
+	if got := workspaceRootFor(ctx, "/base"); got != "/fork" {
+		t.Fatalf("the session fork must win, got %q", got)
 	}
 }
 

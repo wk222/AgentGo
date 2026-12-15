@@ -69,9 +69,7 @@ async function switchTo(path: string): Promise<boolean> {
   const target = path.trim()
   if (!target || switching.value) return false
   error.value = ''
-  for (const g of guards) {
-    if (!(await g())) return false
-  }
+  if (!(await canSwitch())) return false
   switching.value = true
   try {
     const raw = await wailsCall('SetWorkspaceRoot', target)
@@ -87,6 +85,14 @@ async function switchTo(path: string): Promise<boolean> {
   }
 }
 
+/** Ask the registered guards whether a switch may happen now. Any false cancels it, and that is not an error. */
+async function canSwitch(): Promise<boolean> {
+  for (const g of guards) {
+    if (!(await g())) return false
+  }
+  return true
+}
+
 /** IDE / 抽屉内部自己完成了切换：只同步全局信息，不 bump version（它们自己已经重新加载）。 */
 function sync(raw: any) {
   adopt(raw)
@@ -98,5 +104,5 @@ function registerSwitchGuard(fn: () => boolean | Promise<boolean>): () => void {
 }
 
 export function useWorkspace() {
-  return { info, recent, version, switching, error, refresh, switchTo, sync, registerSwitchGuard, nameOf }
+  return { info, recent, version, switching, error, refresh, switchTo, sync, canSwitch, registerSwitchGuard, nameOf }
 }

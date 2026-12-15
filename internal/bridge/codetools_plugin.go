@@ -12,6 +12,7 @@ import (
 	"agentgo/internal/coderuntime"
 	"agentgo/internal/codetools"
 	"agentgo/internal/config"
+	"agentgo/internal/governance"
 	"agentgo/internal/ideruntime"
 	"agentgo/internal/memory"
 	"agentgo/internal/plugin"
@@ -101,7 +102,45 @@ func newToolbox(root, dataDir string, llm LLMConfig) (coderuntime.Toolbox, func(
 		native = append(native, codetools.SemanticSearchTool(idx))
 		log.Printf("[codetools] semantic code index enabled model=%s state=%s", model, filepath.Join(dataDir, "codeindex.json"))
 	}
-	return codetools.Overlay(lsp, native), lsp.Close, nil
+	return boundToRoot(codetools.Overlay(lsp, native), root), lsp.Close, nil
+}
+
+// rootBoundToolbox refuses calls made under a governance scope for another
+// folder. The code tools are built for one root — language servers, native file
+// tools, search, the semantic index — and none of them follow the context, so a
+// turn authorized to run in another project would otherwise edit the active
+// workspace while governance believes it is working elsewhere. Refusing says so
+// instead of changing the wrong tree.
+type rootBoundToolbox struct {
+	coderuntime.Toolbox
+	root string
+}
+
+func boundToRoot(tb coderuntime.Toolbox, root string) coderuntime.Toolbox {
+	if tb == nil || strings.TrimSpace(root) == "" {
+		return tb
+	}
+	return &rootBoundToolbox{Toolbox: tb, root: root}
+}
+
+func (b *rootBoundToolbox) Tools() []coderuntime.Tool {
+	in := b.Toolbox.Tools()
+	out := make([]coderuntime.Tool, len(in))
+	for i, t := range in {
+		run := t.Run
+		tool := t
+		tool.Run = func(ctx context.Context, sessionID, callID, argsJSON string) (coderuntime.ToolResult, error) {
+			if scoped, ok := governance.WorkspaceRootFromContext(ctx); ok && strings.TrimSpace(scoped) != "" && !sameWorkspacePath(scoped, b.root) {
+				return coderuntime.ToolResult{
+					Content: fmt.Sprintf("代码工具绑定在当前工作区 %s，而这个回合被授权在 %s 里运行；先切换到那个项目再继续。", b.root, scoped),
+					IsError: true,
+				}, nil
+			}
+			return run(ctx, sessionID, callID, argsJSON)
+		}
+		out[i] = tool
+	}
+	return out
 }
 
 func codetoolsLLMConfig(env codetoolsEnv) LLMConfig {

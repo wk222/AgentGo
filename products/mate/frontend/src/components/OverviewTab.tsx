@@ -299,7 +299,7 @@ export default defineComponent({
             {row('当前', ws.info.value?.name || '未选择', ws.info.value?.warning || ws.info.value?.root || '')}
           </dl>
           <div class="mt-overview-actions">
-            <button type="button" class="mt-btn" disabled={ctx.sending} title={ctx.sending ? '任务进行中，暂不能更换' : ''} onClick={() => { void pickWorkspaceFolder() }}>更换文件夹</button>
+            <button type="button" class="mt-btn" disabled={ctx.sending} title={ctx.sending ? '任务进行中，暂不能更换' : ''} onClick={() => { void pickWorkspaceFolder() }}>切换项目</button>
             <button type="button" class="mt-btn" onClick={() => mate.openSettings('model')}>打开设置</button>
           </div>
 

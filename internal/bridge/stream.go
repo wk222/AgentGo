@@ -88,6 +88,7 @@ func (s *AppService) runStream(sessionID, userText string, images []string) {
 	}
 	res = sendResultFromEngine(s.rt.runEngineTurn(ctx, engine.RunRequest{
 		Engine: EinoEngineID, SessionID: sessionID, Input: userText, Images: images,
+		UseSessionProject: true,
 	}, engine.SinkFunc(func(ev engine.Event) {
 		if ev.Type == engine.EventToken {
 			delta, _ := ev.Payload["delta"].(string)
