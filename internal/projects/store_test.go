@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	_ "modernc.org/sqlite"
+
+	"agentgo/internal/workspace"
 )
 
 func newStore(t *testing.T) *Store {
@@ -36,7 +38,9 @@ func TestEnsureForRootCreatesOnceAndKeepsTheName(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ensure: %v", err)
 	}
-	if first.ID == "" || first.Root != dir {
+	// The stored root is normalized (links and 8.3 short names resolved), so
+	// it need not spell the input the same way — it must name the same folder.
+	if first.ID == "" || !workspace.SamePath(first.Root, dir) {
 		t.Fatalf("unexpected project: %+v", first)
 	}
 	if first.Name != filepath.Base(dir) {
