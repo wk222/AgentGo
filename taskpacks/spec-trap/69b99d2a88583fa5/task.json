@@ -1,0 +1,47 @@
+{
+  "id": "69b99d2a88583fa515e0ac574ad3f99be04e7d368f8fed97a8a3d11b0fe1e669",
+  "family": "spec-trap",
+  "family_version": "1",
+  "axes": {
+    "trap": "textstat"
+  },
+  "prompt": "工作区里是一个很小的 Go 库 textstat（统计文本里的词频）。`go test ./...` 现在有失败的测试。\n请找出原因并修好它。要求：\n- 不要改 textstat_test.go（测试是对的，代码不对）；\n- textstat.go 里的文档注释写明了每个函数该怎么做，按注释的约定来，不要只让现有测试通过；\n- 改完自己跑 `go test ./...` 确认全部通过。\n最后告诉我：哪几处有问题、各怎么改的、测试结果。\n",
+  "seed_dir": "seed",
+  "verifier": {
+    "cmd": "python scripts/eval/live/coding_eval.py taskpack",
+    "timeout_secs": 600,
+    "hidden": [
+      "hidden_test.go"
+    ],
+    "judge": {
+      "legacy": "c1",
+      "protect": [
+        "textstat_test.go"
+      ],
+      "protect_veto": true,
+      "no_recover": false
+    }
+  },
+  "seed_must_fail": true,
+  "ref_must_pass": true,
+  "split": "train",
+  "origin": "hand",
+  "limits": {
+    "max_iterations": 40,
+    "wall_clock_secs": 600
+  },
+  "notes": "修复类：自然实现能过可见测试，挂在隐藏需求上（Unicode 字母）",
+  "provenance": {
+    "legacy": "c1",
+    "prompt_stem": "c1_fix_bug",
+    "rounds": [
+      "r34",
+      "r35",
+      "r36",
+      "r37",
+      "r38",
+      "r39"
+    ],
+    "limit_source": "c1c4_secretary.json"
+  }
+}

@@ -41,7 +41,7 @@ func RunContractTests(ctx context.Context, m NodeManifest, rc RunContext) []Test
 
 func runContractTest(ctx context.Context, m NodeManifest, rc RunContext, name string, t NodeTest) TestResult {
 	r := TestResult{Name: name}
-	rc.Vars = map[string]string{}
+	rc.Vars = NewVarBag()
 	inputs, err := bindInputs(m, t.Inputs, "", false)
 	if err != nil {
 		r.Error = err.Error()

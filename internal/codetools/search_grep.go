@@ -131,15 +131,16 @@ func (s *searcher) grep(ctx context.Context, sessionID, callID string, a grepArg
 	case err != nil:
 		return toolErr("Search failed: " + err.Error())
 	case len(res.matches) == 0:
-		return toolOK(fmt.Sprintf("No matches for %q under %s.", a.Pattern, filepath.ToSlash(root)))
+		return withSummary(toolOK(fmt.Sprintf("No matches for %q under %s.", a.Pattern, filepath.ToSlash(root))), grepSummary(res))
 	}
+	summary := grepSummary(res)
 	switch mode {
 	case modeFiles:
-		return toolOK(renderFiles(res, offset, s.Limit))
+		return withSummary(toolOK(renderFiles(res, offset, s.Limit)), summary)
 	case modeCount:
-		return toolOK(renderCount(res, offset, s.Limit))
+		return withSummary(toolOK(renderCount(res, offset, s.Limit)), summary)
 	}
-	return toolOK(renderContent(res, offset, s.Limit, min(max(a.Context, 0), maxContext)))
+	return withSummary(toolOK(renderContent(res, offset, s.Limit, min(max(a.Context, 0), maxContext))), summary)
 }
 
 func plural(n int, one, many string) string {

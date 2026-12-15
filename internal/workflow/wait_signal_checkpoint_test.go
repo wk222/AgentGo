@@ -21,7 +21,7 @@ func TestWaitSignalCheckpointResume(t *testing.T) {
 		},
 	}
 	rc := &RunContext{
-		Vars:            map[string]string{},
+		Vars:            NewVarBag(),
 		CheckPointStore: store,
 		RunID:           "r1",
 		CheckPointID:    CheckpointID("wait-cp", "r1"),

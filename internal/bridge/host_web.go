@@ -7,7 +7,11 @@ import (
 	"strings"
 
 	"agentgo/internal/hostui"
+	"agentgo/internal/proactive"
 )
+
+// SetDesktopBaseURL is a no-op in the browser server build.
+func SetDesktopBaseURL(string) {}
 
 // hostKind names the shell this binary is: the browser build.
 const hostKind = "web"
@@ -38,3 +42,45 @@ func (s *AppService) openExternalURL(link string) error {
 func (s *AppService) openUtilityWindow(name, title, windowURL string, width, height, minWidth, minHeight int) map[string]any {
 	return map[string]any{"success": true, "window": name, "open_url": windowURL}
 }
+
+// GetWindowState returns desktop:false in the web server build so browser tabs hide desktop window buttons.
+func (s *AppService) GetWindowState() map[string]any {
+	return map[string]any{"desktop": false, "maximized": false}
+}
+
+// WindowMinimize is a no-op in the browser build.
+func (s *AppService) WindowMinimize() map[string]any {
+	return map[string]any{"success": false}
+}
+
+// WindowToggleMaximize is a no-op in the browser build.
+func (s *AppService) WindowToggleMaximize() map[string]any {
+	return map[string]any{"success": false, "maximized": false}
+}
+
+// WindowClose is a no-op in the browser build.
+func (s *AppService) WindowClose() map[string]any {
+	return map[string]any{"success": false}
+}
+
+// ToggleSpotlightWindow is unavailable in browser builds.
+func (s *AppService) ToggleSpotlightWindow() map[string]any {
+	return map[string]any{"success": false}
+}
+
+// HideAuxWindow is unavailable in browser builds.
+func (s *AppService) HideAuxWindow(string) map[string]any {
+	return map[string]any{"success": false}
+}
+
+// FocusMainWindow is a no-op in browser builds.
+func (s *AppService) FocusMainWindow(string) map[string]any {
+	return map[string]any{"success": false}
+}
+
+// ShowAmbientToast is unavailable in browser builds.
+func (s *AppService) ShowAmbientToast(string) map[string]any {
+	return map[string]any{"success": false}
+}
+
+func (rt *Runtime) maybeShowAmbientToast(string, proactive.WorldState, bool) {}

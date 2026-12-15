@@ -47,13 +47,16 @@ func ComposeToolHealMiddleware() compose.ToolMiddleware {
 // ADKToolHealMiddleware wraps ADK tool calls with the same pre-execution repair logic as compose middleware.
 type ADKToolHealMiddleware struct {
 	adk.BaseChatModelAgentMiddleware
+	// kinds holds the declared type of each tool's numeric and boolean properties, so a number sent as a
+	// string is read as the number (see tool_args_types.go). Empty until tools are loaded; nil converts nothing.
+	kinds *argKindRegistry
 }
 
 func NewADKToolHealMiddleware() adk.ChatModelAgentMiddleware {
 	if !ToolHealEnabled() {
 		return nil
 	}
-	return &ADKToolHealMiddleware{}
+	return &ADKToolHealMiddleware{kinds: &argKindRegistry{}}
 }
 
 // NewTypedADKToolHealMiddleware is the AgenticMessage variant.
@@ -61,11 +64,12 @@ func NewTypedADKToolHealMiddleware[M adk.MessageType]() adk.TypedChatModelAgentM
 	if !ToolHealEnabled() {
 		return nil
 	}
-	return &typedADKToolHealMiddleware[M]{}
+	return &typedADKToolHealMiddleware[M]{kinds: &argKindRegistry{}}
 }
 
 type typedADKToolHealMiddleware[M adk.MessageType] struct {
 	adk.TypedBaseChatModelAgentMiddleware[M]
+	kinds *argKindRegistry
 }
 
 func (m *typedADKToolHealMiddleware[M]) WrapInvokableToolCall(
@@ -73,7 +77,16 @@ func (m *typedADKToolHealMiddleware[M]) WrapInvokableToolCall(
 	endpoint adk.InvokableToolCallEndpoint,
 	tc *adk.ToolContext,
 ) (adk.InvokableToolCallEndpoint, error) {
-	return wrapHealInvokableEndpoint(endpoint, tc), nil
+	return wrapHealInvokableEndpointWith(endpoint, tc, m.kinds), nil
+}
+
+// BeforeAgent reads the schemas of the tools this agent runs with. Middlewares that sit earlier in the chain
+// have already added theirs (fetch_spill_content is one), so the types are known before the first call.
+func (m *typedADKToolHealMiddleware[M]) BeforeAgent(ctx context.Context, runCtx *adk.TypedChatModelAgentContext[M]) (context.Context, *adk.TypedChatModelAgentContext[M], error) {
+	if runCtx != nil {
+		m.kinds.load(ctx, runCtx.Tools)
+	}
+	return ctx, runCtx, nil
 }
 
 func (m *ADKToolHealMiddleware) WrapInvokableToolCall(
@@ -81,10 +94,24 @@ func (m *ADKToolHealMiddleware) WrapInvokableToolCall(
 	endpoint adk.InvokableToolCallEndpoint,
 	tc *adk.ToolContext,
 ) (adk.InvokableToolCallEndpoint, error) {
-	return wrapHealInvokableEndpoint(endpoint, tc), nil
+	return wrapHealInvokableEndpointWith(endpoint, tc, m.kinds), nil
+}
+
+// BeforeAgent: see typedADKToolHealMiddleware.BeforeAgent.
+func (m *ADKToolHealMiddleware) BeforeAgent(ctx context.Context, runCtx *adk.ChatModelAgentContext) (context.Context, *adk.ChatModelAgentContext, error) {
+	if runCtx != nil {
+		m.kinds.load(ctx, runCtx.Tools)
+	}
+	return ctx, runCtx, nil
 }
 
 func wrapHealInvokableEndpoint(endpoint adk.InvokableToolCallEndpoint, tc *adk.ToolContext) adk.InvokableToolCallEndpoint {
+	return wrapHealInvokableEndpointWith(endpoint, tc, nil)
+}
+
+// wrapHealInvokableEndpointWith repairs the arguments' syntax and then, for a tool whose schema is known,
+// the type of any number or flag written as a string. Arguments that were fine reach the tool unchanged.
+func wrapHealInvokableEndpointWith(endpoint adk.InvokableToolCallEndpoint, tc *adk.ToolContext, kinds *argKindRegistry) adk.InvokableToolCallEndpoint {
 	name := ""
 	if tc != nil {
 		name = tc.Name
@@ -98,6 +125,7 @@ func wrapHealInvokableEndpoint(endpoint adk.InvokableToolCallEndpoint, tc *adk.T
 			recordCallTrace(ctx, "", name, TraceStageArgsRepaired, 0, map[string]any{"rejected": err.Error(), "before": args})
 			return "", err
 		}
+		prepared = kinds.coerce(name, prepared)
 		if prepared != args {
 			recordCallTrace(ctx, "", name, TraceStageArgsRepaired, 0, map[string]any{"before": args, "after": prepared})
 		}

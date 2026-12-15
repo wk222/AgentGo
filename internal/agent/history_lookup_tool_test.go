@@ -73,11 +73,11 @@ func TestHistoryToolReadsOlderTranscriptAndRejectsForeignCursors(t *testing.T) {
 		if i == 0 {
 			text = "FIRST-USER-CONSTRAINT"
 		}
-		if err := s.store.AppendMessage(ctx, "a", "user", text, "text", nil); err != nil {
+		if _, err := s.store.AppendMessage(ctx, "a", "user", text, "text", nil); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := s.store.AppendMessage(ctx, "b", "user", "FOREIGN-SECRET", "text", nil); err != nil {
+	if _, err := s.store.AppendMessage(ctx, "b", "user", "FOREIGN-SECRET", "text", nil); err != nil {
 		t.Fatal(err)
 	}
 	tool, err := newSessionHistoryTool(s, "agentic:a")

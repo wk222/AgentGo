@@ -59,7 +59,7 @@ func RegisterDeliverFileTool(r *Registry, workspaceRoot string) error {
 	// said "文件路径为 …", and never delivered. The office tools now deliver on their own (and are held behind tool_search),
 	// but a file made any other way, by a script or by another plugin, still needs this tool in plain view. Delivering only copies and records a finished file; it changes nothing in the workspace, so it stays
 	// available in the read-only (planning) mode too.
-	Declare(Spec{Name: "deliver_file", Source: "builtin", Static: true, Risk: governance.RiskMedium})
+	r.Declare(Spec{Name: "deliver_file", Source: "builtin", Static: true, Risk: governance.RiskMedium})
 	r.AddTool(t)
 	return nil
 }

@@ -28,7 +28,7 @@ func TestRunMeterAndLedgerRecordModelUsage(t *testing.T) {
 		meter := &RunMeter{}
 		ctx := callbacks.InitCallbacks(context.Background(),
 			&callbacks.RunInfo{Name: "t", Type: m.GetType(), Component: components.ComponentOfChatModel},
-			r.runUsageHandler(meter))
+			r.runUsageHandler(LLMProviderInfo{Provider: "deepseek", Endpoint: "api.deepseek.com", MaskedAPIKey: "sk-123***cdef"}, meter))
 		in := []*schema.Message{schema.UserMessage("q")}
 		if mode == "stream" {
 			sr, err := m.Stream(ctx, in)
@@ -60,6 +60,9 @@ func TestRunMeterAndLedgerRecordModelUsage(t *testing.T) {
 	for _, u := range sum {
 		calls += u.Calls
 		cached += u.CachedTokens
+		if u.Provider != "deepseek" || u.Endpoint != "api.deepseek.com" {
+			t.Errorf("provider metadata missing from ledger row: %+v", u)
+		}
 	}
 	if calls != 2 || cached != 8 {
 		t.Errorf("ledger calls=%d cached=%d, want 2 and 8 (usage must be recorded for every run)", calls, cached)

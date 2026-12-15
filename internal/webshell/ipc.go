@@ -40,8 +40,16 @@ func (d *dispatcher) has(method string) bool {
 	return ok
 }
 
-// call runs method with the JSON-encoded args. A panic in the service becomes
-// an error so one bad call cannot take the shell down.
+// call runs method with the JSON-encoded args. It follows the Wails desktop binding
+// (pkg/application/bindings.go) rule for rule, so the browser build rejects exactly what
+// the desktop build rejects and a mismatch shows up in a browser test, not on a user's PC:
+//   - the argument count must equal the number of parameters (a leading context.Context
+//     is injected and not counted); a variadic parameter is one argument, a JSON array;
+//   - each argument is json.Unmarshal-ed into its parameter type, and a failure is
+//     reported as "could not parse argument #N: ..." (N counts from 0) before the
+//     method body runs — the frontend self-heal depends on that wording and ordering.
+//
+// A panic in the service becomes an error so one bad call cannot take the shell down.
 func (d *dispatcher) call(ctx context.Context, method string, args []json.RawMessage) (result any, err error) {
 	m, ok := d.methods[method]
 	if !ok {
@@ -54,36 +62,24 @@ func (d *dispatcher) call(ctx context.Context, method string, args []json.RawMes
 	}()
 
 	mt := m.Type()
-	in := make([]reflect.Value, 0, mt.NumIn())
-	next := 0 // next JSON argument to consume
-	for i := 0; i < mt.NumIn(); i++ {
-		pt := mt.In(i)
-		switch {
-		case pt == ctxType:
-			in = append(in, reflect.ValueOf(ctx))
-		case mt.IsVariadic() && i == mt.NumIn()-1:
-			rest := reflect.MakeSlice(pt, 0, len(args)-next)
-			for ; next < len(args); next++ {
-				ev := reflect.New(pt.Elem())
-				if err := json.Unmarshal(args[next], ev.Interface()); err != nil {
-					return nil, fmt.Errorf("%s: argument %d: %w", method, next+1, err)
-				}
-				rest = reflect.Append(rest, ev.Elem())
-			}
-			in = append(in, rest)
-		default:
-			pv := reflect.New(pt)
-			if next < len(args) {
-				if err := json.Unmarshal(args[next], pv.Interface()); err != nil {
-					return nil, fmt.Errorf("%s: argument %d: %w", method, next+1, err)
-				}
-				next++
-			}
-			in = append(in, pv.Elem())
-		}
+	first := 0
+	if mt.NumIn() > 0 && mt.In(0) == ctxType {
+		first = 1
 	}
-	if next < len(args) {
-		return nil, fmt.Errorf("%s: expected %d arguments, got %d", method, next, len(args))
+	want := mt.NumIn() - first
+	if len(args) != want {
+		return nil, fmt.Errorf("%s expects %d arguments, got %d", method, want, len(args))
+	}
+	in := make([]reflect.Value, 0, mt.NumIn())
+	if first == 1 {
+		in = append(in, reflect.ValueOf(ctx))
+	}
+	for i, raw := range args {
+		pv := reflect.New(mt.In(first + i))
+		if err := json.Unmarshal(raw, pv.Interface()); err != nil {
+			return nil, fmt.Errorf("could not parse argument #%d: %s", i, err)
+		}
+		in = append(in, pv.Elem())
 	}
 
 	var out []reflect.Value

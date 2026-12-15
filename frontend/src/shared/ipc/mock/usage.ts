@@ -13,6 +13,8 @@ function totals(calls: number, prompt: number, cached: number, completion: numbe
     reasoning_tokens: reasoning,
     total_tokens: prompt + completion,
     cache_hit_rate: prompt > 0 ? cached / prompt : 0,
+    cost_usd: (prompt + completion) / 1_000_000,
+    cost_cny: ((prompt + completion) / 1_000_000) * 7.25,
   }
 }
 
@@ -31,6 +33,7 @@ export function mockUsageSummary(days: number): UsageSummary {
   const all = totals(sum(d => d.calls), sum(d => d.prompt_tokens), sum(d => d.cached_tokens), sum(d => d.completion_tokens), sum(d => d.reasoning_tokens))
   const share = (name: string, part: number): UsageByModel => ({
     model: name,
+    provider: name.includes('deepseek') ? 'deepseek' : 'openai-compatible',
     ...totals(Math.round(all.calls * part), Math.round(all.prompt_tokens * part), Math.round(all.cached_tokens * part * 1.1), Math.round(all.completion_tokens * part), Math.round(all.reasoning_tokens * part)),
   })
   return {

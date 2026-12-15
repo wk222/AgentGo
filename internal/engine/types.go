@@ -82,8 +82,12 @@ type RunRequest struct {
 	// fills Input/Images from it for legacy engines, and builds Blocks from
 	// Input/Images when it is empty (see NormalizeRequest). New code writes Blocks.
 	Blocks    []ContentBlock
-	Workspace string         // optional cwd override
-	Meta      map[string]any // engine-specific options
+	Workspace string // optional cwd override
+	// UseSessionProject lets an interactive turn run in the project its session
+	// is bound to when Workspace is empty. The bridge still verifies the binding;
+	// transports that do not set it keep the active-workspace refusal.
+	UseSessionProject bool
+	Meta              map[string]any // engine-specific options
 	// StartedExtra is merged into the payload of the "started" status event, so a
 	// client learns what the turn was filed under (its workspace checkpoint, for
 	// one) before the first token arrives. Clients must ignore keys they do not know.
@@ -93,12 +97,20 @@ type RunRequest struct {
 // Message is a final, persisted-style output message.
 type Message struct {
 	Role       string `json:"role"`
-	Type       string `json:"type"` // text | approval | question
+	Type       string `json:"type"` // text | approval | question | aui
 	Content    string `json:"content,omitempty"`
 	ApprovalID string `json:"approval_id,omitempty"`
 	ToolName   string `json:"tool_name,omitempty"`
 	Arguments  string `json:"arguments,omitempty"`
 	Status     string `json:"status,omitempty"`
+	// Patch is the file change an approval is about, as the JSON object the client
+	// renders. engine must not import governance, so the bridge passes through
+	// whatever it attached instead of this package naming the type.
+	Patch any `json:"patch,omitempty"`
+	// A2UI fields: the component a turn rendered and the interaction it waits on.
+	Component  string `json:"component,omitempty"`
+	DataJSON   string `json:"data_json,omitempty"`
+	InteractID string `json:"interact_id,omitempty"`
 }
 
 // RunResult is the final outcome of a run.
@@ -113,6 +125,10 @@ type RunResult struct {
 	// Reason qualifies how the run ended when that is not an error, e.g.
 	// "interrupted" after Router.Interrupt. Set by the Router, not by engines.
 	Reason string `json:"reason,omitempty"`
+	// DoneExtra is merged into the payload of the single done event. It carries
+	// what only the caller knows (a resumed segment saying resume=true). Keys the
+	// emitter owns (messages, error, pending, degraded, reason) win over it.
+	DoneExtra map[string]any `json:"-"`
 }
 
 // AgentEngine executes RunRequests. Cancellation is via ctx; Router owns it.
@@ -163,6 +179,23 @@ func EmitNotice(em Emitter, kind, text string, extra map[string]any) bool {
 		ne.Notice(kind, text, extra)
 	}
 	return ok
+}
+
+// SummaryEmitter is the third optional extension of Emitter (same rule: only add).
+type SummaryEmitter interface {
+	// ToolResultWithSummary is ToolResult plus payload.summary: one line for the person watching, saying what the
+	// call found. Consumers that do not know the field ignore it, as they ignore any field they do not know.
+	ToolResultWithSummary(id, name, output, summary string, isError bool)
+}
+
+// EmitToolResult emits a tool_result event with a summary when there is one and em can carry it; otherwise it
+// is the plain ToolResult, so an emitter without the extension loses only the summary.
+func EmitToolResult(em Emitter, id, name, output, summary string, isError bool) {
+	if se, ok := em.(SummaryEmitter); ok && summary != "" {
+		se.ToolResultWithSummary(id, name, output, summary, isError)
+		return
+	}
+	em.ToolResult(id, name, output, isError)
 }
 
 // EmitBlock emits a block event; it reports false when em cannot carry blocks.

@@ -39,7 +39,7 @@ func TestNewWorkflowGraphToolSimpleChain(t *testing.T) {
 			{From: "n2", To: "n3"},
 		},
 	}
-	rc := &RunContext{Vars: map[string]string{}}
+	rc := &RunContext{Vars: NewVarBag()}
 	gt, err := NewWorkflowGraphTool(context.Background(), def, rc, "graph_test", "test")
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +73,7 @@ func TestWorkflowGraphToolConcurrentIsolation(t *testing.T) {
 			{From: "n3", To: "n4"},
 		},
 	}
-	rc := &RunContext{Vars: map[string]string{}}
+	rc := &RunContext{Vars: NewVarBag()}
 	gt, err := NewWorkflowGraphTool(context.Background(), def, rc, "graph_iso", "test")
 	if err != nil {
 		t.Fatal(err)
@@ -103,8 +103,8 @@ func TestWorkflowGraphToolConcurrentIsolation(t *testing.T) {
 		}
 	}
 
-	// The template's Vars map must remain pristine — runs operate on private copies.
-	if len(rc.Vars) != 0 {
-		t.Fatalf("template Vars leaked per-run state: %+v", rc.Vars)
+	// The template's Vars must remain pristine — runs operate on private copies.
+	if rc.Vars.Len() != 0 {
+		t.Fatalf("template Vars leaked per-run state: %+v", rc.Vars.Snapshot())
 	}
 }

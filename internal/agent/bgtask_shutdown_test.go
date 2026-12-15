@@ -129,7 +129,10 @@ func TestQuotedCommandsRunAsWritten(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	// Generous budget: this takes 0.25s locally, but a cold PowerShell start
+	// on a loaded CI runner has blown past 20s twice (context deadline at
+	// exactly 20.0s). The test is about quoting, not speed.
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	out, err := run.Wait(ctx)
 	if err != nil {

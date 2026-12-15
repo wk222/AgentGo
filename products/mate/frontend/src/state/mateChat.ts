@@ -1,8 +1,9 @@
 // The app creates one chat store (useChat()) and shares it with the components below through
 // provide/inject, next to the ChatContext the shared transcript reads.
 import { inject, provide } from 'vue'
-import type { useChat } from '@agentgo/stores/useChat'
+import { sessionIdOf, type useChat } from '@agentgo/stores/useChat'
 import { exportSession } from '@agentgo/stores/sessionExport'
+import { useProjects } from '@agentgo/stores/useProjects'
 import { confirmDialog, notify } from '@agentgo/shared/ui/notify'
 import { useComposer } from './useComposer'
 import { useMate } from './useMate'
@@ -27,6 +28,7 @@ export function useTaskActions(chat: Chat) {
   const mate = useMate()
   const composer = useComposer()
   const taskMeta = useTaskMeta()
+  const projects = useProjects()
 
   /** Back to the home screen. No session is created: that happens with the first message. */
   const startNew = () => {
@@ -46,6 +48,18 @@ export function useTaskActions(chat: Chat) {
     mate.ui.expert = null // the pick was for a new task, not for this one
     const from = chat.sessionId.value
     if (id === from) return
+    // A task filed under another project is opened only after the workspace
+    // moves there: there is one workspace, and running it here would work in the
+    // wrong folder. A refused switch (busy, unknown project) leaves the list as
+    // it was instead of opening a task whose next turn would be refused.
+    const session = chat.sessions.value.find(s => sessionIdOf(s) === id)
+    const projectID = String(session?.project_id || '')
+    if (projectID && projectID !== projects.activeId.value) {
+      if (!(await projects.open(projectID))) {
+        notify.error(projects.error.value || '这个任务属于另一个项目，没能切换过去')
+        return
+      }
+    }
     composer.park(from) // '' while on the home screen
     await chat.selectSession(id)
     composer.restore(id)

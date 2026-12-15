@@ -1,0 +1,14 @@
+{
+  "schema": "taskpack/1",
+  "family": "god-injected-bugs",
+  "version": "1",
+  "axes": {
+    "injected_sites": [
+      3
+    ]
+  },
+  "requires": [],
+  "unrelated_to": [],
+  "generator": "",
+  "heldout_ratio": 30
+}

@@ -18,35 +18,48 @@ import (
 // A deferred tool is dynamic everywhere the registry splits tools, so tool_search finds it. The separate record
 // exists for the agents that have no tool_search (the admin deep and plan-execute agents): nothing would offer
 // them what is held behind it, so they are handed these tools up front (ToolsWithoutSearchForMode).
-var (
-	deferredMu  sync.RWMutex
-	deferred    = map[string]int64{} // tool name -> generation of its declaration
-	deferredSeq int64
-)
+// deferredSet is one owner's tools held behind tool_search.
+type deferredSet struct {
+	mu     sync.RWMutex
+	byName map[string]int64 // tool name -> generation of its declaration
+	seq    int64
+}
 
-// RegisterDeferredTool records name as held behind tool_search. The returned func withdraws the record, and only
+func newDeferredSet() *deferredSet {
+	return &deferredSet{byName: map[string]int64{}}
+}
+
+// register records name as held behind tool_search. The returned func withdraws the record, and only
 // the one this call made: a reload that declares the tool again before the old dispose runs keeps its record.
-func RegisterDeferredTool(name string) (dispose func()) {
-	deferredMu.Lock()
-	defer deferredMu.Unlock()
-	deferredSeq++
-	seq := deferredSeq
-	deferred[name] = seq
+func (s *deferredSet) register(name string) (dispose func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.seq++
+	seq := s.seq
+	s.byName[name] = seq
 	return func() {
-		deferredMu.Lock()
-		defer deferredMu.Unlock()
-		if deferred[name] == seq {
-			delete(deferred, name)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.byName[name] == seq {
+			delete(s.byName, name)
 		}
 	}
 }
 
+func (s *deferredSet) has(name string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	_, ok := s.byName[name]
+	return ok
+}
+
+func RegisterDeferredTool(name string) (dispose func()) {
+	return defaultDeclarations.deferred.register(name)
+}
+
 // IsDeferredTool reports whether name is held behind tool_search by its plugin's declaration.
 func IsDeferredTool(name string) bool {
-	deferredMu.RLock()
-	defer deferredMu.RUnlock()
-	_, ok := deferred[name]
-	return ok
+	return defaultDeclarations.IsDeferred(name)
 }
 
 // eagerSource reports whether AGENTGO_EAGER_TOOLS asks for the Deferred tools of the plugin named source to be
@@ -73,7 +86,7 @@ func (r *Registry) GetDeferredToolsForMode(allowDynamic func(string) bool) []ein
 	var list []einotool.BaseTool
 	for _, t := range r.sortedToolsLocked() {
 		name := toolNameOf(t)
-		if name == "" || IsStaticTool(name) || !IsDeferredTool(name) {
+		if name == "" || r.decl.IsStatic(name) || !r.decl.IsDeferred(name) {
 			continue
 		}
 		if allowDynamic != nil && !allowDynamic(name) {

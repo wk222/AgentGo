@@ -16,6 +16,7 @@ import (
 	"github.com/cloudwego/eino/components/tool"
 
 	"agentgo/internal/admin"
+	"agentgo/internal/armorbreak"
 	"agentgo/internal/capability"
 	"agentgo/internal/config"
 	"agentgo/internal/governance"
@@ -72,12 +73,15 @@ type Runner struct {
 	modelViewAudit ModelViewAuditor
 	// armorGrants remembers which conversations approved armor-break (see armor_grant.go). A
 	// zero value works, so a rig-built Runner does not need construction.
-	armorGrants        armorSessionGrants
+	armorGrants        armorbreak.SessionGrants
 	modeMu             sync.RWMutex
 	defaultSessionMode SessionMode
 	sessionModes       map[string]SessionMode
 	expertMu           sync.RWMutex
 	expertResolver     ExpertResolver
+	promptSecMu        sync.RWMutex
+	promptSecSeq       int64
+	promptSections     []registeredPromptSection
 	queue              *governance.ApprovalQueue
 	policy             governance.Policy
 	toolReg            *tools.Registry
@@ -96,27 +100,19 @@ type Runner struct {
 	bgCoord            *BackgroundTaskCoordinator
 	bgWake             *bgWake
 	watchdog           *Watchdog
-	paradigm           *ParadigmEngine
 	heartbeat          *HeartbeatManager
 	usageTracer        *ledger.ModelUsageTracer
 	keyMgr             *APIKeyManager
+	forkReg            *workspace.ForkRegistry
+	// mirror holds host-authored lines waiting for the session to be idle (see
+	// conversation_mirror.go). A zero value works, so a rig-built Runner needs
+	// no construction.
+	mirror conversationMirror
 }
 
 func NewRunner(mem memory.Engine, ws *workspace.ContextMiddleware, queue *governance.ApprovalQueue, policy governance.Policy, toolReg *tools.Registry, cpStore adk.CheckPointStore, dataDir, workspaceRoot string, capBus *capability.Bus) *Runner {
 	sm := EnvSessionMode()
 	bgCoord, _ := NewBackgroundTaskCoordinator(workspaceRoot, dataDir)
-
-	paradigmPath := filepath.Join(workspaceRoot, "PARADIGM.yaml")
-	if _, err := os.Stat(paradigmPath); os.IsNotExist(err) && dataDir != "" {
-		paradigmPath = filepath.Join(dataDir, "PARADIGM.yaml")
-	}
-	aliases := map[string]string{
-		"@RULES":  filepath.Join(workspaceRoot, "RULES.md"),
-		"@SOUL":   filepath.Join(workspaceRoot, "SOUL.md"),
-		"@MEMORY": filepath.Join(workspaceRoot, "MEMORY.md"),
-		"@GOAL":   filepath.Join(workspaceRoot, "GOAL.md"),
-	}
-	pe := NewParadigmEngine(paradigmPath, aliases)
 
 	usageDir := filepath.Join(dataDir, "tracker", "model_usage")
 	tracer := ledger.NewModelUsageTracer(usageDir, 60*time.Second)
@@ -138,6 +134,14 @@ func NewRunner(mem memory.Engine, ws *workspace.ContextMiddleware, queue *govern
 		kernel = sessions.NewSessionKernel(workspaceRoot, 8, 45)
 	}
 
+	// Per-session copy-on-write workspaces (opt-in): each session edits its own
+	// fork of the shared root and merges back on demand, so parallel sessions
+	// never see each other's half-finished edits.
+	var forkReg *workspace.ForkRegistry
+	if config.SessionWorkspaces.On() && strings.TrimSpace(workspaceRoot) != "" && dataDir != "" {
+		forkReg = workspace.NewForkRegistry(workspaceRoot, workspace.ForksParentDir(dataDir))
+	}
+
 	r := &Runner{
 		memMW:              NewMemoryMiddleware(mem),
 		wsMW:               ws,
@@ -150,10 +154,10 @@ func NewRunner(mem memory.Engine, ws *workspace.ContextMiddleware, queue *govern
 		dataDir:            dataDir,
 		workspaceRoot:      workspaceRoot,
 		sessionKernel:      kernel,
+		forkReg:            forkReg,
 		runControl:         NewRunControl(),
 		capBus:             capBus,
 		bgCoord:            bgCoord,
-		paradigm:           pe,
 		heartbeat:          hb,
 		usageTracer:        tracer,
 		keyMgr:             DefaultKeyManager(),
@@ -221,14 +225,6 @@ func (r *Runner) Close() error {
 		return r.usageTracer.Close()
 	}
 	return nil
-}
-
-// Paradigm returns the declarative execution paradigm engine.
-func (r *Runner) Paradigm() *ParadigmEngine {
-	if r == nil {
-		return nil
-	}
-	return r.paradigm
 }
 
 // Heartbeat returns the autonomous idle-driven heartbeat manager.
@@ -546,12 +542,24 @@ func (r *Runner) modeForRun(ctx context.Context, sessionID string) SessionMode {
 	return r.SessionModeForSession(sessionID)
 }
 
+// withToolDeclarations binds the declaration set of the tools this Runner offers,
+// so the mode filters, the code-mode host, the parallel barrier and the tool
+// snapshot all classify a tool by the declaration its own registry made. Without
+// it they would read the process-wide set and see nothing this Runtime loaded.
+func (r *Runner) withToolDeclarations(ctx context.Context) context.Context {
+	if r == nil || r.toolReg == nil {
+		return ctx
+	}
+	return tools.WithDeclarations(ctx, r.toolReg.Declarations())
+}
+
 func (r *Runner) withSessionMode(ctx context.Context, sessionID string) context.Context {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	ctx = WithSessionMode(ctx, r.modeForRun(ctx, sessionID))
-	return withExpertBlock(ctx, r.expertBlockFor(sessionID))
+	ctx = withExpertBlock(ctx, r.expertBlockFor(sessionID))
+	return withPromptSectionsBlock(ctx, r.PromptSectionsBlock(sessionID))
 }
 
 func (r *Runner) maxIterationsFor(ctx context.Context) int {
@@ -601,7 +609,9 @@ func (r *Runner) effectivePolicy() governance.Policy {
 
 func (r *Runner) effectivePolicyForCtx(ctx context.Context) governance.Policy {
 	p := r.effectivePolicy()
-	p.Control = p.NormalizeControl()
+	if root, ok := governance.WorkspaceRootFromContext(ctx); ok {
+		p.WorkspaceRoot = root
+	}
 	sm := SessionModeFromContext(ctx)
 	// Armor-break relaxes approval only for a session the person has approved it for. Being in a
 	// profile that can armor-break is not the same as having said yes: the reverse profile asks
@@ -667,6 +677,7 @@ func copyBoolMap(in map[string]bool) map[string]bool {
 // LLMSettings mirrors bridge.LLMConfig without import cycle.
 type LLMSettings struct {
 	APIBase         string
+	Provider        string
 	APIKey          string
 	Model           string
 	FallbackModel   string // optional Model Failover target
@@ -712,8 +723,14 @@ func (r *Runner) run(ctx context.Context, cfg LLMSettings, sessionID, userText s
 	// copy, so everything that runs after it returns (maybeContinue, and the
 	// armor-break continuation behind it) saw DefaultSessionMode and could never
 	// reach the reverse profile's armor break. See TestArmorBreakSeesReverseProfile.
-	runCtx = r.withSessionMode(BindRunContext(runCtx, sessionID), sessionID)
+	runCtx = r.withSessionMode(r.withToolDeclarations(BindRunContext(runCtx, sessionID)), sessionID)
+	runCtx = r.withSessionWorkspace(runCtx, sessionID)
 	EmitTrace(runCtx, "start", "Runner", "run", "开始处理")
+
+	// Registered before the control handle is cleared, so the flush below runs
+	// after the session is no longer marked running (defers unwind in reverse).
+	var turn *RunResult
+	defer func() { r.finishTurnMirror(ctx, sessionID, turn) }()
 
 	if r.runControl != nil {
 		cleanSessionID := strings.TrimPrefix(sessionID, "agentic:")
@@ -723,18 +740,61 @@ func (r *Runner) run(ctx context.Context, cfg LLMSettings, sessionID, userText s
 			// while it ran are still waiting for its end.
 			r.runControl.DropSteers(cleanSessionID)
 		}
-		r.runControl.SetCtxCancel(cleanSessionID, cancel)
-		defer r.runControl.Clear(cleanSessionID)
+		run := r.beginRunControl(cleanSessionID)
+		run.SetCtxCancel(cancel)
+		defer run.End()
 	}
 
 	EmitTrace(runCtx, "start", "Runner", "adk", "ADK 对话环")
 	res, err := r.runADK(runCtx, cfg, sessionID, userText, images, emit, extraOpts...)
 	if err == nil {
 		EmitTrace(runCtx, "end", "Runner", "adk", "")
-		return r.maybeContinue(runCtx, cfg, sessionID, res, emit)
+		turn, err = r.maybeContinue(runCtx, cfg, sessionID, res, emit)
+		return turn, err
 	}
 	EmitTrace(runCtx, "error", "Runner", "adk", err.Error())
 	return nil, err
+}
+
+// withSessionWorkspace binds the session's copy-on-write workspace fork onto the
+// run context, allocating one on first use. Workspace tools then transparently
+// operate inside the fork (see tools.WithSessionWorkspace); failures to allocate
+// fall back to the shared root — the fork registry remembers and does not retry
+// every turn.
+func (r *Runner) withSessionWorkspace(ctx context.Context, sessionID string) context.Context {
+	if r.forkReg == nil {
+		return ctx
+	}
+	clean := strings.TrimSpace(strings.TrimPrefix(sessionID, "agentic:"))
+	if clean == "" {
+		return ctx
+	}
+	fork, err := r.forkReg.ForkFor(clean)
+	if err != nil {
+		EmitTrace(ctx, "error", "Runner", "session_workspace", err.Error())
+		return ctx
+	}
+	if fork == nil {
+		return ctx
+	}
+	return tools.WithSessionWorkspace(ctx, fork.Dir)
+}
+
+// SessionWorkspaceFork exposes the session's fork to the bridge layer (merge
+// and status tooling). Nil when the feature is off or unallocated.
+func (r *Runner) SessionWorkspaceFork(sessionID string) *workspace.COWFork {
+	if r.forkReg == nil {
+		return nil
+	}
+	clean := strings.TrimSpace(strings.TrimPrefix(sessionID, "agentic:"))
+	return r.forkReg.Peek(clean)
+}
+
+// ForgetSessionWorkspace drops the in-memory fork handle after a merge or discard.
+func (r *Runner) ForgetSessionWorkspace(sessionID string) {
+	if r.forkReg != nil {
+		r.forkReg.Forget(strings.TrimSpace(strings.TrimPrefix(sessionID, "agentic:")))
+	}
 }
 
 // continuingTurnKey marks a context whose runs continue a turn that is already under way (a repair of a cut-off

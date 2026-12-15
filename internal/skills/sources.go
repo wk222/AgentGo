@@ -116,6 +116,7 @@ func readSkillFile(path, scope string) (Skill, bool) {
 	return Skill{
 		ID: "skill:" + name, Name: name, Path: path, Description: desc, Scope: scope, Content: body,
 		Dir: dir, Requires: meta.Requires, Credentials: meta.Credentials,
+		Models: meta.Models, UserInvocable: meta.UserInvocable, DisableModelInvocation: meta.DisableModelInvocation,
 	}, true
 }
 

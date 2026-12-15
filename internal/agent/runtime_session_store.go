@@ -3,14 +3,13 @@ package agent
 import (
 	"agentgo/internal/sessions"
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/schema"
 	"github.com/google/uuid"
-	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -20,15 +19,53 @@ type runtimeSessionStore struct {
 	store      *sessions.Store
 	scope      string
 	serializer schema.Serializer
+	// forgotten marks conversations that were deleted while their run was still
+	// unwinding; appends for them are dropped instead of leaving an orphan log.
+	forgottenMu  sync.Mutex
+	forgottenIDs map[string]bool
+}
+
+// ForgetSession makes further appends for a deleted conversation no-ops. A run
+// that could not be stopped in time keeps emitting events; without this they
+// would outlive the rows they describe.
+func (s *runtimeSessionStore) ForgetSession(sid string) {
+	clean := strings.TrimPrefix(strings.TrimSpace(sid), "agentic:")
+	if clean == "" {
+		return
+	}
+	s.forgottenMu.Lock()
+	defer s.forgottenMu.Unlock()
+	if s.forgottenIDs == nil {
+		s.forgottenIDs = make(map[string]bool)
+	}
+	if len(s.forgottenIDs) >= 1024 {
+		// Long-lived process, many deleted conversations: drop the oldest memory
+		// rather than grow without bound. Ids are never reused.
+		s.forgottenIDs = make(map[string]bool)
+	}
+	s.forgottenIDs[clean] = true
+}
+
+func (s *runtimeSessionStore) forgotten(sid string) bool {
+	s.forgottenMu.Lock()
+	defer s.forgottenMu.Unlock()
+	return s.forgottenIDs[sid]
+}
+
+// ForgetSession drops a deleted conversation from this runner's bookkeeping:
+// queued host lines and the tombstone that stops late event writes.
+func (r *Runner) ForgetSession(sessionID string) {
+	if r == nil {
+		return
+	}
+	r.ForgetConversationLines(sessionID)
+	if r.runtimeSessions != nil {
+		r.runtimeSessions.ForgetSession(sessionID)
+	}
 }
 
 func newRuntimeSessionStore(store *sessions.Store, root string) *runtimeSessionStore {
-	absolute, _ := filepath.Abs(root)
-	if filepath.Separator == '\\' {
-		absolute = strings.ToLower(absolute)
-	}
-	digest := sha256.Sum256([]byte(filepath.Clean(absolute)))
-	return &runtimeSessionStore{store: store, scope: fmt.Sprintf("eino-v1:%x", digest[:16]), serializer: &schema.HumanReadableSerializer{}}
+	return &runtimeSessionStore{store: store, scope: sessions.ContextScope(root), serializer: &schema.HumanReadableSerializer{}}
 }
 
 func (s *runtimeSessionStore) encode(events []*adk.SessionEvent[*schema.Message]) ([]sessions.ContextEventRecord, error) {
@@ -59,7 +96,11 @@ func (s *runtimeSessionStore) AppendEvents(ctx context.Context, sid string, even
 	if err != nil {
 		return err
 	}
-	err = s.store.AppendContextEvents(ctx, strings.TrimPrefix(sid, "agentic:"), s.scope, records, false)
+	clean := strings.TrimPrefix(sid, "agentic:")
+	if s.forgotten(clean) {
+		return nil
+	}
+	err = s.store.AppendContextEvents(ctx, clean, s.scope, records, false)
 	if errors.Is(err, sessions.ErrContextEventExists) {
 		return adk.ErrDuplicateEventID
 	}
@@ -129,6 +170,59 @@ func (s *runtimeSessionStore) bootstrap(ctx context.Context, sid string, history
 		return err
 	}
 	return s.store.AppendContextEvents(ctx, strings.TrimPrefix(sid, "agentic:"), s.scope, records, true)
+}
+
+// appendConversationLine records one host-authored line — a rollback notice, a
+// watchdog report, a background task note — in the same log the model replays,
+// so a line the UI shows is never missing from the next turn's history. It only
+// writes when that log already exists: before the first run the transcript is
+// imported wholesale, and an early line would make the import look unnecessary
+// and drop every older turn.
+//
+// eventID is the transcript row's id: a retried mirror reuses it, and the store
+// answers ErrContextEventExists, which is success, not a failure.
+func (s *runtimeSessionStore) appendConversationLine(ctx context.Context, sid, role, content, eventID string) error {
+	clean := strings.TrimPrefix(strings.TrimSpace(sid), "agentic:")
+	content = strings.TrimSpace(content)
+	if clean == "" || content == "" {
+		return nil
+	}
+	exists, err := s.store.HasContextEvents(ctx, clean, s.scope)
+	if err != nil || !exists {
+		return err
+	}
+	if s.forgotten(clean) {
+		return nil
+	}
+	var message *schema.Message
+	extra := map[string]any(nil)
+	switch role {
+	case "assistant":
+		message = schema.AssistantMessage(content, nil)
+	default:
+		// A runtime record is host context, not something the person said: the
+		// projection renders it into the system block, and no endpoint can read
+		// it as a fresh instruction.
+		message = sessions.SystemNoteMessage(content)
+		extra = map[string]any{sessions.ExtraAgentKind: sessions.ContextSystemNote}
+	}
+	if eventID == "" {
+		eventID = uuid.NewString()
+	}
+	adk.EnsureMessageID(message)
+	event := &adk.SessionEvent[*schema.Message]{
+		EventID: eventID, Timestamp: time.Now(),
+		Kind: adk.SessionEventMessage, Message: message, Extra: extra,
+	}
+	records, err := s.encode([]*adk.SessionEvent[*schema.Message]{event})
+	if err != nil {
+		return err
+	}
+	err = s.store.AppendContextEvents(ctx, clean, s.scope, records, false)
+	if errors.Is(err, sessions.ErrContextEventExists) {
+		return nil // already mirrored by an earlier attempt
+	}
+	return err
 }
 
 func (r *Runner) sessionRunnerConfig(ctx context.Context, sid string, agent adk.Agent, streaming bool, bootstrap bool) (adk.RunnerConfig, error) {

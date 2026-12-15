@@ -72,3 +72,40 @@ func TestHarnessesReturnsACopy(t *testing.T) {
 		t.Fatal("Harnesses must not expose the internal slice")
 	}
 }
+
+func TestRegisterAndDisposeExtensionHarness(t *testing.T) {
+	baseCount := len(Harnesses())
+	// Refuses overwriting built-in presets
+	noop := RegisterHarness(Harness{ID: HarnessStandard, Name: "hijack"})
+	noop()
+	if got, ok := HarnessByID(HarnessStandard); !ok || got.Name == "hijack" {
+		t.Fatalf("built-in harness must not be overwritten: %+v", got)
+	}
+
+	dispose := RegisterHarness(Harness{
+		ID:      "ops-inspect",
+		Name:    "巡检模式",
+		Label:   "巡检 Ops",
+		Desc:    "扩展提供的运维巡检模式",
+		Profile: ModeAssistant,
+		Canvas:  CanvasDeep,
+	})
+	defer dispose()
+
+	if len(Harnesses()) != baseCount+1 {
+		t.Fatalf("expected %d harnesses after RegisterHarness, got %d", baseCount+1, len(Harnesses()))
+	}
+	got, ok := ResolveHarness("OPS-INSPECT")
+	if !ok || got.Name != "巡检模式" || got.Canvas != CanvasDeep {
+		t.Fatalf("expected extension harness resolved, got %+v (ok=%v)", got, ok)
+	}
+
+	dispose()
+	dispose() // idempotent
+	if _, ok := HarnessByID("ops-inspect"); ok {
+		t.Fatal("expected extension harness withdrawn after dispose")
+	}
+	if len(Harnesses()) != baseCount {
+		t.Fatalf("expected %d harnesses after dispose, got %d", baseCount, len(Harnesses()))
+	}
+}

@@ -145,7 +145,7 @@ func RegisterScheduleTaskTool(r *Registry) error {
 	}
 	// Static: "提醒我 / 每天 9 点 / 半小时后" never names a tool. Behind tool_search the model
 	// (qwen3.7-max, measured) answers "scheduled tasks are not supported" without searching.
-	Declare(Spec{Name: "schedule_task", Source: "builtin", Static: true, Risk: governance.RiskMedium})
+	r.Declare(Spec{Name: "schedule_task", Source: "builtin", Static: true, Risk: governance.RiskMedium})
 	r.AddTool(t)
 	return nil
 }

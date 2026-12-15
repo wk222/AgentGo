@@ -6,7 +6,9 @@ import (
 	"testing"
 
 	"agentgo/internal/capability"
+	"agentgo/internal/coderuntime"
 	"agentgo/internal/engine"
+	"agentgo/internal/governance"
 	"agentgo/internal/workflow"
 )
 
@@ -39,6 +41,54 @@ func TestCodingAgentRunFoldsEvents(t *testing.T) {
 	// a.go: first "before" kept, latest "after" wins; order of first touch preserved.
 	if a := res.ChangedFiles[0]; a.Before != "v0" || a.After != "v2" {
 		t.Fatalf("a.go = %+v", a)
+	}
+}
+
+type baselineProbeEngine struct {
+	runID        string
+	checkpointID string
+}
+
+func (e *baselineProbeEngine) ID() string { return EinoEngineID }
+func (e *baselineProbeEngine) Run(ctx context.Context, req engine.RunRequest, em engine.Emitter) (engine.RunResult, error) {
+	e.runID = req.RunID
+	e.checkpointID = coderuntime.CheckpointIDFromContext(ctx)
+	return engine.RunResult{Messages: []engine.Message{{Role: "assistant", Type: "text", Content: "done"}}}, nil
+}
+
+func TestCodingAgentRunUsesTurnExecutionBaseline(t *testing.T) {
+	root := t.TempDir()
+	probe := &baselineProbeEngine{}
+	rt := &Runtime{engineRouter: engine.NewRouter(), workspace: root, turnCheckpoints: newTurnCheckpointStore()}
+	rt.engineRouter.Register(probe)
+	res, err := rt.codingAgentRun(context.Background(), workflow.CodingRequest{Prompt: "go", WorkDir: root, SessionID: "s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Summary != "done" || probe.runID == "" || probe.checkpointID == "" {
+		t.Fatalf("coding node missed the turn execution baseline: res=%+v run=%q checkpoint=%q", res, probe.runID, probe.checkpointID)
+	}
+	indexed := coderuntime.OpenJournal(root).ListCheckpoints("s")
+	if len(indexed) != 1 || indexed[0].CheckpointID != probe.checkpointID || indexed[0].RunID != probe.runID {
+		t.Fatalf("coding node checkpoint was not indexed with its run: %+v", indexed)
+	}
+}
+
+func TestNestedCodingAgentCheckpointUsesJournalExecutionID(t *testing.T) {
+	root := t.TempDir()
+	probe := &baselineProbeEngine{}
+	rt := &Runtime{engineRouter: engine.NewRouter(), workspace: root, turnCheckpoints: newTurnCheckpointStore()}
+	rt.engineRouter.Register(probe)
+	parent := governance.WithExecutionID(context.Background(), "root-execution")
+	if _, err := rt.codingAgentRun(parent, workflow.CodingRequest{Prompt: "go", WorkDir: root, SessionID: "s"}); err != nil {
+		t.Fatal(err)
+	}
+	if probe.runID == "" || probe.runID == "root-execution" {
+		t.Fatalf("test setup did not create a distinct nested engine run: %q", probe.runID)
+	}
+	indexed := coderuntime.OpenJournal(root).ListCheckpoints("s")
+	if len(indexed) != 1 || indexed[0].RunID != "root-execution" {
+		t.Fatalf("nested checkpoint must use the journal's root execution id, not the engine run id: %+v engine=%q", indexed, probe.runID)
 	}
 }
 

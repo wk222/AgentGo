@@ -9,6 +9,7 @@ import (
 
 	"github.com/cloudwego/eino/components/tool/utils"
 
+	"agentgo/internal/config"
 	"agentgo/internal/skills"
 )
 
@@ -38,9 +39,23 @@ func RegisterActivateSkill(r *Registry, loader *skills.Loader) error {
 	return registerRunSkillScript(r, loader)
 }
 
-// skillIDs lists the ids the loader knows, sorted.
+// modelInvocable keeps the skills a model of the configured class may load: a
+// skill that names model classes it is written for, or that forbids model
+// invocation, is not offered to a model it was not written for.
+func modelInvocable(list []skills.Skill) []skills.Skill {
+	class := config.ModelClass.Get()
+	out := make([]skills.Skill, 0, len(list))
+	for _, s := range list {
+		if s.ModelMayInvoke(class) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// skillIDs lists the ids the model may load, sorted.
 func skillIDs(loader *skills.Loader) []string {
-	list := loader.List()
+	list := modelInvocable(loader.List())
 	ids := make([]string, 0, len(list))
 	for _, s := range list {
 		ids = append(ids, s.ID)
@@ -112,6 +127,14 @@ func skillCatalog(list []skills.Skill) string {
 	return " Skills available now, each with the situation it is for: " + strings.Join(entries, "; ") + more + "."
 }
 
+// skillRefusalReason says why the model may not load a skill it found.
+func skillRefusalReason(s skills.Skill, class string) string {
+	if s.DisableModelInvocation {
+		return "it forbids model invocation; ask the user to load it"
+	}
+	return fmt.Sprintf("it is written for model class %s and this run is %q", strings.Join(s.Models, ", "), class)
+}
+
 func registerActivateSkill(r *Registry, loader *skills.Loader) error {
 	if loader == nil {
 		return nil
@@ -119,7 +142,7 @@ func registerActivateSkill(r *Registry, loader *skills.Loader) error {
 	desc := "Load a skill (a workspace SKILL.md or one built into AgentGo) and return its full instructions, which you then follow for the current task. " +
 		"Load one before building Word, Excel or PowerPoint files: start with skill:office, which also routes to the scenario skills (dashboards, financial models, pitch decks, papers); skill:office-xlsx, skill:office-pptx and skill:office-docx hold the file-type details."
 	loader.Reload()
-	desc += skillCatalog(loader.List())
+	desc += skillCatalog(modelInvocable(loader.List()))
 	t, err := utils.InferTool("activate_skill", desc,
 		func(_ context.Context, in activateSkillInput) (activateSkillOutput, error) {
 			id := strings.TrimSpace(in.SkillID)
@@ -136,6 +159,12 @@ func registerActivateSkill(r *Registry, loader *skills.Loader) error {
 			}
 			if !ok {
 				return activateSkillOutput{Message: "skill not found: " + id, Available: skillIDs(loader)}, nil
+			}
+			if class := config.ModelClass.Get(); !sk.ModelMayInvoke(class) {
+				return activateSkillOutput{
+					Message:   "skill " + sk.Name + " is not available to this model: " + skillRefusalReason(sk, class),
+					Available: skillIDs(loader),
+				}, nil
 			}
 			loader.RecordUse(sk.ID, time.Now()) // counted so a later review can tell a used skill from a dormant one
 			content := skills.ClipUTF8(sk.Content, skills.MaxContextBytes)

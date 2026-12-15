@@ -115,21 +115,3 @@ func TestExpertBlockSurvivesAnExplicitModeInTheContext(t *testing.T) {
 		t.Fatalf("both mode guidance and expert rules:\n%s", sys)
 	}
 }
-
-func TestAgenticMiddlewareAddsTheExpertToo(t *testing.T) {
-	r := &Runner{}
-	r.SetExpertResolver(func(string) string { return testExpertBlock })
-	ctx := r.withSessionMode(context.Background(), "s1")
-
-	mw := NewAgenticModeProfileMiddleware(DefaultSessionMode())
-	state := &adk.TypedChatModelAgentState[*schema.AgenticMessage]{Messages: []*schema.AgenticMessage{schema.SystemAgenticMessage("BASE")}}
-	var err error
-	for i := 0; i < 3; i++ {
-		if _, state, err = mw.BeforeModelRewriteState(ctx, state, nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got := state.Messages[0].String(); strings.Count(got, testExpertBlock) != 1 {
-		t.Fatalf("the expert block must be there exactly once:\n%s", got)
-	}
-}

@@ -41,6 +41,41 @@ test('行标题：会话用自己的标题，打不开的会话、任务、引�
   assert.equal(m.itemTitle(item({ kind: 'waiting', source: '' })), '后台流程在等你')
 })
 
+test('项目显示名：取最后一级，盘根保留整段', () => {
+  assert.equal(m.projectName('D:\\code\\agentgo'), 'agentgo')
+  assert.equal(m.projectName('D:/code/agentgo/'), 'agentgo')
+  assert.equal(m.projectName('D:\\'), 'D:')
+  assert.equal(m.projectName(''), '')
+  assert.equal(m.projectName(undefined), '')
+})
+
+test('按项目分组：保持顺序，未绑定的归到空组', () => {
+  const a = item({ id: 'session:a', project_root: 'D:\\code\\alpha' })
+  const b = item({ id: 'session:b', project_root: 'E:\\work\\beta' })
+  const legacy = item({ id: 'session:c' })
+  const a2 = item({ id: 'session:d', project_root: 'D:\\code\\alpha' })
+
+  const groups = m.groupByProject([a, b, legacy, a2])
+  assert.deepEqual(groups.map(g => g.key), ['D:\\code\\alpha', 'E:\\work\\beta', ''])
+  assert.deepEqual(groups.map(g => g.name), ['alpha', 'beta', ''])
+  assert.deepEqual(groups[0].items.map(x => x.id), ['session:a', 'session:d'])
+  assert.deepEqual(groups[1].items.map(x => x.id), ['session:b'])
+  assert.deepEqual(groups[2].items.map(x => x.id), ['session:c'])
+})
+
+test('只有一个未绑定项目时也只有一个分组，界面据此不显示标题', () => {
+  const groups = m.groupByProject([item(), item({ id: 'session:b' })])
+  assert.equal(groups.length, 1)
+  assert.equal(groups[0].name, '')
+})
+
+test('分组名：后端给的项目名优先，没有才从路径推', () => {
+  const named = item({ id: 'session:a', project_root: 'D:\\code\\alpha', project_name: '阿尔法' })
+  const removed = item({ id: 'session:b', project_root: 'E:\\work\\beta' })
+  const groups = m.groupByProject([named, removed])
+  assert.deepEqual(groups.map(g => g.name), ['阿尔法', 'beta'])
+})
+
 test('耗时：秒、分秒、整分钟、小时、天', () => {
   assert.equal(m.durationText(0), '0 秒')
   assert.equal(m.durationText(59), '59 秒')

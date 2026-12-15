@@ -62,6 +62,10 @@ func TestAgentgoEnvIsOnlyNamedInConfig(t *testing.T) {
 	}
 	walk("internal")
 	walk("cmd")
+	walk("pkg")
+	walk("products")
+	// mods/ is deliberately out: a mod ships its own legacy AGENTGO_MW_* names, which its own
+	// extension reads before the runtime exists.
 
 	if len(bad) > 0 {
 		sort.Strings(bad)

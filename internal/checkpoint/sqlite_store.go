@@ -86,6 +86,23 @@ func (s *SQLiteStore) Set(ctx context.Context, checkPointID string, checkPoint [
 	return tx.Commit()
 }
 
+// Delete removes a checkpoint and its history. Deleting a conversation uses it:
+// the state it could resume describes work nobody can come back to.
+func (s *SQLiteStore) Delete(ctx context.Context, checkPointID string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, `DELETE FROM agent_checkpoint_history WHERE id = ?`, checkPointID); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM agent_checkpoints WHERE id = ?`, checkPointID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // CheckpointHistoryEntry logs history timestamps.
 type CheckpointHistoryEntry struct {
 	ID        string `json:"id"`

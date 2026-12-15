@@ -1,0 +1,14 @@
+{
+  "schema": "taskpack/1",
+  "family": "symptom-only",
+  "version": "1",
+  "axes": {
+    "injected_sites": [
+      3
+    ]
+  },
+  "requires": [],
+  "unrelated_to": [],
+  "generator": "scripts/eval/live/mut_auto.py",
+  "heldout_ratio": 30
+}

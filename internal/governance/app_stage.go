@@ -55,31 +55,33 @@ type AppFacts struct {
 	Previewed func(app string) []string
 }
 
-var appFacts struct {
+type appFactsHolder struct {
 	mu    sync.RWMutex
 	facts AppFacts
 }
 
-// SetAppFacts installs where the policy learns what an app declared. It returns a function that puts back
-// what was there, which is for tests and for a runtime that stops: the lookups are process-wide, like the
-// other grants.
-func SetAppFacts(f AppFacts) (restore func()) {
-	appFacts.mu.Lock()
-	prev := appFacts.facts
-	appFacts.facts = f
-	appFacts.mu.Unlock()
+func (h *appFactsHolder) set(f AppFacts) (restore func()) {
+	h.mu.Lock()
+	prev := h.facts
+	h.facts = f
+	h.mu.Unlock()
 	return func() {
-		appFacts.mu.Lock()
-		appFacts.facts = prev
-		appFacts.mu.Unlock()
+		h.mu.Lock()
+		h.facts = prev
+		h.mu.Unlock()
 	}
 }
 
-func currentAppFacts() AppFacts {
-	appFacts.mu.RLock()
-	defer appFacts.mu.RUnlock()
-	return appFacts.facts
+func (h *appFactsHolder) get() AppFacts {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.facts
 }
+
+// SetAppFacts installs where the policy learns what an app declared. It returns a function that puts back
+// what was there, which is for tests and for a runtime that stops. It writes the process-wide grants; an
+// owner uses Grants.SetAppFacts.
+func SetAppFacts(f AppFacts) (restore func()) { return defaultGrants.SetAppFacts(f) }
 
 // AppActionStage asks before an action of a process app that changes something.
 //
@@ -102,7 +104,7 @@ func (AppActionStage) Evaluate(ctx ToolPolicyContext) *ToolControlDecision {
 	default:
 		return nil
 	}
-	facts := currentAppFacts()
+	facts := ctx.grants().facts.get()
 	if facts.Action == nil {
 		return nil
 	}
@@ -121,7 +123,7 @@ func (AppActionStage) Evaluate(ctx ToolPolicyContext) *ToolControlDecision {
 	if risk == "" || risk == RiskLow {
 		risk = RiskMedium // a change is never low; the declaration may have said so by mistake
 	}
-	if ctx.Control.ModeFor(SurfaceOf(ctx.ToolName)) == ControlOpen && maxRisk(risk, RiskHigh) != risk {
+	if ctx.Control.ModeFor(surfaceOfIn(ctx.registry(), ctx.ToolName)) == ControlOpen && maxRisk(risk, RiskHigh) != risk {
 		return nil
 	}
 	body, _ := args["payload_json"].(string)
@@ -168,7 +170,7 @@ func appNameArg(ctx ToolPolicyContext) string {
 }
 
 func evaluateAppStart(ctx ToolPolicyContext) *ToolControlDecision {
-	facts := currentAppFacts()
+	facts := ctx.grants().facts.get()
 	if facts.Start == nil {
 		return nil
 	}
@@ -189,7 +191,7 @@ func evaluateAppStart(ctx ToolPolicyContext) *ToolControlDecision {
 }
 
 func evaluateAppVerify(ctx ToolPolicyContext) *ToolControlDecision {
-	facts := currentAppFacts()
+	facts := ctx.grants().facts.get()
 	if facts.Previewed == nil {
 		return nil
 	}

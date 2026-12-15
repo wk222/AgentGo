@@ -72,6 +72,7 @@ func (doc FlowgramDocument) ToDefinition(name, description string) Definition {
 				"agent_name", "topic", "rounds", "description", "output_var", "branches",
 				"collection", "collection_var", "item_var", "max_iterations", "batch_size",
 				"merge_strategy", "max_workers", "branch_table", "wait_for_all",
+				"var_reducers", "max_attempts", "retry_backoff_ms", "retry_max_backoff_ms",
 			} {
 				if v, ok := n.Data[k]; ok {
 					node.Config[k] = v
@@ -175,6 +176,7 @@ func FromDefinition(def Definition) FlowgramDocument {
 				"agent_name", "topic", "rounds", "description", "output_var", "when", "branches",
 				"collection", "collection_var", "item_var", "max_iterations", "batch_size",
 				"merge_strategy", "max_workers", "branch_table", "wait_for_all",
+				"var_reducers", "max_attempts", "retry_backoff_ms", "retry_max_backoff_ms",
 			} {
 				if v, ok := n.Config[k]; ok {
 					fn.Data[k] = v

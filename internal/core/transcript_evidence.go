@@ -27,6 +27,7 @@ func (t *Transcript) RecordEvidence(ctx context.Context, sessionID string) conte
 		}
 		pctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		return t.log.AppendMessage(pctx, sessionID, "assistant", string(raw), "source_evidence", nil)
+		_, err = t.log.AppendMessage(pctx, sessionID, "assistant", string(raw), "source_evidence", nil)
+		return err
 	})
 }
