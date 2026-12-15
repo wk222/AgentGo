@@ -1,6 +1,7 @@
 // Independent IPC operations do not share a global queue. Mutations to the same
 // method remain ordered; reads and interactive controls start immediately.
-import { SVC, loadRuntime } from './runtime'
+import { SVC, loadRuntime, runtimeUnavailableError } from './runtime'
+import { mockRuntimeEnabled } from './env'
 import { mockCall } from './mock/call'
 import { callWithHeal } from './heal'
 import type { IpcArgs, IpcMethod, IpcRet } from './contract'
@@ -25,7 +26,10 @@ async function invoke(method: string, params: unknown[], timeoutMs: number): Pro
     return ret
    })
   }
-  return mockCall(method, ...params)
+  // 只有显式开启 mock 时才用假数据；否则 runtime 缺失必须报错，
+  // 不能让"打包后一切都正常"变成"其实全是模拟数据"。
+  if (mockRuntimeEnabled) return mockCall(method, ...params)
+  throw runtimeUnavailableError(method)
  })()
  const timeout = new Promise<never>((_, reject) => {
   timer = setTimeout(() => {
