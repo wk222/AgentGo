@@ -6,16 +6,6 @@ import (
 	"strings"
 )
 
-// SubagentDelegate runs a focused sub-task (PyBot SubagentRuntime subset).
-type SubagentDelegate interface {
-	RunSubagent(ctx context.Context, cfg LLMSettings, sessionID, task string) (string, error)
-}
-
-// RunSubagent executes a shorter agent loop with a task-only prompt.
-func (r *Runner) RunSubagent(ctx context.Context, cfg LLMSettings, sessionID, task string) (string, error) {
-	return r.RunSubagentProfile(ctx, cfg, sessionID, SubagentDef{}, task)
-}
-
 // RunSubagentProfile runs a sub-task with an optional registered profile (role/system prompt).
 func (r *Runner) RunSubagentProfile(ctx context.Context, cfg LLMSettings, sessionID string, profile SubagentDef, task string) (string, error) {
 	task = strings.TrimSpace(task)

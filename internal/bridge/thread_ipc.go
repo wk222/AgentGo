@@ -90,6 +90,7 @@ func (r *Runtime) DeliverThreadEvent(ctx context.Context, key, source, text stri
 		if err := r.Sessions().EnsureSession(ctx, sub.SessionID); err != nil {
 			return "", err
 		}
+		r.bindSessionToActiveProject(ctx, sub.SessionID)
 	}
 	src := strings.TrimSpace(source)
 	if src == "" {
@@ -123,6 +124,7 @@ func (g *RuntimeGateway) BindThread(ctx context.Context, key, sessionID, title s
 		if err := g.rt.Sessions().EnsureSession(ctx, sessionID); err != nil {
 			return err
 		}
+		g.rt.bindSessionToActiveProject(ctx, sessionID)
 	}
 	_, err = st.Bind(key, sessionID, title)
 	return err

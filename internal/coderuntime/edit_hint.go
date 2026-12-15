@@ -19,9 +19,13 @@ func ambiguousTolerantError(n int, label string) error {
 
 // notFoundError explains a failed match and, where possible, shows the
 // closest region of the file.
-func notFoundError(content, oldStr, newStr string) error {
+func notFoundError(content, oldStr, newStr string, fuzzy bool) error {
 	var b strings.Builder
-	b.WriteString("old_string was not found in the file, even ignoring differences in whitespace and typographic punctuation. View the file again and copy the target lines exactly.")
+	if fuzzy {
+		b.WriteString("old_string was not found in the file, even ignoring differences in whitespace and typographic punctuation. View the file again and copy the target lines exactly.")
+	} else {
+		b.WriteString("old_string was not found exactly in the file. View the file again and copy the target lines exactly; set allow_fuzzy true only if the difference is known to be whitespace or typographic punctuation.")
+	}
 	lines := strings.Split(content, "\n")
 	pat, _ := patternLines(oldStr)
 	if hint := closestRegion(lines, pat); hint != "" {

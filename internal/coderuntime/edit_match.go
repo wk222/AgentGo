@@ -58,7 +58,7 @@ var errEmptyOld = errors.New("old_string is empty")
 var errAmbiguousLiteral = errors.New("old_string occurs in more than one place. Add neighbouring lines so only one place matches, or set replace_all to true")
 
 // applyEdit replaces oldStr with newStr in content (LF line endings).
-func applyEdit(content, oldStr, newStr string, replaceAll bool) (editApplied, error) {
+func applyEdit(content, oldStr, newStr string, replaceAll, allowFuzzy bool) (editApplied, error) {
 	if oldStr == "" {
 		return editApplied{}, errEmptyOld
 	}
@@ -74,7 +74,10 @@ func applyEdit(content, oldStr, newStr string, replaceAll bool) (editApplied, er
 
 	pat, endsWithNL := patternLines(oldStr)
 	if !hasText(pat) {
-		return editApplied{}, notFoundError(content, oldStr, newStr)
+		return editApplied{}, notFoundError(content, oldStr, newStr, allowFuzzy)
+	}
+	if !allowFuzzy {
+		return editApplied{}, notFoundError(content, oldStr, newStr, false)
 	}
 	lines := strings.Split(content, "\n")
 	repl := replacementLines(strings.ReplaceAll(newStr, "\r\n", "\n"), endsWithNL)
@@ -93,7 +96,7 @@ func applyEdit(content, oldStr, newStr string, replaceAll bool) (editApplied, er
 			Count:   len(starts),
 		}, nil
 	}
-	return editApplied{}, notFoundError(content, oldStr, newStr)
+	return editApplied{}, notFoundError(content, oldStr, newStr, allowFuzzy)
 }
 
 // patternLines splits oldStr into lines. A trailing newline means "whole

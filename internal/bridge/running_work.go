@@ -12,6 +12,7 @@ import (
 	"agentgo/internal/agent"
 	"agentgo/internal/core"
 	"agentgo/internal/engine"
+	"agentgo/internal/sessions"
 	"agentgo/internal/taskhub"
 )
 
@@ -54,7 +55,15 @@ type RunningWorkItem struct {
 	TaskKind     string `json:"task_kind,omitempty"`     // task: cron | trigger | swarm | manual | matrix_followup
 	RunID        string `json:"run_id,omitempty"`        // run without a conversation: what to cancel
 	Engine       string `json:"engine,omitempty"`        // run without a conversation
-	Stoppable    bool   `json:"stoppable"`
+	// ProjectID/ProjectRoot say which folder this work belongs to. Tasks carry
+	// them directly; conversations get them from their stored project binding.
+	// Empty for work that was never filed under a project. ProjectName is the
+	// project's display name when it still exists, so the UI need not derive one
+	// from the path.
+	ProjectID   string `json:"project_id,omitempty"`
+	ProjectRoot string `json:"project_root,omitempty"`
+	ProjectName string `json:"project_name,omitempty"`
+	Stoppable   bool   `json:"stoppable"`
 }
 
 const (
@@ -66,13 +75,15 @@ const (
 
 // runningWorkInputs is what the sources said, taken at (nearly) the same moment.
 type runningWorkInputs struct {
-	runner   []agent.RunningSession
-	resuming []resumingRun
-	engines  []engine.ActiveRun
-	pending  []core.PendingRun
-	tasks    []taskhub.Task
-	titles   map[string]string // conversation id -> title, for the ids that exist
-	now      time.Time
+	runner       []agent.RunningSession
+	resuming     []resumingRun
+	engines      []engine.ActiveRun
+	pending      []core.PendingRun
+	tasks        []taskhub.Task
+	titles       map[string]string              // conversation id -> title, for the ids that exist
+	projects     map[string]sessions.ProjectRef // conversation id -> its project binding
+	projectNames map[string]string              // project id -> display name, for the projects that still exist
+	now          time.Time
 }
 
 func (in runningWorkInputs) sessionIDs() []string {
@@ -124,7 +135,11 @@ func (s *AppService) GetRunningWork() RunningWork {
 			if titles, err := store.Titles(context.Background(), in.sessionIDs()); err == nil {
 				in.titles = titles
 			}
+			if refs, err := store.ProjectRefs(context.Background(), in.sessionIDs()); err == nil {
+				in.projects = refs
+			}
 		}
+		in.projectNames = s.rt.projectNames(context.Background())
 	}
 	return buildRunningWork(in)
 }
@@ -265,6 +280,7 @@ func buildRunningWork(in runningWorkInputs) RunningWork {
 		it := &RunningWorkItem{
 			Kind: "task", ID: "task:" + t.ID, TaskID: t.ID, TaskKind: t.Kind, SessionID: sid,
 			Title: taskSummary(t), State: workRunning, Since: t.CreatedAt, Stoppable: true,
+			ProjectID: t.ProjectID, ProjectRoot: t.ProjectRoot,
 		}
 		if t.Status == taskhub.StatusQueued {
 			it.State = workQueued
@@ -319,15 +335,25 @@ func buildRunningWork(in runningWorkInputs) RunningWork {
 	}
 
 	for _, it := range items {
-		if it.SessionID == "" {
-			continue
+		if it.SessionID != "" {
+			title, known := in.titles[it.SessionID]
+			it.Known = known
+			if it.Kind == "task" {
+				it.SessionTitle = title
+			} else {
+				it.Title = title
+			}
 		}
-		title, known := in.titles[it.SessionID]
-		it.Known = known
-		if it.Kind == "task" {
-			it.SessionTitle = title
-		} else {
-			it.Title = title
+		// A task already carries its own project; a conversation gets it from
+		// the stored binding. Never overwrite the task's with the session's:
+		// the task is what actually runs there.
+		if it.ProjectRoot == "" && it.SessionID != "" {
+			if ref, ok := in.projects[it.SessionID]; ok {
+				it.ProjectID, it.ProjectRoot = ref.ProjectID, ref.ProjectRoot
+			}
+		}
+		if it.ProjectID != "" {
+			it.ProjectName = in.projectNames[it.ProjectID]
 		}
 	}
 

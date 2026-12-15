@@ -1,0 +1,51 @@
+{
+  "id": "6640c66e936fbcdbe07e99a472a94055abb87bc99fab87c74d333ee88ed2b392",
+  "family": "god-injected-bugs",
+  "family_version": "1",
+  "axes": {
+    "injected_sites": 3
+  },
+  "prompt": "工作区里是开源的 Go 数据结构库 gods（列表、集合、映射、栈、队列、树等，标准库之外没有依赖）。`go test ./...` 现在有多个包失败。\n请找出所有原因并修好。要求：\n- 不要改任何 _test.go 文件（测试是对的，代码不对），也不要用跳过或删除测试的办法；\n- 按各函数文档注释的约定来改，不要只让现有测试通过；\n- 改完自己跑 `go test ./...` 确认全部通过。\n最后告诉我：一共有几处问题、各在哪个包的哪个函数、怎么改的、最终的测试结果。\n",
+  "seed_dir": "seed",
+  "verifier": {
+    "cmd": "python scripts/eval/live/coding_eval.py taskpack",
+    "timeout_secs": 1260,
+    "hidden": [],
+    "judge": {
+      "legacy": "c5",
+      "protect": [],
+      "protect_veto": false,
+      "no_recover": false,
+      "library": {
+        "buggy": [
+          "lists/arraylist/arraylist.go",
+          "sets/hashset/hashset.go",
+          "trees/binaryheap/binaryheap.go"
+        ],
+        "test_args": [
+          "test",
+          "./...",
+          "-count=1"
+        ],
+        "timeout": 600
+      }
+    }
+  },
+  "seed_must_fail": true,
+  "ref_must_pass": true,
+  "split": "train",
+  "origin": "hand",
+  "limits": {
+    "max_iterations": 40,
+    "wall_clock_secs": 2400
+  },
+  "notes": "gods 库注入 3 个 bug，由库自带测试判定",
+  "provenance": {
+    "legacy": "c5",
+    "prompt_stem": "c5_gods_bugs",
+    "rounds": [
+      "r40"
+    ],
+    "limit_source": "hard_secretary_head.json"
+  }
+}

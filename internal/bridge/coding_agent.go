@@ -105,9 +105,15 @@ func (r *Runtime) codingAgentRun(ctx context.Context, req workflow.CodingRequest
 			return out, fmt.Errorf("coding agent (%s): %w", id, err)
 		}
 	} else {
-		res := router.Run(ctx, engine.RunRequest{
+		runReq := engine.RunRequest{
 			Engine: id, SessionID: req.SessionID, Input: req.Prompt, Workspace: dir,
-		}, sink)
+			RunID: router.NewRunID(),
+		}
+		// Workflow nodes are execution entry points too: file mutations made here
+		// need the same run/checkpoint coordinates as chat, IPC, stream, and gateway turns.
+		runCtx := governance.WithExecutionID(ctx, runReq.RunID)
+		runCtx, runReq = r.beginTurnCheckpoint(runCtx, runReq)
+		res := router.Run(runCtx, runReq, sink)
 		if len(res.Messages) > 0 {
 			out.Summary = res.Messages[len(res.Messages)-1].Content
 		}

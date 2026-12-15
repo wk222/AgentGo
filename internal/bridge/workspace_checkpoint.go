@@ -6,6 +6,7 @@ import (
 	"log"
 	"strings"
 
+	"agentgo/internal/coderuntime"
 	"agentgo/internal/config"
 	"agentgo/internal/core"
 	"agentgo/internal/engine"
@@ -44,6 +45,13 @@ func (rt *Runtime) beginTurnCheckpoint(ctx context.Context, req engine.RunReques
 	if rt.turnCheckpoints == nil || !config.TurnCheckpoints.On() || strings.TrimSpace(req.SessionID) == "" {
 		return ctx, req
 	}
+	// A run scoped to another project must never snapshot the active workspace:
+	// the files its tools change are elsewhere, so a checkpoint of the active
+	// root would both fail to support rollback and wrongly enable the turn-net
+	// approval exemption on an unrelated snapshot.
+	if scoped, ok := governance.WorkspaceRootFromContext(ctx); ok && !samePath(scoped, rt.WorkspaceRoot()) {
+		return ctx, req
+	}
 	root := rt.WorkspaceRoot()
 	if root == "" || (strings.TrimSpace(req.Workspace) != "" && !samePath(req.Workspace, root)) {
 		return ctx, req // a run in a folder other than the workspace is out of scope
@@ -60,10 +68,14 @@ func (rt *Runtime) beginTurnCheckpoint(ctx context.Context, req engine.RunReques
 		return ctx, req
 	}
 	extra[startedCheckpoint] = info.ID
+	// The full snapshot remains in memory, but the journal keeps the durable
+	// coordinate so file changes can still be located by run/checkpoint after a restart.
+	coderuntime.OpenJournal(root).RecordCheckpoint(req.SessionID, info.ID, governance.ExecutionIDForWorkspace(ctx, root))
 	// The checkpoint is what lets a plain workspace edit skip the per-call
 	// prompt for this turn (governance.turn_net.go). It is set here, after the
 	// snapshot actually exists, so a failed checkpoint keeps the prompts.
 	ctx = governance.WithTurnNet(ctx, true)
+	ctx = coderuntime.WithCheckpointID(ctx, info.ID)
 	return core.WithTurnMeta(ctx, map[string]any{metaCheckpoint: info.ID}), req
 }
 
@@ -159,17 +171,17 @@ func (s *AppService) RollbackToTurn(sessionID, checkpointID string) map[string]a
 	return out
 }
 
-// rollbackNote is the line the model reads on the next turn.
+// rollbackNote is the line the model reads on the next turn. It names the state,
+// never the old user prompt: quoting that text again would re-inject a request
+// the person has already taken back.
 func rollbackNote(info workspace.CheckpointInfo, res *workspace.RollbackResult) string {
 	var b strings.Builder
-	b.WriteString("【系统记录】")
+	b.WriteString(core.SystemNotePrefix)
 	switch {
 	case info.Kind == workspace.CheckpointPreRollback:
 		b.WriteString("用户撤销了上一次回退，工作区文件已恢复到那次回退之前的状态")
-	case info.Prompt != "":
-		fmt.Fprintf(&b, "用户把工作区文件回退到了「%s」这一轮开始之前的状态", info.Prompt)
 	default:
-		b.WriteString("用户把工作区文件回退到了之前某一轮开始时的状态")
+		b.WriteString("用户把工作区文件回退到了对话中某一轮开始之前的状态")
 	}
 	fmt.Fprintf(&b, "（还原 %d 个、重建 %d 个、删除 %d 个文件", res.Restored, res.Recreated, res.Deleted)
 	if n := len(res.Skipped); n > 0 {

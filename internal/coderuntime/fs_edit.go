@@ -14,6 +14,7 @@ type editArgs struct {
 	OldString  string `json:"old_string"`
 	NewString  string `json:"new_string"`
 	ReplaceAll bool   `json:"replace_all"`
+	AllowFuzzy bool   `json:"allow_fuzzy"`
 	DryRun     bool   `json:"dry_run"`
 }
 
@@ -21,12 +22,14 @@ type multiEditOp struct {
 	OldString  string `json:"old_string"`
 	NewString  string `json:"new_string"`
 	ReplaceAll bool   `json:"replace_all"`
+	AllowFuzzy bool   `json:"allow_fuzzy"`
 }
 
 type multiEditArgs struct {
-	FilePath string        `json:"file_path"`
-	Edits    []multiEditOp `json:"edits"`
-	DryRun   bool          `json:"dry_run"`
+	FilePath        string        `json:"file_path"`
+	Edits           []multiEditOp `json:"edits"`
+	ContinueOnError bool          `json:"continue_on_error"`
+	DryRun          bool          `json:"dry_run"`
 }
 
 func (t *fsTools) editTool() Tool {
@@ -34,8 +37,8 @@ func (t *fsTools) editTool() Tool {
 		Name: "edit",
 		Description: "Change a file by swapping one piece of text for another. old_string must be found exactly once unless replace_all is true. " +
 			"An empty old_string creates a new file from new_string; an empty new_string deletes the matched text. " +
-			"When old_string differs from the file only in whitespace or typographic punctuation (curly quotes, long dashes), " +
-			"the matching lines are still replaced and new_string is re-indented to fit; the reply says when that happened, so check the result. " +
+			"Matching is exact by default. Set allow_fuzzy true only when the copied text may differ in whitespace or typographic punctuation; " +
+			"the matching lines are then replaced and new_string is re-indented to fit, so check the result carefully. " +
 			"Set dry_run true to see the diff this would produce without writing anything. " +
 			"View the file first. For several changes to one file, use multiedit.",
 		Schema: objectSchema(map[string]any{
@@ -43,6 +46,7 @@ func (t *fsTools) editTool() Tool {
 			"old_string":  strProp("The text to find"),
 			"new_string":  strProp("The text to put in its place"),
 			"replace_all": boolProp("Replace every occurrence of old_string instead of requiring exactly one (default false)"),
+			"allow_fuzzy": boolProp("Allow matches that differ only in whitespace or typographic punctuation (default false)"),
 			"dry_run":     boolProp("Preview the diff and write nothing (default false)"),
 		}, "file_path", "old_string", "new_string"),
 		Run: func(ctx context.Context, sessionID, callID, argsJSON string) (ToolResult, error) {
@@ -60,15 +64,17 @@ func (t *fsTools) multiEditTool() Tool {
 		"old_string":  strProp("The text to find"),
 		"new_string":  strProp("The text to put in its place"),
 		"replace_all": boolProp("Replace every occurrence of old_string (default false)"),
+		"allow_fuzzy": boolProp("Allow matches that differ only in whitespace or typographic punctuation (default false)"),
 	}, "old_string", "new_string")
 	return Tool{
 		Name: "multiedit",
 		Description: "Make several find-and-replace changes to one file in a single call. They run in the order given and each one sees the result of the one before. " +
-			"An edit that cannot be applied is reported and skipped while the others still go through. " +
+			"By default the call is atomic: if any edit cannot be applied, nothing is written. Set continue_on_error true only when partial application is acceptable. " +
 			"Only the first edit may leave old_string empty; that creates the file. " +
 			"Set dry_run true to see the combined diff without writing anything. View the file first.",
 		Schema: objectSchema(map[string]any{
-			"file_path": strProp("Path of the file to change"),
+			"file_path":         strProp("Path of the file to change"),
+			"continue_on_error": boolProp("Apply later edits even when an edit fails, leaving a partial result (default false)"),
 			"edits": map[string]any{
 				"type": "array", "items": op,
 				"description": "The changes, applied top to bottom",
@@ -121,9 +127,7 @@ func (t *fsTools) loadEditable(sessionID, path string) (*editable, *ToolResult, 
 // store writes the edited text back, restoring CRLF endings if the file had them.
 // With dryRun it stops before the write and returns the preview instead.
 func (t *fsTools) store(ctx context.Context, sessionID, callID, tool, path, desc string, f *editable, text string, dryRun bool) (note string, refusal *ToolResult, preview *PreviewChange, err error) {
-	if f.crlf {
-		text = joinEOL(text)
-	}
+	text = restoreLineEndings(f.text, text, string(f.raw))
 	c := change{
 		tool: tool, path: path, desc: desc,
 		before: f.raw, existed: true, readOK: true, after: []byte(text), dryRun: dryRun,
@@ -199,7 +203,7 @@ func (t *fsTools) replaceText(ctx context.Context, sessionID, callID, path strin
 		}
 		return ToolResult{}, err
 	}
-	got, aerr := applyEdit(f.text, a.OldString, a.NewString, a.ReplaceAll)
+	got, aerr := applyEdit(f.text, a.OldString, a.NewString, a.ReplaceAll, a.AllowFuzzy)
 	if aerr != nil {
 		return errResult(aerr.Error()), nil
 	}
@@ -242,9 +246,9 @@ func (t *fsTools) multiEdit(ctx context.Context, sessionID, callID string, a mul
 
 	res, err := t.withPathLock(ctx, path, func() (ToolResult, error) {
 		if a.Edits[0].OldString == "" {
-			return t.multiCreate(ctx, sessionID, callID, path, a.Edits, a.DryRun)
+			return t.multiCreate(ctx, sessionID, callID, path, a.Edits, a.ContinueOnError, a.DryRun)
 		}
-		return t.multiModify(ctx, sessionID, callID, path, a.Edits, a.DryRun)
+		return t.multiModify(ctx, sessionID, callID, path, a.Edits, a.ContinueOnError, a.DryRun)
 	})
 	if err != nil || res.IsError {
 		return res, err
@@ -263,15 +267,18 @@ type editFailure struct {
 // runEdits applies ops in order to text. A failing op is recorded and skipped.
 // first is the position number of ops[0]; rung is the loosest comparison any op
 // needed (0 when every op matched literally).
-func runEdits(text string, ops []multiEditOp, first int) (out string, failed []editFailure, rung int) {
+func runEdits(text string, ops []multiEditOp, first int, continueOnError bool) (out string, failed []editFailure, rung int) {
 	out = text
 	for i, op := range ops {
 		if op.OldString == "" && op.NewString == "" {
 			continue
 		}
-		got, err := applyEdit(out, op.OldString, op.NewString, op.ReplaceAll)
+		got, err := applyEdit(out, op.OldString, op.NewString, op.ReplaceAll, op.AllowFuzzy)
 		if err != nil {
 			failed = append(failed, editFailure{n: first + i, why: err.Error()})
+			if !continueOnError {
+				return text, failed, rung
+			}
 			continue
 		}
 		rung = max(rung, got.Rung)
@@ -290,9 +297,12 @@ func appendFailures(r ToolResult, failed []editFailure) ToolResult {
 	return r
 }
 
-func (t *fsTools) multiCreate(ctx context.Context, sessionID, callID, path string, ops []multiEditOp, dryRun bool) (ToolResult, error) {
+func (t *fsTools) multiCreate(ctx context.Context, sessionID, callID, path string, ops []multiEditOp, continueOnError, dryRun bool) (ToolResult, error) {
 	// The first op's new_string is the seed; the rest edit it.
-	text, failed, rung := runEdits(ops[0].NewString, ops[1:], 2)
+	text, failed, rung := runEdits(ops[0].NewString, ops[1:], 2, continueOnError)
+	if len(failed) > 0 && !continueOnError {
+		return appendFailures(errResult(fmt.Sprintf("edit %d failed; %s was not created.", failed[0].n, path)), failed), nil
+	}
 	refusal, preview, err := t.createNew(ctx, sessionID, callID, "multiedit", path, text, dryRun)
 	if refusal != nil || err != nil {
 		if refusal != nil {
@@ -310,7 +320,7 @@ func (t *fsTools) multiCreate(ctx context.Context, sessionID, callID, path strin
 	return appendFailures(okResult(withToleranceNote(msg, rung)), failed), nil
 }
 
-func (t *fsTools) multiModify(ctx context.Context, sessionID, callID, path string, ops []multiEditOp, dryRun bool) (ToolResult, error) {
+func (t *fsTools) multiModify(ctx context.Context, sessionID, callID, path string, ops []multiEditOp, continueOnError, dryRun bool) (ToolResult, error) {
 	f, refusal, err := t.loadEditable(sessionID, path)
 	if refusal != nil || err != nil {
 		if refusal != nil {
@@ -318,7 +328,10 @@ func (t *fsTools) multiModify(ctx context.Context, sessionID, callID, path strin
 		}
 		return ToolResult{}, err
 	}
-	text, failed, rung := runEdits(f.text, ops, 1)
+	text, failed, rung := runEdits(f.text, ops, 1, continueOnError)
+	if len(failed) > 0 && !continueOnError {
+		return appendFailures(errResult(fmt.Sprintf("edit %d failed; %s is unchanged.", failed[0].n, path)), failed), nil
+	}
 	if text == f.text {
 		if len(failed) > 0 {
 			return appendFailures(errResult(fmt.Sprintf("None of the %d edits could be applied; %s is unchanged.", len(ops), path)), failed), nil

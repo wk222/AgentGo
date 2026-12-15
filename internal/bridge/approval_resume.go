@@ -59,6 +59,7 @@ func (s *AppService) emitPendingMessages(sessionID string, messages []ChatMessag
 			s.emit("approval:pending", map[string]any{
 				"session_id": sessionID, "approval_id": m.ApprovalID,
 				"tool_name": m.ToolName, "arguments": m.Arguments, "prompt": m.Content,
+				"patch": m.Patch,
 			})
 		}
 	}
@@ -112,6 +113,7 @@ func (rt *Runtime) registerPending(sessionID, userText string, p *agent.PendingA
 	return ChatMessageDTO{
 		Role: "assistant", Type: "approval", ApprovalID: p.ApprovalID,
 		ToolName: p.ToolName, Arguments: p.Arguments, Status: "pending",
+		Patch:   p.Patch,
 		Content: prompt,
 	}
 }
@@ -140,6 +142,7 @@ func (rt *Runtime) approvalReason(approvalID string) string {
 
 // resumeAgent continues a paused agent run with the user's decision.
 func (rt *Runtime) resumeAgent(ctx context.Context, pr core.PendingRun, resume *governance.ResumePayload) (*agent.RunResult, error) {
+	ctx = rt.scopeResumeToApprovalWorkspace(ctx, pr.ApprovalID)
 	if rt.resumeFn != nil {
 		return rt.resumeFn(ctx, pr, resume)
 	}
@@ -165,6 +168,25 @@ func (rt *Runtime) resumeAgent(ctx context.Context, pr core.PendingRun, resume *
 		return runner.ResumeMatrixSupervisor(ctx, rt.AgentLLMSettings(), pr.SessionID, pr.InterruptID, resume)
 	}
 	return runner.ContinueAfterApproval(ctx, rt.AgentLLMSettings(), pr.SessionID, pr.InterruptID, pr.ToolName, pr.Arguments, true)
+}
+
+// scopeResumeToApprovalWorkspace restores the project a paused tool call was
+// raised in. The approval row remembers it even after a restart or a workspace
+// switch; without it the resumed tool would run against the currently active
+// folder while its approval was bound to another one.
+func (rt *Runtime) scopeResumeToApprovalWorkspace(ctx context.Context, approvalID string) context.Context {
+	if rt == nil || rt.approvals == nil || strings.TrimSpace(approvalID) == "" {
+		return ctx
+	}
+	req, err := rt.approvals.GetRequest(ctx, approvalID)
+	if err != nil || req == nil || req.Metadata == nil {
+		return ctx
+	}
+	root, _ := req.Metadata["workspace"].(string)
+	if root == "" || sameWorkspacePath(root, rt.WorkspaceRoot()) {
+		return ctx
+	}
+	return governance.WithWorkspaceRoot(ctx, root)
 }
 
 // resolveApproval records the decision and, when granted, resumes the paused
@@ -333,6 +355,10 @@ func (s *AppService) runResume(ctx context.Context, out map[string]any, cont *re
 		if finish != nil {
 			finish(engine.RunResult{})
 		}
+		// The paused turn is over for good: lines that waited for its end can be written.
+		if runner := s.rt.AgentRunner(); runner != nil {
+			runner.EndPausedTurn(pr.SessionID)
+		}
 		return out
 	}
 
@@ -367,9 +393,13 @@ func (s *AppService) runResume(ctx context.Context, out map[string]any, cont *re
 	}
 	final := engine.RunResult{
 		Pending: runRes.PendingApproval != nil, Messages: toEngineMessages(msgs),
+		// The done event says this turn was a continuation, which the old
+		// chat:done(resume=true) used to carry on a second protocol.
+		DoneExtra: map[string]any{"resume": true},
 	}
 	if live != nil {
 		final = sendResultToEngine(SendMessageResult{Messages: msgs}, live)
+		final.DoneExtra = map[string]any{"resume": true}
 	}
 	s.commitRun(pr.SessionID, runID, final)
 	if finish != nil {
@@ -377,13 +407,6 @@ func (s *AppService) runResume(ctx context.Context, out map[string]any, cont *re
 			desktop.Emit(ev)
 		}
 		finish(final)
-	}
-	if s.eventsOn() && pr.ResumeKind != "matrix" {
-		s.emit("chat:done", map[string]any{
-			"session_id": pr.SessionID,
-			"messages":   msgs,
-			"resume":     true,
-		})
 	}
 	return out
 }
@@ -430,7 +453,7 @@ func (s *AppService) persistResumedMessage(sessionID string, m ChatMessageDTO) {
 			"arguments": m.Arguments, "status": m.Status,
 		}
 	}
-	if err := s.rt.Sessions().AppendMessage(context.Background(), sessionID, m.Role, m.Content, m.Type, meta); err != nil {
+	if _, err := s.rt.Sessions().AppendMessage(context.Background(), sessionID, m.Role, m.Content, m.Type, meta); err != nil {
 		log.Printf("[approval] persist resumed message session=%s: %v", sessionID, err)
 	}
 }

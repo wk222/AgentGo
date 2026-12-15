@@ -6,13 +6,15 @@ import (
 	"agentgo/internal/memory"
 )
 
+// memoryLLMCaller returns the caller the memory pipeline uses for its JOURNAL,
+// DISTILL and REFLECT stages, or nil when no model is configured at all: the
+// pipeline then keeps its heuristic path instead of failing.
 func (s *AppService) memoryLLMCaller() memory.LLMCaller {
-	cfg := s.rt.LLMConfig()
-	if cfg.APIKey == "" {
+	if !s.rt.fastModel().Available() {
 		return nil
 	}
 	return func(ctx context.Context, system, user string) (string, error) {
-		return ChatOnce(ctx, cfg, system, user)
+		return s.rt.fastTask(ctx, "memory", system, user)
 	}
 }
 

@@ -16,7 +16,7 @@ func (r *Runner) runAdminDeep(ctx context.Context, cfg LLMSettings, sessionID, u
 	if r.cpStore == nil {
 		return "", fmt.Errorf("checkpoint store required for admin deep agent")
 	}
-	ctx = WithSessionMode(ctx, SessionMode{Profile: ModeAdmin, Canvas: CanvasDeep})
+	ctx = WithSessionMode(r.withToolDeclarations(ctx), SessionMode{Profile: ModeAdmin, Canvas: CanvasDeep})
 	ctx = BindRunContext(ctx, sessionID)
 
 	chatModel, err := r.newOpenAIModel(ctx, cfg, cfg.Model)

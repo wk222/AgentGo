@@ -47,3 +47,29 @@
 .wfruns-step-type { flex: 0 0 auto; font-size: 11px; color: var(--text-dim, #8b8b94); }
 .wfruns-step-out { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim, #8b8b94); }
 .wfruns-step.tone-bad .wfruns-step-out { color: #c4574d; }
+
+/* 暂停点谱系：每次暂停一行，可以从更早的一代继续。 */
+.wfruns-lineage { display: flex; flex-direction: column; gap: 4px; padding: 6px 0 2px; }
+.wfruns-lineage-head { font-size: 12px; color: var(--text-dim, #8b8b94); }
+.wfruns-gen { display: flex; align-items: center; gap: 8px; font-size: 12px; min-width: 0; flex-wrap: wrap; }
+.wfruns-gen-no { flex: 0 0 auto; font-weight: 600; color: var(--text-primary, #e8e8ea); }
+.wfruns-gen-kind { flex: 0 0 auto; font-size: 11px; color: var(--text-dim, #8b8b94); }
+.wfruns-gen-meta {
+  flex: 1; min-width: 0; font-size: 11px; color: var(--text-dim, #8b8b94);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.wfruns-gen-act { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
+.wfruns-gen-input {
+  width: 180px; padding: 3px 6px; font-size: 12px; color: inherit;
+  background: var(--surface, rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.12)); border-radius: 5px;
+}
+.wfruns-gen-note { flex: 0 0 auto; font-size: 11px; color: var(--text-dim, #8b8b94); }
+
+/* 节点自己报的进度：运行时推来的事件，不落库。 */
+.wfruns-live { display: flex; flex-direction: column; gap: 3px; padding-top: 6px; }
+.wfruns-live-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wfruns-live-row { display: flex; align-items: baseline; gap: 8px; font-size: 12px; min-width: 0; }
+.wfruns-live-node { flex: 0 0 auto; font-family: var(--font-mono, monospace); color: var(--text-primary, #e8e8ea); }
+.wfruns-live-kind { flex: 0 0 auto; font-size: 11px; color: var(--text-dim, #8b8b94); }
+.wfruns-live-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim, #8b8b94); }

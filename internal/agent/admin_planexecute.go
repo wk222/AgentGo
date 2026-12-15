@@ -20,7 +20,7 @@ func (r *Runner) runAdminPlanExecute(ctx context.Context, cfg LLMSettings, sessi
 	if r.cpStore == nil {
 		return "", fmt.Errorf("checkpoint store required for admin planexecute")
 	}
-	ctx = WithSessionMode(ctx, SessionMode{Profile: ModeAdmin, Canvas: CanvasDeep})
+	ctx = WithSessionMode(r.withToolDeclarations(ctx), SessionMode{Profile: ModeAdmin, Canvas: CanvasDeep})
 	ctx = BindRunContext(ctx, sessionID)
 
 	chatModel, err := r.newOpenAIModel(ctx, cfg, cfg.Model)

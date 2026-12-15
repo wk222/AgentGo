@@ -55,7 +55,7 @@ func (e *CustomNodeExecutor) Execute(ctx context.Context, n Node, input, last st
 	}
 	if rc.Vars != nil {
 		for k, v := range res.Outputs {
-			rc.Vars[n.ID+"."+k] = stringifyValue(v)
+			rc.Vars.Set(n.ID+"."+k, stringifyValue(v))
 		}
 	}
 	return res.Text, nil

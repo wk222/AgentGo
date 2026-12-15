@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"agentgo/internal/event"
 	"context"
 	"errors"
 	"github.com/cloudwego/eino/adk"
@@ -23,34 +22,19 @@ func streamTestEvents(terminal error) *adk.AsyncIterator[*adk.AgentEvent] {
 	g.Close()
 	return it
 }
-func TestTextAndChannelConsumersAgreeOnPartialStreamFailure(t *testing.T) {
+
+func TestTextConsumerKeepsThePartialAnswerOnAStreamFailure(t *testing.T) {
 	broken := errors.New("stream connection lost")
-	for _, channel := range []bool{false, true} {
-		var content, shown string
-		var err error
-		r := &Runner{}
-		if channel {
-			ch := make(chan *event.Event, 10)
-			content, _, _, err = r.drainADKEventsToChannel(context.Background(), streamTestEvents(broken), ch, "run")
-			close(ch)
-			for e := range ch {
-				if e.Response != nil {
-					for _, choice := range e.Response.Choices {
-						shown += choice.Delta
-					}
-				}
-			}
-		} else {
-			content, _, _, err = r.drainADKEvents(context.Background(), streamTestEvents(broken), func(s string) { shown += s })
-		}
-		if !errors.Is(err, broken) || content != "partial answer" || shown != content {
-			t.Fatalf("channel=%v content=%q shown=%q err=%v", channel, content, shown, err)
-		}
-		if strings.Contains(shown, "PRIVATE") {
-			t.Fatal("tool result leaked to assistant text")
-		}
+	var shown string
+	content, _, _, err := (&Runner{}).drainADKEvents(context.Background(), streamTestEvents(broken), func(s string) { shown += s })
+	if !errors.Is(err, broken) || content != "partial answer" || shown != content {
+		t.Fatalf("content=%q shown=%q err=%v", content, shown, err)
+	}
+	if strings.Contains(shown, "PRIVATE") {
+		t.Fatal("tool result leaked to assistant text")
 	}
 }
+
 func TestStreamEOFCompletesAndCancelledDrainDoesNot(t *testing.T) {
 	r := &Runner{}
 	content, _, _, err := r.drainADKEvents(context.Background(), streamTestEvents(nil), nil)

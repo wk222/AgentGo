@@ -17,7 +17,7 @@ import (
 	"agentgo/internal/config"
 )
 
-// serveInfo is written next to the database so clients (VS Code extension, tray, scripts)
+// serveInfo is written next to the database so clients (tray, scripts, external integrations)
 // can discover a running headless AgentGo without guessing port/token.
 type serveInfo struct {
 	Addr      string `json:"addr"`

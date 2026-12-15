@@ -21,7 +21,8 @@ func TestRunControl_SteerInbox(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	_ = ctx
 	defer cancel()
-	rc.SetCtxCancel(sid, cancel)
+	run := rc.Begin(sid)
+	run.SetCtxCancel(cancel)
 
 	if !rc.IsRunning(sid) {
 		t.Fatal("session should be reported as running")
@@ -50,9 +51,70 @@ func TestRunControl_SteerInbox(t *testing.T) {
 	}
 
 	// 6. Clear session
-	rc.Clear(sid)
+	run.End()
 	if rc.IsRunning(sid) {
 		t.Fatal("session should not be running after clear")
+	}
+}
+
+// A session can carry two live executions (a resumed leg while the next turn
+// starts). Ending one must leave the other registered and stoppable.
+func TestRunControlKeepsEveryRunOfOneSession(t *testing.T) {
+	rc := NewRunControl()
+	ctxA, cancelA := context.WithCancel(context.Background())
+	ctxB, cancelB := context.WithCancel(context.Background())
+	defer cancelA()
+	defer cancelB()
+
+	first := rc.Begin("chat")
+	first.SetCtxCancel(cancelA)
+	second := rc.Begin("agentic:chat")
+	second.SetCtxCancel(cancelB)
+
+	first.End()
+	if !rc.IsRunning("chat") || rc.Active() != 1 {
+		t.Fatal("the first leg ending unregistered the second run")
+	}
+	if !rc.AddSteer("chat", "keep going") {
+		t.Fatal("the second run must still accept steers")
+	}
+
+	if !rc.CancelSession("chat") {
+		t.Fatal("stop did not reach the remaining run")
+	}
+	if ctxB.Err() == nil {
+		t.Fatal("stop did not cancel the remaining run")
+	}
+	if ctxA.Err() != nil {
+		t.Fatal("stop reached a run that had already ended")
+	}
+
+	second.End()
+	if rc.IsRunning("chat") || rc.Active() != 0 {
+		t.Fatal("completed run left stale handles")
+	}
+}
+
+// Stopping a session cancels every execution, not only the one that registered last.
+func TestRunControlCancelSessionStopsEveryRun(t *testing.T) {
+	rc := NewRunControl()
+	ctxA, cancelA := context.WithCancel(context.Background())
+	ctxB, cancelB := context.WithCancel(context.Background())
+	defer cancelA()
+	defer cancelB()
+
+	a := rc.Begin("chat")
+	a.SetCtxCancel(cancelA)
+	b := rc.Begin("chat")
+	b.SetCtxCancel(cancelB)
+	defer a.End()
+	defer b.End()
+
+	if !rc.CancelSession("chat") {
+		t.Fatal("CancelSession reported nothing to stop")
+	}
+	if ctxA.Err() == nil || ctxB.Err() == nil {
+		t.Fatalf("one run survived the stop: a=%v b=%v", ctxA.Err(), ctxB.Err())
 	}
 }
 
@@ -60,7 +122,8 @@ func TestRunControlUsesSameKeyForDesktopAndAgenticRuns(t *testing.T) {
 	rc := NewRunControl()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	rc.SetCtxCancel("agentic:chat", cancel)
+	run := rc.Begin("agentic:chat")
+	run.SetCtxCancel(cancel)
 	if !rc.IsRunning("chat") || !rc.AddSteer("chat", "new instruction") {
 		t.Fatal("transport prefix hid the active run")
 	}
@@ -70,7 +133,7 @@ func TestRunControlUsesSameKeyForDesktopAndAgenticRuns(t *testing.T) {
 	if !rc.CancelSession("chat") || ctx.Err() != context.Canceled {
 		t.Fatal("stop did not reach active run")
 	}
-	rc.Clear("agentic:chat")
+	run.End()
 	if rc.IsRunning("chat") || rc.Active() != 0 {
 		t.Fatal("completed run left stale handles")
 	}

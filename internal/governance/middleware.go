@@ -36,6 +36,13 @@ type Policy struct {
 	// declaration back out of the same value that enforcement mutates would make
 	// every comparison pass by construction.
 	Intent *PolicyIntent
+	// Traits is the tool-declaration set this policy decides from. nil reads the
+	// process-wide set, which is what a single-Runtime process has always used.
+	Traits *TraitRegistry
+	// Grants is what this policy may let through without asking again: remembered
+	// approvals, saved command rules, app facts, hooks. nil reads the process-wide
+	// set, which is what a single-Runtime process has always used.
+	Grants *Grants
 }
 
 // PolicyIntent is the preset's declaration as it stood when the policy was built.
@@ -52,7 +59,7 @@ func (p Policy) requiresApproval(toolName string) bool {
 	}
 	// A tool's own declared risk counts too, so a plugin tool that declares HIGH is
 	// held for approval without anyone adding it to the table.
-	switch maxRisk(p.ToolRiskLevels[toolName], declaredRisk(toolName)) {
+	switch maxRisk(p.ToolRiskLevels[toolName], p.declaredRisk(toolName)) {
 	case RiskHigh, RiskCritical:
 		return true
 	default:

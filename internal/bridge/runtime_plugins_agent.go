@@ -123,12 +123,14 @@ func (rt *Runtime) agentPlugins() []plugin.Plugin {
 				adminRunner.Start(ctx, 10*time.Second)
 				c.Effect("stop admin runner", adminRunner.Stop)
 
+				// The post-turn journal, episodic compression, the summary forest
+				// and learning are small background asks: they go to the fast
+				// channel, not the chat model.
 				journalCaller := func(ctx context.Context, system, user string) (string, error) {
-					cfg := model.LLM()
-					if cfg.APIKey == "" {
+					if !rt.fastModel().Available() {
 						return "", nil
 					}
-					return ChatOnce(ctx, cfg, system, user)
+					return rt.fastTask(ctx, "background", system, user)
 				}
 				runner.SetJournalCaller(journalCaller)
 				if tracer := runner.UsageTracer(); tracer != nil {
@@ -142,7 +144,17 @@ func (rt *Runtime) agentPlugins() []plugin.Plugin {
 						runner.SetEpisodicCompressor(memory.NewEpisodicCompressor(pipe, journalCaller))
 					}
 				}
-				adminRunner.SetPlanner(admin.NewLLMPlanner(journalCaller))
+				// Planning stays on the chat model: it decides what a long-running
+				// admin task will do, and it runs rarely enough that its cost is
+				// not the problem.
+				plannerCaller := func(ctx context.Context, system, user string) (string, error) {
+					cfg := model.LLM()
+					if cfg.APIKey == "" {
+						return "", nil
+					}
+					return ChatOnce(ctx, cfg, system, user)
+				}
+				adminRunner.SetPlanner(admin.NewLLMPlanner(plannerCaller))
 				return c.Provide(svcAgent, runner)
 			}),
 
@@ -326,13 +338,14 @@ func (rt *Runtime) registerBuiltinTools(c *plugin.Context, reg *tools.Registry, 
 		mutating bool
 	}{{"extension_catalog", false}, {"manage_extension_versions", true}, {"save_workflow_definition", true},
 		{"define_workflow_node", true}, {"list_workflow_nodes", false}} {
-		c.Effect("extension-static-"+declaration.name, tools.RegisterStaticTool(declaration.name, declaration.mutating))
-		c.Effect("extension-traits-"+declaration.name, governance.RegisterToolTraits(declaration.name, governance.ToolTraits{Source: "extensions", Mutating: declaration.mutating}))
+		c.Effect("extension-declare-"+declaration.name, reg.Declare(tools.Spec{
+			Name: declaration.name, Source: "extensions", Static: true, Mutating: declaration.mutating,
+		}))
 	}
 
 	// Compaction keeps a path ledger; which tools change files is declared above that package.
 	c.Effect("sessions-file-mutation", sessions.SetFileMutationLookup(func(name string) bool {
-		t, ok := governance.ToolTraitsOf(name)
+		t, ok := reg.Declarations().Traits.Of(name)
 		return ok && t.Mutating
 	}))
 
@@ -343,9 +356,9 @@ func (rt *Runtime) registerBuiltinTools(c *plugin.Context, reg *tools.Registry, 
 		noteReg("RegisterDocumentLearningTools", tools.RegisterDocumentLearningTools(reg, pipe, agent.SessionIDFromContext, rt.WorkspaceRoot))
 		// Held behind tool_search like the other bulky packs (see tools.Spec.Deferred); AGENTGO_EAGER_TOOLS=memory
 		// sends them on every request.
-		c.Effect("learning-neighbors", tools.Declare(tools.Spec{Name: "read_learned_neighbors", Source: "memory", Deferred: true}))
-		c.Effect("learning-document", tools.Declare(tools.Spec{Name: "learn_document", Source: "memory", Deferred: true, Mutating: true}))
-		c.Effect("learning-status", tools.Declare(tools.Spec{Name: "memory_learning_status", Source: "memory", Deferred: true}))
+		c.Effect("learning-neighbors", reg.Declare(tools.Spec{Name: "read_learned_neighbors", Source: "memory", Deferred: true}))
+		c.Effect("learning-document", reg.Declare(tools.Spec{Name: "learn_document", Source: "memory", Deferred: true, Mutating: true}))
+		c.Effect("learning-status", reg.Declare(tools.Spec{Name: "memory_learning_status", Source: "memory", Deferred: true}))
 	}
 	noteReg("RegisterRecallTool", tools.RegisterRecallTool(reg, func(ctx context.Context, query string, opts memory.RecallOptions) ([]memory.Record, error) {
 		if opts.Scope == "" {
@@ -399,6 +412,6 @@ func (rt *Runtime) renderA2UI(ctx context.Context, ev tools.A2UIRenderEvent) {
 			"interact_id": ev.InteractID,
 			"surface":     ev.Surface,
 		}
-		_ = rt.Sessions().AppendMessage(ctx, sessionID, "assistant", "", "aui", meta)
+		_, _ = rt.Sessions().AppendMessage(ctx, sessionID, "assistant", "", "aui", meta)
 	}
 }

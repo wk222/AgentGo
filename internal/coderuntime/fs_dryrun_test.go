@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // dryFixture builds a workspace with one existing file and returns the tools.
@@ -17,7 +16,7 @@ func dryFixture(t *testing.T) (tools *fsTools, dir, existing string) {
 	if err := os.WriteFile(existing, []byte("alpha\nbeta\ngamma\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tools = &fsTools{opts: FSOptions{WorkDir: dir}, root: dir, viewed: map[string]time.Time{}}
+	tools = &fsTools{opts: FSOptions{WorkDir: dir}, root: dir, viewed: map[string]fileFingerprint{}}
 	return tools, dir, existing
 }
 
@@ -144,7 +143,8 @@ func TestDryRunMultiEditPreviewsTheCombinedResult(t *testing.T) {
 			{OldString: "does-not-exist", NewString: "x"},
 			{OldString: "gamma", NewString: "GAMMA"},
 		},
-		DryRun: true,
+		ContinueOnError: true,
+		DryRun:          true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -167,7 +167,7 @@ func TestDryRunKeepsCRLFOutOfTheDiff(t *testing.T) {
 	if err := os.WriteFile(path, []byte("one\r\ntwo\r\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tools := &fsTools{opts: FSOptions{WorkDir: dir}, root: dir, viewed: map[string]time.Time{}}
+	tools := &fsTools{opts: FSOptions{WorkDir: dir}, root: dir, viewed: map[string]fileFingerprint{}}
 	tools.markViewed("s1", path)
 
 	res, err := tools.edit(context.Background(), "s1", "c1", editArgs{

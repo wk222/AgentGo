@@ -21,6 +21,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -237,7 +238,9 @@ func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, ": connected\n\n")
 	fl.Flush()
 
-	sub := s.hub.subscribe()
+	// A reconnecting tab says where it stopped; the hub replays from there before
+	// it hands over the live stream.
+	sub := s.hub.subscribe(eventCursor(r))
 	defer s.hub.unsubscribe(sub)
 	ping := time.NewTicker(15 * time.Second)
 	defer ping.Stop()
@@ -247,9 +250,9 @@ func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		case msg, open := <-sub.ch:
 			if !open {
-				return // too slow; the browser reconnects
+				return // too slow; the browser reconnects with Last-Event-ID
 			}
-			if _, err := fmt.Fprintf(w, "data: %s\n\n", msg); err != nil {
+			if _, err := w.Write(msg); err != nil {
 				return
 			}
 			// Drain what is already queued before flushing once.
@@ -260,7 +263,7 @@ func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 						fl.Flush()
 						return
 					}
-					if _, err := fmt.Fprintf(w, "data: %s\n\n", m2); err != nil {
+					if _, err := w.Write(m2); err != nil {
 						return
 					}
 				default:
@@ -275,6 +278,21 @@ func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 			fl.Flush()
 		}
 	}
+}
+
+// eventCursor is where a reconnecting tab wants the stream resumed. An
+// EventSource sends Last-Event-ID by itself; a client that is not one can pass
+// after_seq. 0 (or anything unreadable) means "start from now".
+func eventCursor(r *http.Request) int64 {
+	raw := strings.TrimSpace(r.Header.Get("Last-Event-ID"))
+	if raw == "" {
+		raw = strings.TrimSpace(r.URL.Query().Get("after_seq"))
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
 }
 
 // serveAttachment serves one uploaded file. os.Root keeps a symlink or encoded

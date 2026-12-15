@@ -104,6 +104,10 @@ type Runner struct {
 	usageTracer        *ledger.ModelUsageTracer
 	keyMgr             *APIKeyManager
 	forkReg            *workspace.ForkRegistry
+	// mirror holds host-authored lines waiting for the session to be idle (see
+	// conversation_mirror.go). A zero value works, so a rig-built Runner needs
+	// no construction.
+	mirror conversationMirror
 }
 
 func NewRunner(mem memory.Engine, ws *workspace.ContextMiddleware, queue *governance.ApprovalQueue, policy governance.Policy, toolReg *tools.Registry, cpStore adk.CheckPointStore, dataDir, workspaceRoot string, capBus *capability.Bus) *Runner {
@@ -538,6 +542,17 @@ func (r *Runner) modeForRun(ctx context.Context, sessionID string) SessionMode {
 	return r.SessionModeForSession(sessionID)
 }
 
+// withToolDeclarations binds the declaration set of the tools this Runner offers,
+// so the mode filters, the code-mode host, the parallel barrier and the tool
+// snapshot all classify a tool by the declaration its own registry made. Without
+// it they would read the process-wide set and see nothing this Runtime loaded.
+func (r *Runner) withToolDeclarations(ctx context.Context) context.Context {
+	if r == nil || r.toolReg == nil {
+		return ctx
+	}
+	return tools.WithDeclarations(ctx, r.toolReg.Declarations())
+}
+
 func (r *Runner) withSessionMode(ctx context.Context, sessionID string) context.Context {
 	if ctx == nil {
 		ctx = context.Background()
@@ -594,7 +609,9 @@ func (r *Runner) effectivePolicy() governance.Policy {
 
 func (r *Runner) effectivePolicyForCtx(ctx context.Context) governance.Policy {
 	p := r.effectivePolicy()
-	p.Control = p.NormalizeControl()
+	if root, ok := governance.WorkspaceRootFromContext(ctx); ok {
+		p.WorkspaceRoot = root
+	}
 	sm := SessionModeFromContext(ctx)
 	// Armor-break relaxes approval only for a session the person has approved it for. Being in a
 	// profile that can armor-break is not the same as having said yes: the reverse profile asks
@@ -660,6 +677,7 @@ func copyBoolMap(in map[string]bool) map[string]bool {
 // LLMSettings mirrors bridge.LLMConfig without import cycle.
 type LLMSettings struct {
 	APIBase         string
+	Provider        string
 	APIKey          string
 	Model           string
 	FallbackModel   string // optional Model Failover target
@@ -705,9 +723,14 @@ func (r *Runner) run(ctx context.Context, cfg LLMSettings, sessionID, userText s
 	// copy, so everything that runs after it returns (maybeContinue, and the
 	// armor-break continuation behind it) saw DefaultSessionMode and could never
 	// reach the reverse profile's armor break. See TestArmorBreakSeesReverseProfile.
-	runCtx = r.withSessionMode(BindRunContext(runCtx, sessionID), sessionID)
+	runCtx = r.withSessionMode(r.withToolDeclarations(BindRunContext(runCtx, sessionID)), sessionID)
 	runCtx = r.withSessionWorkspace(runCtx, sessionID)
 	EmitTrace(runCtx, "start", "Runner", "run", "开始处理")
+
+	// Registered before the control handle is cleared, so the flush below runs
+	// after the session is no longer marked running (defers unwind in reverse).
+	var turn *RunResult
+	defer func() { r.finishTurnMirror(ctx, sessionID, turn) }()
 
 	if r.runControl != nil {
 		cleanSessionID := strings.TrimPrefix(sessionID, "agentic:")
@@ -717,15 +740,17 @@ func (r *Runner) run(ctx context.Context, cfg LLMSettings, sessionID, userText s
 			// while it ran are still waiting for its end.
 			r.runControl.DropSteers(cleanSessionID)
 		}
-		r.runControl.SetCtxCancel(cleanSessionID, cancel)
-		defer r.runControl.Clear(cleanSessionID)
+		run := r.beginRunControl(cleanSessionID)
+		run.SetCtxCancel(cancel)
+		defer run.End()
 	}
 
 	EmitTrace(runCtx, "start", "Runner", "adk", "ADK 对话环")
 	res, err := r.runADK(runCtx, cfg, sessionID, userText, images, emit, extraOpts...)
 	if err == nil {
 		EmitTrace(runCtx, "end", "Runner", "adk", "")
-		return r.maybeContinue(runCtx, cfg, sessionID, res, emit)
+		turn, err = r.maybeContinue(runCtx, cfg, sessionID, res, emit)
+		return turn, err
 	}
 	EmitTrace(runCtx, "error", "Runner", "adk", err.Error())
 	return nil, err

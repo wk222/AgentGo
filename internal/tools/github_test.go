@@ -69,6 +69,44 @@ func TestGitHubCreatePR(t *testing.T) {
 	}
 }
 
+func TestGitHubCreatePRInfersRepoAndHeadFromWorkspace(t *testing.T) {
+	root := initGitRepo(t)
+	if stdout, stderr, err := runGitCommand(context.Background(), root, "remote", "add", "origin", "git@github.com:wk222/AgentGo.git"); err != nil {
+		t.Fatalf("remote add: %v stdout=%q stderr=%q", err, stdout, stderr)
+	}
+	branch, err := currentGitBranch(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen map[string]any
+	withGitHubStub(t, func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/repos/wk222/AgentGo/pulls") {
+			t.Errorf("unexpected repo path %s", r.URL.Path)
+		}
+		seen = map[string]any{}
+		_ = json.NewDecoder(r.Body).Decode(&seen)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"number":43,"url":"https://api.github.com/x","html_url":"https://github.com/wk222/AgentGo/pull/43","state":"open"}`)
+	})
+	r := NewRegistry()
+	if err := registerGitHubCreatePR(r, root); err != nil {
+		t.Fatal(err)
+	}
+	res, err := r.InvokeJSON(context.Background(), "github_create_pr", `{"title":"infer me"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res, `"number":43`) {
+		t.Fatalf("unexpected result: %s", res)
+	}
+	if seen["head"] != branch {
+		t.Fatalf("head = %v, want current branch %q (body %#v)", seen["head"], branch, seen)
+	}
+	if seen["base"] != "main" {
+		t.Fatalf("base = %v, want main", seen["base"])
+	}
+}
+
 func TestGitHubPRChecksAggregation(t *testing.T) {
 	withGitHubStub(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -96,6 +134,60 @@ func TestGitHubPRChecksAggregation(t *testing.T) {
 	for _, want := range []string{`"pending":1`, `"failing":1`, `"succeeded":1`} {
 		if !strings.Contains(res, want) {
 			t.Errorf("missing %s in %s", want, res)
+		}
+	}
+}
+
+func TestGitHubPRFilesAndReviewSummary(t *testing.T) {
+	withGitHubStub(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/pulls/7/files"):
+			fmt.Fprint(w, `[
+				{"filename":"internal/a.go","status":"modified","additions":8,"deletions":2,"changes":10,"patch":"@@ -1 +1 @@\n-old\n+new"},
+				{"filename":"internal/b.go","status":"added","additions":4,"deletions":0,"changes":4,"patch":"@@\n+new"}
+			]`)
+		case strings.HasSuffix(r.URL.Path, "/pulls/7/reviews"):
+			fmt.Fprint(w, `[
+				{"state":"APPROVED","body":"ok","submitted_at":"2026-01-01T00:00:00Z","user":{"login":"alice"}},
+				{"state":"CHANGES_REQUESTED","body":"fix test","submitted_at":"2026-01-01T01:00:00Z","user":{"login":"bob"}}
+			]`)
+		case strings.HasSuffix(r.URL.Path, "/pulls/7/comments"):
+			fmt.Fprint(w, `[{"path":"internal/a.go"},{"path":"internal/a.go"},{"path":"internal/b.go"}]`)
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+		}
+	})
+	r := NewRegistry()
+	if err := registerGitHubPRFiles(r); err != nil {
+		t.Fatal(err)
+	}
+	if err := registerGitHubPRReviewSummary(r); err != nil {
+		t.Fatal(err)
+	}
+	files, err := r.InvokeJSON(context.Background(), "github_pr_files", `{"repo":"wk222/AgentGo","number":7}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"count":2`, `"total_additions":12`, `"total_deletions":2`, `internal/a.go`} {
+		if !strings.Contains(files, want) {
+			t.Errorf("files missing %s in %s", want, files)
+		}
+	}
+	statOnly, err := r.InvokeJSON(context.Background(), "github_pr_files", `{"repo":"wk222/AgentGo","number":7,"stat_only":true}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(statOnly, `"patch"`) {
+		t.Errorf("stat_only should omit patch excerpts: %s", statOnly)
+	}
+	summary, err := r.InvokeJSON(context.Background(), "github_pr_review_summary", `{"repo":"wk222/AgentGo","number":7}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"approved":1`, `"changes_requested":1`, `"inline_comments":3`, `internal/a.go`} {
+		if !strings.Contains(summary, want) {
+			t.Errorf("review summary missing %s in %s", want, summary)
 		}
 	}
 }

@@ -3,6 +3,8 @@ package tools
 import (
 	"context"
 	"strings"
+
+	"agentgo/internal/governance"
 )
 
 // Per-session workspace override.
@@ -39,9 +41,14 @@ func SessionWorkspaceFrom(ctx context.Context) (string, bool) {
 }
 
 // workspaceRootFor returns the root workspace tools should use for this call:
-// the per-session override when present, the registration-time root otherwise.
+// the per-session COW fork when present, then the project scoped to this run,
+// then the registration-time root. The fork wins because it is the session's
+// isolated copy of that project.
 func workspaceRootFor(ctx context.Context, fallback string) string {
 	if root, ok := SessionWorkspaceFrom(ctx); ok {
+		return root
+	}
+	if root, ok := governance.WorkspaceRootFromContext(ctx); ok {
 		return root
 	}
 	return fallback

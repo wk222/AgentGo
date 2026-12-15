@@ -132,6 +132,7 @@ var jsonStringParams = []jsonParamSpec{
 	{Method: "CallInnerAppSessionAPI", Param: "payloadJSON", Free: "内部应用自定义 action 的载荷，原样转交", Via: true},
 	{Method: "ExtensionCall", Param: "payload", Free: "扩展自定义 action 的载荷，原样转交给扩展进程", Via: true},
 	{Method: "ResumeWorkflow", Param: "resumeJSON", Free: "恢复数据的结构由被中断的工作流节点定义，原样交给工作流引擎", Via: true},
+	{Method: "ResumeWorkflowFromGeneration", Param: "resumeJSON", Free: "同上：从更早的暂停点恢复时，恢复数据仍由被中断的节点定义", Via: true},
 	{Method: "RunSwarm", Param: "agentIDsJSON", Type: reflect.TypeOf([]string(nil))},
 	{Method: "SaveProactiveSettings", Param: "payloadJSON", Type: reflect.TypeOf(saveProactiveReq{})},
 	{Method: "SaveWorkflowFlowgram", Param: "flowgramJSON", Type: reflect.TypeOf(workflow.FlowgramDocument{})},

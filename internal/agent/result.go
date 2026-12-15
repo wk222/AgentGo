@@ -1,6 +1,9 @@
 package agent
 
-import "agentgo/internal/interactive"
+import (
+	"agentgo/internal/governance"
+	"agentgo/internal/interactive"
+)
 
 // RunResult is the outcome of a ReAct turn (sync or stream).
 type RunResult struct {
@@ -22,4 +25,5 @@ type PendingApproval struct {
 	// checkpoint to return to, and calling it a tool name was the old way of saying so.
 	Kind     string
 	Question *interactive.QuestionPayload
+	Patch    *governance.FilePatchIntent
 }

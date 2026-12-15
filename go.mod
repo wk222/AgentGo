@@ -33,7 +33,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/wailsapp/wails/v3 v3.1.0
 	github.com/xuri/excelize/v2 v2.11.0
-	github.com/yuin/goldmark v1.7.17
+	github.com/yuin/goldmark v1.8.7
 	golang.org/x/crypto v0.57.0
 	golang.org/x/image v0.45.0
 	golang.org/x/net v0.60.0
@@ -219,16 +219,16 @@ require (
 
 replace go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc => go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.59.0
 
-// Runtime backports pending an upstream PR. The branch is pushed and reviewable:
+// agentgo's eino pin is our own tag on the public fork, so it resolves for anyone
+// and survives upstream rewriting alpha/10:
 //
-//	github.com/wk222/eino  branch fix/agentgo-alpha10-content
+//	github.com/wk222/eino  tag v0.10.0-agentgo.1  (commit f64056c)
 //
-// It is NOT referenced here as a module version on purpose. Upstream rewrote the
-// alpha/10 history (no merge base with our base), so no pseudo-version of that
-// branch is a descendant of any tag Go knows, and `go mod download` rejects it.
-// Until upstream publishes a tag that contains this work, the local checkout below
-// is the only form that resolves. Before committing a change to this line, read
-// docs/eino-fork-and-upstream.md: this path cannot leave this machine.
-replace github.com/cloudwego/eino => github.com/wk222/eino v0.10.0-alpha.35.0.20261118024735-f64056c6d518
+// It carries two runtime patches on top of upstream v0.10.0-alpha.35: a text-only
+// tool result also goes into Content, and stored paths stay portable on Windows.
+// Upstream PRs stay open from pr/tool-result-content and pr/portable-paths. To move
+// the pin, tag a new v0.10.0-agentgo.N — never move an existing tag. Full story:
+// docs/eino-fork-and-upstream.md.
+replace github.com/cloudwego/eino => github.com/wk222/eino v0.10.0-agentgo.1
 
 replace github.com/cloudwego/eino-ext/libs/acl/openai => ./third_party/acl-openai
