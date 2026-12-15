@@ -3,6 +3,7 @@ package bridge
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"agentgo/internal/agent"
@@ -61,9 +62,9 @@ func (s *AppService) RunSwarm(sessionID, topic, agentIDsJSON string) map[string]
 	if runner == nil {
 		return map[string]any{"success": false, "error": "runner unavailable"}
 	}
-	var ids []string
-	if strings.TrimSpace(agentIDsJSON) != "" {
-		_ = json.Unmarshal([]byte(agentIDsJSON), &ids)
+	ids, err := parseAgentIDs(agentIDsJSON)
+	if err != nil {
+		return map[string]any{"success": false, "error": err.Error()}
 	}
 	cfg := s.rt.LLMConfig()
 	llm := cfg.agentSettings()
@@ -76,9 +77,26 @@ func (s *AppService) RunSwarm(sessionID, topic, agentIDsJSON string) map[string]
 	return map[string]any{"success": true, "result": out}
 }
 
+// parseAgentIDs 把前端传来的 JSON 数组串解成智能体 ID 列表。
+// 非空却解不开必须报错：悄悄当成“没选人”，群聊就会在用户不知情时换一批参与者。
+func parseAgentIDs(raw string) ([]string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	var ids []string
+	if err := json.Unmarshal([]byte(raw), &ids); err != nil {
+		return nil, fmt.Errorf("agentIDsJSON 必须是字符串数组的 JSON: %w", err)
+	}
+	return ids, nil
+}
+
 func (s *AppService) StartSwarmTask(sessionID, topic, agentIDsJSON string) map[string]any {
 	if s.rt.taskHub == nil {
 		return map[string]any{"success": false, "error": "task hub unavailable"}
+	}
+	// 入口先验：任务在后台才解码，错了用户只会看到“跑偏了”。
+	if _, err := parseAgentIDs(agentIDsJSON); err != nil {
+		return map[string]any{"success": false, "error": err.Error()}
 	}
 	payload, _ := json.Marshal(map[string]any{
 		"topic": topic, "agent_ids_json": agentIDsJSON,

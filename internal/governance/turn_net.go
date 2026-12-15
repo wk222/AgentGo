@@ -54,26 +54,31 @@ func TurnNetCovered(ctx context.Context) bool {
 // cannot undo (notify_preferences writes the app's own settings, not workspace
 // files), so the declaration alone is not enough.
 func workspaceEditTool(name string) bool {
+	return workspaceEditToolIn(defaultTraits, name)
+}
+
+func (p Policy) workspaceEditTool(name string) bool {
+	return workspaceEditToolIn(p.registry(), name)
+}
+
+func workspaceEditToolIn(reg *TraitRegistry, name string) bool {
 	if contains(workspaceMutationTools, name) {
 		return true
 	}
-	if !declaredMutating(name) {
-		return false
-	}
-	t, ok := ToolTraitsOf(name)
-	return ok && t.Source == codeEditToolSource
+	t, ok := reg.Of(name)
+	return ok && t.Mutating && t.Source == codeEditToolSource
 }
 
 // editCoveredByTurnNet reports whether the per-call approval for this tool can be
 // skipped because the turn can undo the edit. Only plain workspace edits qualify
 // and only while the net is up.
 func (p Policy) editCoveredByTurnNet(ctx context.Context, toolName string) bool {
-	if !workspaceEditTool(toolName) {
+	if !p.workspaceEditTool(toolName) {
 		return false
 	}
 	// A tool that declared a risk of its own above MEDIUM is not a plain edit
 	// (for example something that also reaches the network); keep asking.
-	if lvl := declaredRisk(toolName); lvl == RiskHigh || lvl == RiskCritical {
+	if lvl := p.declaredRisk(toolName); lvl == RiskHigh || lvl == RiskCritical {
 		return false
 	}
 	if contains(toolMutationTools, toolName) || contains(hostExecutionTools, toolName) {
@@ -84,7 +89,7 @@ func (p Policy) editCoveredByTurnNet(ctx context.Context, toolName string) bool 
 	}
 	// The file-edit surface decides this, not the global mode: a person who set
 	// fileEdit to strict wants every edit confirmed even where commands are open.
-	if p.NormalizeControl().ModeFor(SurfaceFileEdit) == ControlStrict {
+	if p.Control.ModeFor(SurfaceFileEdit) == ControlStrict {
 		return false // strict asked for every edit; honour it
 	}
 	return true

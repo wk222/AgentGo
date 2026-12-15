@@ -140,7 +140,7 @@ func (q *ApprovalQueue) admitExecution(ctx context.Context, root, name string, r
 	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM governance_tool_starts WHERE execution_id=? AND tool_name=? AND started_at>=?`, root, name, time.Now().Add(-executionWindow).Unix()).Scan(&n); err != nil {
 		return "", err
 	}
-	ctrl := p.NormalizeControl()
+	ctrl := p.Control
 	if ctrl.MaxCallsPerTool > 0 && n >= ctrl.MaxCallsPerTool {
 		return "", refuse([]Hint{HintReduceWork, HintStopRetrying},
 			"governance: tool call rate limit reached (%d calls of %s in this run)", n, name)

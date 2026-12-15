@@ -39,6 +39,8 @@ credentials: [SALES_API_TOKEN]
 - `description` 是**触发条件**，模型只靠它决定要不要加载：写"用户要……时先读本技能"，带上用户真会说的词（"周报""销售汇总""导出明细"），一两句话，别写成内容摘要。
 - `requires.bins` 写脚本要用的程序（`python`、`node`、`pwsh`、`bash`），缺了 `activate_skill` 会给出提示。
 - `credentials` 只写密钥的**名字**。值在脚本运行时由 AgentGo 从环境变量（或数据目录里的凭据文件）交给那一个脚本，不会进入模型、技能正文或参数。**绝不把密钥、令牌写进 SKILL.md。**
+- `models` 写这份技能是给哪类模型用的（如 `[multimodal]`、`[default]`）；运行时用 `AGENTGO_MODEL_CLASS` 声明当前模型属于哪一类，不在列表里的技能不会出现在模型看到的目录里。不写就是任何模型都能加载。
+- `disable_model_invocation: true` 表示模型不能自己加载它（`activate_skill` 会拒绝），只能由用户指定；`user_invocable: false` 表示它不出现在用户挑选的技能列表里，仍可按 id 加载。这两项都很少用，默认不写。
 
 ## 正文怎么写
 

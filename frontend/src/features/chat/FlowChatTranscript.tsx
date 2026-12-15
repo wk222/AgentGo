@@ -6,11 +6,12 @@ import { notify, confirmDialog } from '../../shared/ui/notify'
 import { useChatContext } from './chatContext'
 import { useTurnRollback } from './useTurnRollback'
 import { useToolNamer } from './toolDisplay'
+import { useExploreStrategy } from './exploreStrategy'
 import { patternFromApproval } from './approvalPattern'
 import { approvalDisplayText } from './approvalDisplay'
 export { approvalDisplayText } from './approvalDisplay'
 import ReasoningBubble from './ReasoningBubble'
-import ToolCallBubble from './ToolCallBubble'
+import ToolCallBubble, { extractFileEditDiff } from './ToolCallBubble'
 import AUICard from './AUICard'
 import { userDisplayText } from './userText'
 import EvidenceAnswer from './EvidenceAnswer'
@@ -142,11 +143,11 @@ export interface TurnItem {
   /** Lines added and removed by this turn's edits, when the tool reported a diff. */
   added: number
   removed: number
-  /** How long the turn took, when the backend said so (chat:done elapsed_ms). */
+  /** How long the turn took, when the backend said so (done payload elapsed_ms). */
   elapsedMs?: number
 }
 
-export function buildTranscriptAndTurns(messages: Message[]): {
+export function buildTranscriptAndTurns(messages: Message[], isExplore: (msg: Message) => boolean = isExploreToolMessage): {
   segments: TranscriptSegment[]
   turns: TurnItem[]
 } {
@@ -193,10 +194,10 @@ export function buildTranscriptAndTurns(messages: Message[]): {
     }
 
     // Group 2+ consecutive read-only explore tool calls into an ExploreCapsule
-    if (isExploreToolMessage(msg)) {
+    if (isExplore(msg)) {
       const group: Array<{ msg: Message; index: number }> = [{ msg, index: i }]
       let j = i + 1
-      while (j < messages.length && isExploreToolMessage(messages[j])) {
+      while (j < messages.length && isExplore(messages[j])) {
         group.push({ msg: messages[j], index: j })
         if (turns.length > 0) {
           turns[turns.length - 1].hasTools = true
@@ -247,7 +248,7 @@ function finishTurnActions(turn: TurnItem | undefined, calls: Array<{ toolName?:
   turn.removed = a.removed
 }
 
-function summarizeExploreGroup(items: Array<{ msg: Message; index: number }>): {
+function summarizeExploreGroup(items: Array<{ msg: Message; index: number }>, titleOf?: (items: Message[]) => string): {
   title: string
   runningCount: number
   toolBadges: string[]
@@ -276,8 +277,10 @@ function summarizeExploreGroup(items: Array<{ msg: Message; index: number }>): {
   if (otherCount > 0) parts.push(`探测 ${otherCount} 次`)
 
   const detail = parts.length > 0 ? `（${parts.join(' · ')}）` : ''
+  // A product that provided its own wording (exploreStrategy.ts) says it in its own words.
+  const own = titleOf ? titleOf(items.map(x => x.msg)) : ''
   return {
-    title: `已连续探索 ${items.length} 步上下文${detail}`,
+    title: own || `已连续探索 ${items.length} 步上下文${detail}`,
     runningCount,
     toolBadges: Array.from(badgeSet).slice(0, 4),
   }
@@ -311,6 +314,7 @@ export default defineComponent({
     const chat = useChatContext()
     const rollback = useTurnRollback(chat)
     const nameOf = useToolNamer()
+    const exploreStrategy = useExploreStrategy()
     const expandedExploreKeys = ref<Record<string, boolean>>({})
     const expandedSubagentKeys = ref<Record<string, boolean>>({})
     const questionInput = ref<Record<string, string>>({})
@@ -370,7 +374,7 @@ export default defineComponent({
         : [...list, value]
     }
 
-    const parsed = computed(() => buildTranscriptAndTurns(props.messages))
+    const parsed = computed(() => buildTranscriptAndTurns(props.messages, exploreStrategy?.isExplore))
 
     // 回合底部的动作摘要与用时。只在最后一个回合结束后显示：正在跑的回合还没
     // 做完，这时给一个数字反而会误导（"改了 1 处"而实际还在改）。
@@ -405,7 +409,7 @@ export default defineComponent({
             {segments.map((seg) => {
               if (seg.kind === 'explore_group') {
                 const isExpanded = !!expandedExploreKeys.value[seg.key]
-                const summary = summarizeExploreGroup(seg.messages)
+                const summary = summarizeExploreGroup(seg.messages, exploreStrategy?.title)
                 return (
                   <div key={seg.key} class="msg-row assistant tool-call-row">
                     <div class={['flowchat-explore-capsule', isExpanded && 'expanded', summary.runningCount > 0 && 'running']}>
@@ -437,6 +441,7 @@ export default defineComponent({
                               arguments={msg.arguments}
                               content={msg.content}
                               status={msg.status}
+                              summary={msg.meta?.summary}
                             />
                           ))}
                         </div>
@@ -478,6 +483,7 @@ export default defineComponent({
                 const editOpen = !!approvalEditOpen.value[aid]
                 const noteVal = approvalNote.value[aid] || ''
                 const argsVal = approvalArgs.value[aid]
+                const approvalDiff = extractFileEditDiff(msg.toolName || '', msg.arguments || '')
                 // 逆向档里“要不要开始越狱”：不是被暂停的工具调用，没有可改的参数，
                 // 也没有“本会话总是允许”这一说，按钮只回答一个问题。
                 const isArmor = msg.toolName === 'armor_break'
@@ -510,7 +516,26 @@ export default defineComponent({
                         )}
                       </div>
                       <div class="msg-approval-prompt">{isArmor ? msg.content : approvalDisplayText(msg.content, msg.toolName, msg.arguments) || '需要您的批准才能继续'}</div>
-                      {!isArmor && !editOpen && msg.arguments && (
+                      {!isArmor && msg.patch?.hash && (
+                        <div class="msg-approval-patch-meta" title={`Canonical patch sha256: ${msg.patch.hash}`}>
+                          <span>Canonical patch</span>
+                          <code>{msg.patch.hash.slice(0, 12)}…</code>
+                          <span>{msg.patch.summary || `${msg.patch.files?.length || 0} files`}</span>
+                        </div>
+                      )}
+                      {!isArmor && !editOpen && approvalDiff && approvalDiff.lines.length > 0 && (
+                        <div class="tool-inline-diff-box approval-diff-preview">
+                          <div class="tool-inline-diff-head">
+                            <span class="tool-inline-diff-path">{approvalDiff.filePath}</span>
+                            <span class="tool-inline-diff-toggle">+{approvalDiff.added} -{approvalDiff.removed}</span>
+                          </div>
+                          <div class="tool-inline-diff-lines">
+                            {approvalDiff.lines.map((line, idx) => <div key={idx} class={['tool-diff-line', `is-${line.type}`]}>{line.text}</div>)}
+                            {approvalDiff.truncated > 0 && <div class="tool-diff-more">… 还有 {approvalDiff.truncated} 行变更</div>}
+                          </div>
+                        </div>
+                      )}
+                      {!isArmor && !editOpen && msg.arguments && !approvalDiff && (
                         <pre class="msg-approval-args-preview">{msg.arguments.length > 220 ? msg.arguments.slice(0, 220) + '…' : msg.arguments}</pre>
                       )}
                       {editOpen && (
@@ -746,6 +771,7 @@ export default defineComponent({
                       arguments={msg.arguments}
                       content={msg.content}
                       status={msg.status}
+                      summary={msg.meta?.summary}
                       sessionId={chat.sessionId}
                     />
                   </div>

@@ -232,6 +232,16 @@ func TestWriteReplacingNeedsAFreshView(t *testing.T) {
 	wantErr(t, e.call("write", map[string]any{"file_path": p, "content": "third\n"}), "modified after you last viewed")
 }
 
+func TestWriteDetectsASameSizeChangeInTheSameSecond(t *testing.T) {
+	e := newFSEnv(t, FSOptions{})
+	p := e.seed("a.txt", "old\n")
+	e.view(p)
+	if err := os.WriteFile(p, []byte("new\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, e.call("write", map[string]any{"file_path": p, "content": "third\n"}), "modified after you last viewed")
+}
+
 func TestWriteSkipsIdenticalContent(t *testing.T) {
 	e := newFSEnv(t, FSOptions{})
 	p := e.seed("same.txt", "same\n")
@@ -315,14 +325,49 @@ func TestEditKeepsCRLFLineEndings(t *testing.T) {
 	}
 }
 
-func TestEditToleratesTypographicPunctuationAndSaysSo(t *testing.T) {
+func TestEditPreservesMixedLineEndings(t *testing.T) {
+	e := newFSEnv(t, FSOptions{})
+	p := e.seed("mixed.txt", "one\r\ntwo\nthree\r\nfour\n")
+	e.view(p)
+	wantOK(t, e.call("edit", map[string]any{"file_path": p, "old_string": "two", "new_string": "2"}))
+	want := "one\r\n2\nthree\r\nfour\n"
+	if got := e.body(p); got != want {
+		t.Fatalf("mixed line endings not preserved:\ngot  %q\nwant %q", got, want)
+	}
+}
+
+func TestEditToleratesTypographicPunctuationWhenExplicitlyAllowed(t *testing.T) {
 	e := newFSEnv(t, FSOptions{})
 	p := e.seed("a.txt", "say(\"hi\")\n")
 	e.view(p)
-	r := e.call("edit", map[string]any{"file_path": p, "old_string": "say(\u201chi\u201d)", "new_string": "say(\"bye\")"})
+	r := e.call("edit", map[string]any{"file_path": p, "old_string": "say(\u201chi\u201d)", "new_string": "say(\"bye\")", "allow_fuzzy": true})
 	wantOK(t, r, "Note: old_string differed from the file only in")
 	if e.body(p) != "say(\"bye\")\n" {
 		t.Fatalf("file holds %q", e.body(p))
+	}
+}
+
+func TestEditIsExactUnlessFuzzyIsExplicit(t *testing.T) {
+	e := newFSEnv(t, FSOptions{})
+	p := e.seed("a.txt", "say(\"hi\")\n")
+	e.view(p)
+	wantErr(t, e.call("edit", map[string]any{"file_path": p, "old_string": "say(\u201chi\u201d)", "new_string": "say(\"bye\")"}), "was not found exactly", "allow_fuzzy")
+	if e.body(p) != "say(\"hi\")\n" {
+		t.Fatal("a rejected strict edit must change nothing")
+	}
+}
+
+func TestMultiEditIsAtomicByDefault(t *testing.T) {
+	e := newFSEnv(t, FSOptions{})
+	p := e.seed("a.txt", "one\ntwo\nthree\n")
+	e.view(p)
+	r := e.call("multiedit", map[string]any{"file_path": p, "edits": []map[string]any{
+		{"old_string": "one", "new_string": "1"},
+		{"old_string": "missing", "new_string": "?"},
+	}})
+	wantErr(t, r, "edit 2 failed", "is unchanged")
+	if e.body(p) != "one\ntwo\nthree\n" {
+		t.Fatalf("atomic multiedit partially wrote %q", e.body(p))
 	}
 }
 
@@ -342,7 +387,7 @@ func TestMultiEditAppliesInOrderAndReportsTheFailures(t *testing.T) {
 	p := e.seed("a.txt", "one\ntwo\nthree\n")
 	e.view(p)
 
-	r := e.call("multiedit", map[string]any{"file_path": p, "edits": []map[string]any{
+	r := e.call("multiedit", map[string]any{"file_path": p, "continue_on_error": true, "edits": []map[string]any{
 		{"old_string": "one", "new_string": "1"},
 		{"old_string": "missing", "new_string": "?"},
 		{"old_string": "1\ntwo", "new_string": "1\n2"}, // sees the first edit's result
@@ -352,7 +397,7 @@ func TestMultiEditAppliesInOrderAndReportsTheFailures(t *testing.T) {
 		t.Fatalf("file holds %q", e.body(p))
 	}
 
-	r = e.call("multiedit", map[string]any{"file_path": p, "edits": []map[string]any{
+	r = e.call("multiedit", map[string]any{"file_path": p, "continue_on_error": true, "edits": []map[string]any{
 		{"old_string": "nothing", "new_string": "x"},
 	}})
 	wantErr(t, r, "None of the 1 edits could be applied", "edit 1 not applied")
@@ -383,6 +428,19 @@ func TestMultiEditCreatesFromTheFirstEdit(t *testing.T) {
 	}
 }
 
+func TestMultiEditCreateIsAtomicByDefault(t *testing.T) {
+	e := newFSEnv(t, FSOptions{})
+	p := e.path("made.txt")
+	r := e.call("multiedit", map[string]any{"file_path": p, "edits": []map[string]any{
+		{"old_string": "", "new_string": "hello world\n"},
+		{"old_string": "missing", "new_string": "?"},
+	}})
+	wantErr(t, r, "edit 2 failed", "was not created")
+	if _, err := os.Stat(p); !os.IsNotExist(err) {
+		t.Fatalf("a rejected multiedit must not create the file (stat err=%v)", err)
+	}
+}
+
 func TestMultiEditRejectsMisplacedEmptyOldString(t *testing.T) {
 	e := newFSEnv(t, FSOptions{})
 	p := e.seed("a.txt", "a\n")
@@ -408,5 +466,50 @@ func TestMutationsAskForApprovalWithADescription(t *testing.T) {
 	e.call("edit", map[string]any{"file_path": p, "old_string": "x", "new_string": "y"})
 	if len(got) != 1 || got[0].Tool != "edit" || got[0].Path == "" || got[0].Description == "" {
 		t.Fatalf("approval request malformed: %+v", got)
+	}
+}
+
+func TestMultiFileEditAppliesAtomically(t *testing.T) {
+	e := newFSEnv(t, FSOptions{})
+	a := e.seed("a.txt", "alpha\n")
+	b := e.seed("b.txt", "beta\n")
+	e.view(a)
+	e.view(b)
+	wantOK(t, e.call("multi_file_edit", map[string]any{"files": []map[string]any{
+		{"file_path": a, "edits": []map[string]any{{"old_string": "alpha", "new_string": "ALPHA"}}},
+		{"file_path": b, "edits": []map[string]any{{"old_string": "beta", "new_string": "BETA"}}},
+	}}), "one transaction")
+	if e.body(a) != "ALPHA\n" || e.body(b) != "BETA\n" {
+		t.Fatalf("transaction did not land: a=%q b=%q", e.body(a), e.body(b))
+	}
+}
+
+func TestMultiFileEditFailureWritesNothing(t *testing.T) {
+	e := newFSEnv(t, FSOptions{})
+	a := e.seed("a.txt", "alpha\n")
+	b := e.seed("b.txt", "beta\n")
+	e.view(a)
+	e.view(b)
+	wantErr(t, e.call("multi_file_edit", map[string]any{"files": []map[string]any{
+		{"file_path": a, "edits": []map[string]any{{"old_string": "alpha", "new_string": "ALPHA"}}},
+		{"file_path": b, "edits": []map[string]any{{"old_string": "missing", "new_string": "BETA"}}},
+	}}), "transaction was not applied")
+	if e.body(a) != "alpha\n" || e.body(b) != "beta\n" {
+		t.Fatalf("a rejected transaction partially wrote: a=%q b=%q", e.body(a), e.body(b))
+	}
+}
+
+func TestMultiFileEditDryRunShowsCombinedDiff(t *testing.T) {
+	e := newFSEnv(t, FSOptions{})
+	a := e.seed("a.txt", "alpha\n")
+	b := e.seed("b.txt", "beta\n")
+	e.view(a)
+	e.view(b)
+	wantOK(t, e.call("multi_file_edit", map[string]any{"dry_run": true, "files": []map[string]any{
+		{"file_path": a, "edits": []map[string]any{{"old_string": "alpha", "new_string": "ALPHA"}}},
+		{"file_path": b, "edits": []map[string]any{{"old_string": "beta", "new_string": "BETA"}}},
+	}}), "Dry run", "Total:", "-alpha", "+ALPHA", "-beta", "+BETA")
+	if e.body(a) != "alpha\n" || e.body(b) != "beta\n" {
+		t.Fatal("dry run wrote to disk")
 	}
 }

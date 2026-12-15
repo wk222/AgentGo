@@ -1,8 +1,8 @@
 // Settings, as a dialog over whichever page is showing: a list of sections on the left, the chosen one on the right.
 // Each section is its own component under settings/. The dialog itself loads on first use (SettingsLazy.tsx).
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Activity, Brain, Cpu, Globe, Info, ShieldCheck, SlidersHorizontal, UserRound, X } from 'lucide-vue-next'
-import { PrivateAccountCard } from '@agentgo/features/settings/privateExtensions'
+import { Activity, BellRing, Brain, Cpu, Globe, Info, ShieldCheck, SlidersHorizontal, UserRound, X } from 'lucide-vue-next'
+import { hasPrivateAccountCards } from '@agentgo/features/settings/privateExtensions'
 import { resolveSection, visibleSections, type SectionId } from '../models/settingsModel'
 import { useMate } from '../state/useMate'
 import '../theme/settings.css'
@@ -12,11 +12,12 @@ import BrowserSection from './settings/BrowserSection'
 import GeneralSection from './settings/GeneralSection'
 import MemorySection from './settings/MemorySection'
 import ModelSection from './settings/ModelSection'
+import ProactiveSection from './settings/ProactiveSection'
 import SecuritySection from './settings/SecuritySection'
 import UsageSection from './settings/UsageSection'
 
 const ICONS = {
-  general: SlidersHorizontal, account: UserRound, model: Cpu, memory: Brain, security: ShieldCheck, browser: Globe, usage: Activity, about: Info,
+  general: SlidersHorizontal, account: UserRound, model: Cpu, memory: Brain, proactive: BellRing, security: ShieldCheck, browser: Globe, usage: Activity, about: Info,
 } as const
 
 export default defineComponent({
@@ -24,8 +25,8 @@ export default defineComponent({
   setup() {
     const mate = useMate()
     const { ui } = mate
-    // The account card is a local extension: without it there is no 账号 section.
-    const hasAccount = PrivateAccountCard !== null
+    // The account cards are local extensions: without any there is no 账号 section.
+    const hasAccount = hasPrivateAccountCards
     const sections = visibleSections(hasAccount)
     const current = computed(() => resolveSection(ui.settingsSection, hasAccount))
     const def = computed(() => sections.find(s => s.id === current.value) ?? sections[0])
@@ -56,6 +57,7 @@ export default defineComponent({
         case 'account': return <AccountSection go={go} />
         case 'model': return <ModelSection go={go} />
         case 'memory': return <MemorySection />
+        case 'proactive': return <ProactiveSection />
         case 'security': return <SecuritySection />
         case 'browser': return <BrowserSection />
         case 'usage': return <UsageSection />

@@ -37,7 +37,7 @@ func TestWorkflowCheckpointResume(t *testing.T) {
 		},
 	}
 	rc := &RunContext{
-		Vars:            map[string]string{},
+		Vars:            NewVarBag(),
 		CheckPointStore: store,
 		RunID:           "run1",
 		CheckPointID:    CheckpointID("cp-test", "run1"),
@@ -48,7 +48,7 @@ func TestWorkflowCheckpointResume(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := &WorkflowState{OriginalInput: rc.Input, Vars: rc.Vars}
+	state := &WorkflowState{OriginalInput: rc.Input, Vars: rc.Vars.Snapshot()}
 	_, err = runnable.Invoke(ctx, state, compose.WithCheckPointID(rc.CheckPointID))
 	if err == nil {
 		t.Fatal("expected interrupt after n1")

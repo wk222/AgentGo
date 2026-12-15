@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"agentgo/internal/governance"
+	"agentgo/internal/tools"
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/components/model"
 	"github.com/cloudwego/eino/components/tool"
@@ -260,7 +261,7 @@ func TestParallelSafeToolNeedsADeclaration(t *testing.T) {
 		"":           false,
 	}
 	for name, want := range cases {
-		if got := parallelSafeTool(name); got != want {
+		if got := parallelSafeTool(name, tools.DefaultDeclarations()); got != want {
 			t.Errorf("parallelSafeTool(%q) = %v, want %v", name, got, want)
 		}
 	}

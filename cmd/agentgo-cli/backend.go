@@ -282,6 +282,22 @@ func (b *bridgeBackend) Friction(format string, days int) (string, error) {
 	return "", fmt.Errorf("the friction report came back empty")
 }
 
+// MatrixLedger renders the App Matrix kernel ledger. The runtime builds the
+// kernel on first use, so this works before any capability event has arrived.
+func (b *bridgeBackend) MatrixLedger(format string, limit int) (string, error) {
+	return b.svc.MatrixKernelLedger(format, limit)
+}
+
+// ProactiveScan runs one proactive scan now and says what it did.
+func (b *bridgeBackend) ProactiveScan() (string, error) {
+	return b.svc.ProactiveScan()
+}
+
+// ProactiveReport renders the proactive shadow report.
+func (b *bridgeBackend) ProactiveReport(format string, days int) (string, error) {
+	return b.svc.ProactiveReport(format, days)
+}
+
 // History replays a saved conversation for the TUI (tui.Historian): the user
 // and assistant text, in order.
 func (b *bridgeBackend) History(sessionID string) ([]cli.Message, error) {

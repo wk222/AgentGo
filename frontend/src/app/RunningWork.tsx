@@ -1,7 +1,7 @@
 import { computed, defineComponent, nextTick, onBeforeUnmount, reactive, ref, watch, type PropType } from 'vue'
 import type { RunningWorkItem } from '../shared/ipc/types'
 import { useRunningWork } from '../stores/useRunningWork'
-import { canJump, chipText, isWaiting, itemDetail, itemTitle, jumpLabel, panelShift, stopLabel } from '../stores/runningWorkModel'
+import { canJump, chipText, groupByProject, isWaiting, itemDetail, itemTitle, jumpLabel, panelShift, stopLabel } from '../stores/runningWorkModel'
 import './running-work.css'
 
 /** 状态栏上的「运行中」：此刻在替你干的活，和停着等你的事。
@@ -17,6 +17,9 @@ export default defineComponent({
     const { work, serverNow, total, tone, refresh } = useRunningWork()
     const open = ref(false)
     const stopping = reactive<Record<string, boolean>>({})
+    // 多个项目时才显示分组标题；只有一个项目时保持原来的紧凑列表。
+    const groups = computed(() => groupByProject(work.value.items))
+    const showGroupHeaders = computed(() => new Set(work.value.items.map(it => (it.project_root || '').trim())).size > 1)
 
     // 打开时立刻刷新一次；列表空了而面板还开着，就留着，别让面板凭空消失。
     watch(open, isOpen => { if (isOpen) void refresh() })
@@ -116,7 +119,20 @@ export default defineComponent({
               </header>
               {w.items.length === 0
                 ? <p class="rw-empty">现在没有在运行的工作，也没有等你处理的事。</p>
-                : <ul class="rw-list">{w.items.map(renderRow)}</ul>}
+                : (
+                  <ul class="rw-list">
+                    {groups.value.map(g => (
+                      <li key={g.key || 'unfiled'} class="rw-group">
+                        {showGroupHeaders.value && (
+                          <div class="rw-group-head" title={g.root || undefined}>
+                            {g.name || '未归入项目'}
+                          </div>
+                        )}
+                        <ul class="rw-group-items">{g.items.map(renderRow)}</ul>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               <footer class="rw-foot">只显示这个程序里的工作；在别的窗口或进程里运行的看不到。</footer>
             </div>
           )}

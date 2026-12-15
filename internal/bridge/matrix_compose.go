@@ -18,11 +18,12 @@ func (rt *Runtime) RunMatrixCompose(ctx context.Context, ev capability.Event) (*
 		return nil, fmt.Errorf("runtime nil")
 	}
 	m := &core.MatrixOrchestrator{
-		RunWorkflow:   rt.wfExec,
-		Runner:        rt.agentRunner,
-		LLM:           rt.AgentLLMSettings(),
-		TraceContext:  matrixTraceContext,
-		RegisterPause: rt.matrixRegisterPause,
+		RunWorkflow:    rt.wfExec,
+		Runner:         rt.agentRunner,
+		LLM:            rt.AgentLLMSettings(),
+		TraceContext:   matrixTraceContext,
+		RegisterPause:  rt.matrixRegisterPause,
+		GateSupervisor: rt.gateCoreSupervisor,
 		InvokeApp: func(ctx context.Context, name, input string) (string, string) {
 			res := rt.InvokeInnerApp(ctx, name, input, "", "", "")
 			return res.Output, res.Error

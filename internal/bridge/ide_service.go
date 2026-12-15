@@ -26,7 +26,7 @@ func (s *AppService) GetSystemStatus() map[string]any {
 		}
 	}
 
-	return map[string]any{
+	status := map[string]any{
 		"model":          modelName,
 		"mode":           mode,
 		"workspace":      s.rt.WorkspaceRoot(),
@@ -34,6 +34,11 @@ func (s *AppService) GetSystemStatus() map[string]any {
 		"memory_enabled": true,
 		"status":         "ready",
 	}
+	if runner != nil {
+		// A rising count means the model is missing lines the person can see.
+		status["transcript_mirror_failures"] = runner.MirrorFailures()
+	}
+	return status
 }
 
 // SwitchIDEProfile switches AgentGo runtime session mode.
@@ -91,7 +96,7 @@ func (s *AppService) TerminalQuickFix(command, output string, exitCode int, cwd 
 	}
 }
 
-// GenerateCompletion generates inline code completion (Ghost Text) for OpenSumi / Monaco.
+// GenerateCompletion generates inline code completion (Ghost Text) for Monaco inline completion.
 func (s *AppService) GenerateCompletion(prefix, suffix, language string) map[string]any {
 	if strings.TrimSpace(prefix) == "" {
 		return map[string]any{"items": []any{}}

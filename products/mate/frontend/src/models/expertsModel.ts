@@ -11,8 +11,10 @@ export interface ExpertCard {
   sourceLabel: string
   starters: string[]
   skillCount: number
-  /** What the round badge shows: the first character of the name. */
+  /** What the round badge shows: the first character of the name (retained as fallback). */
   initial: string
+  /** Semantic Lucide icon name mapped per expert role or category. */
+  icon: string
   /** 0..5: which of the six soft tints the badge takes, stable per expert. */
   tint: number
   order: number
@@ -27,6 +29,10 @@ export interface SkillCard {
   name: string
   description: string
   scopeLabel: string
+  /** Semantic Lucide icon name mapped per skill ref or prefix. */
+  icon: string
+  /** 0..5: soft tint index, stable per skill ref. */
+  tint: number
 }
 
 export interface CategoryChip { id: string; label: string; count: number }
@@ -41,10 +47,67 @@ const CATEGORY_LABELS: Record<string, string> = {
 }
 const CATEGORY_ORDER = ['office', 'writing', 'research', 'automation', 'code', 'agentgo']
 
-const SOURCE_LABELS: Record<string, string> = { user: '我的', workspace: '项目' }
+const EXPERT_ICONS: Record<string, string> = {
+  'office-assistant': 'FileText',
+  'data-analyst': 'BarChart3',
+  'dashboard-builder': 'LayoutDashboard',
+  'financial-modeler': 'Calculator',
+  'pitch-deck-designer': 'Presentation',
+  'paper-writer': 'GraduationCap',
+  'document-analyst': 'BookOpenCheck',
+  'writing-editor': 'PenTool',
+  translator: 'Languages',
+  'research-analyst': 'Microscope',
+  'automation-planner': 'Workflow',
+  'web-operator': 'Globe',
+  'connector-engineer': 'Plug',
+  'software-engineer': 'Code2',
+  'code-reviewer': 'GitPullRequest',
+  'bug-hunter': 'Bug',
+  'skill-author': 'Wand2',
+  'agentgo-guide': 'Compass',
+}
+
+const CATEGORY_ICONS: Record<string, string> = {
+  office: 'Briefcase',
+  writing: 'Feather',
+  research: 'Search',
+  automation: 'Zap',
+  code: 'Terminal',
+  agentgo: 'Sparkles',
+}
+
+const SKILL_ICONS: Record<string, string> = {
+  'office-docx': 'FileText',
+  'office-xlsx': 'Table2',
+  'office-pptx': 'Presentation',
+  'office-report': 'BarChart3',
+  'office-dashboard': 'LayoutDashboard',
+  'office-financial-model': 'Calculator',
+  'office-paper': 'BookOpen',
+  'office-pitch-deck': 'Layers',
+  'office-minutes': 'NotebookPen',
+  'document-qa': 'FileSearch',
+  'batch-work': 'Layers',
+  'writing-email': 'Mail',
+  'writing-plain': 'Feather',
+  'resume-tailor': 'UserCheck',
+  'webpage-builder': 'Globe',
+  'browser-capture': 'MousePointerClick',
+}
+
+const SOURCE_LABELS: Record<string, string> = { user: '我的', workspace: '项目', extension: '扩展' }
 const SCOPE_LABELS: Record<string, string> = { builtin: '内置', official: '内置', user: '我的', workspace: '项目', project: '项目' }
 
 export const categoryLabel = (category: string): string => CATEGORY_LABELS[category] ?? (category || '其他')
+
+export function expertIconKey(id: string, category: string): string {
+  return EXPERT_ICONS[id] ?? CATEGORY_ICONS[category] ?? 'Sparkles'
+}
+
+export function skillIconKey(ref: string): string {
+  return SKILL_ICONS[ref] ?? 'Wand2'
+}
 
 /** Where a category sits in the lists: the known ones in a fixed order, unknown ones after them. */
 const categoryRank = (id: string): number => {
@@ -84,6 +147,7 @@ export function normalizeExperts(raw: unknown, hide: readonly string[] = []): Ex
       starters: Array.isArray(o.starters) ? o.starters.map(s => String(s).trim()).filter(Boolean) : [],
       skillCount: Array.isArray(o.skills) ? o.skills.length : 0,
       initial: (Array.from(name)[0] ?? '?').toUpperCase(),
+      icon: expertIconKey(id, category),
       tint: hashOf(id) % 6,
       order: Number.isFinite(Number(o.order)) ? Number(o.order) : 0,
     })
@@ -145,6 +209,8 @@ export function normalizeSkills(raw: unknown, catalog: SkillCatalog = {}): Skill
       name: label?.name || ref,
       description: label?.summary || String(o.description ?? '').trim(),
       scopeLabel: SCOPE_LABELS[String(o.scope ?? '').toLowerCase()] ?? '',
+      icon: skillIconKey(ref),
+      tint: hashOf(ref) % 6,
     })
   }
   return out.sort((a, b) => rank.get(a.id)! - rank.get(b.id)! || a.name.localeCompare(b.name, 'zh-Hans-CN'))

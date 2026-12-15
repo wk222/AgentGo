@@ -153,9 +153,10 @@ func TestPatternRuleCannotWidenFromFile(t *testing.T) {
 	SetPatternRulesFile(file)
 	t.Cleanup(func() { SetPatternRulesFile("") })
 	// A hand-edited file asks for a rule on an interpreter: it is ignored at match time.
-	patterns.mu.Lock()
-	patterns.rules = append(patterns.rules, PatternRule{Tool: "execute_bash", Prefix: "python", Workspace: normWorkspace(`C:\W`)})
-	patterns.mu.Unlock()
+	store := defaultGrants.patterns
+	store.mu.Lock()
+	store.rules = append(store.rules, PatternRule{Tool: "execute_bash", Prefix: "python", Workspace: normWorkspace(`C:\W`)})
+	store.mu.Unlock()
 	if MatchesPatternRule("execute_bash", `C:\W`, bashArgs("python evil.py")) {
 		t.Fatal("a rule outside the allowed programs matched")
 	}

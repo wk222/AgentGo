@@ -17,7 +17,7 @@ import { stageState } from '../../stores/agentBridge'
 import { useLayout } from '../../stores/useLayout'
 import { useToolNamer } from './toolDisplay'
 
-const FILE_EDIT_TOOL_RE = /(write_file|edit_file|replace_in_file|str_replace|apply_patch|create_file)/i
+const FILE_EDIT_TOOL_RE = /(code_write|code_edit|code_multiedit|write_file|edit_file|replace_in_file|str_replace|apply_patch|create_file|^write$|^edit$|^multiedit$)/i
 
 interface DiffPreviewData {
   filePath: string
@@ -27,7 +27,7 @@ interface DiffPreviewData {
   truncated: number
 }
 
-function extractFileEditDiff(toolName: string, rawArgs: string): DiffPreviewData | null {
+export function extractFileEditDiff(toolName: string, rawArgs: string): DiffPreviewData | null {
   if (!rawArgs || !FILE_EDIT_TOOL_RE.test(toolName || '')) return null
   try {
     const p = JSON.parse(rawArgs)
@@ -58,17 +58,29 @@ function extractFileEditDiff(toolName: string, rawArgs: string): DiffPreviewData
     let added = 0
     let removed = 0
 
-    if (oldStr !== null || newStr !== null) {
-      const oldLines = (oldStr || '').split(/\r?\n/)
-      const newLines = (newStr || '').split(/\r?\n/)
-      if (oldStr) {
-        removed = oldLines.length
+    const pushReplacement = (before: string, after: string) => {
+      if (before) {
+        const oldLines = before.split(/\r?\n/)
+        removed += oldLines.length
         for (const l of oldLines) allLines.push({ type: 'del', text: `- ${l}` })
       }
-      if (newStr) {
-        added = newLines.length
+      if (after) {
+        const newLines = after.split(/\r?\n/)
+        added += newLines.length
         for (const l of newLines) allLines.push({ type: 'add', text: `+ ${l}` })
       }
+    }
+
+    if (Array.isArray(p.edits)) {
+      for (const edit of p.edits) {
+        if (!edit || typeof edit !== 'object') continue
+        pushReplacement(
+          typeof edit.old_string === 'string' ? edit.old_string : '',
+          typeof edit.new_string === 'string' ? edit.new_string : '',
+        )
+      }
+    } else if (oldStr !== null || newStr !== null) {
+      pushReplacement(oldStr || '', newStr || '')
     } else if (typeof p.content === 'string' || typeof p.contents === 'string') {
       const body = String(p.content ?? p.contents ?? '')
       const bodyLines = body.split(/\r?\n/)
@@ -110,6 +122,8 @@ export default defineComponent({
     content: { type: String, default: '' },
     status: { type: String, default: 'completed' },
     sessionId: { type: String, default: '' },
+    // What the call found, in one line, as the engine counted it ("3 处匹配，分布在 2 个文件"). Empty for a tool that gives none.
+    summary: { type: String, default: '' },
   },
   setup(props) {
     const isExpanded = ref(false)
@@ -197,6 +211,10 @@ export default defineComponent({
               <span class="tool-call-name" title={props.toolName}>{nameOf(props.toolName)}</span>
               {argSummary && (
                 <code class="tool-call-arg-summary" title={argSummary}>{argSummary}</code>
+              )}
+              {/* A result line is only for a call that went well; a failed one says "失败" on its own pill. */}
+              {props.summary && isSuccess && (
+                <span class="tool-call-result-summary" title={props.summary}>{props.summary}</span>
               )}
               {diff && (diff.added > 0 || diff.removed > 0) && (
                 <span class="tool-diff-stat-group" title={`新增 ${diff.added} 行 / 删除 ${diff.removed} 行`}>

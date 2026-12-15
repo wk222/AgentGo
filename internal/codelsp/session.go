@@ -480,6 +480,21 @@ func (s *session) references(ctx context.Context, path string, line, col int) ([
 	return s.link.FindReferences(ctx, path, line-1, col-1, true)
 }
 
+func (s *session) rename(ctx context.Context, path string, line, col int, newName string) (*protocol.WorkspaceEdit, error) {
+	ctx, cancel, err := s.prepare(ctx, path, queryTimeout)
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	// The document may already be open from an earlier read. Re-send the bytes
+	// currently on disk before asking for ranges, because those ranges are
+	// validated and applied against the same disk bytes.
+	if err := s.refresh(ctx, path); err != nil {
+		return nil, err
+	}
+	return s.link.RequestRename(ctx, path, line-1, col-1, newName)
+}
+
 func (s *session) definition(ctx context.Context, path string, line, col int) ([]protocol.Location, error) {
 	ctx, cancel, err := s.prepare(ctx, path, queryTimeout)
 	if err != nil {

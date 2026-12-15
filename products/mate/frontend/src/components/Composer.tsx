@@ -102,8 +102,13 @@ export default defineComponent({
       ctx.send(prompt, images)
     }
 
-    // Which key sends is the person's choice (settings): Enter, or Ctrl+Enter with Enter making a new line.
+    // "/" on an empty box opens the unified Command Palette; send key matches prefs.
     const onKeydown = (e: KeyboardEvent) => {
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.isComposing && draft.text.trim() === '') {
+        e.preventDefault()
+        mate.openPalette('')
+        return
+      }
       if (sendsMessage(e, prefs.sendKey)) {
         e.preventDefault()
         void submit()

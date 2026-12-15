@@ -143,6 +143,12 @@ func (s *AppService) GetBrowserFrame(lastKey string) map[string]any {
 		return map[string]any{"success": false, "error": err.Error()}
 	}
 	out := map[string]any{"success": true, "available": true, "running": f.Running, "url": f.URL, "title": f.Title}
+	if u := strings.TrimSpace(f.URL); u != "" {
+		st := s.rt.ProactiveSettings()
+		if st.Enabled && !st.IsPaused(storeNow()) {
+			s.rt.world().ApplyBrowserPage(f.Title, u, storeNow())
+		}
+	}
 	if len(f.JPEG) == 0 {
 		return out
 	}

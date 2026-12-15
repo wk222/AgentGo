@@ -23,20 +23,13 @@ func RegisterCodeModeTool(reg *tools.Registry, runner *Runner, workspaceRoot fun
 	return tools.RegisterCodeModeTool(reg, codeModeHost{r: runner}, workspaceRoot)
 }
 
-// offered reports whether the session's mode lists the tool.
+// offered reports whether the session's mode lets a script call the tool.
+// execute_code itself is excluded: a script cannot start another script.
 func (h codeModeHost) offered(ctx context.Context, name string) bool {
-	sm := SessionModeFromContext(ctx)
-	if name == tools.CodeModeTool || (name == tools.SubmitPlanTool && !sm.offersPlanTool()) {
+	if name == tools.CodeModeTool {
 		return false
 	}
-	allow := sm.StaticToolAllowlist()
-	if allow != nil && allow[name] {
-		return true
-	}
-	if tools.IsStaticTool(name) {
-		return allow == nil
-	}
-	return sm.AllowsDynamicTool(name)
+	return SessionModeFromContext(ctx).toolAccessIn(true, tools.DeclarationsFromContext(ctx)).reachable(name)
 }
 
 func (h codeModeHost) Call(ctx context.Context, name, argsJSON string) (string, error) {

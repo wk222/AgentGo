@@ -29,17 +29,22 @@ type toolset struct {
 	sv     *supervisor
 	root   string
 	search SymbolSearch
+	// applyRangeEdits is injected by the native file-tool layer, so structured
+	// renames share the same approval, backup, journal and rollback machinery.
+	applyRangeEdits coderuntime.RangeEditApplier
 }
 
-func newTools(sv *supervisor, root string, search SymbolSearch) []coderuntime.Tool {
+func newTools(sv *supervisor, root string, search SymbolSearch) ([]coderuntime.Tool, *toolset) {
 	ts := &toolset{sv: sv, root: root, search: search}
 	return []coderuntime.Tool{
 		ts.diagnosticsTool(),
+		ts.workspaceDiagnosticsTool(),
 		ts.referencesTool(),
 		ts.symbolsTool(),
 		ts.definitionTool(),
 		ts.hierarchyTool(),
-	}
+		ts.renameTool(),
+	}, ts
 }
 
 func reply(s string) coderuntime.ToolResult { return coderuntime.ToolResult{Content: s} }

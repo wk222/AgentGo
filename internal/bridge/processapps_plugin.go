@@ -60,7 +60,7 @@ func processAppsPlugin(rt *Runtime) (plugin.Plugin, bool) {
 			}
 			rt.processApps.Store(svc)
 			c.Effect("process app service for the desktop", func() { rt.processApps.CompareAndSwap(svc, nil) })
-			c.Effect("app facts", governance.SetAppFacts(processAppFacts(store)))
+			c.Effect("app facts", rt.grants().SetAppFacts(processAppFacts(store)))
 
 			family, err := tools.ProcessAppTools(svc)
 			if err != nil {
@@ -70,7 +70,7 @@ func processAppsPlugin(rt *Runtime) (plugin.Plugin, bool) {
 				name := pt.Spec.Name
 				// Declared before the tool is added, so the capability grant this contribution creates
 				// already sees the risk.
-				c.Effect("declare:"+name, tools.Declare(pt.Spec))
+				c.Effect("declare:"+name, reg.Declare(pt.Spec))
 				reg.AddTool(pt.Tool)
 				c.Contribute("tool", name, func() { reg.RemoveTool(name) })
 			}

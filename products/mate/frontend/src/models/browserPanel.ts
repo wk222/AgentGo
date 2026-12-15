@@ -9,12 +9,14 @@ export function browserStepCount(steps: ReadonlyArray<{ tool: string }>): number
   return steps.filter(s => isBrowserTool(s.tool)).length
 }
 
+const WORKSPACE_TABS = new Set(['files', 'browser', 'terminal'])
+
 /**
- * The right panel's tabs. On the home screen there is no task yet, so only the browser (which belongs to no task and
- * can be opened with an address) makes sense; the task's files, progress and overview wait for a task.
+ * The right panel's tabs. On the home screen there is no task yet, so workspace tools (files,
+ * browser, terminal — which belong to no task) are offered; the task's artifacts, progress and overview wait for a task.
  */
 export function panelTabsFor<T extends string>(tabs: readonly T[], home: boolean): T[] {
-  return home ? tabs.filter(t => t === 'browser') : [...tabs]
+  return home ? tabs.filter(t => WORKSPACE_TABS.has(t)) : [...tabs]
 }
 
 /** The tab to show: the one asked for when it is among the tabs, else the first. */

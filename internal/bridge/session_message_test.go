@@ -77,8 +77,8 @@ func TestListAndReadSessions(t *testing.T) {
 	a, _ := rt.Sessions().Create(ctx, "当前会话")
 	b, _ := rt.Sessions().Create(ctx, "数据库迁移")
 	_, _ = rt.Sessions().Create(ctx, "写周报")
-	_ = rt.Sessions().AppendMessage(ctx, b.ID, "user", "把 users 表拆成两张", "text", nil)
-	_ = rt.Sessions().AppendMessage(ctx, b.ID, "assistant", strings.Repeat("好的。", 800), "text", nil)
+	_, _ = rt.Sessions().AppendMessage(ctx, b.ID, "user", "把 users 表拆成两张", "text", nil)
+	_, _ = rt.Sessions().AppendMessage(ctx, b.ID, "assistant", strings.Repeat("好的。", 800), "text", nil)
 
 	all, err := rt.ListSessions(ctx, a.ID, "", 10)
 	if err != nil {

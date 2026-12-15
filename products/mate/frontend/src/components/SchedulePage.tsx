@@ -1,13 +1,17 @@
 // Scheduled tasks: cards for what runs by itself, a switch on each, and a small dialog to make a new one.
 // Each run opens a new task in the sidebar; the engine's scheduler does the timing (internal/scheduler).
 import { computed, defineComponent, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { CalendarClock, Clock, Play, Plus, Trash2, X } from 'lucide-vue-next'
+import { CalendarClock, Clock, Play, Plus, Trash2, Workflow, X } from 'lucide-vue-next'
 import {
   EXAMPLES, PRESETS, describeSpec, filterJobs, jobProblem, lastDetail, lastText, nextText, tabCounts,
   type Job, type JobTab,
 } from '../models/scheduleModel'
+import { featureOn } from '../product'
 import { useSchedule } from '../state/useSchedule'
 import PageTop from './PageTop'
+import WorkflowsPanel from './WorkflowsPanel'
+
+type AutoTab = 'cron' | 'workflows'
 
 const TABS: { id: JobTab; label: string }[] = [
   { id: 'all', label: '全部' },
@@ -19,6 +23,9 @@ export default defineComponent({
   name: 'MateSchedule',
   setup() {
     const sched = useSchedule()
+    const hasWorkflows = featureOn('workflows')
+    const section = ref<AutoTab>('cron')
+    const wfCount = ref<number | null>(null)
     const tab = ref<JobTab>('all')
     const dialog = reactive({ open: false, title: '', spec: '', prompt: '', error: '', saving: false })
 
@@ -162,28 +169,61 @@ export default defineComponent({
           <div class="mt-page-inner">
             <header class="mt-page-head">
               <div class="mt-page-title">
-                <h1>定时任务</h1>
-                <p>让我按时替你做事：到点自动开一个新任务，把重复的活做完。</p>
+                <h1>{hasWorkflows ? '自动化' : '定时任务'}</h1>
+                <p>{hasWorkflows ? '定时任务按点自动执行，工作流把多步固定流程串起来反复复用。' : '让我按时替你做事：到点自动开一个新任务，把重复的活做完。'}</p>
               </div>
-              <div class="mt-page-actions">
-                <button type="button" class="mt-btn primary lg" onClick={() => openDialog()}><Plus size={15} />新建</button>
-              </div>
+              {(!hasWorkflows || section.value === 'cron') && (
+                <div class="mt-page-actions">
+                  <button type="button" class="mt-btn primary lg" onClick={() => openDialog()}><Plus size={15} />新建</button>
+                </div>
+              )}
             </header>
 
-            {sched.state.jobs.length > 0 && (
-              <div class="mt-tabs" role="tablist">
-                {TABS.map(t => (
-                  <button key={t.id} type="button" role="tab" aria-selected={tab.value === t.id} class={['mt-tab', tab.value === t.id && 'active']} onClick={() => { tab.value = t.id }}>
-                    {t.label}<em>{counts.value[t.id]}</em>
-                  </button>
-                ))}
+            {hasWorkflows && (
+              <div class="mt-auto-tabs" role="tablist" aria-label="自动化类型">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={section.value === 'cron'}
+                  class={['mt-tab', section.value === 'cron' && 'active']}
+                  onClick={() => { section.value = 'cron' }}
+                >
+                  <CalendarClock size={14} />定时任务
+                  {sched.state.loaded && <em>{sched.state.jobs.length}</em>}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={section.value === 'workflows'}
+                  class={['mt-tab', section.value === 'workflows' && 'active']}
+                  onClick={() => { section.value = 'workflows' }}
+                >
+                  <Workflow size={14} />工作流
+                  {wfCount.value !== null && <em>{wfCount.value}</em>}
+                </button>
               </div>
             )}
 
-            {!sched.state.loaded ? null : sched.state.jobs.length === 0 ? renderEmpty() : shown.value.length === 0 ? (
-              <div class="mt-empty wide"><span>这个分类下没有任务。</span></div>
+            {hasWorkflows && section.value === 'workflows' ? (
+              <WorkflowsPanel onLoaded={n => { wfCount.value = n }} />
             ) : (
-              <div class="mt-cards">{shown.value.map(renderCard)}</div>
+              <>
+                {sched.state.jobs.length > 0 && (
+                  <div class="mt-tabs" role="tablist">
+                    {TABS.map(t => (
+                      <button key={t.id} type="button" role="tab" aria-selected={tab.value === t.id} class={['mt-tab', tab.value === t.id && 'active']} onClick={() => { tab.value = t.id }}>
+                        {t.label}<em>{counts.value[t.id]}</em>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {!sched.state.loaded ? null : sched.state.jobs.length === 0 ? renderEmpty() : shown.value.length === 0 ? (
+                  <div class="mt-empty wide"><span>这个分类下没有任务。</span></div>
+                ) : (
+                  <div class="mt-cards">{shown.value.map(renderCard)}</div>
+                )}
+              </>
             )}
           </div>
         </div>

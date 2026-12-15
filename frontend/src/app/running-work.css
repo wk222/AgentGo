@@ -23,8 +23,18 @@
 .rw-count { color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .rw-empty { margin: 8px 0 4px; color: var(--text-dim); }
 .rw-list { list-style: none; margin: 0; padding: 0; }
+.rw-group + .rw-group { margin-top: 6px; }
+.rw-group-head {
+  position: sticky; top: 0; z-index: 1;
+  padding: 3px 4px; margin-bottom: 2px;
+  background: var(--topbar-bg); color: var(--text-dim);
+  font-size: 10px; font-weight: 600; letter-spacing: 0.04em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  border-bottom: 1px solid var(--border2, var(--border));
+}
+.rw-group-items { list-style: none; margin: 0; padding: 0; }
 .rw-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-top: 1px solid var(--border2, var(--border)); }
-.rw-row:first-child { border-top: 0; }
+.rw-group-items > .rw-row:first-child { border-top: 0; }
 .rw-row.is-running .rw-dot { background: var(--success); animation: pulse-ring 1.2s infinite ease-in-out; }
 .rw-row.is-awaiting_approval .rw-dot, .rw-row.is-awaiting_answer .rw-dot { background: var(--warning); }
 .rw-row.is-queued .rw-dot { background: var(--text-dim); }

@@ -2,10 +2,15 @@
 // folder chip and the overview tab so both behave the same.
 import { wailsCall } from '@agentgo/shared/wails'
 import { notify } from '@agentgo/shared/ui/notify'
+import { useProjects } from '@agentgo/stores/useProjects'
 import { useWorkspace } from '@agentgo/stores/useWorkspace'
 
-/** Open the folder picker and switch to the chosen folder. Resolves true when the folder changed. */
+/**
+ * Open the folder picker, register the folder as a project and switch to it.
+ * Resolves true when the folder changed.
+ */
 export async function pickWorkspaceFolder(): Promise<boolean> {
+  const projects = useProjects()
   try {
     const r = await wailsCall('SelectWorkspaceDirectory')
     if (r?.cancelled) return false
@@ -13,7 +18,15 @@ export async function pickWorkspaceFolder(): Promise<boolean> {
       notify.info(r?.error ? String(r.error) : '这个环境不能打开文件夹选择窗口')
       return false
     }
-    return switchWorkspace(r.path)
+    const p = await projects.add(String(r.path))
+    if (!p) {
+      notify.error(projects.error.value || '没能添加这个项目')
+      return false
+    }
+    if (p.id === projects.activeId.value) return false
+    const ok = await projects.open(p.id)
+    if (!ok) notify.error(projects.error.value || '没能切换到这个项目')
+    return ok
   } catch (e) {
     notify.error(`没能打开文件夹选择窗口：${(e as Error)?.message || e}`)
     return false
