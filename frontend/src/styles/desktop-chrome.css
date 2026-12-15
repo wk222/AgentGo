@@ -415,6 +415,26 @@
   opacity: 0.7;
 }
 
+/* runtime 降级提示：mock 显示"模拟数据"，加载失败显示"运行时不可用"。 */
+.status-runtime-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+.status-runtime--mock {
+  color: var(--warning);
+}
+
+.status-runtime--down .status-runtime-dot {
+  background: var(--error);
+}
+
+.status-runtime--down {
+  color: var(--error);
+}
+
 /* ── Reasoning / CoT Bubble ── */
 .reasoning-bubble {
   margin: 6px 0 10px;

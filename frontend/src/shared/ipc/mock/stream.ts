@@ -1,5 +1,5 @@
 // 由 wails.ts 机械拆分而来（见 docs/plan.md F6）。
-import { emitMock } from './events'
+import { emitMock } from '../event-bus'
 import { appendMockMessage } from './state'
 import { applyMockTurnEdits, beginMockCheckpoint } from './checkpoints'
 
