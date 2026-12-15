@@ -659,6 +659,27 @@ export interface SessionSummary {
   parent_gone?: boolean
   /** 这条对话以哪位专家的身份工作（Go: sessions.Session.ExpertID）；没有专家时不出现。 */
   expert_id?: string
+  /** 这条对话属于哪个项目（Go: sessions.Session.ProjectID / ProjectRoot）；没有归属时不出现。 */
+  project_id?: string
+  project_root?: string
+  /** 项目的显示名；项目已被删除时没有，只有路径快照。 */
+  project_name?: string
+}
+
+/** 一个项目：AgentGo 记住的一个工作文件夹（Go: bridge.ProjectInfo）。root 是规范化后的路径，name 只是显示名。 */
+export interface ProjectInfo {
+  id: string
+  root: string
+  name: string
+  created_at?: number
+  last_opened_at?: number
+}
+
+/** ListProjects 的返回（Go: bridge.ProjectListReply）：全部项目，最近打开的在前。 */
+export interface ProjectListReply {
+  /** 当前工作区所在的项目；还没有登记项目时为空。 */
+  active_id?: string
+  projects: ProjectInfo[]
 }
 
 /** 专家推荐的一项技能；available=false 表示当前环境没有它（专家照常可用，只是不会引导模型去加载）。 */
@@ -747,6 +768,11 @@ export interface RunningWorkItem {
   task_kind?: string
   run_id?: string
   engine?: string
+  /** 这项工作所属的项目；未绑定项目时为空。 */
+  project_id?: string
+  project_root?: string
+  /** 项目的显示名；项目已被删除时没有，只有路径快照。 */
+  project_name?: string
   stoppable: boolean
 }
 
@@ -777,6 +803,17 @@ export interface WorkflowDefinition {
   [k: string]: unknown
 }
 
+// 一次运行每次暂停留下的快照（Go 的 workflow.LineageEntry）。generation 从 1 起，
+// parent 是这一支从哪一代恢复出来的（0 = 这次运行自己的起点）。
+export interface WorkflowLineageEntry {
+  generation: number
+  checkpoint_id: string
+  interrupt_id: string
+  kind: string
+  parent?: number
+  created_at: number
+}
+
 // 与 Go 的 channels.ChannelStatus 的 json 字段逐一对应（ipc-shapes 对拍保证）。
 export interface ChannelStatus {
   kind: string
@@ -803,6 +840,9 @@ export interface BackgroundTask {
   error?: string
   created_at?: number
   updated_at?: number
+  /** 这个任务属于哪个项目（Go: taskhub.Task.ProjectID / ProjectRoot）；没有归属时不出现。 */
+  project_id?: string
+  project_root?: string
   [k: string]: unknown
 }
 

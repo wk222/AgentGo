@@ -710,6 +710,31 @@ export function mockExtras(method: string, params: any[]): unknown {
     }
     case 'ResumeWorkflow':
       return { success: true, output: `已从断点恢复工作流 ${String(params[0] || '')} 并完成剩余节点` }
+    case 'ListWorkflowLineage':
+      return {
+        success: true,
+        entries: [
+          { generation: 1, checkpoint_id: `${String(params[0] || '')}:gen-1`, interrupt_id: 'demo-int-1', kind: 'ask_user', parent: 0, created_at: 1800000000 },
+          { generation: 2, checkpoint_id: `${String(params[0] || '')}:gen-2`, interrupt_id: 'demo-int-2', kind: 'ask_user', parent: 0, created_at: 1800000060 },
+        ],
+      }
+    case 'ResumeWorkflowFromGeneration':
+      return { success: true, output: `已从第 ${String(params[2] || '')} 代继续工作流 ${String(params[0] || '')}` }
+    // 项目：浏览器预览没有工作区可切，只给一个能看的列表，改动一律说清楚做不了。
+    case 'ListProjects':
+      return {
+        active_id: 'proj_demo',
+        projects: [{ id: 'proj_demo', root: 'D:\\code\\agentgo', name: 'agentgo', created_at: 1800000000, last_opened_at: 1800000000 }],
+      }
+    case 'AddProject':
+      return { success: false, error: '浏览器预览不能登记项目，请在 AgentGo 桌面应用里添加' }
+    case 'OpenProject':
+      return { success: false, error: '浏览器预览不能切换工作区' }
+    case 'RenameProject':
+    case 'RemoveProject':
+      return { success: false, error: '浏览器预览不支持修改项目' }
+    case 'AssignSessionProject':
+      return { success: false, error: '浏览器预览不能归类对话' }
     case 'GetArmorBreakStatus': {
       const x = load() as any
       const ab = x.armorBreak || { mode: 'auto', confirm: true }

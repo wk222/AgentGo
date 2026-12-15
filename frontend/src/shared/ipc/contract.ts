@@ -3,8 +3,8 @@
 // wailsCall 才会给出参数/返回类型检查。未登记的方法仍可用旧签名调用（返回 unknown）。
 import type {
   APITestResult, AgentPackExportReply, AgentPackImportReply, AgentPackInspectReply, AgentPackManifestReply, AgentPackImportResultReply, AppInfo, ArtifactRecord, BrowserFrameReply, BrowserSettingsReply, CallTraceEvent, BackgroundTask, CapabilityGrant, ChannelStatus, CompletionReply, ConfigEntry, DiagnosticsExport, DiagnosticsSnapshot, ExpertInfo, ExpertListReply, ForkSessionReply, FrictionReply, GovernanceAuditReply, GovernancePolicyReply, HooksStatus, IMLoginState, IMSaveRequest, IMStatus, KanbanBoardReply, KanbanTaskReply, MCPConnectorList, MCPConnectorRequest, MCPTestResult, MemoryContradiction, MemoryRecord, NewSessionWithExpertReply, PackItemReply, PathGrantRevokeReply, PathGrantsReply, PatternRuleItem, SessionExpertReply,
-  MemoryTreeNode, MemoryTreeOverview, MemoryGraphData, ApplyTruthReply, ContextReport, FeatureFlagsReply, FlowgramReply, LLMConfigReply, Reply, ResolveApplyTruthReply, SessionExport, SessionSearchHit, SessionSummary, TerminalInfo,
-  RunningWork, TruthResolution, UsageSummary, WorkflowDefinition, WorkspaceEntry, WorkspaceInfoReply,
+  MemoryTreeNode, MemoryTreeOverview, MemoryGraphData, ApplyTruthReply, ContextReport, FeatureFlagsReply, FlowgramReply, LLMConfigReply, ProjectInfo, ProjectListReply, Reply, ResolveApplyTruthReply, SessionExport, SessionSearchHit, SessionSummary, TerminalInfo,
+  RunningWork, TruthResolution, UsageSummary, WorkflowDefinition, WorkflowLineageEntry, WorkspaceEntry, WorkspaceInfoReply,
   ProactiveSettings, ProactiveSettingsReply, ProactiveInboxReply, ActiveWatchesReply, ProactiveReportDTO, ProactiveDelivery, ProactiveMuteRule,
   ProactiveWorldStateReply, ProactiveSystemOverviewReply, AdminDurableTaskDTO, AdminStepTrace, ArmorBreakStatusReply, ExtensionPackListReply, ExtensionPackOpReply, ExtensionRegistryReply, ExportExtensionPackReply, ExtensionServicesReply, ExtensionServiceOpReply, ExtensionLLMPresetsReply, ApplyExtensionLLMPresetReply, UnifiedCapabilityHubReply, UserPropositionDTO,
 } from './types'
@@ -58,6 +58,18 @@ export interface IpcContract {
   SelectWorkspaceDirectory: M<[], {success: boolean; cancelled?: boolean; path?: string; error?: string}>
   GetCreationCenter: M<[], Record<string, any>>
   ExtensionVersions: M<[action: string, payload: string], Record<string, any>>
+  // 项目：AgentGo 记住的工作文件夹，最近打开的在前；active_id 是当前工作区所在的那个。
+  ListProjects: M<[], ProjectListReply>
+  // 只登记不切换；目录必须真实存在，拼错的路径不会变成项目。
+  AddProject: M<[path: string], Reply<{ project?: ProjectInfo }>>
+  // 切到某个项目的工作区。忙时和 SetWorkspaceRoot 一样返回 busy + holders。
+  OpenProject: M<[projectID: string], Reply<{ project?: ProjectInfo; workspace?: Record<string, unknown> }>>
+  // 只改显示名，root（也就是身份）不变。
+  RenameProject: M<[projectID: string, name: string], Reply<{ project?: ProjectInfo }>>
+  // 当前项目不能移除；会话和任务保留路径快照，历史仍可读。
+  RemoveProject: M<[projectID: string], Reply>
+  // 给没有归属的老对话手动归类；已经有项目的对话不会被改。
+  AssignSessionProject: M<[sessionID: string, projectID: string], Reply<{ project?: ProjectInfo }>>
   // 会话 / 模式
   ListSessions: M<[], SessionSummary[]>
   NewSession: M<[title: string], Reply>
@@ -367,6 +379,10 @@ export interface IpcContract {
   SaveWorkflow: M<[def: WorkflowDefinition], Reply>
   RunWorkflow: M<[workflowID: string, input: string], Reply>
   ResumeWorkflow: M<[workflowID: string, checkPointID: string, interruptID: string, resumeJSON: string], Reply>
+  // 检查点谱系：一次运行每次暂停都留一份快照（generation 从 1 起），用来挑更早的暂停点。
+  ListWorkflowLineage: M<[checkPointID: string], Reply<{ entries?: WorkflowLineageEntry[] }>>
+  // 时间旅行：从更早的暂停点继续；进度仍写回这次运行自己的检查点，被选中的那一代不变。
+  ResumeWorkflowFromGeneration: M<[workflowID: string, checkPointID: string, generation: number, resumeJSON: string], Reply>
   GetWorkflowFlowgram: M<[workflowID: string], FlowgramReply>
   SaveWorkflowFlowgram: M<[workflowID: string, flowgramJSON: string], Reply>
   EnsureWorkflowHappyPath: M<[], Reply>
