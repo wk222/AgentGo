@@ -1,6 +1,6 @@
 // 由 wails.ts 机械拆分而来（见 docs/plan.md F6）。
 import { logPreviewOnce } from '../runtime'
-import { emitMock } from './events'
+import { emitMock } from '../event-bus'
 import { MAX_PREVIEW_BYTES, MockSession, PREVIEW_GLOBAL_MODE_KEY, PREVIEW_LLM_KEY, PREVIEW_WORKSPACE_ROOT_KEY, clone, defaultMode, ensureSession, getMockSessions, getSessionMode, modeKey, nowISO, publicSessions, readJSON, saveMockSessions, writeJSON } from './state'
 import { bytesOf, cleanRel, mockFiles, mockWorkspace, mockWorkspaceInfo, mockWorkspaceRoot } from './workspace'
 import { findMockApp, getMockApps, getMockMemories, mockAppManifest, mockCapabilityGrants, mockInnerAppHTML, mockTermInput, mockTerminals, saveCustomMockApp, saveMockMemories } from './data'

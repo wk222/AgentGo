@@ -2,7 +2,6 @@
 // method remain ordered; reads and interactive controls start immediately.
 import { SVC, loadRuntime, runtimeUnavailableError } from './runtime'
 import { mockRuntimeEnabled } from './env'
-import { mockCall } from './mock/call'
 import { callWithHeal } from './heal'
 import type { IpcArgs, IpcMethod, IpcRet } from './contract'
 
@@ -28,7 +27,11 @@ async function invoke(method: string, params: unknown[], timeoutMs: number): Pro
   }
   // 只有显式开启 mock 时才用假数据；否则 runtime 缺失必须报错，
   // 不能让"打包后一切都正常"变成"其实全是模拟数据"。
-  if (mockRuntimeEnabled) return mockCall(method, ...params)
+  // 假后端有 2000 多行，动态 import：打包产物不在首屏静态加载它。
+  if (mockRuntimeEnabled) {
+   const { mockCall } = await import('./mock/call')
+   return mockCall(method, ...params)
+  }
   throw runtimeUnavailableError(method)
  })()
  const timeout = new Promise<never>((_, reject) => {

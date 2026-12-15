@@ -14,22 +14,30 @@ export interface MockSignals {
   dev: boolean
   /** location.search，用来读 ?mock=1 / ?mock=0。 */
   query: string
-  /** localStorage 里的 agentgo:mock-runtime。 */
+  /** localStorage 里的 agentgo:mock-runtime（只在开发服务器生效，'0' 关闭）。 */
   stored: string | null
 }
 
+/** `?mock=1` → true，`?mock=0` → false，没写 → null。 */
+export function mockQueryFlag(query: string): boolean | null {
+  let flag: string | null = null
+  try { flag = new URLSearchParams(query || '').get('mock') } catch { return null }
+  if (flag === null) return null
+  return flag === '' || flag === '1' || flag === 'true'
+}
+
 /**
- * mock 是否开启：显式开关优先（?mock=1、?mock=0、localStorage），
- * 否则只在 Vite 开发服务器里默认开启（那里本来就没有 /wails/runtime.js）。
- * hostname 不参与判断——打包后的网页版监听 127.0.0.1 也必须是真运行时。
+ * mock 是否开启：
+ * - `?mock=1` / `?mock=0` 是显式开关，任何环境都生效；
+ * - 开发服务器（npm run dev）默认开启，localStorage 可写 '0' 关掉；
+ * - 生产构建只认 URL 上写出来的开关，忽略 localStorage——一次误存的开关
+ *   不能让打包产物长期跑假数据；hostname 也不参与判断。
  */
 export function mockRuntimeFrom(signals: MockSignals): boolean {
-  let flag: string | null = null
-  try { flag = new URLSearchParams(signals.query || '').get('mock') } catch { flag = null }
-  if (flag === '' || flag === '1' || flag === 'true') return true
-  if (flag === '0' || flag === 'false') return false
-  if (signals.stored === '1') return true
-  return signals.dev
+  const explicit = mockQueryFlag(signals.query)
+  if (explicit !== null) return explicit
+  if (!signals.dev) return false
+  return signals.stored !== '0'
 }
 
 function currentSignals(): MockSignals {

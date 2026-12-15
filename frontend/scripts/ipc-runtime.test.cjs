@@ -53,10 +53,12 @@ test('env: mock 只由显式开关或 Vite 开发服务器开启', () => {
   // 显式关闭优先于开发服务器默认值
   assert.equal(loadEnv({ window: browserAt('127.0.0.1', '?mock=0'), devServer: true }).mockRuntimeEnabled, false)
   assert.equal(loadEnv({ window: browserAt('127.0.0.1', '?t=token'), devServer: false }).mockRuntimeEnabled, false)
-  // localStorage 开关
-  assert.equal(loadEnv({ window: browserAt('127.0.0.1', '', '1'), devServer: false }).mockRuntimeEnabled, true)
-  // Vite 开发服务器（npm run dev）没有 runtime.js，默认 mock
+  // 生产环境：localStorage 的开关不算数（避免一次误存让打包产物长期跑假数据）
+  assert.equal(loadEnv({ window: browserAt('127.0.0.1', '', '1'), devServer: false }).mockRuntimeEnabled, false)
+  // Vite 开发服务器（npm run dev）没有 runtime.js，默认 mock；localStorage 可关掉
   assert.equal(loadEnv({ window: browserAt('127.0.0.1'), devServer: true }).mockRuntimeEnabled, true)
+  assert.equal(loadEnv({ window: browserAt('127.0.0.1', '', '0'), devServer: true }).mockRuntimeEnabled, false)
+  assert.equal(loadEnv({ window: browserAt('127.0.0.1', '', '1'), devServer: true }).mockRuntimeEnabled, true)
 })
 
 test('env: mockRuntimeFrom 的输入里根本没有 hostname', () => {
@@ -65,16 +67,19 @@ test('env: mockRuntimeFrom 的输入里根本没有 hostname', () => {
   assert.equal(mockRuntimeFrom({ dev: true, query: '', stored: null }), true)
   assert.equal(mockRuntimeFrom({ dev: true, query: '?mock=0', stored: null }), false)
   assert.equal(mockRuntimeFrom({ dev: false, query: '?mock=1', stored: null }), true)
-  assert.equal(mockRuntimeFrom({ dev: false, query: '', stored: '1' }), true)
+  // 生产忽略 localStorage；开发服务器里它只能显式关闭
+  assert.equal(mockRuntimeFrom({ dev: false, query: '', stored: '1' }), false)
+  assert.equal(mockRuntimeFrom({ dev: true, query: '', stored: '0' }), false)
+  assert.equal(mockRuntimeFrom({ dev: true, query: '', stored: '1' }), true)
 })
 
-/** runtime.ts 用 require('./env')/require('./mock/events') 和全局 fetch/setTimeout。 */
+/** runtime.ts 用 require('./env')/require('./event-bus') 和全局 fetch/setTimeout。 */
 function loadRuntime({ mock = false, fetchImpl = async () => { throw new Error('no fetch') } } = {}) {
   const m = { exports: {} }
   const events = { On: () => () => {} }
   const req = id => {
     if (id === './env') return { loopbackHost: true, mockRuntimeEnabled: mock }
-    if (id === './mock/events') return { mockEvents: events }
+    if (id === './event-bus') return { mockEvents: events }
     throw new Error('unexpected require: ' + id)
   }
   new Function('require', 'module', 'exports', 'fetch', compile(src('runtime.ts')))(req, m, m.exports, fetchImpl)
@@ -126,7 +131,7 @@ test('runtime: 不可用错误说清方法名、原因和 mock 开关', () => {
 /** call.ts：rt 可为 null；mockCall 只允许在显式 mock 时被调用。 */
 function loadCall({ rt, mock = false }) {
   const m = { exports: {} }
-  const state = { dispatch: 0, mock: 0 }
+  const state = { dispatch: 0, mock: 0, mockModules: 0 }
   const req = id => {
     if (id === './runtime') {
       return {
@@ -137,7 +142,10 @@ function loadCall({ rt, mock = false }) {
     }
     if (id === './env') return { mockRuntimeEnabled: mock }
     if (id === './heal') return { callWithHeal: (_method, params, call) => call(params) }
-    if (id === './mock/call') return { mockCall: () => { state.mock++; return Promise.resolve({ success: true, preview: true }) } }
+    if (id === './mock/call') {
+      state.mockModules++
+      return { mockCall: () => { state.mock++; return Promise.resolve({ success: true, preview: true }) } }
+    }
     throw new Error('unexpected require: ' + id)
   }
   new Function('require', 'module', 'exports', compile(src('call.ts')))(req, m, m.exports)
@@ -149,6 +157,8 @@ test('call: runtime 为空且未开启 mock 时抛错，绝不返回假数据', 
   await assert.rejects(ipc.wailsCallRaw('ListSessions'), /AgentGo 运行时不可用.*ListSessions/)
   await assert.rejects(ipc.wailsCallRaw('NewSession', 'x'), /AgentGo 运行时不可用.*NewSession/)
   assert.equal(state.mock, 0)
+  // 动态 import：没开 mock 时连假后端模块都不加载
+  assert.equal(state.mockModules, 0)
 })
 
 test('call: 显式开启 mock 时才走 mockCall', async () => {

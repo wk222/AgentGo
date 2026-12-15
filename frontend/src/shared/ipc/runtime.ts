@@ -1,6 +1,6 @@
 // 由 wails.ts 机械拆分而来（见 docs/plan.md F6）。
 import { loopbackHost, mockRuntimeEnabled } from './env'
-import { mockEvents } from './mock/events'
+import { mockEvents } from './event-bus'
 
 export const SVC = 'agentgo/internal/bridge.AppService'
 export const WAILS_RUNTIME_PATH = '/wails/runtime.js'
