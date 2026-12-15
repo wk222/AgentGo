@@ -19,6 +19,7 @@ import (
 	"agentgo/internal/coderuntime"
 	"agentgo/internal/engine"
 	"agentgo/internal/extpack"
+	"agentgo/internal/fastmodel"
 	"agentgo/internal/gateway"
 	"agentgo/internal/governance"
 	"agentgo/internal/ideruntime"
@@ -28,6 +29,7 @@ import (
 	"agentgo/internal/notifyprefs"
 	"agentgo/internal/plugin"
 	"agentgo/internal/proactive"
+	"agentgo/internal/projects"
 	"agentgo/internal/scheduler"
 	"agentgo/internal/sessions"
 	"agentgo/internal/skills"
@@ -66,6 +68,11 @@ type Runtime struct {
 	// use; nil means this runtime never wired it (tests, CLI).
 	matrixKernel     *matrixcore.Kernel
 	matrixKernelOnce sync.Once
+	// fastModel is the cheap channel for small background tasks (memory
+	// journal, distill, reflect, contradiction checks). Built on first use, and
+	// its settings are read per call, so a model change takes effect at once.
+	fastModelSvc  *fastmodel.Service
+	fastModelOnce sync.Once
 	// proactive collects the corrections this runtime already records and, in
 	// shadow mode, turns repeats into candidates. Nil when the feature is off.
 	proactive           *proactiveLoop
@@ -84,27 +91,27 @@ type Runtime struct {
 	observerRunning     atomic.Bool
 	notifyPrefs         *notifyprefs.Store // when not to disturb the person, and which pushes they want
 	notifyPrefsOnce     sync.Once
-	schedRunner      *scheduler.Runner
-	triggers         *trigger.Engine
-	threads          *threadsub.Store                 // external thread keys → the session that follows them
-	sessionMsgRate   rateWindow                       // limits session_message deliveries per sender and per pair
-	convCreateRate   rateWindow                       // limits conversation_create per sender and overall
-	userHooks        atomic.Pointer[userhooks.Engine] // empty when AGENTGO_USER_HOOKS=0 or the plugin is stopped; use hooksEngine()
-	skillLoader      *skills.Loader
+	schedRunner         *scheduler.Runner
+	triggers            *trigger.Engine
+	threads             *threadsub.Store                 // external thread keys → the session that follows them
+	sessionMsgRate      rateWindow                       // limits session_message deliveries per sender and per pair
+	convCreateRate      rateWindow                       // limits conversation_create per sender and overall
+	userHooks           atomic.Pointer[userhooks.Engine] // empty when AGENTGO_USER_HOOKS=0 or the plugin is stopped; use hooksEngine()
+	skillLoader         *skills.Loader
 	extraSkillDirs      []string
 	extraExpertDirs     []string
 	extraProactiveRules []proactive.ExtensionProactiveRule
 	extSvcMu            sync.RWMutex
 	extSvcMgr           *extpack.ServiceManager
 	extLLMPresets       []extpack.ResolvedLLMPreset
-	wfStore          *workflow.Store
-	cpStore          *checkpoint.SQLiteStore
-	wfExec           func(ctx context.Context, workflowID, input string) (string, error)
-	wfResume         func(ctx context.Context, workflowID, checkPointID, interruptID, resumeJSON string) (string, error)
-	gatewaySrv       *gateway.Server
-	gatewayBroker    *gateway.Broker
-	distillScheduler *memory.DistillScheduler
-	appStore         *apps.Store
+	wfStore             *workflow.Store
+	cpStore             *checkpoint.SQLiteStore
+	wfExec              func(ctx context.Context, workflowID, input string) (string, error)
+	wfResume            func(ctx context.Context, workflowID, checkPointID, interruptID, resumeJSON string) (string, error)
+	gatewaySrv          *gateway.Server
+	gatewayBroker       *gateway.Broker
+	distillScheduler    *memory.DistillScheduler
+	appStore            *apps.Store
 	// processApps is the service the process-apps plugin runs the agent's tools on. The desktop screen
 	// uses the same one, so what a person starts there and what the agent starts are one set of programs.
 	// Nil when the plugin is off or has not been applied yet.
@@ -124,9 +131,19 @@ type Runtime struct {
 	searchSvc        *ideruntime.SearchService
 	gitSvc           *ideruntime.GitService
 
+	// projects records the folders this AgentGo works in; activeProjectID is the
+	// project the workspace root belongs to. Both are set by applyWorkspaceRoot,
+	// so they follow every switch.
+	projects        *projects.Store
+	activeProjectID string
+
 	// host owns the runtime's services (see runtime_boot.go). Nil for a Runtime
 	// assembled by hand in a test.
 	host *plugin.Host
+	// approvalGrants is what the person agreed to in this runtime: remembered
+	// approvals, saved command rules, app facts, hooks. Nil reads the process-wide
+	// set, which is what a hand-assembled runtime (tests) uses.
+	approvalGrants *governance.Grants
 	// Set by the runtime plugins and shared through the host.
 	hybrid        *memory.HybridEngine
 	dynStore      *tools.DynamicStore
@@ -232,8 +249,8 @@ func (r *Runtime) ExtensionLLMPresets() []extpack.ResolvedLLMPreset {
 	r.extSvcMu.RUnlock()
 	return out
 }
-func (r *Runtime) SearchService() *ideruntime.SearchService     { return r.searchSvc }
-func (r *Runtime) GitService() *ideruntime.GitService           { return r.gitSvc }
+func (r *Runtime) SearchService() *ideruntime.SearchService { return r.searchSvc }
+func (r *Runtime) GitService() *ideruntime.GitService       { return r.gitSvc }
 
 func registerActivateSkillOnRegistry(r *tools.Registry, loader *skills.Loader) error {
 	return tools.RegisterActivateSkill(r, loader)
@@ -260,6 +277,19 @@ func (r *Runtime) CreateAdminDurableTask(ctx context.Context, goal string) (*adm
 		return nil, fmt.Errorf("admin runner unavailable")
 	}
 	return r.adminRunner.EnqueueTask(ctx, goal)
+}
+
+// fastModel returns the process-wide fast-model channel, built on first use. It
+// falls back to the chat model until a fast model of its own is configured, so
+// callers can use it without checking whether one exists.
+func (r *Runtime) fastModel() *fastmodel.Service {
+	r.fastModelOnce.Do(func() {
+		r.fastModelSvc = fastmodel.New(func() fastmodel.Settings {
+			cfg := r.LLMConfig()
+			return fastmodel.Resolve(fastmodel.MainModel{APIBase: cfg.APIBase, APIKey: cfg.APIKey, Model: cfg.Model})
+		})
+	})
+	return r.fastModelSvc
 }
 
 // LLMConfig is the model configuration now in force. It asks the host's model
@@ -363,6 +393,7 @@ func (r *Runtime) buildGovernancePolicyAtLocked(root string) governance.Policy {
 	if r.toolReg != nil {
 		p.Traits = r.toolReg.Declarations().Traits
 	}
+	p.Grants = r.grants()
 	if len(r.governanceCfg.Surfaces) > 0 {
 		p = p.WithSurfaces(r.governanceCfg.Surfaces)
 	}
@@ -422,10 +453,39 @@ func (r *Runtime) declarations() *tools.Declarations {
 	}
 	return r.toolReg.Declarations()
 }
+
+// grants is what this Runtime's person has already agreed to. A runtime without
+// its own set (tests, the CLI) shares the process-wide one.
+func (r *Runtime) grants() *governance.Grants {
+	if r == nil || r.approvalGrants == nil {
+		return governance.DefaultGrants()
+	}
+	return r.approvalGrants
+}
 func (r *Runtime) WorkspaceRoot() string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	return r.workspace
+}
+
+func (r *Runtime) Projects() *projects.Store { return r.projects }
+
+// ActiveProject returns the project the current workspace root belongs to, and
+// that root. Both are empty until the workspace has been applied.
+func (r *Runtime) ActiveProject() (id, root string) {
+	r.mu.RLock()
+	id, root = r.activeProjectID, r.workspace
+	r.mu.RUnlock()
+	if id != "" || root == "" || r.projects == nil {
+		return id, root
+	}
+	// Boot applies the root without going through applyWorkspaceRoot, so the
+	// first reader registers it.
+	r.mu.Lock()
+	r.ensureActiveProjectLocked()
+	id, root = r.activeProjectID, r.workspace
+	r.mu.Unlock()
+	return id, root
 }
 func (r *Runtime) Kanban() *kanban.Store              { return r.kanban }
 func (r *Runtime) A2UIStore() *tools.InteractionStore { return r.interactStore }

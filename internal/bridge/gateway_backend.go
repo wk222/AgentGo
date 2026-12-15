@@ -63,6 +63,8 @@ func (g *RuntimeGateway) StreamChat(ctx context.Context, req gateway.ChatRequest
 			event = "chunk"
 		case engine.EventApprovalRequest:
 			event = "interrupt"
+		case engine.EventNotice:
+			event = "notice"
 		}
 		if event == "" || emit == nil {
 			return
