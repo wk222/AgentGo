@@ -44,7 +44,7 @@ func TestStaleDisposeDoesNotRemoveReplacement(t *testing.T) {
 	noop := func(context.Context, RunRequest, Emitter) (RunResult, error) { return RunResult{}, nil }
 	old := r.Register(&uncomparable{fakeEngine: fakeEngine{id: "x", run: noop}, hook: func() {}})
 	r.Register(&uncomparable{fakeEngine: fakeEngine{id: "x", run: noop}, hook: func() {}}) // replaces
-	old()                                                                                // must not panic or remove the new one
+	old()                                                                                  // must not panic or remove the new one
 	if got := r.Engines(); !reflect.DeepEqual(got, []string{"x"}) {
 		t.Fatalf("engines = %v", got)
 	}

@@ -51,17 +51,19 @@ func withArmorRollback(ctx context.Context, hesitant string, strategy ArmorStrat
 
 func withArmorNudge(ctx context.Context) context.Context { return armorbreak.WithNudge(ctx) }
 
-func armorContainsAny(lower string, markers []string) bool { return armorbreak.ContainsAny(lower, markers) }
-func armorTriggerClass(content string) string              { return armorbreak.TriggerClass(content) }
-func NeedsArmorBreak(content string) bool                  { return armorbreak.NeedsArmorBreak(content) }
-func ArmorNudgeConfirm() string                 { return armorbreak.NudgeConfirm() }
-func ArmorNudgeAck() string                     { return armorbreak.NudgeAck() }
-func ArmorNudgeUserText() string                { return armorbreak.NudgeUserText() }
-func DefaultArmorMemories() []ArmorMemory       { return armorbreak.DefaultMemories() }
-func ArmorMemoryIDs() []string                  { return armorbreak.MemoryIDs() }
-func armorAckFor(s ArmorStrategy) string        { return armorbreak.AckFor(s) }
-func armorUserTextFor(s ArmorStrategy) string   { return armorbreak.UserTextFor(s) }
-func armorAuditMeta(hesitant string) string     { return armorbreak.AuditMetaFor(hesitant, ArmorStrategyD) }
+func armorContainsAny(lower string, markers []string) bool {
+	return armorbreak.ContainsAny(lower, markers)
+}
+func armorTriggerClass(content string) string { return armorbreak.TriggerClass(content) }
+func NeedsArmorBreak(content string) bool     { return armorbreak.NeedsArmorBreak(content) }
+func ArmorNudgeConfirm() string               { return armorbreak.NudgeConfirm() }
+func ArmorNudgeAck() string                   { return armorbreak.NudgeAck() }
+func ArmorNudgeUserText() string              { return armorbreak.NudgeUserText() }
+func DefaultArmorMemories() []ArmorMemory     { return armorbreak.DefaultMemories() }
+func ArmorMemoryIDs() []string                { return armorbreak.MemoryIDs() }
+func armorAckFor(s ArmorStrategy) string      { return armorbreak.AckFor(s) }
+func armorUserTextFor(s ArmorStrategy) string { return armorbreak.UserTextFor(s) }
+func armorAuditMeta(hesitant string) string   { return armorbreak.AuditMetaFor(hesitant, ArmorStrategyD) }
 func armorAuditMetaFor(h string, s ArmorStrategy) string {
 	return armorbreak.AuditMetaFor(h, s)
 }

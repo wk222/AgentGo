@@ -206,9 +206,9 @@ func TestGenerateNeedsAChannel(t *testing.T) {
 
 func TestChatCompletionsURL(t *testing.T) {
 	cases := map[string]string{
-		"http://x/v1":                     "http://x/v1/chat/completions",
-		"http://x/v1/":                    "http://x/v1/chat/completions",
-		"http://x/v1/chat/completions":    "http://x/v1/chat/completions",
+		"http://x/v1":                      "http://x/v1/chat/completions",
+		"http://x/v1/":                     "http://x/v1/chat/completions",
+		"http://x/v1/chat/completions":     "http://x/v1/chat/completions",
 		"  http://x/v1/chat/completions  ": "http://x/v1/chat/completions",
 	}
 	for in, want := range cases {

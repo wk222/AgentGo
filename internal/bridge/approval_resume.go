@@ -393,8 +393,7 @@ func (s *AppService) runResume(ctx context.Context, out map[string]any, cont *re
 	}
 	final := engine.RunResult{
 		Pending: runRes.PendingApproval != nil, Messages: toEngineMessages(msgs),
-		// The done event says this turn was a continuation, which the old
-		// chat:done(resume=true) used to carry on a second protocol.
+		// The done event says this turn was a continuation.
 		DoneExtra: map[string]any{"resume": true},
 	}
 	if live != nil {

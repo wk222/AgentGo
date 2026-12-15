@@ -26,13 +26,13 @@ type FetchOptions struct {
 
 // FetchResult contains the sliced content and pagination metadata.
 type FetchResult struct {
-	ID          string `json:"id"`
-	TotalLines  int    `json:"total_lines"`
-	TotalBytes  int64  `json:"total_bytes"`
-	OffsetLine  int    `json:"offset_line"`
-	ReturnedLines int  `json:"returned_lines"`
-	HasMore     bool   `json:"has_more"`
-	Content     string `json:"content"`
+	ID            string `json:"id"`
+	TotalLines    int    `json:"total_lines"`
+	TotalBytes    int64  `json:"total_bytes"`
+	OffsetLine    int    `json:"offset_line"`
+	ReturnedLines int    `json:"returned_lines"`
+	HasMore       bool   `json:"has_more"`
+	Content       string `json:"content"`
 }
 
 // Store persists large tool outputs and provides random-access slicing.

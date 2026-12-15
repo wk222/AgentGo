@@ -47,9 +47,9 @@ type Policy struct {
 
 // PolicyIntent is the preset's declaration as it stood when the policy was built.
 type PolicyIntent struct {
-	Mode           string
-	ApprovalTools  []string
-	BlockedTools   []string
+	Mode          string
+	ApprovalTools []string
+	BlockedTools  []string
 }
 
 // requiresApproval is true for HIGH/CRITICAL tools (ADK + Compose middleware share this).

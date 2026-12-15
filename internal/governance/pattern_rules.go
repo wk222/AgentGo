@@ -240,7 +240,9 @@ func (s *patternStore) matches(toolName, workspace, argumentsJSON string) bool {
 }
 
 // ListPatternRules returns the saved rules; a non-empty workspace limits them to that workspace.
-func ListPatternRules(workspace string) []PatternRule { return defaultGrants.ListPatternRules(workspace) }
+func ListPatternRules(workspace string) []PatternRule {
+	return defaultGrants.ListPatternRules(workspace)
+}
 
 func (s *patternStore) list(workspace string) []PatternRule {
 	ws := normWorkspace(workspace)
