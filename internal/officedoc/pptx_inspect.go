@@ -26,6 +26,7 @@ type inspectPptxInput struct {
 	RelativePath string `json:"relative_path" jsonschema:"required,description=Workspace-relative path of an existing .pptx file\\, or builtin:<name> for a template compiled into AgentGo."`
 	Slides       string `json:"slides,omitempty" jsonschema:"description=Which slides to describe\\, e.g. 1-3\\,7 (default: the first 40). Layout checks always cover the whole deck."`
 	Layouts      bool   `json:"layouts,omitempty" jsonschema:"description=Also list the file's slide layouts (number\\, name\\, placeholders\\, logo/art positions\\, content area in svg px) and brand colour. Use it on a company template before create_pptx with template."`
+	Styles       bool   `json:"styles,omitempty" jsonschema:"description=Also report the look of every shape: position and size in svg px (a 1280-wide canvas)\\, geometry\\, fill and line colour\\, and per paragraph its alignment\\, bullet and per run the size\\, colour\\, bold\\, italic and typefaces. Values a shape does not state are resolved through its layout\\, master and theme. Use it to copy the look of an existing deck."`
 }
 
 type pptxTableInfo struct {
@@ -47,14 +48,16 @@ type pptxChartInfo struct {
 }
 
 type pptxSlideInfo struct {
-	N        int             `json:"n"`
-	Layout   string          `json:"layout,omitempty"`
-	Title    string          `json:"title"`
-	Text     []string        `json:"text,omitempty"`
-	Tables   []pptxTableInfo `json:"tables,omitempty"`
-	Charts   []pptxChartInfo `json:"charts,omitempty"`
-	Pictures int             `json:"pictures,omitempty"`
-	Notes    string          `json:"notes,omitempty"`
+	N        int              `json:"n"`
+	Layout   string           `json:"layout,omitempty"`
+	Title    string           `json:"title"`
+	Text     []string         `json:"text,omitempty"`
+	Tables   []pptxTableInfo  `json:"tables,omitempty"`
+	Charts   []pptxChartInfo  `json:"charts,omitempty"`
+	Pictures int              `json:"pictures,omitempty"`
+	Notes    string           `json:"notes,omitempty"`
+	// Styles is set when styles was asked for.
+	Styles []pptxShapeStyle `json:"styles,omitempty"`
 }
 
 type pptxIssue struct {
@@ -386,6 +389,13 @@ func inspectPptx(env Env, in inspectPptxInput) (inspectPptxOutput, error) {
 		info, issues := pkg.describeSlide(n, part, doc, w, h)
 		out.Issues = append(out.Issues, issues...)
 		if sel[n] {
+			if in.Styles {
+				styles, notes := pkg.slideStyles(part, w)
+				info.Styles = styles
+				for _, note := range notes {
+					out.Notes = append(out.Notes, fmt.Sprintf("slide %d: %s", n, note))
+				}
+			}
 			out.Items = append(out.Items, info)
 		}
 	}

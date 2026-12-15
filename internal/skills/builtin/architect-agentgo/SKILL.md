@@ -48,9 +48,9 @@ AgentGo 是 Go 的单进程运行时 + 三个消费者（Wails 桌面、浏览�
 2. **声明**：`Declare(Spec{Name, Source, Static, Mutating, Risk})`
    - `Static: true` 只在"模型不知道就不会去搜"时用（`schedule_task`、`computer_use` 是这样）
    - `Mutating: true` 必须同时想清楚"它写的是不是工作区文件"——写别处的（如 `notify_preferences` 写自己的配置）不能被本轮安全网放过
-3. **风险级**：写进 `governance/policy_build.go` 的 `defaultRiskTable`，或由插件声明
+3. **风险级**：内置工具写进 `governance/control_policy.go` 的 `builtinToolFacts`（一行同时给出风险级和它属于哪一类：hostExecution / toolMutation / workspaceMutation / delegation / alwaysApprove，风险表与这些列表都从它派生）；插件工具由 `Declare` 声明
 4. **操作面**：确认 `governance/surface.go` 的 `SurfaceOf` 会把它分到正确的面；分类错会影响整个面的审批策略
-5. **模式可见性** `internal/agent/mode_policy.go` 的 `StaticToolAllowlist`
+5. **模式可见性** `internal/agent/mode_policy.go` 的 `StaticToolAllowlist` / `AllowsDynamicTool`；最终“直接可见 / 可搜索 / 隐藏”由 `agent/tool_visibility.go` 的 `toolAccess` 统一判定。不要在 code mode、unknown-tool fallback 或首轮 schema 里另写一份白名单。
 6. **IPC（如果前端要用）** `internal/bridge/` + `frontend/src/shared/ipc/contract.ts` + mock
 7. **测试**：见 `testing-agentgo`
 

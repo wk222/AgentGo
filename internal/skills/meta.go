@@ -32,6 +32,14 @@ type Meta struct {
 	Description string   `yaml:"description" json:"description,omitempty"`
 	Requires    Requires `yaml:"requires" json:"requires"`
 	Credentials []string `yaml:"credentials" json:"credentials,omitempty"`
+	// Models names the model classes this skill is written for (default, non_multimodal, ...).
+	// Empty means any model may load it.
+	Models []string `yaml:"models" json:"models,omitempty"`
+	// UserInvocable false keeps the skill out of the list a person picks from; it stays loadable by id.
+	// A skill that says nothing is invocable.
+	UserInvocable *bool `yaml:"user_invocable" json:"user_invocable,omitempty"`
+	// DisableModelInvocation true keeps the model from loading it: activate_skill refuses it.
+	DisableModelInvocation bool `yaml:"disable_model_invocation" json:"disable_model_invocation,omitempty"`
 }
 
 // Requires is what must exist before a skill's scripts can run.

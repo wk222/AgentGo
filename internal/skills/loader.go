@@ -19,6 +19,34 @@ type Skill struct {
 	Dir         string   `json:"dir,omitempty"`
 	Requires    Requires `json:"requires"`
 	Credentials []string `json:"credentials,omitempty"` // names only
+	// Models names the model classes this skill is written for; empty means any.
+	Models []string `json:"models,omitempty"`
+	// UserInvocable is nil unless the front matter said otherwise; nil means a person may pick it.
+	UserInvocable *bool `json:"user_invocable,omitempty"`
+	// DisableModelInvocation keeps the model from loading it (activate_skill refuses).
+	DisableModelInvocation bool `json:"disable_model_invocation,omitempty"`
+}
+
+// UserMayInvoke reports whether a person may pick this skill. A skill that says
+// nothing about it is invocable.
+func (s Skill) UserMayInvoke() bool { return s.UserInvocable == nil || *s.UserInvocable }
+
+// ModelMayInvoke reports whether a model of the given class may load this skill.
+// An empty class means the runtime does not declare one, so nothing is filtered.
+func (s Skill) ModelMayInvoke(modelClass string) bool {
+	if s.DisableModelInvocation {
+		return false
+	}
+	class := strings.TrimSpace(modelClass)
+	if class == "" || len(s.Models) == 0 {
+		return true
+	}
+	for _, m := range s.Models {
+		if strings.EqualFold(strings.TrimSpace(m), class) {
+			return true
+		}
+	}
+	return false
 }
 
 // Loader scans workspace/skills and .cursor/skills for SKILL.md files, then the
