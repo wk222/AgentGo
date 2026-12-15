@@ -702,10 +702,10 @@ export function useChat() {
     await new Promise(res => setTimeout(res, RESUME_SETTLE_MS))
     // 等待期间用户又发了新消息 / 点了停止：现在的运行不是这次续跑，不能替它收尾。
     if (!st.sending || st.sendSeq !== seq) return
-    // The resumed run reports itself through chat:done (resume=true), which already
-    // appended its messages and closed the turn. This is only the fallback for a
-    // backend that answered with messages inline (the synchronous path, and older
-    // hosts): with nothing inline there is nothing to add.
+    // The resumed run reports itself through the engine done event (payload.resume),
+    // which already appended its messages and closed the turn. This is only the
+    // fallback for a backend that answered with messages inline (the synchronous
+    // path, and older hosts): with nothing inline there is nothing to add.
     const msgs: any[] = Array.isArray(result?.messages) ? result.messages : []
     if (msgs.length === 0) {
       // No inline result: the run is either still streaming (events will finish it)
@@ -764,8 +764,8 @@ export function useChat() {
           else if (r?.remember_note) notify.info(String(r.remember_note))
         }
         // The decision is recorded; the resumed run reports itself through the
-        // engine events it emits (deltas, tool calls, and a final chat:done with
-        // resume=true). Nothing here waits for it.
+        // engine events it emits (deltas, tool calls, and a final done with
+        // payload.resume=true). Nothing here waits for it.
         void settleAfterResume(st, r, seq)
       }
     } catch (e: any) {
@@ -1069,7 +1069,7 @@ export function useChat() {
         return !streamed
       })
       appendServerMessages(st, rows, event.session_id)
-      handleDone(st)
+      handleDone(st, Number(p.elapsed_ms) || undefined)
       if (p.error && p.error !== 'cancelled') handleError(st, p.error)
       else if (p.error === 'cancelled') st.status = '已停止'
       else if (p.pending) { st.awaiting = true; st.status = '等待交互…' }
@@ -1083,10 +1083,47 @@ export function useChat() {
     applyRuntimeEvent(st, event)
   }
 
-  /** 旧通道（chat:* / approval:pending 等）的事件带不带 session_id 都有：没带就当作当前会话。 */
+  /** 旧通道（approval:pending 等）的事件带不带 session_id 都有：没带就当作当前会话。 */
   function routeLegacy(payload: any): SessionRun | undefined {
     const sid = String(payload?.session_id || payload?.sessionId || '')
     return sid ? runs.get(sid) : cur.value
+  }
+
+  /**
+   * SSE 的补偿窗口补不上这段断档时（后端发 stream:resync），以服务端记录为准重新对齐
+   * 当前会话：先重读消息，再用运行日志确认这一轮到底结束没有，别让界面永远停在“生成中”。
+   */
+  const resyncCurrentSession = async () => {
+    const st = cur.value
+    const sid = st.sid
+    if (!sid) return
+    try {
+      const resp = await wailsCallWithTimeout('GetSessionMessages', 8000, sid)
+      if (st.sid !== sid) return // 用户已经切到别的会话
+      const next = parseResp(resp, sid)
+      if (next.length) applyMessages(sid, next)
+    } catch {
+      // 下次事件还会再触发对齐；这里不打扰用户。
+    }
+    if (!st.sending) return
+    // 运行日志是权威的：这一轮还在写日志就继续等 engine:event，已经收尾才结束流式状态。
+    let status = 'unfinished'
+    try {
+      const log = await wailsCallWithTimeout('GetRunEvents', 8000, sid, 0, 1)
+      const run = log?.run || {}
+      if (st.runID && run.run_id === st.runID) status = String(run.status || 'unfinished')
+    } catch {
+      return // 读不到日志就按仍在运行处理，宁可等事件也不要误判结束
+    }
+    if (status === 'unfinished') return
+    endStreamingUI(st)
+    st.sending = false
+    if (status === 'awaiting_approval') {
+      st.awaiting = true
+      st.status = '等待交互…'
+    } else {
+      st.status = '连接中断过，已按服务端记录对齐'
+    }
   }
 
   const setupWailsEvents = async () => {
@@ -1106,27 +1143,10 @@ export function useChat() {
     // 所有会话的运行事件都收，由 handleRuntimeEvent 按 session_id 分发。
     unsubs.push(runtime.subscribe(null, handleRuntimeEvent))
 
+    // 断线太久、hub 的历史补偿不够时会收到这个：以服务端记录重新对齐当前会话。
+    sub('stream:resync', () => { void resyncCurrentSession() })
+
     // ── Core chat events (actual bridge event names) ──────────────────────
-    sub('chat:chunk', (payload: any) => {
-      const st = routeLegacy(payload)
-      if (!st || st.runID || st.starting) return
-      const text = String(payload?.delta || payload?.content || payload?.text || '')
-      handleChunk(st, text)
-    })
-
-    sub('chat:done', (payload: any) => {
-      const st = routeLegacy(payload)
-      if (!st || st.runID || st.starting) return
-      const elapsed = Number(payload?.elapsed_ms) || 0
-      if (payload?.error) handleError(st, payload.error)
-      else {
-        if (payload?.resume && Array.isArray(payload?.messages)) {
-          appendServerMessages(st, payload.messages, st.sid)
-        }
-        handleDone(st, elapsed)
-      }
-    })
-
     sub('a2ui:render', handleA2UI)
 
     sub('approval:pending', (payload: any) => {

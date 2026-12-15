@@ -193,5 +193,12 @@ func (e *emitter) done(res RunResult) {
 	if res.Reason != "" {
 		p["reason"] = res.Reason
 	}
+	for k, v := range res.DoneExtra {
+		switch k {
+		case "messages", "error", "pending", "degraded", "reason":
+			continue // the stream's own facts cannot be overridden
+		}
+		p[k] = v
+	}
 	e.emit(EventDone, p)
 }

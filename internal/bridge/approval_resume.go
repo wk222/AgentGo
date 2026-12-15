@@ -355,6 +355,10 @@ func (s *AppService) runResume(ctx context.Context, out map[string]any, cont *re
 		if finish != nil {
 			finish(engine.RunResult{})
 		}
+		// The paused turn is over for good: lines that waited for its end can be written.
+		if runner := s.rt.AgentRunner(); runner != nil {
+			runner.EndPausedTurn(pr.SessionID)
+		}
 		return out
 	}
 
@@ -389,9 +393,13 @@ func (s *AppService) runResume(ctx context.Context, out map[string]any, cont *re
 	}
 	final := engine.RunResult{
 		Pending: runRes.PendingApproval != nil, Messages: toEngineMessages(msgs),
+		// The done event says this turn was a continuation, which the old
+		// chat:done(resume=true) used to carry on a second protocol.
+		DoneExtra: map[string]any{"resume": true},
 	}
 	if live != nil {
 		final = sendResultToEngine(SendMessageResult{Messages: msgs}, live)
+		final.DoneExtra = map[string]any{"resume": true}
 	}
 	s.commitRun(pr.SessionID, runID, final)
 	if finish != nil {
@@ -399,13 +407,6 @@ func (s *AppService) runResume(ctx context.Context, out map[string]any, cont *re
 			desktop.Emit(ev)
 		}
 		finish(final)
-	}
-	if s.eventsOn() && pr.ResumeKind != "matrix" {
-		s.emit("chat:done", map[string]any{
-			"session_id": pr.SessionID,
-			"messages":   msgs,
-			"resume":     true,
-		})
 	}
 	return out
 }
@@ -452,7 +453,7 @@ func (s *AppService) persistResumedMessage(sessionID string, m ChatMessageDTO) {
 			"arguments": m.Arguments, "status": m.Status,
 		}
 	}
-	if err := s.rt.Sessions().AppendMessage(context.Background(), sessionID, m.Role, m.Content, m.Type, meta); err != nil {
+	if _, err := s.rt.Sessions().AppendMessage(context.Background(), sessionID, m.Role, m.Content, m.Type, meta); err != nil {
 		log.Printf("[approval] persist resumed message session=%s: %v", sessionID, err)
 	}
 }

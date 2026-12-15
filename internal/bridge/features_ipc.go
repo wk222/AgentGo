@@ -204,7 +204,7 @@ func (s *AppService) AnswerQuestionTap(interruptID, answerJSON string, tap engin
 	}
 	s.rt.pending.Delete(interruptID)
 	if res.Content != "" && sessionID != "" {
-		_ = s.rt.Sessions().AppendMessage(ctx, sessionID, "assistant", res.Content, "text", nil)
+		_, _ = s.rt.Sessions().AppendMessage(ctx, sessionID, "assistant", res.Content, "text", nil)
 	}
 	out := map[string]any{"success": true, "content": res.Content}
 	if res.PendingApproval != nil {

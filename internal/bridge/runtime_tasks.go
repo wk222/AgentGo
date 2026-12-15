@@ -89,7 +89,8 @@ func (r *Runtime) runBackgroundTask(ctx context.Context, t taskhub.Task, emit fu
 		case "cron":
 			head = "⏰ 定时任务触发"
 		}
-		_ = r.Sessions().AppendMessage(ctx, sid, "system", head+"\n\n"+t.Input, "text", map[string]any{"source": t.Kind, "task_id": t.ID})
+		// Through the transcript, so the wake-up is part of the model's history too.
+		transcriptOf(r).NoteAs(sid, "system", head+"\n\n"+t.Input, map[string]any{"source": t.Kind, "task_id": t.ID})
 	}
 	var full string
 	res, err := runner.GenerateStream(ctx, llm, sid, t.Input, nil, func(delta string) {
@@ -104,7 +105,9 @@ func (r *Runtime) runBackgroundTask(ctx context.Context, t taskhub.Task, emit fu
 			if ctx.Err() != nil {
 				msg = "这次唤醒被你停止了。"
 			}
-			_ = r.Sessions().AppendMessage(context.Background(), sid, "assistant", msg, "text", map[string]any{"source": t.Kind, "task_id": t.ID})
+			// The failed run left no answer behind, so this line goes through the
+			// transcript to reach the model as well as the person.
+			transcriptOf(r).Note(sid, msg, map[string]any{"source": t.Kind, "task_id": t.ID})
 		}
 		if ctx.Err() == nil && wakeKinds[t.Kind] {
 			if r.ProactiveSettings().WorkspaceSignals {
@@ -132,7 +135,9 @@ func (r *Runtime) runBackgroundTask(ctx context.Context, t taskhub.Task, emit fu
 		answer = res.Content
 	}
 	if persist && strings.TrimSpace(answer) != "" {
-		_ = r.Sessions().AppendMessage(context.Background(), sid, "assistant", answer, "text", map[string]any{"source": t.Kind, "task_id": t.ID})
+		// UI projection only: the run itself already stored this answer in the
+		// model's own log, so writing it there again would replay it twice.
+		_, _ = r.Sessions().AppendMessage(context.Background(), sid, "assistant", answer, "text", map[string]any{"source": t.Kind, "task_id": t.ID})
 	}
 	if (t.Kind == "cron" || t.Kind == "trigger") && strings.TrimSpace(answer) != "" {
 		if r.ProactiveSettings().WorkspaceSignals {
@@ -200,11 +205,12 @@ func truncateRunes(s string, n int) string {
 }
 
 // reportStall tells the user about a session the watchdog gave up on. It is
-// written into the conversation, so it is there whenever the user comes back.
+// written into the conversation, so it is there whenever the user comes back —
+// and into the model's log, so the next turn knows the run was abandoned.
 func (r *Runtime) reportStall(a agent.WatchdogAction) {
 	log.Printf("[watchdog] session %s stopped for good: %s", a.SessionID, a.Text)
 	if r.Sessions() == nil || a.SessionID == "" {
 		return
 	}
-	_ = r.Sessions().AppendMessage(context.Background(), a.SessionID, "system", "⚠️ "+a.Text, "text", map[string]any{"source": "watchdog"})
+	transcriptOf(r).NoteAs(a.SessionID, "system", "⚠️ "+a.Text, map[string]any{"source": "watchdog"})
 }

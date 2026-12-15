@@ -26,7 +26,7 @@ func (s *AppService) GetSystemStatus() map[string]any {
 		}
 	}
 
-	return map[string]any{
+	status := map[string]any{
 		"model":          modelName,
 		"mode":           mode,
 		"workspace":      s.rt.WorkspaceRoot(),
@@ -34,6 +34,11 @@ func (s *AppService) GetSystemStatus() map[string]any {
 		"memory_enabled": true,
 		"status":         "ready",
 	}
+	if runner != nil {
+		// A rising count means the model is missing lines the person can see.
+		status["transcript_mirror_failures"] = runner.MirrorFailures()
+	}
+	return status
 }
 
 // SwitchIDEProfile switches AgentGo runtime session mode.

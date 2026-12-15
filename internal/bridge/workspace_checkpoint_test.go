@@ -8,9 +8,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cloudwego/eino/adk"
+	"github.com/cloudwego/eino/schema"
+
+	"agentgo/internal/agent"
 	"agentgo/internal/coderuntime"
+	"agentgo/internal/core"
 	"agentgo/internal/engine"
 	"agentgo/internal/governance"
+	"agentgo/internal/sessions"
 	"agentgo/internal/workspace"
 )
 
@@ -169,8 +175,11 @@ func TestRollbackToTurnRestoresFilesTellsTheModelAndCanBeUndone(t *testing.T) {
 	}
 	rows := rigMessages(s, sid)
 	last := rows[len(rows)-1]
-	if last["kind"] != noteKindRollback || !strings.Contains(last["content"].(string), "edit a.txt") {
+	if last["kind"] != noteKindRollback || !strings.Contains(last["content"].(string), core.SystemNotePrefix) {
 		t.Fatalf("a note must follow the rollback in the conversation: %v", last)
+	}
+	if strings.Contains(last["content"].(string), "edit a.txt") {
+		t.Fatalf("the note must not quote the withdrawn prompt: %q", last["content"])
 	}
 	history := transcriptOf(s.rt).History(context.Background(), sid)
 	if n := history[len(history)-1].Content; !strings.Contains(n, "重新读取") {
@@ -315,5 +324,103 @@ func TestTurnCheckpointContextReachesFileChangeJournal(t *testing.T) {
 	indexed := coderuntime.OpenJournal(root).ListCheckpoints(sid)
 	if len(indexed) != 1 || indexed[0].CheckpointID != cp || indexed[0].RunID != changes[0].RunID {
 		t.Fatalf("durable checkpoint index does not match the turn/journal coordinates: %+v", indexed)
+	}
+}
+
+// seedModelLog primes the log the model replays, as the first native turn would.
+// These rigs run a plain engine, which never writes it.
+func seedModelLog(t *testing.T, st *sessions.Store, root, sid, text string) {
+	t.Helper()
+	msg := schema.UserMessage(text)
+	adk.EnsureMessageID(msg)
+	event := &adk.SessionEvent[*schema.Message]{
+		EventID: "seed-" + sid, Timestamp: time.Now(),
+		Kind: adk.SessionEventMessage, Message: msg,
+	}
+	payload, err := (&schema.HumanReadableSerializer{}).Marshal(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := sessions.ContextEventRecord{ID: event.EventID, Kind: string(event.Kind), Payload: payload}
+	if err := st.AppendContextEvents(context.Background(), sid, sessions.ContextScope(root), []sessions.ContextEventRecord{record}, false); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// modelLogTail returns the last message the model would replay for a session.
+func modelLogTail(t *testing.T, st *sessions.Store, root, sid string) *schema.Message {
+	t.Helper()
+	rows, _, err := st.LoadContextEvents(context.Background(), sid, sessions.ContextScope(root), "", false, nil, 0)
+	if err != nil || len(rows) == 0 {
+		t.Fatalf("model log rows = %d err=%v", len(rows), err)
+	}
+	var event adk.SessionEvent[*schema.Message]
+	if err := (&schema.HumanReadableSerializer{}).Unmarshal(rows[len(rows)-1].Payload, &event); err != nil {
+		t.Fatal(err)
+	}
+	return event.Message
+}
+
+// A rollback takes file changes back, so the model must not keep believing in
+// them: the note the person sees has to reach the log the next turn replays. The
+// note names the state it restored, never the withdrawn prompt — quoting that
+// again would re-inject the request the person just took back.
+func TestRollbackNoteReachesTheModelLog(t *testing.T) {
+	s, sid, root := newCheckpointRig(t)
+	runner := &agent.Runner{}
+	runner.SetWorkspaceRoot(root, nil, governance.Policy{})
+	runner.SetSessionsStore(s.rt.Sessions())
+	s.rt.agentRunner = runner
+	seedModelLog(t, s.rt.Sessions(), root, sid, "earlier turn")
+
+	id := runRigTurn(t, s, sid, "edit", "edit a.txt")["checkpoint_id"].(string)
+	if out := s.RollbackToTurn(sid, id); out["success"] != true {
+		t.Fatalf("rollback: %v", out)
+	}
+
+	note := modelLogTail(t, s.rt.Sessions(), root, sid)
+	if note == nil || note.Role != schema.Assistant || !strings.Contains(note.Content, "重新读取") {
+		t.Fatalf("the model must read the rollback, got %+v", note)
+	}
+	if !strings.HasPrefix(note.Content, core.SystemNotePrefix) {
+		t.Fatalf("the note must keep the shared system prefix: %q", note.Content)
+	}
+	if strings.Contains(note.Content, "edit a.txt") {
+		t.Fatalf("the note must not quote the withdrawn prompt: %q", note.Content)
+	}
+}
+
+// Switching the workspace must not move the mirror to another namespace: the
+// model log's scope is fixed when the store is created, and the ADK runner keeps
+// reading that one, so a line written elsewhere would never be replayed.
+func TestConversationMirrorKeepsTheScopeOfTheSessionStore(t *testing.T) {
+	s, sid, rootA := newCheckpointRig(t)
+	rootB := t.TempDir()
+	runner := &agent.Runner{}
+	runner.SetWorkspaceRoot(rootA, nil, governance.Policy{})
+	runner.SetSessionsStore(s.rt.Sessions())
+	s.rt.agentRunner = runner
+	seedModelLog(t, s.rt.Sessions(), rootA, sid, "earlier turn")
+
+	if err := runner.AppendConversationLine(context.Background(), sid, "assistant", "a plain note", "msg_scope"); err != nil {
+		t.Fatal(err)
+	}
+	runner.SetWorkspaceRoot(rootB, nil, governance.Policy{})
+	if err := runner.AppendConversationLine(context.Background(), sid, "assistant", "after the switch", "msg_switch"); err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.AppendConversationLine(context.Background(), sid, "assistant", "still the same log", "msg_scope_2"); err != nil {
+		t.Fatal(err)
+	}
+
+	rowsA, _, err := s.rt.Sessions().LoadContextEvents(context.Background(), sid, sessions.ContextScope(rootA), "", false, nil, 0)
+	if err != nil || len(rowsA) != 4 {
+		t.Fatalf("the session log must keep every line: rows=%d err=%v", len(rowsA), err)
+	}
+	if rowsB, _, err := s.rt.Sessions().LoadContextEvents(context.Background(), sid, sessions.ContextScope(rootB), "", false, nil, 0); err != nil || len(rowsB) != 0 {
+		t.Fatalf("nothing may be written under the new workspace: rows=%d err=%v", len(rowsB), err)
+	}
+	if note := modelLogTail(t, s.rt.Sessions(), rootA, sid); note == nil || note.Content != "still the same log" {
+		t.Fatalf("the mirror must keep writing where the model reads: %+v", note)
 	}
 }

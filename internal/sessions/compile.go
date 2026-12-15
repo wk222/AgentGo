@@ -133,6 +133,14 @@ func CompileProjectedView(messages []*schema.Message, opt CompileOptions) *Proje
 				view.TeamMemory = append(view.TeamMemory, stripKnownPrefix(content))
 			case "isolation", "mode":
 				view.Isolation = append(view.Isolation, stripKnownPrefix(content))
+			case ContextSystemNote:
+				// A runtime record belongs in the system block, not in the user
+				// turns: the model must read it as host context, not as an
+				// instruction someone just gave. It is also folded into
+				// baseSystem so the rendered view keeps it on the next compile.
+				note := stripKnownPrefix(content)
+				view.SystemRules = append(view.SystemRules, note)
+				view.baseSystem = append(view.baseSystem, note)
 			default:
 				active = append(active, flatFromSchema(msg))
 			}

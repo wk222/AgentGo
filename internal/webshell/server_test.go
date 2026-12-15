@@ -305,6 +305,54 @@ func TestEventStream(t *testing.T) {
 	}
 }
 
+func TestEventStreamResumesFromLastEventID(t *testing.T) {
+	assets := fstest.MapFS{"index.html": {Data: []byte("x")}}
+	s := New(Options{Service: fakeService{}, Assets: assets})
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+
+	// Two events happen while the tab is disconnected.
+	s.Publish("engine:event", map[string]any{"n": 1})
+	s.Publish("engine:event", map[string]any{"n": 2})
+
+	req, err := http.NewRequest(http.MethodGet, ts.URL+"/api/ipc/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Last-Event-ID", "1") // it saw the first one
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	lines := make(chan string, 4)
+	go func() {
+		sc := bufio.NewScanner(resp.Body)
+		for sc.Scan() {
+			if strings.HasPrefix(sc.Text(), "data: ") {
+				lines <- strings.TrimPrefix(sc.Text(), "data: ")
+				return
+			}
+		}
+	}()
+	select {
+	case line := <-lines:
+		var ev struct {
+			Name string         `json:"name"`
+			Data map[string]any `json:"data"`
+		}
+		if err := json.Unmarshal([]byte(line), &ev); err != nil {
+			t.Fatal(err)
+		}
+		if ev.Name != "engine:event" || ev.Data["n"] != float64(2) {
+			t.Fatalf("resumed event = %+v, want the one after id 1", ev)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the missed event was not replayed")
+	}
+}
+
 func TestLoopbackHost(t *testing.T) {
 	for host, want := range map[string]bool{
 		"127.0.0.1:8788": true, "localhost:1": true, "[::1]:80": true, "127.0.0.1": true,
