@@ -18,7 +18,7 @@ func seedForkSource(t *testing.T, store *sessions.Store, title string) string {
 		t.Fatal(err)
 	}
 	for _, m := range [][2]string{{"user", "把配置读取拆出去"}, {"assistant", "先看 config.go"}, {"user", "好，开始"}} {
-		if err := store.AppendMessage(ctx, sess.ID, m[0], m[1], "text", nil); err != nil {
+		if _, err := store.AppendMessage(ctx, sess.ID, m[0], m[1], "text", nil); err != nil {
 			t.Fatal(err)
 		}
 	}

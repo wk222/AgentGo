@@ -29,7 +29,7 @@ func seedConversation(t *testing.T, s *Store, id string) {
 		if m.typ == "tool_result" {
 			meta = map[string]any{"tool": "read_file", "n": i}
 		}
-		if err := s.AppendMessage(ctx, id, m.role, m.text, m.typ, meta); err != nil {
+		if _, err := s.AppendMessage(ctx, id, m.role, m.text, m.typ, meta); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -302,10 +302,10 @@ func TestForkSessionIsIndependentOfTheOriginal(t *testing.T) {
 	fork := res.Session.ID
 
 	// Writes on either side stay on that side.
-	if err := s.AppendMessage(ctx, fork, "user", "only in the fork", "text", nil); err != nil {
+	if _, err := s.AppendMessage(ctx, fork, "user", "only in the fork", "text", nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AppendMessage(ctx, "orig", "user", "only in the original", "text", nil); err != nil {
+	if _, err := s.AppendMessage(ctx, "orig", "user", "only in the original", "text", nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.AppendContextEvents(ctx, fork, "eino-v1:aaaa", []ContextEventRecord{{ID: "fork-only", Kind: "message", Payload: []byte("x")}}, false); err != nil {

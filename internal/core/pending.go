@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -170,4 +171,31 @@ func (s *PendingStore) Delete(approvalID string) {
 	delete(s.byID, approvalID)
 	s.mu.Unlock()
 	s.unpersist(approvalID)
+}
+
+// DeleteBySession drops every pause filed under a conversation and returns how
+// many. A deleted conversation has nothing left to resume.
+func (s *PendingStore) DeleteBySession(sessionID string) int {
+	if s == nil {
+		return 0
+	}
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return 0
+	}
+	s.mu.Lock()
+	var ids []string
+	for id, p := range s.byID {
+		if p.SessionID == sessionID {
+			ids = append(ids, id)
+		}
+	}
+	for _, id := range ids {
+		delete(s.byID, id)
+	}
+	s.mu.Unlock()
+	for _, id := range ids {
+		s.unpersist(id)
+	}
+	return len(ids)
 }

@@ -143,7 +143,7 @@ export interface TurnItem {
   /** Lines added and removed by this turn's edits, when the tool reported a diff. */
   added: number
   removed: number
-  /** How long the turn took, when the backend said so (chat:done elapsed_ms). */
+  /** How long the turn took, when the backend said so (done payload elapsed_ms). */
   elapsedMs?: number
 }
 

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 	"sync/atomic"
 
 	"github.com/cloudwego/eino/adk"
@@ -61,13 +60,20 @@ func wrappedUp(ctx context.Context) bool {
 	return ok && tr != nil && tr.wrappedUp.Load()
 }
 
-func (r *Runner) queryOptions(ctx context.Context, cfg LLMSettings, sessionID string) []adk.AgentRunOption {
+// beginRunControl registers this execution with the session's run control so a
+// stop reaches it. The handle must be ended by the leg that began it; the
+// methods tolerate nil, so a runner without a control needs no branch.
+func (r *Runner) beginRunControl(sessionID string) *RunHandle {
+	if r == nil || r.runControl == nil {
+		return nil
+	}
+	return r.runControl.Begin(sessionID)
+}
+
+func (r *Runner) queryOptions(ctx context.Context, cfg LLMSettings, sessionID string, run *RunHandle) []adk.AgentRunOption {
 	cpID := checkpoint.CheckpointIDForSession(sessionID)
 	cancelOpt, cancelFn := adk.WithCancel()
-	if r.runControl != nil {
-		cleanSessionID := strings.TrimPrefix(sessionID, "agentic:")
-		r.runControl.Set(cleanSessionID, cancelFn)
-	}
+	run.SetCancel(cancelFn)
 	opts := []adk.AgentRunOption{adk.WithCheckPointID(cpID), cancelOpt}
 	if _, ok := ctx.Value(traceEmitKey{}).(func(TraceRecord)); ok {
 		opts = append(opts, adk.WithCallbacks(NewTraceCallbackHandler(r.capBus)))
@@ -248,7 +254,9 @@ func (r *Runner) runADK(ctx context.Context, cfg LLMSettings, sessionID, userTex
 	}
 	runner := adk.NewRunner(ctx, runnerCfg)
 
-	opts := r.queryOptions(ctx, cfg, sessionID)
+	run := r.beginRunControl(sessionID)
+	defer run.End()
+	opts := r.queryOptions(ctx, cfg, sessionID, run)
 	if len(images) > 0 {
 		opts = append(opts, adk.WithHistoryModifier(func(ctx context.Context, msgs []adk.Message) []adk.Message {
 			if len(msgs) > 0 {
@@ -273,10 +281,6 @@ func (r *Runner) runADK(ctx context.Context, cfg LLMSettings, sessionID, userTex
 	}
 
 	opts = append(opts, extraOpts...)
-
-	if r.runControl != nil {
-		defer r.runControl.Clear(sessionID)
-	}
 
 	// Run, not Query: Query is Run with a single user message, and a frontend
 	// may have supplied earlier turns (see WithHistory).
@@ -310,11 +314,24 @@ func (r *Runner) ResumeInterrupt(ctx context.Context, cfg LLMSettings, sessionID
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	if r.runControl != nil {
-		cleanSessionID := strings.TrimPrefix(sessionID, "agentic:")
-		r.runControl.SetCtxCancel(cleanSessionID, cancel)
-		defer r.runControl.Clear(cleanSessionID)
-	}
+	// Registered before the control handle is cleared so the mirror flush runs
+	// once the session no longer looks busy (defers unwind in reverse).
+	var turn *RunResult
+	var err error
+	defer func() {
+		if err != nil {
+			// The resume failed, so the checkpoint is still waiting for its tool
+			// result. Keep the turn paused: a host line written now would land
+			// between the call and the result.
+			r.mirror.setSuspended(conversationSessionID(sessionID), true)
+			return
+		}
+		r.finishTurnMirror(ctx, sessionID, turn)
+	}()
+
+	run := r.beginRunControl(sessionID)
+	run.SetCtxCancel(cancel)
+	defer run.End()
 
 	runCtx = r.withSessionMode(r.withToolDeclarations(BindRunContext(runCtx, sessionID)), sessionID)
 	agent, err := r.buildChatModelAgent(runCtx, cfg)
@@ -331,7 +348,8 @@ func (r *Runner) ResumeInterrupt(ctx context.Context, cfg LLMSettings, sessionID
 	// that never ran, and the steers the person sent while it worked. Without this the turns that needed an
 	// approval - most of the ones that change files or run commands - never got any of them, and a steer sent
 	// during such a turn was never read.
-	return r.maybeContinue(runCtx, cfg, sessionID, res, emit)
+	turn, err = r.maybeContinue(runCtx, cfg, sessionID, res, emit)
+	return turn, err
 }
 
 func (r *Runner) resumeADKAgent(ctx context.Context, cfg LLMSettings, sessionID, interruptID string, resumeData any, agent adk.Agent, emit func(string)) (*RunResult, error) {
@@ -342,10 +360,9 @@ func (r *Runner) resumeADKAgent(ctx context.Context, cfg LLMSettings, sessionID,
 		return nil, configErr
 	}
 	runner := adk.NewRunner(ctx, runnerCfg)
-	opts := r.queryOptions(ctx, cfg, sessionID)
-	if r.runControl != nil {
-		defer r.runControl.Clear(sessionID)
-	}
+	run := r.beginRunControl(sessionID)
+	defer run.End()
+	opts := r.queryOptions(ctx, cfg, sessionID, run)
 	cpID := checkpoint.CheckpointIDForSession(sessionID)
 	iter, err := runner.ResumeWithParams(ctx, cpID, &adk.ResumeParams{
 		Targets: map[string]any{interruptID: resumeData},

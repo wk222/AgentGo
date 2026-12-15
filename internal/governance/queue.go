@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -368,6 +369,29 @@ func (q *ApprovalQueue) ExpirePendingOlderThan(ctx context.Context, maxAge time.
 		UPDATE approvals SET status = 'expired', resolved_at = ?, resolution_note = ?
 		WHERE status = 'pending' AND created_at < ?
 	`, time.Now().Unix(), "auto-expired: delegation timeout", cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// ExpirePendingForSession marks every pending approval of a conversation
+// expired. A deleted conversation must not leave a decision waiting in the
+// queue: approving it later would resume work for a session that is gone.
+func (q *ApprovalQueue) ExpirePendingForSession(ctx context.Context, sessionID string) (int64, error) {
+	if q == nil {
+		return 0, nil
+	}
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return 0, nil
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	res, err := q.db.ExecContext(ctx, `
+		UPDATE approvals SET status = 'expired', resolved_at = ?, resolution_note = ?
+		WHERE status = 'pending' AND COALESCE(json_extract(CASE WHEN json_valid(metadata) THEN metadata ELSE '{}' END,'$.session_id'),'desktop') = ?
+	`, time.Now().Unix(), "expired: conversation deleted", sessionID)
 	if err != nil {
 		return 0, err
 	}

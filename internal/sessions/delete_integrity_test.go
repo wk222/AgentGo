@@ -29,7 +29,7 @@ func seedDeletionSession(t *testing.T, s *Store, id string) {
 	if err := s.EnsureSession(ctx, id); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AppendMessage(ctx, id, "user", "keep or delete together", "text", nil); err != nil {
+	if _, err := s.AppendMessage(ctx, id, "user", "keep or delete together", "text", nil); err != nil {
 		t.Fatal(err)
 	}
 	// chat_entries/chat_lanes are legacy tables nobody writes any more. Seed them by hand so the
@@ -53,6 +53,12 @@ func seedDeletionSession(t *testing.T, s *Store, id string) {
 		t.Fatal(err)
 	}
 	if _, err := s.db.Exec(`INSERT INTO chat_session_forks (session_id, parent_id, parent_title, forked_at) VALUES (?, 'origin', 'origin title', 1)`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetProject(ctx, id, "proj-1", "/tmp/proj-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AppendRunEvent(ctx, RunEvent{SessionID: id, RunID: "run-" + id, Kind: KindStatus}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -90,7 +96,7 @@ func TestSessionDeleteIsAtomicAndRemovesTree(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, table := range []string{"chat_messages", "chat_entries", "chat_lanes", "chat_context_events", "chat_session_forks", "chat_session_experts", "pending_runs", "session_modes", "chat_sessions"} {
+			for _, table := range []string{"chat_messages", "chat_entries", "chat_lanes", "chat_context_events", "chat_run_events", "chat_session_forks", "chat_session_experts", "chat_session_projects", "pending_runs", "session_modes", "chat_sessions"} {
 				col := "session_id"
 				if table == "chat_sessions" {
 					col = "id"

@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"log"
 	"strings"
 
 	"github.com/cloudwego/eino/schema"
@@ -15,9 +16,23 @@ import (
 type Log interface {
 	EnsureSession(ctx context.Context, id string) error
 	GetMessages(ctx context.Context, sessionID string, limit int) ([]sessions.Message, error)
-	AppendMessage(ctx context.Context, sessionID, role, content, msgType string, meta map[string]any) error
+	AppendMessage(ctx context.Context, sessionID, role, content, msgType string, meta map[string]any) (string, error)
 	AutoTitleFromUserMessage(ctx context.Context, sessionID, content string) error
 }
+
+// ModelLog is the conversation the model itself replays. A host-authored line
+// that only reaches the UI transcript is invisible to the next turn (after a
+// rollback the model still believes in the files it just lost), so every line
+// written between turns goes to both. *agent.Runner satisfies it, using the
+// transcript row id as the event id so a retried mirror stays idempotent.
+type ModelLog interface {
+	AppendConversationLine(ctx context.Context, sessionID, role, content, eventID string) error
+}
+
+// SystemNotePrefix marks a runtime record the person sees as a system line and
+// the model must read as host context. One prefix keeps both stores telling the
+// same story.
+const SystemNotePrefix = "【系统记录】"
 
 // Message is one reply message of a finished turn, in persistable form.
 type Message struct {
@@ -51,11 +66,21 @@ func (m Message) meta() map[string]any {
 // point must go through it, otherwise a session forgets its earlier turns.
 type Transcript struct {
 	log         Log
-	artifactDir string // see WithArtifactDir
+	modelLog    ModelLog // see WithModelLog; nil keeps host lines UI-only
+	artifactDir string   // see WithArtifactDir
 }
 
 // NewTranscript returns a Transcript over log. A nil log disables persistence.
 func NewTranscript(log Log) *Transcript { return &Transcript{log: log} }
+
+// WithModelLog mirrors host-authored lines into the conversation the model
+// replays. Without it those lines stay in the UI transcript only.
+func (t *Transcript) WithModelLog(m ModelLog) *Transcript {
+	if t != nil {
+		t.modelLog = m
+	}
+	return t
+}
 
 // History returns the replayable history of a session (empty when unknown).
 func (t *Transcript) History(ctx context.Context, sessionID string) []*schema.Message {
@@ -98,21 +123,45 @@ func (t *Transcript) Begin(ctx context.Context, sessionID, userText string, imag
 		}
 	}
 	pctx := context.Background() // the record must survive cancellation of the run
-	_ = t.log.AppendMessage(pctx, sessionID, "user", userText, "text", meta)
+	_, _ = t.log.AppendMessage(pctx, sessionID, "user", userText, "text", meta)
 	_ = t.log.AutoTitleFromUserMessage(pctx, sessionID, userText)
 	return t.RecordEvidence(ctx, sessionID)
 }
 
 // Note stores a line about something that happened to the workspace between
-// turns (a rollback, say). It is stored as an assistant text message, so the
-// model reads it as part of the history on the next turn; the UI can draw it as a
-// divider through meta["kind"].
+// turns (a rollback, say) for the person and for the model. It is stored as an
+// assistant text message, so the model reads it as part of the history on the
+// next turn; the UI can draw it as a divider through meta["kind"].
 func (t *Transcript) Note(sessionID, text string, meta map[string]any) {
+	t.NoteAs(sessionID, "assistant", text, meta)
+}
+
+// NoteAs is Note with an explicit role, for runtime records the UI draws as
+// system lines (the watchdog, background tasks). Both stores get the line, under
+// the same 【系统记录】 prefix, so what the person sees and what the next turn
+// reads cannot drift apart.
+func (t *Transcript) NoteAs(sessionID, role, text string, meta map[string]any) {
 	sessionID = strings.TrimSpace(sessionID)
-	if t == nil || t.log == nil || sessionID == "" || strings.TrimSpace(text) == "" {
+	text = strings.TrimSpace(text)
+	if t == nil || t.log == nil || sessionID == "" || text == "" {
 		return
 	}
-	_ = t.log.AppendMessage(context.Background(), sessionID, "assistant", text, "text", meta)
+	if role != "assistant" && !strings.HasPrefix(text, SystemNotePrefix) {
+		text = SystemNotePrefix + text
+	}
+	pctx := context.Background() // the record must survive cancellation of the run
+	messageID, err := t.log.AppendMessage(pctx, sessionID, role, text, "text", meta)
+	if err != nil {
+		log.Printf("[transcript] note session=%s: %v", sessionID, err)
+		return
+	}
+	if t.modelLog == nil {
+		return
+	}
+	// The row id is the event id: replaying this note cannot store it twice.
+	if err := t.modelLog.AppendConversationLine(pctx, sessionID, role, text, messageID); err != nil {
+		log.Printf("[transcript] mirror note session=%s: %v", sessionID, err)
+	}
 }
 
 // Finish stores the reply messages of a turn.
@@ -127,6 +176,6 @@ func (t *Transcript) Finish(sessionID string, msgs []Message) {
 		if typ == "" {
 			typ = "text"
 		}
-		_ = t.log.AppendMessage(pctx, sessionID, m.Role, m.Content, typ, m.meta())
+		_, _ = t.log.AppendMessage(pctx, sessionID, m.Role, m.Content, typ, m.meta())
 	}
 }

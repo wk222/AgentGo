@@ -69,7 +69,7 @@ function applyFnFacts(sf) {
 
 test('events manifest comes from Go', () => {
   assert.ok(NAMES.size >= 15, 'too few event names: ' + NAMES.size)
-  for (const n of ['engine:event', 'chat:chunk', 'terminal:data', 'proactive:updated']) assert.ok(NAMES.has(n), n)
+  for (const n of ['engine:event', 'chat:paused', 'terminal:data', 'proactive:updated']) assert.ok(NAMES.has(n), n)
   for (const t of ['status', 'token', 'tool_call', 'tool_result', 'approval_request', 'done']) assert.ok(TYPES.has(t), t)
 })
 
@@ -92,7 +92,7 @@ test('applyRuntimeEvent only branches on real engine event types and reads real 
 test('the extractors would catch typos (mutation)', () => {
   const sf = parseText('probe.ts', [
     "const a = 'chat:chnuk'",
-    "const ok = 'chat:chunk'",
+    "const ok = 'chat:paused'",
     "const applyRuntimeEvent = (st, event) => {",
     "  const p = event.payload || {}",
     "  if (event.type === 'tool_cal') { p.dleta }",

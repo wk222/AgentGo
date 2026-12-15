@@ -47,7 +47,8 @@ func (a artifactRows) Save(ctx context.Context, sessionID string, r artifact.Rec
 	}
 	pctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return a.log.AppendMessage(pctx, sessionID, "assistant", string(raw), "artifact", nil)
+	_, err = a.log.AppendMessage(pctx, sessionID, "assistant", string(raw), "artifact", nil)
+	return err
 }
 
 func (a artifactRows) all(ctx context.Context, sessionID string) ([]artifact.Record, error) {

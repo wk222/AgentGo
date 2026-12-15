@@ -14,11 +14,12 @@ type wdFixture struct {
 	mu      sync.Mutex
 	actions []WatchdogAction
 	now     time.Time
+	handles map[string][]*RunHandle
 }
 
 func newWDFixture() *wdFixture {
 	rc := NewRunControl()
-	f := &wdFixture{rc: rc, now: time.Now()}
+	f := &wdFixture{rc: rc, now: time.Now(), handles: map[string][]*RunHandle{}}
 	f.w = newWatchdog(&Runner{runControl: rc})
 	f.w.now = func() time.Time { return f.now }
 	f.w.notify = func(a WatchdogAction) {
@@ -38,9 +39,19 @@ func (f *wdFixture) start(session string, quiet time.Duration, inTool bool) (*ru
 	if inTool {
 		act.inflight.Store(1)
 	}
-	f.rc.SetCtxCancel(session, cancel)
+	run := f.rc.Begin(session)
+	run.SetCtxCancel(cancel)
+	f.handles[session] = append(f.handles[session], run)
 	f.rc.track(session, act)
 	return act, ctx
+}
+
+// end simulates the run of a session returning.
+func (f *wdFixture) end(session string) {
+	for _, run := range f.handles[session] {
+		run.End()
+	}
+	delete(f.handles, session)
 }
 
 func (f *wdFixture) got() []WatchdogAction {
@@ -104,7 +115,7 @@ func TestWatchdogEscalatesAfterRepeatedStalls(t *testing.T) {
 	for i := 0; i < watchdogMaxRecoveries; i++ {
 		f.start("s", watchdogStall+time.Second, false)
 		f.w.Patrol()
-		f.rc.Clear("s") // the run ended; the next turn stalls again
+		f.end("s") // the run ended; the next turn stalls again
 		f.w.Patrol()
 		f.now = f.now.Add(time.Minute)
 	}
@@ -129,7 +140,7 @@ func TestWatchdogForgetsStallsOutsideTheWindow(t *testing.T) {
 	for i := 0; i < watchdogMaxRecoveries; i++ {
 		f.start("s", watchdogStall+time.Second, false)
 		f.w.Patrol()
-		f.rc.Clear("s")
+		f.end("s")
 		f.w.Patrol()
 	}
 	f.now = f.now.Add(2 * watchdogWindow)
@@ -144,7 +155,9 @@ func TestWatchdogForgetsStallsOutsideTheWindow(t *testing.T) {
 func TestWatchdogIgnoresRunsItCannotSee(t *testing.T) {
 	f := newWDFixture()
 	ctx, cancel := context.WithCancel(context.Background())
-	f.rc.SetCtxCancel("blind", cancel) // no activity registered
+	blind := f.rc.Begin("blind") // no activity registered
+	blind.SetCtxCancel(cancel)
+	defer blind.End()
 	f.w.Patrol()
 	if len(f.got()) != 0 || ctx.Err() != nil {
 		t.Fatal("touched a run with no activity record")

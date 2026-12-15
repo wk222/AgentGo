@@ -61,6 +61,7 @@ type Runtime struct {
 	kanban        *kanban.Store
 	pending       *core.PendingStore
 	resuming      resumeTracker      // turns being carried on after an approval, for GetRunningWork
+	turnGate      turnGate           // one turn at a time per conversation
 	relay         core.ApprovalRelay // decisions on approvals, for surfaces waiting on another surface
 	taskHub       *taskhub.Hub
 	sched         *scheduler.Store

@@ -197,7 +197,7 @@ func TestGetMessagesReturnsTheNewestInOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 1; i <= 10; i++ { // all within one second: only insertion order can separate them
-		if err := st.AppendMessage(ctx, s.ID, "user", fmt.Sprintf("m%02d", i), "text", nil); err != nil {
+		if _, err := st.AppendMessage(ctx, s.ID, "user", fmt.Sprintf("m%02d", i), "text", nil); err != nil {
 			t.Fatal(err)
 		}
 	}

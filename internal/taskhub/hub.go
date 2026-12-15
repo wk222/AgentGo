@@ -279,6 +279,28 @@ func (h *Hub) Cancel(id string) bool {
 	return true
 }
 
+// CancelBySession asks every task filed under a conversation to stop and
+// returns how many were running here. Deleting a conversation uses it: a
+// background task would otherwise keep working for a session that is gone.
+func (h *Hub) CancelBySession(sessionID string) int {
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return 0
+	}
+	h.liveMu.Lock()
+	var targets []*liveTask
+	for _, lt := range h.live {
+		if lt.task.SessionID == sessionID {
+			targets = append(targets, lt)
+		}
+	}
+	h.liveMu.Unlock()
+	for _, lt := range targets {
+		lt.cancel()
+	}
+	return len(targets)
+}
+
 func (h *Hub) cancelled(id string) {
 	now := time.Now().Unix()
 	_, _ = h.db.Exec(`UPDATE tasks SET status=?, updated_at=? WHERE id=?`, StatusCancelled, now, id)

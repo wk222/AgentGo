@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,9 +17,10 @@ func (f *fakeLog) EnsureSession(context.Context, string) error { return nil }
 func (f *fakeLog) GetMessages(context.Context, string, int) ([]sessions.Message, error) {
 	return f.msgs, nil
 }
-func (f *fakeLog) AppendMessage(_ context.Context, sid, role, content, typ string, _ map[string]any) error {
-	f.msgs = append(f.msgs, sessions.Message{SessionID: sid, Role: role, Content: content, Type: typ})
-	return nil
+func (f *fakeLog) AppendMessage(_ context.Context, sid, role, content, typ string, _ map[string]any) (string, error) {
+	id := fmt.Sprintf("msg_%d", len(f.msgs)+1)
+	f.msgs = append(f.msgs, sessions.Message{ID: id, SessionID: sid, Role: role, Content: content, Type: typ})
+	return id, nil
 }
 func (f *fakeLog) AutoTitleFromUserMessage(context.Context, string, string) error { return nil }
 

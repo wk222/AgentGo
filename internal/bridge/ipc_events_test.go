@@ -224,7 +224,7 @@ func TestEventManifestCollectsKnownEvents(t *testing.T) {
 		}
 		return false
 	}
-	for _, n := range []string{"engine:event", "chat:chunk", "terminal:data", "ui:navigate", "files:dropped"} {
+	for _, n := range []string{"engine:event", "chat:paused", "terminal:data", "ui:navigate", "files:dropped"} {
 		if !has(m.Names, n) {
 			t.Errorf("event name %q not collected: %v", n, m.Names)
 		}

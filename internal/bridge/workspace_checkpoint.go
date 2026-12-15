@@ -171,17 +171,17 @@ func (s *AppService) RollbackToTurn(sessionID, checkpointID string) map[string]a
 	return out
 }
 
-// rollbackNote is the line the model reads on the next turn.
+// rollbackNote is the line the model reads on the next turn. It names the state,
+// never the old user prompt: quoting that text again would re-inject a request
+// the person has already taken back.
 func rollbackNote(info workspace.CheckpointInfo, res *workspace.RollbackResult) string {
 	var b strings.Builder
-	b.WriteString("【系统记录】")
+	b.WriteString(core.SystemNotePrefix)
 	switch {
 	case info.Kind == workspace.CheckpointPreRollback:
 		b.WriteString("用户撤销了上一次回退，工作区文件已恢复到那次回退之前的状态")
-	case info.Prompt != "":
-		fmt.Fprintf(&b, "用户把工作区文件回退到了「%s」这一轮开始之前的状态", info.Prompt)
 	default:
-		b.WriteString("用户把工作区文件回退到了之前某一轮开始时的状态")
+		b.WriteString("用户把工作区文件回退到了对话中某一轮开始之前的状态")
 	}
 	fmt.Fprintf(&b, "（还原 %d 个、重建 %d 个、删除 %d 个文件", res.Restored, res.Recreated, res.Deleted)
 	if n := len(res.Skipped); n > 0 {

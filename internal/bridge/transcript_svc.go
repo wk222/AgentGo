@@ -21,6 +21,11 @@ func transcriptOf(rt *Runtime) *core.Transcript {
 		return core.NewTranscript(nil)
 	}
 	tr := core.NewTranscript(rt.Sessions())
+	// Host lines (rollback notes, watchdog and background task notices) must
+	// reach the conversation the model replays, not only the UI transcript.
+	if runner := rt.AgentRunner(); runner != nil {
+		tr.WithModelLog(runner)
+	}
 	if dir := rt.DataDir(); dir != "" {
 		tr.WithArtifactDir(filepath.Join(dir, "attachments"))
 	}

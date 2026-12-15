@@ -52,5 +52,9 @@ func (s *AppService) DiscardPendingQuestion(id string) bool {
 	}
 	runID := core.AwaitingRunID(context.Background(), s.rt.Sessions(), p)
 	s.commitRunWith(p.SessionID, runID, engine.RunResult{}, map[string]any{"resolution": "discarded"})
+	// The paused turn will never resume: lines waiting for its end can be written.
+	if runner := s.rt.AgentRunner(); runner != nil {
+		runner.EndPausedTurn(p.SessionID)
+	}
 	return true
 }

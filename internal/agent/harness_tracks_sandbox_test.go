@@ -52,7 +52,9 @@ func testTrackSteer(t *testing.T) {
 	rc := NewRunControl()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	rc.SetCtxCancel("s1", cancel)
+	run := rc.Begin("s1")
+	run.SetCtxCancel(cancel)
+	defer run.End()
 	_ = ctx
 	if !rc.AddSteer("s1", "先读文件再改") {
 		t.Fatal("AddSteer should succeed while session marked running")

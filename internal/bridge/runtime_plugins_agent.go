@@ -412,6 +412,6 @@ func (rt *Runtime) renderA2UI(ctx context.Context, ev tools.A2UIRenderEvent) {
 			"interact_id": ev.InteractID,
 			"surface":     ev.Surface,
 		}
-		_ = rt.Sessions().AppendMessage(ctx, sessionID, "assistant", "", "aui", meta)
+		_, _ = rt.Sessions().AppendMessage(ctx, sessionID, "assistant", "", "aui", meta)
 	}
 }

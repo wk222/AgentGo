@@ -155,7 +155,7 @@ func TestEveryTransportIsObservedAtTheSharedFunnel(t *testing.T) {
 	svc := &AppService{rt: rt}
 	svc.RunEngineSync(EinoEngineID, "t-desktop", "你好", nil, engine.SinkFunc(func(engine.Event) {}))
 	svc.SendMessageWithSession("t-legacy", "你好", nil)
-	svc.runStream("t-stream", "你好", nil)
+	svc.RunEngineSync(EinoEngineID, "t-stream", "你好", nil, engine.SinkFunc(func(engine.Event) {}))
 
 	asks, ends := map[string]int{}, map[string]int{}
 	for _, o := range rt.proactiveFor().snapshot() {

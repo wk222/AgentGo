@@ -97,8 +97,6 @@
    "approval:pending",
    "approval:resolved",
    "ask:pending",
-   "chat:chunk",
-   "chat:done",
    "chat:error",
    "chat:paused",
    "chat:steered",
@@ -107,6 +105,7 @@
    "matrix:paused",
    "matrix:resumed",
    "proactive:updated",
+   "stream:resync",
    "task:event",
    "terminal:data",
    "terminal:exit",
@@ -456,6 +455,7 @@
    "has_changes",
    "has_deepseek",
    "has_key_source",
+   "has_more",
    "has_ui",
    "hash",
    "height",
@@ -463,6 +463,7 @@
    "hierarchy",
    "hint",
    "hits",
+   "holder_run_id",
    "holders",
    "host",
    "html",
@@ -825,10 +826,10 @@
    "steered",
    "steps",
    "stoppable",
+   "stopped",
    "store",
    "strategy",
    "stream",
-   "streaming",
    "subagent",
    "success",
    "suggestedCommand",
@@ -883,6 +884,7 @@
    "total_tokens",
    "totals",
    "tracked_runs",
+   "transcript_mirror_failures",
    "transport",
    "tray_resident",
    "trigger",
@@ -2127,9 +2129,11 @@
     "kind": "map"
    },
    "mapKeys": [
+    "cancelled",
     "deleted",
     "error",
     "keep_id",
+    "stopped",
     "success"
    ]
   },
@@ -2156,8 +2160,10 @@
     "kind": "map"
    },
    "mapKeys": [
+    "cancelled",
     "error",
     "id",
+    "stopped",
     "success"
    ]
   },
@@ -2174,8 +2180,10 @@
     "kind": "map"
    },
    "mapKeys": [
+    "cancelled",
     "deleted",
     "error",
+    "stopped",
     "success"
    ]
   },
@@ -2190,8 +2198,10 @@
     "kind": "map"
    },
    "mapKeys": [
+    "cancelled",
     "deleted",
     "error",
+    "stopped",
     "success"
    ]
   },
@@ -4419,6 +4429,35 @@
    ]
   },
   {
+   "name": "GetSessionMessagesPage",
+   "params": [
+    "string",
+    "int",
+    "int"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "choices",
+    "content",
+    "count",
+    "data",
+    "error",
+    "has_more",
+    "limit",
+    "messages",
+    "offset",
+    "resolved",
+    "role",
+    "session_id",
+    "status",
+    "total",
+    "type"
+   ]
+  },
+  {
    "name": "GetSessionModeForSession",
    "params": [
     "string"
@@ -4459,6 +4498,7 @@
     "mode",
     "model",
     "status",
+    "transcript_mirror_failures",
     "workspace"
    ]
   },
@@ -6073,6 +6113,37 @@
     "running",
     "sessions",
     "title",
+    "updated_at"
+   ]
+  },
+  {
+   "name": "ListSessionsPage",
+   "params": [
+    "int",
+    "int"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "expert_id",
+    "has_more",
+    "id",
+    "limit",
+    "message_count",
+    "offset",
+    "parent_gone",
+    "parent_id",
+    "parent_title",
+    "project_id",
+    "project_name",
+    "project_root",
+    "sessions",
+    "success",
+    "title",
+    "total",
     "updated_at"
    ]
   },
@@ -8247,11 +8318,16 @@
     "kind": "map"
    },
    "mapKeys": [
+    "busy",
     "checkpoint",
     "checkpoint_error",
     "checkpoint_id",
     "draft_text",
     "due_hint",
+    "elapsed_ms",
+    "error",
+    "holder_run_id",
+    "reason",
     "run_id",
     "session_id",
     "success"
@@ -8301,8 +8377,28 @@
           "omitempty": true
          },
          {
+          "name": "component",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
           "name": "content",
           "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "data_json",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "interact_id",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "patch",
+          "shape": "any",
           "omitempty": true
          },
          {
@@ -9237,41 +9333,6 @@
     "kind": "object",
     "name": "SendMessageResult"
    }
-  },
-  {
-   "name": "SendMessageStream",
-   "params": [
-    "string",
-    "string",
-    {
-     "elem": "string",
-     "kind": "array"
-    }
-   ],
-   "returns": {
-    "elem": "any",
-    "kind": "map"
-   },
-   "mapKeys": [
-    "approval_id",
-    "arguments",
-    "checkpoint",
-    "checkpoint_error",
-    "checkpoint_id",
-    "degraded",
-    "delta",
-    "elapsed_ms",
-    "error",
-    "interrupt_id",
-    "messages",
-    "patch",
-    "prompt",
-    "question",
-    "session_id",
-    "streaming",
-    "success",
-    "tool_name"
-   ]
   },
   {
    "name": "SendMessageWithSession",
