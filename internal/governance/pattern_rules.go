@@ -123,8 +123,6 @@ type patternStore struct {
 	rules []PatternRule
 }
 
-var patterns = &patternStore{}
-
 func normWorkspace(ws string) string {
 	ws = strings.TrimSpace(ws)
 	if ws == "" {
@@ -133,12 +131,15 @@ func normWorkspace(ws string) string {
 	return strings.ToLower(filepath.Clean(ws))
 }
 
-// SetPatternRulesFile points the store at its file and loads what is there. An empty path keeps rules in memory only.
-func SetPatternRulesFile(path string) {
-	patterns.mu.Lock()
-	defer patterns.mu.Unlock()
-	patterns.path = path
-	patterns.rules = nil
+// SetPatternRulesFile points the process-wide store at its file and loads what is
+// there. An empty path keeps rules in memory only. An owner uses Grants.SetPatternRulesFile.
+func SetPatternRulesFile(path string) { defaultGrants.SetPatternRulesFile(path) }
+
+func (s *patternStore) setFile(path string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.path = path
+	s.rules = nil
 	if path == "" {
 		return
 	}
@@ -150,7 +151,7 @@ func SetPatternRulesFile(path string) {
 		Rules []PatternRule `json:"rules"`
 	}
 	if json.Unmarshal(b, &f) == nil {
-		patterns.rules = f.Rules
+		s.rules = f.Rules
 	}
 }
 
@@ -176,6 +177,10 @@ func (s *patternStore) saveLocked() error {
 
 // AddPatternRule saves a rule for the kind of call this is. It refuses calls a rule may not cover.
 func AddPatternRule(toolName, workspace, argumentsJSON string) (PatternRule, error) {
+	return defaultGrants.AddPatternRule(toolName, workspace, argumentsJSON)
+}
+
+func (s *patternStore) add(toolName, workspace, argumentsJSON string) (PatternRule, error) {
 	if _, ok := patternTools[toolName]; !ok {
 		return PatternRule{}, fmt.Errorf("%s cannot be allowed by pattern", toolName)
 	}
@@ -187,17 +192,17 @@ func AddPatternRule(toolName, workspace, argumentsJSON string) (PatternRule, err
 	if !ok {
 		return PatternRule{}, fmt.Errorf("this command is not one a rule may cover")
 	}
-	patterns.mu.Lock()
-	defer patterns.mu.Unlock()
-	for _, r := range patterns.rules {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.rules {
 		if r.Tool == toolName && r.Workspace == ws && strings.EqualFold(r.Prefix, prefix) {
 			return r, nil
 		}
 	}
 	r := PatternRule{Tool: toolName, Prefix: prefix, Workspace: ws, CreatedAt: time.Now().Format(time.RFC3339)}
-	patterns.rules = append(patterns.rules, r)
-	if err := patterns.saveLocked(); err != nil {
-		patterns.rules = patterns.rules[:len(patterns.rules)-1]
+	s.rules = append(s.rules, r)
+	if err := s.saveLocked(); err != nil {
+		s.rules = s.rules[:len(s.rules)-1]
 		return PatternRule{}, err
 	}
 	return r, nil
@@ -205,6 +210,10 @@ func AddPatternRule(toolName, workspace, argumentsJSON string) (PatternRule, err
 
 // MatchesPatternRule reports whether a saved rule covers this call in this workspace.
 func MatchesPatternRule(toolName, workspace, argumentsJSON string) bool {
+	return defaultGrants.MatchesPatternRule(toolName, workspace, argumentsJSON)
+}
+
+func (s *patternStore) matches(toolName, workspace, argumentsJSON string) bool {
 	if _, ok := patternTools[toolName]; !ok {
 		return false
 	}
@@ -220,9 +229,9 @@ func MatchesPatternRule(toolName, workspace, argumentsJSON string) bool {
 	if _, ok := SuggestCommandPrefix(command); !ok {
 		return false
 	}
-	patterns.mu.Lock()
-	defer patterns.mu.Unlock()
-	for _, r := range patterns.rules {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.rules {
 		if r.Tool == toolName && r.Workspace == ws && commandMatchesPrefix(command, r.Prefix) {
 			return true
 		}
@@ -231,12 +240,14 @@ func MatchesPatternRule(toolName, workspace, argumentsJSON string) bool {
 }
 
 // ListPatternRules returns the saved rules; a non-empty workspace limits them to that workspace.
-func ListPatternRules(workspace string) []PatternRule {
+func ListPatternRules(workspace string) []PatternRule { return defaultGrants.ListPatternRules(workspace) }
+
+func (s *patternStore) list(workspace string) []PatternRule {
 	ws := normWorkspace(workspace)
-	patterns.mu.Lock()
-	defer patterns.mu.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	out := []PatternRule{}
-	for _, r := range patterns.rules {
+	for _, r := range s.rules {
 		if ws == "" || r.Workspace == ws {
 			out = append(out, r)
 		}
@@ -246,15 +257,19 @@ func ListPatternRules(workspace string) []PatternRule {
 
 // RemovePatternRule deletes one saved rule.
 func RemovePatternRule(toolName, workspace, prefix string) bool {
+	return defaultGrants.RemovePatternRule(toolName, workspace, prefix)
+}
+
+func (s *patternStore) remove(toolName, workspace, prefix string) bool {
 	ws := normWorkspace(workspace)
-	patterns.mu.Lock()
-	defer patterns.mu.Unlock()
-	for i, r := range patterns.rules {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, r := range s.rules {
 		if r.Tool == toolName && r.Workspace == ws && strings.EqualFold(r.Prefix, prefix) {
-			old := patterns.rules
-			patterns.rules = append(append([]PatternRule{}, old[:i]...), old[i+1:]...)
-			if err := patterns.saveLocked(); err != nil {
-				patterns.rules = old
+			old := s.rules
+			s.rules = append(append([]PatternRule{}, old[:i]...), old[i+1:]...)
+			if err := s.saveLocked(); err != nil {
+				s.rules = old
 				return false
 			}
 			return true

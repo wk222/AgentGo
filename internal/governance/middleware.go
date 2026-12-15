@@ -39,6 +39,10 @@ type Policy struct {
 	// Traits is the tool-declaration set this policy decides from. nil reads the
 	// process-wide set, which is what a single-Runtime process has always used.
 	Traits *TraitRegistry
+	// Grants is what this policy may let through without asking again: remembered
+	// approvals, saved command rules, app facts, hooks. nil reads the process-wide
+	// set, which is what a single-Runtime process has always used.
+	Grants *Grants
 }
 
 // PolicyIntent is the preset's declaration as it stood when the policy was built.

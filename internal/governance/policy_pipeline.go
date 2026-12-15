@@ -29,7 +29,12 @@ type ToolPolicyContext struct {
 	// Traits is the declaration set the surface classifier reads. nil = the
 	// process-wide set.
 	Traits *TraitRegistry
+	// Grants is what the person already agreed to, as this run's owner holds it.
+	// nil = the process-wide set.
+	Grants *Grants
 }
+
+func (c ToolPolicyContext) grants() *Grants { return c.Grants.orDefault() }
 
 func (c ToolPolicyContext) registry() *TraitRegistry {
 	if c.Traits != nil {
@@ -461,5 +466,6 @@ func PipelineContext(goCtx context.Context, policy Policy, toolName, args string
 		Control:     policy.Control,
 		AllowedRoot: policy.WorkspaceRoot,
 		Traits:      policy.Traits,
+		Grants:      policy.Grants,
 	}
 }

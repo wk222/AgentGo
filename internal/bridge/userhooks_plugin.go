@@ -55,7 +55,7 @@ func (rt *Runtime) userHooksPlugin() plugin.Plugin {
 			CheckEvery: 300 * time.Millisecond,
 		})
 		rt.setHooksEngine(engine)
-		withdraw := governance.RegisterToolHook(userToolHook(rt, engine))
+		withdraw := rt.grants().RegisterToolHook(userToolHook(rt, engine))
 		c.Effect("withdraw user hooks", func() {
 			withdraw()
 			rt.setHooksEngine(nil) // a stopped plugin must not look as if it were running

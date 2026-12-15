@@ -52,37 +52,40 @@ type hookEntry struct {
 	hook ToolHook
 }
 
-var (
-	hooksMu   sync.RWMutex
-	hooks     []hookEntry
-	hooksNext int
-)
+type hookSet struct {
+	mu      sync.RWMutex
+	entries []hookEntry
+	next    int
+}
 
 // RegisterToolHook adds h after the existing hooks. The returned func removes
-// it, so unloading the plugin lifts the interception.
-func RegisterToolHook(h ToolHook) (dispose func()) {
-	hooksMu.Lock()
-	defer hooksMu.Unlock()
-	hooksNext++
-	id := hooksNext
-	hooks = append(hooks, hookEntry{id: id, hook: h})
+// it, so unloading the plugin lifts the interception. It writes the process-wide
+// grants; an owner uses Grants.RegisterToolHook.
+func RegisterToolHook(h ToolHook) (dispose func()) { return defaultGrants.RegisterToolHook(h) }
+
+func (s *hookSet) register(h ToolHook) (dispose func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.next++
+	id := s.next
+	s.entries = append(s.entries, hookEntry{id: id, hook: h})
 	return func() {
-		hooksMu.Lock()
-		defer hooksMu.Unlock()
-		for i, e := range hooks {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for i, e := range s.entries {
 			if e.id == id {
-				hooks = append(hooks[:i:i], hooks[i+1:]...)
+				s.entries = append(s.entries[:i:i], s.entries[i+1:]...)
 				return
 			}
 		}
 	}
 }
 
-func hookSnapshot() []ToolHook {
-	hooksMu.RLock()
-	defer hooksMu.RUnlock()
-	out := make([]ToolHook, len(hooks))
-	for i, e := range hooks {
+func (s *hookSet) snapshot() []ToolHook {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]ToolHook, len(s.entries))
+	for i, e := range s.entries {
 		out[i] = e.hook
 	}
 	return out
@@ -136,10 +139,10 @@ func (m *GovernanceMiddleware) withHooks(toolName string, endpoint ToolInvokeFun
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
-		hs := hookSnapshot()
+		hs := m.policy.grants().hooks.snapshot()
 		call := ToolCall{
 			CallID: callIDFrom(ctx), Name: toolName, Arguments: args,
-			SessionID: SessionIDFromContext(ctx), Workspace: m.policy.WorkspaceRoot,
+			SessionID: SessionIDFromContext(ctx), Workspace: m.workspaceRoot(ctx),
 		}
 		for _, h := range hs {
 			if err := h.runBefore(ctx, call); err != nil {

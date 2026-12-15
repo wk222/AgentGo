@@ -128,7 +128,7 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 	// CRITICAL calls, calls that open folders outside the workspace and calls that
 	// need a private-network host allowed always ask again.
 	if !wasInterrupted && risk != RiskCritical && len(pipeDecision.GrantDirs) == 0 && len(pipeDecision.GrantHosts) == 0 &&
-		IsRemembered(SessionIDFromContext(ctx), toolName, argumentsInJSON) {
+		m.policy.grants().IsRemembered(SessionIDFromContext(ctx), toolName, argumentsInJSON) {
 		out, err := m.execute(ctx, toolName, argumentsInJSON, risk, endpoint, "", payloadHash, false)
 		resStr := "success"
 		if err != nil {
@@ -140,7 +140,7 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 	// A saved "this kind of command" rule. Unlike the session memory above it also covers CRITICAL shell calls,
 	// because the rule only ever matches plain commands of a short list of ordinary programs (see pattern_rules.go).
 	if !wasInterrupted && len(pipeDecision.GrantDirs) == 0 && len(pipeDecision.GrantHosts) == 0 &&
-		MatchesPatternRule(toolName, m.workspaceRoot(ctx), argumentsInJSON) {
+		m.policy.grants().MatchesPatternRule(toolName, m.workspaceRoot(ctx), argumentsInJSON) {
 		out, err := m.execute(ctx, toolName, argumentsInJSON, risk, endpoint, "", payloadHash, false)
 		resStr := "success"
 		if err != nil {

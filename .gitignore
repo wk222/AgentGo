@@ -116,6 +116,7 @@ config.local.json
 
 # arch 测试的机器本地豁免（指向不入库的本地包；不入库）
 /internal/arch/process_spawn_exempt.local.txt
+/internal/arch/cmd_imports.local.txt
 
 
 # Third-party terms are release inputs, not local notes.
