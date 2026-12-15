@@ -123,12 +123,14 @@ func (rt *Runtime) agentPlugins() []plugin.Plugin {
 				adminRunner.Start(ctx, 10*time.Second)
 				c.Effect("stop admin runner", adminRunner.Stop)
 
+				// The post-turn journal, episodic compression, the summary forest
+				// and learning are small background asks: they go to the fast
+				// channel, not the chat model.
 				journalCaller := func(ctx context.Context, system, user string) (string, error) {
-					cfg := model.LLM()
-					if cfg.APIKey == "" {
+					if !rt.fastModel().Available() {
 						return "", nil
 					}
-					return ChatOnce(ctx, cfg, system, user)
+					return rt.fastTask(ctx, "background", system, user)
 				}
 				runner.SetJournalCaller(journalCaller)
 				if tracer := runner.UsageTracer(); tracer != nil {
@@ -142,7 +144,17 @@ func (rt *Runtime) agentPlugins() []plugin.Plugin {
 						runner.SetEpisodicCompressor(memory.NewEpisodicCompressor(pipe, journalCaller))
 					}
 				}
-				adminRunner.SetPlanner(admin.NewLLMPlanner(journalCaller))
+				// Planning stays on the chat model: it decides what a long-running
+				// admin task will do, and it runs rarely enough that its cost is
+				// not the problem.
+				plannerCaller := func(ctx context.Context, system, user string) (string, error) {
+					cfg := model.LLM()
+					if cfg.APIKey == "" {
+						return "", nil
+					}
+					return ChatOnce(ctx, cfg, system, user)
+				}
+				adminRunner.SetPlanner(admin.NewLLMPlanner(plannerCaller))
 				return c.Provide(svcAgent, runner)
 			}),
 

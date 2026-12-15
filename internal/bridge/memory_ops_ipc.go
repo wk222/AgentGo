@@ -60,14 +60,7 @@ func (s *AppService) DetectMemoryContradictions(newFact, scope string) ([]memory
 	}
 	ctx := context.Background()
 	existing, _ := s.rt.memStore.ListByScope(ctx, scope, 50) // limit to recent 50 for context
-	caller := func(ctx context.Context, system, user string) (string, error) {
-		cfg := s.rt.LLMConfig()
-		if cfg.APIKey == "" {
-			return "", nil
-		}
-		return ChatOnce(ctx, cfg, system, user)
-	}
-	return memory.DetectContradictions(ctx, newFact, existing, caller)
+	return memory.DetectContradictions(ctx, newFact, existing, s.memoryLLMCaller())
 }
 
 // ResolveMemoryTruth resolves a contradiction between two memory records.
@@ -85,14 +78,7 @@ func (s *AppService) ResolveMemoryTruth(factAID, factBID string) (memory.TruthRe
 	if err != nil {
 		return res, err
 	}
-	caller := func(ctx context.Context, system, user string) (string, error) {
-		cfg := s.rt.LLMConfig()
-		if cfg.APIKey == "" {
-			return "", nil
-		}
-		return ChatOnce(ctx, cfg, system, user)
-	}
-	return memory.ResolveTruth(ctx, factA, factB, caller)
+	return memory.ResolveTruth(ctx, factA, factB, s.memoryLLMCaller())
 }
 
 // ApplyMemoryTruthResolution commits a UI-confirmed truth resolution.

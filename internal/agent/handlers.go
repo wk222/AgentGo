@@ -7,12 +7,24 @@ import (
 	"github.com/cloudwego/eino/adk/middlewares/dynamictool/toolsearch"
 	"github.com/cloudwego/eino/components/model"
 	"github.com/cloudwego/eino/schema"
+
+	"agentgo/internal/governance"
 )
 
 // BuildADKHandlers wires workspace/memory, official Eino middlewares, and optional toolsearch.
 // MemoryMiddleware.AfterAgent runs here on successful ADK termination (framework applyAfterAgent).
 func (r *Runner) BuildADKHandlers(ctx context.Context, chatModel model.ToolCallingChatModel) ([]adk.ChatModelAgentMiddleware, error) {
-	stack, err := BuildTypedMiddlewareStack[*schema.Message](ctx, chatModel, r.workspaceRoot, r.dataDir, r.bgCoord)
+	return r.buildADKHandlers(ctx, chatModel, nil)
+}
+
+// buildADKHandlers is BuildADKHandlers with another model for the context
+// summary; nil keeps the chat model on it.
+func (r *Runner) buildADKHandlers(ctx context.Context, chatModel model.ToolCallingChatModel, summaryModel model.BaseModel[*schema.Message]) ([]adk.ChatModelAgentMiddleware, error) {
+	root := r.workspaceRoot
+	if scoped, ok := governance.WorkspaceRootFromContext(ctx); ok {
+		root = scoped
+	}
+	stack, err := BuildTypedMiddlewareStackWithSummary[*schema.Message](ctx, chatModel, summaryModel, root, r.dataDir, r.bgCoord)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +66,7 @@ func (r *Runner) BuildADKHandlers(ctx context.Context, chatModel model.ToolCalli
 		taskProvider = r.adminRunner.GetActiveTaskGoals
 	}
 	handlers = append(handlers, NewSessionSpineMiddleware(SessionSpineConfig{
-		WorkspaceRoot:      r.workspaceRoot,
+		WorkspaceRoot:      root,
 		Kernel:             r.SessionKernel(),
 		EpisodicCompressor: r.episodicCompressor,
 		GetDurableTasks:    taskProvider,
