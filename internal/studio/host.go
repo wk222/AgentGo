@@ -84,7 +84,7 @@ func (h *Host) Close() {
 
 func (h *Host) rc(runID, input string) workflow.RunContext {
 	return workflow.RunContext{
-		Vars: map[string]string{}, RunID: runID, Input: input, CheckPointStore: h.cp,
+		Vars: workflow.NewVarBag(), RunID: runID, Input: input, CheckPointStore: h.cp,
 		CheckPointID: workflow.CheckpointID(SliceWorkflowID, runID),
 	}
 }

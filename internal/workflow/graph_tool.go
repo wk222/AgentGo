@@ -98,10 +98,7 @@ func (t *workflowGraphTool) InvokableRun(ctx context.Context, argsJSON string, _
 	rc := t.rcTmpl
 	rc.Input = input
 	rc.RunID = t.info.Name + ":" + strconv.FormatInt(time.Now().UnixNano(), 10)
-	rc.Vars = make(map[string]string, len(t.rcTmpl.Vars))
-	for k, v := range t.rcTmpl.Vars {
-		rc.Vars[k] = v
-	}
+	rc.Vars = t.rcTmpl.Vars.Clone()
 	bus := DefaultSignalBus()
 	runID := rc.RunID
 	rc.SignalWait = func(ctx context.Context, name string, timeout time.Duration) (string, error) {
@@ -116,7 +113,7 @@ func (t *workflowGraphTool) InvokableRun(ctx context.Context, argsJSON string, _
 		return "", err
 	}
 
-	state := &WorkflowState{OriginalInput: input, Vars: rc.Vars}
+	state := &WorkflowState{OriginalInput: input, Vars: rc.Vars.Snapshot()}
 	wid := t.info.Name
 	out, err := runnable.Invoke(ctx, state, invokeCheckpointOptions(&rc, wid)...)
 	if err != nil {

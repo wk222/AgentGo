@@ -206,7 +206,7 @@ var inRefPattern = regexp.MustCompile(`\{\{\s*in\.([A-Za-z][A-Za-z0-9_]*)\s*\}\}
 // nodeEnv carries what workflow templates can reference while a custom node runs.
 type nodeEnv struct {
 	Input, Last string
-	Vars        map[string]string
+	Vars        *VarBag
 }
 
 // expandAny walks v and expands templates in every string: {{input}}, {{last}}
