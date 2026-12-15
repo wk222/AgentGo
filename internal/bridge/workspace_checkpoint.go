@@ -45,6 +45,13 @@ func (rt *Runtime) beginTurnCheckpoint(ctx context.Context, req engine.RunReques
 	if rt.turnCheckpoints == nil || !config.TurnCheckpoints.On() || strings.TrimSpace(req.SessionID) == "" {
 		return ctx, req
 	}
+	// A run scoped to another project must never snapshot the active workspace:
+	// the files its tools change are elsewhere, so a checkpoint of the active
+	// root would both fail to support rollback and wrongly enable the turn-net
+	// approval exemption on an unrelated snapshot.
+	if scoped, ok := governance.WorkspaceRootFromContext(ctx); ok && !samePath(scoped, rt.WorkspaceRoot()) {
+		return ctx, req
+	}
 	root := rt.WorkspaceRoot()
 	if root == "" || (strings.TrimSpace(req.Workspace) != "" && !samePath(req.Workspace, root)) {
 		return ctx, req // a run in a folder other than the workspace is out of scope

@@ -142,6 +142,7 @@ func (rt *Runtime) approvalReason(approvalID string) string {
 
 // resumeAgent continues a paused agent run with the user's decision.
 func (rt *Runtime) resumeAgent(ctx context.Context, pr core.PendingRun, resume *governance.ResumePayload) (*agent.RunResult, error) {
+	ctx = rt.scopeResumeToApprovalWorkspace(ctx, pr.ApprovalID)
 	if rt.resumeFn != nil {
 		return rt.resumeFn(ctx, pr, resume)
 	}
@@ -167,6 +168,25 @@ func (rt *Runtime) resumeAgent(ctx context.Context, pr core.PendingRun, resume *
 		return runner.ResumeMatrixSupervisor(ctx, rt.AgentLLMSettings(), pr.SessionID, pr.InterruptID, resume)
 	}
 	return runner.ContinueAfterApproval(ctx, rt.AgentLLMSettings(), pr.SessionID, pr.InterruptID, pr.ToolName, pr.Arguments, true)
+}
+
+// scopeResumeToApprovalWorkspace restores the project a paused tool call was
+// raised in. The approval row remembers it even after a restart or a workspace
+// switch; without it the resumed tool would run against the currently active
+// folder while its approval was bound to another one.
+func (rt *Runtime) scopeResumeToApprovalWorkspace(ctx context.Context, approvalID string) context.Context {
+	if rt == nil || rt.approvals == nil || strings.TrimSpace(approvalID) == "" {
+		return ctx
+	}
+	req, err := rt.approvals.GetRequest(ctx, approvalID)
+	if err != nil || req == nil || req.Metadata == nil {
+		return ctx
+	}
+	root, _ := req.Metadata["workspace"].(string)
+	if root == "" || sameWorkspacePath(root, rt.WorkspaceRoot()) {
+		return ctx
+	}
+	return governance.WithWorkspaceRoot(ctx, root)
 }
 
 // resolveApproval records the decision and, when granted, resumes the paused

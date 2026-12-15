@@ -9,11 +9,24 @@ import (
 	"time"
 
 	"agentgo/internal/agent"
+	"agentgo/internal/governance"
 	"agentgo/internal/matrixcore"
 	"agentgo/internal/taskhub"
 )
 
 func (r *Runtime) runBackgroundTask(ctx context.Context, t taskhub.Task, emit func(taskhub.Event)) error {
+	// A task filed under another project normally works in the wrong folder.
+	// Manual starts are the explicit exception: a person can run one in a known
+	// project without moving the app's active workspace.
+	projectRoot, err := r.authorizeTaskProject(t)
+	if err != nil {
+		b, _ := json.Marshal(map[string]string{"error": err.Error()})
+		emit(taskhub.Event{Type: taskhub.EventError, Payload: string(b)})
+		return err
+	}
+	if projectRoot != "" {
+		ctx = governance.WithWorkspaceRoot(ctx, projectRoot)
+	}
 	// The autonomous wake-up kinds pass the same kernel gate as capability
 	// events — one run per session, a bounded chain, a ledger line — only when
 	// the matrix family is on. "swarm" and manual starts stay ungated: a person

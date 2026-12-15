@@ -3,15 +3,17 @@
 // the foot. Every task has a menu: the "⋯" on its row, or a right-click.
 import { computed, defineComponent, nextTick, ref, watch } from 'vue'
 import {
-  Archive, ArchiveRestore, BellRing, Brain, CalendarClock, ChevronDown, ChevronRight, Ellipsis, FileDown, LayoutGrid, LoaderCircle, Moon, PanelLeftClose, Pencil, Pin, PinOff,
+  Archive, ArchiveRestore, BellRing, Brain, CalendarClock, ChevronDown, ChevronRight, Ellipsis, FileDown, FolderPlus, LayoutGrid, LoaderCircle, Moon, PanelLeftClose, Pencil, Pin, PinOff,
   Plug, Puzzle, Search, Settings, Sparkles, SquarePen, Sun, Trash2, Workflow,
 } from 'lucide-vue-next'
 import { sessionIdOf, sessionTitle, type Session } from '@agentgo/stores/useChat'
 import { generatedApps, pinnedPages } from '@agentgo/stores/generatedPages'
+import { useProjects } from '@agentgo/stores/useProjects'
 import { mergeBadges } from '@agentgo/stores/runningWorkModel'
 import { useProactive } from '@agentgo/stores/useProactive'
 import { useRunningWork } from '@agentgo/stores/useRunningWork'
 import type { SessionSearchHit } from '@agentgo/shared/ipc/types'
+import { notify } from '@agentgo/shared/ui/notify'
 import { wailsCall } from '@agentgo/shared/wails'
 import { featureOn, product } from '../product'
 import { filterSessions, sessionTime, whenLabel } from '../models/sessionGroups'
@@ -23,6 +25,8 @@ import { useTaskMeta } from '../state/useTaskMeta'
 import BrandMark from './BrandMark'
 import { MenuItem, Popover } from './Popover'
 import ProactiveControlPopover from './ProactiveControlPopover'
+import ProjectSwitcher from './ProjectSwitcher'
+import RunningProjects from './RunningProjects'
 import TaskMenu, { type TaskMenuEntry } from './TaskMenu'
 
 /** The width the task menu is laid out at: a menu opened from a row's button hangs from the button's right edge. */
@@ -37,6 +41,8 @@ export default defineComponent({
     const proactive = useProactive()
     const actions = useTaskActions(chat)
     const taskMeta = useTaskMeta()
+    const projects = useProjects()
+    const groupBy = ref<'time' | 'project'>('time')
     const { ui } = mate
 
     const badges = computed(() => mergeBadges(chat.runBadges.value, running.badges.value))
@@ -90,7 +96,13 @@ export default defineComponent({
       }
       return merged
     })
-    const arranged = computed(() => arrangeTasks(shown.value, taskMeta.meta, sessionIdOf))
+    const arranged = computed(() => arrangeTasks(shown.value, taskMeta.meta, sessionIdOf, Date.now(), {
+      groupBy: groupBy.value,
+      projectOf: (s: Session) => {
+        const id = String(s.project_id || '')
+        return id ? { key: id, label: String(s.project_name || s.project_root || id) } : null
+      },
+    }))
     const archivedShown = computed(() => foldOpen.value || ui.search.trim() !== '')
     const empty = computed(() => {
       const a = arranged.value
@@ -126,13 +138,40 @@ export default defineComponent({
       openMenuAt(id, box.right - MENU_WIDTH, box.bottom + 4)
     }
 
+    const assignToProject = async (id: string) => {
+      const active = projects.activeId.value
+      if (!active) {
+        notify.info('现在没有打开的项目')
+        return
+      }
+      try {
+        const r = await wailsCall('AssignSessionProject', id, active)
+        if (r?.success === false || r?.error) throw new Error(String(r.error || '归类失败'))
+        await chat.loadSessions()
+        notify.success('已归入当前项目')
+      } catch (e) {
+        notify.error((e as Error)?.message || '归类失败')
+      }
+    }
+
     const menuEntries = (id: string): TaskMenuEntry[] => {
       const task = tasks.value.find(s => sessionIdOf(s) === id)
       const title = task ? sessionTitle(task) : '这个任务'
       const del: TaskMenuEntry = { key: 'delete', label: '删除', Icon: Trash2, danger: true, run: () => { void actions.remove(id, title) } }
       const exportIt: TaskMenuEntry = { key: 'export', label: '导出对话', Icon: FileDown, run: () => { void actions.exportTask(id) } }
+      // Only a conversation with no project can be filed under one; the rest keep theirs.
+      const assign: TaskMenuEntry[] = String(task?.project_id || '')
+        ? []
+        : [{
+          key: 'assign',
+          label: '归入当前项目',
+          Icon: FolderPlus,
+          hint: projects.activeId.value ? '' : '现在没有打开的项目',
+          disabled: !projects.activeId.value,
+          run: () => { void assignToProject(id) },
+        }]
       if (taskMeta.isArchived(id)) {
-        return [{ key: 'restore', label: '取消归档', Icon: ArchiveRestore, run: () => taskMeta.restore(id) }, exportIt, 'divider', del]
+        return [{ key: 'restore', label: '取消归档', Icon: ArchiveRestore, run: () => taskMeta.restore(id) }, ...assign, exportIt, 'divider', del]
       }
       const pinned = taskMeta.isPinned(id)
       const busy = Boolean(badges.value[id])
@@ -140,6 +179,7 @@ export default defineComponent({
         { key: 'pin', label: pinned ? '取消置顶' : '置顶', Icon: pinned ? PinOff : Pin, run: () => (pinned ? taskMeta.unpin(id) : taskMeta.pin(id)) },
         { key: 'rename', label: '重命名', Icon: Pencil, run: () => mate.startRename(id) },
         { key: 'archive', label: '归档', Icon: Archive, hint: busy ? '任务进行中，暂时不能归档' : '', disabled: busy, run: () => actions.archive(id, title) },
+        ...assign,
         exportIt,
         'divider',
         del,
@@ -368,6 +408,9 @@ export default defineComponent({
 
         {renderNav()}
 
+        <ProjectSwitcher />
+        <RunningProjects />
+
         <label class="mt-search">
           <Search size={14} />
           <input
@@ -386,6 +429,11 @@ export default defineComponent({
             Ctrl K
           </button>
         </label>
+
+        <div class="mt-tasks-mode" role="group" aria-label="任务分组方式">
+          <button type="button" class={['mt-mode-btn', groupBy.value === 'time' && 'on']} onClick={() => { groupBy.value = 'time' }}>按时间</button>
+          <button type="button" class={['mt-mode-btn', groupBy.value === 'project' && 'on']} onClick={() => { groupBy.value = 'project' }}>按项目</button>
+        </div>
 
         <div class="mt-tasks" role="navigation" aria-label="最近的任务">
           {arranged.value.pinned.length > 0 && (

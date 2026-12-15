@@ -38,6 +38,7 @@ const (
 	svcDB          = "db"          // *sql.DB, the shared SQLite database
 	svcMemory      = "memory"      // memory.Engine
 	svcSessions    = "sessions"    // *sessions.Store
+	svcProjects    = "projects"    // *projects.Store
 	svcApprovals   = "approvals"   // *governance.ApprovalQueue
 	svcCheckpoints = "checkpoints" // *checkpoint.SQLiteStore
 	svcWorkspace   = "workspace"   // *workspace.ContextMiddleware
@@ -127,7 +128,8 @@ func newRuntimeAt(dataDir string) (*Runtime, error) {
 // first: swap an implementation, add a probe. Production passes nil.
 func newRuntimeWith(dataDir string, adjust func([]plugin.Plugin) []plugin.Plugin) (*Runtime, error) {
 	pathgrant.Default.Protect(dataDir) // holds the API key: never offered for the agent to open
-	governance.SetPatternRulesFile(filepath.Join(dataDir, "permission_rules.json"))
+	grants := governance.NewGrants()
+	grants.SetPatternRulesFile(filepath.Join(dataDir, "permission_rules.json"))
 	// Remember folder grants across restarts. Set after Protect so a file edited by
 	// hand cannot open the data dir: SetStoreFile re-checks every loaded grant
 	// against the same Forbidden rules.

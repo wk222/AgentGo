@@ -26,6 +26,7 @@ func (s *AppService) ListSessions() []map[string]any {
 		return nil
 	}
 	out := make([]map[string]any, 0, len(list))
+	names := s.rt.projectNames(ctx)
 	for _, x := range list {
 		row := map[string]any{
 			"id": x.ID, "title": x.Title, "updated_at": x.UpdatedAt,
@@ -36,6 +37,12 @@ func (s *AppService) ListSessions() []map[string]any {
 		}
 		if x.ExpertID != "" { // opened as an expert: the sidebar shows which
 			row["expert_id"] = x.ExpertID
+		}
+		if x.ProjectID != "" || x.ProjectRoot != "" { // which project it runs in; "" for an old, unbound one
+			row["project_id"], row["project_root"] = x.ProjectID, x.ProjectRoot
+			if name := names[x.ProjectID]; name != "" {
+				row["project_name"] = name
+			}
 		}
 		out = append(out, row)
 	}
@@ -49,6 +56,14 @@ func (s *AppService) NewSession(title string) map[string]any {
 	if err != nil {
 		applog.Session("NewSession err=%v", err)
 		return map[string]any{"success": false, "error": err.Error()}
+	}
+	// A new conversation belongs to the project the workspace root is in.
+	if id, root := s.rt.ActiveProject(); id != "" && root != "" {
+		if err := s.rt.Sessions().SetProject(ctx, sess.ID, id, root); err != nil {
+			applog.Session("NewSession project err=%v", err)
+		} else {
+			sess.ProjectID, sess.ProjectRoot = id, root
+		}
 	}
 	applog.Session("NewSession id=%s title=%q", sess.ID, sess.Title)
 	return map[string]any{
@@ -279,22 +294,31 @@ func (s *AppService) WorkspaceFileDiff(relPath string) map[string]any {
 func (s *AppService) SetWorkspaceRoot(path string) map[string]any {
 	info, err := s.rt.SetWorkspaceRoot(path)
 	if err != nil {
-		out := map[string]any{"success": false, "error": err.Error()}
-		// A refused switch names who is holding the workspace, so the UI can offer a
-		// jump to that conversation instead of only printing "2 runs in progress".
-		if errors.Is(err, ErrWorkspaceBusy) {
-			holders := s.rt.WorkspaceBusyHolders()
-			out["busy"] = true
-			out["running"] = holders.Running
-			out["waiting"] = holders.Waiting
-			// Titles make the message readable; the ids stay for the jump.
-			if named := s.holderTitles(holders); len(named) > 0 {
-				out["holders"] = named
-				out["error"] = err.Error() + "（" + strings.Join(named, "、") + "）"
-			}
-		}
-		return out
+		return s.workspaceSwitchFailure(err)
 	}
+	return workspaceInfoMap(info)
+}
+
+// workspaceSwitchFailure is what a refused switch looks like on the wire. It
+// names who is holding the workspace, so the UI can offer a jump to that
+// conversation instead of only printing "2 runs in progress".
+func (s *AppService) workspaceSwitchFailure(err error) map[string]any {
+	out := map[string]any{"success": false, "error": err.Error()}
+	if errors.Is(err, ErrWorkspaceBusy) {
+		holders := s.rt.WorkspaceBusyHolders()
+		out["busy"] = true
+		out["running"] = holders.Running
+		out["waiting"] = holders.Waiting
+		// Titles make the message readable; the ids stay for the jump.
+		if named := s.holderTitles(holders); len(named) > 0 {
+			out["holders"] = named
+			out["error"] = err.Error() + "（" + strings.Join(named, "、") + "）"
+		}
+	}
+	return out
+}
+
+func workspaceInfoMap(info WorkspaceInfo) map[string]any {
 	return map[string]any{
 		"success":             true,
 		"root":                info.Root,
@@ -514,6 +538,7 @@ func (s *AppService) SendMessageWithSession(sessionID, userText string, images [
 	applog.IPC("SendMessageWithSession", "enter session=%s len=%d", sessionID, len(userText))
 	res := sendResultFromEngine(s.rt.runEngineTurn(context.Background(), engine.RunRequest{
 		Engine: EinoEngineID, SessionID: sessionID, Input: userText, Images: images,
+		UseSessionProject: true, // opening a conversation chooses the project it belongs to
 	}, nil))
 	s.emitPendingMessages(sessionID, res.Messages)
 	return res

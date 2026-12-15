@@ -262,6 +262,9 @@ func (r *Runtime) applyWorkspaceRoot(abs string) error {
 	r.workspace = abs
 	r.wsMiddleware = wsMW
 	r.skillLoader = loader
+	// The root is a project: find it again or register it. A failure costs the
+	// label, never the switch.
+	r.ensureActiveProjectLocked()
 	if r.agentPack != nil {
 		r.agentPack.Workspace = abs
 	}

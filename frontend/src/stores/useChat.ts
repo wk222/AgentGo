@@ -37,6 +37,10 @@ export interface Session {
   parent_id?: string
   parent_title?: string
   parent_gone?: boolean
+  /** 这条对话属于哪个项目（ListSessions 带出）；没有归属时不出现。 */
+  project_id?: string
+  project_root?: string
+  project_name?: string
 }
 
 export interface Message {

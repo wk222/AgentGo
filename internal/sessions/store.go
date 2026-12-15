@@ -27,6 +27,10 @@ type Session struct {
 	ParentGone  bool   `json:"parent_gone,omitempty"`
 	// ExpertID is the expert the conversation runs as (see SetExpert); "" for none.
 	ExpertID string `json:"expert_id,omitempty"`
+	// ProjectID/ProjectRoot name the project this conversation runs in (see
+	// SetProject); "" when it is not bound to one.
+	ProjectID   string `json:"project_id,omitempty"`
+	ProjectRoot string `json:"project_root,omitempty"`
 }
 
 type Message struct {
@@ -104,6 +108,9 @@ func NewStore(db *sql.DB) error {
 	if _, err = db.Exec(sessionExpertsSchema); err != nil {
 		return err
 	}
+	if _, err = db.Exec(sessionProjectsSchema); err != nil {
+		return err
+	}
 	if _, err = db.Exec(contextEventsSchema); err != nil {
 		return err
 	}
@@ -134,9 +141,12 @@ func (s *Store) List(ctx context.Context, limit int) ([]Session, error) {
 			COALESCE(f.parent_id, ''),
 			COALESCE((SELECT p.title FROM chat_sessions p WHERE p.id = f.parent_id), f.parent_title, ''),
 			CASE WHEN f.parent_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM chat_sessions p WHERE p.id = f.parent_id) THEN 1 ELSE 0 END,
-			COALESCE(x.expert_id, '')
+			COALESCE(x.expert_id, ''),
+			COALESCE(pr.project_id, ''),
+			COALESCE(pr.project_root, '')
 		FROM chat_sessions s LEFT JOIN chat_session_forks f ON f.session_id = s.id
 			LEFT JOIN chat_session_experts x ON x.session_id = s.id
+			LEFT JOIN chat_session_projects pr ON pr.session_id = s.id
 		ORDER BY s.updated_at DESC LIMIT ?
 	`, limit)
 	if err != nil {
@@ -147,7 +157,7 @@ func (s *Store) List(ctx context.Context, limit int) ([]Session, error) {
 	for rows.Next() {
 		var x Session
 		var gone int
-		if err := rows.Scan(&x.ID, &x.Title, &x.CreatedAt, &x.UpdatedAt, &x.MessageCount, &x.ParentID, &x.ParentTitle, &gone, &x.ExpertID); err != nil {
+		if err := rows.Scan(&x.ID, &x.Title, &x.CreatedAt, &x.UpdatedAt, &x.MessageCount, &x.ParentID, &x.ParentTitle, &gone, &x.ExpertID, &x.ProjectID, &x.ProjectRoot); err != nil {
 			return nil, err
 		}
 		x.ParentGone = gone != 0
