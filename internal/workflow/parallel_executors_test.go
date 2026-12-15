@@ -39,7 +39,7 @@ func TestParallelNodeExecutor(t *testing.T) {
 		},
 	}
 	ex := &ParallelNodeExecutor{}
-	out, err := ex.Execute(context.Background(), node, "", "", RunContext{Vars: map[string]string{}})
+	out, err := ex.Execute(context.Background(), node, "", "", RunContext{Vars: NewVarBag()})
 	if err != nil {
 		t.Fatal(err)
 	}

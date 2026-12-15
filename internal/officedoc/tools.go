@@ -156,6 +156,8 @@ func Tools(env Env) ([]tool.BaseTool, error) {
 		"Read an existing PowerPoint (.pptx) file in the workspace and describe every slide: layout, title, text, tables, charts "+
 			"(type, categories, series values), picture count and speaker notes, then check the layout: missing titles, text that "+
 			"overflows its box, text below 10 pt, shapes off the slide or overlapping, empty or very dense slides. "+
+			"With styles=true it also reports the look of every shape (position and size in svg px, fill and line colour, font size, "+
+			"colour, weight and typefaces), resolved through the layout, master and theme, so a new deck can match an existing one. "+
 			"Read-only; run it on a deck made by create_pptx (or any deck) and fix what it reports.",
 		func(_ context.Context, in inspectPptxInput) (inspectPptxOutput, error) {
 			return inspectPptx(env, in)

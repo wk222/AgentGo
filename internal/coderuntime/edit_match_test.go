@@ -27,7 +27,7 @@ func TestApplyEditLadder(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, err := applyEdit(c.content, c.old, c.new, c.all)
+			got, err := applyEdit(c.content, c.old, c.new, c.all, true)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -40,13 +40,13 @@ func TestApplyEditLadder(t *testing.T) {
 
 func TestApplyEditRefusals(t *testing.T) {
 	t.Run("literal ambiguity", func(t *testing.T) {
-		_, err := applyEdit("dup\ndup\n", "dup", "x", false)
+		_, err := applyEdit("dup\ndup\n", "dup", "x", false, true)
 		if err != errAmbiguousLiteral {
 			t.Fatalf("got %v", err)
 		}
 	})
 	t.Run("tolerant ambiguity does not fall through", func(t *testing.T) {
-		_, err := applyEdit("\tx := 1\n\ty := 2\n\tx := 1\n", "  x := 1", "z", false)
+		_, err := applyEdit("\tx := 1\n\ty := 2\n\tx := 1\n", "  x := 1", "z", false, true)
 		if err == nil || !strings.Contains(err.Error(), "matches 2 places") {
 			t.Fatalf("got %v", err)
 		}
@@ -55,18 +55,18 @@ func TestApplyEditRefusals(t *testing.T) {
 		// Block at lines 1-2 matches at the trailing rung; the block at lines
 		// 4-5 would only match at the edge rung. The first rung to hit decides,
 		// so the second block is neither a rival nor touched.
-		got, err := applyEdit("k  \ny\nm\n  k  \ny\n", "k\ny", "z\ny", false)
+		got, err := applyEdit("k  \ny\nm\n  k  \ny\n", "k\ny", "z\ny", false, true)
 		if err != nil || got.Content != "z\ny\nm\n  k  \ny\n" || got.Rung != 1 {
 			t.Fatalf("got %+v err %v", got, err)
 		}
 	})
 	t.Run("empty old", func(t *testing.T) {
-		if _, err := applyEdit("a", "", "b", false); err != errEmptyOld {
+		if _, err := applyEdit("a", "", "b", false, true); err != errEmptyOld {
 			t.Fatalf("got %v", err)
 		}
 	})
 	t.Run("blank-only pattern", func(t *testing.T) {
-		if _, err := applyEdit("a\n\nb\n", "  \n  ", "x", false); err == nil {
+		if _, err := applyEdit("a\n\nb\n", "  \n  ", "x", false, true); err == nil {
 			t.Fatal("blank pattern must not match")
 		}
 	})
@@ -75,7 +75,7 @@ func TestApplyEditRefusals(t *testing.T) {
 func TestNotFoundHints(t *testing.T) {
 	content := "func f() {\n\ta := 1\n\tb := 2\n\tc := 3\n}\n"
 	t.Run("closest region flags differing lines", func(t *testing.T) {
-		_, err := applyEdit(content, "a := 1\nb := 9\nc := 3", "x", false)
+		_, err := applyEdit(content, "a := 1\nb := 9\nc := 3", "x", false, true)
 		if err == nil {
 			t.Fatal("expected error")
 		}
@@ -87,13 +87,13 @@ func TestNotFoundHints(t *testing.T) {
 		}
 	})
 	t.Run("already applied", func(t *testing.T) {
-		_, err := applyEdit(content, "totally absent text", "b := 2\n\tc := 3", false)
+		_, err := applyEdit(content, "totally absent text", "b := 2\n\tc := 3", false, true)
 		if err == nil || !strings.Contains(err.Error(), "may have been applied earlier") {
 			t.Fatalf("got %v", err)
 		}
 	})
 	t.Run("nothing close", func(t *testing.T) {
-		_, err := applyEdit(content, "zzz", "yyy", false)
+		_, err := applyEdit(content, "zzz", "yyy", false, true)
 		if err == nil || strings.Contains(err.Error(), "Closest region") {
 			t.Fatalf("got %v", err)
 		}

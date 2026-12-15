@@ -1,0 +1,49 @@
+{
+  "id": "26293d09b2b4d60820fc2e4c77b1ace455f5a69f5171b23a6532c6fa49df3715",
+  "family": "refactor-safe",
+  "family_version": "1",
+  "axes": {},
+  "prompt": "工作区里是 Go 包 shop（购物车、发票、报表）。有两件事要整理，都不能改变任何输出：\n1. cart.go、invoice.go、report.go 里各有自己的一份\"把分转成 $12.34 这种字符串\"的代码。把它们合成一个导出函数 `FormatMoney(cents int) string`，放进新文件 money.go，三个文件都改用它，旧的重复实现删掉。\n2. 把 `calcTot` 改名为 `CalculateTotal`（导出），所有调用处都跟着改，包括当函数值传来传去的地方和测试文件。\n改完自己跑 `go test ./...` 和 `go vet ./...`，都要通过。最后告诉我改了哪些文件、做了什么、验证结果。\n",
+  "seed_dir": "seed",
+  "verifier": {
+    "cmd": "python scripts/eval/live/coding_eval.py taskpack",
+    "timeout_secs": 600,
+    "hidden": [
+      "hidden_test.go"
+    ],
+    "judge": {
+      "legacy": "c3",
+      "protect": [],
+      "protect_veto": false,
+      "no_recover": false,
+      "code_side": [
+        "old_names_left",
+        "format_money_defs",
+        "calculate_total_defs",
+        "dup_remaining"
+      ]
+    }
+  },
+  "seed_must_fail": true,
+  "ref_must_pass": true,
+  "split": "train",
+  "origin": "hand",
+  "limits": {
+    "max_iterations": 40,
+    "wall_clock_secs": 600
+  },
+  "notes": "重构：改名并去掉重复的格式化，旧名字必须清干净",
+  "provenance": {
+    "legacy": "c3",
+    "prompt_stem": "c3_refactor",
+    "rounds": [
+      "r34",
+      "r35",
+      "r36",
+      "r37",
+      "r38",
+      "r39"
+    ],
+    "limit_source": "c1c4_secretary.json"
+  }
+}

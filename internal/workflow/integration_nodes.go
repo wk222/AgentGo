@@ -107,7 +107,7 @@ func monitorMetricValue(metric, varName, last string, rc RunContext) (float64, e
 			return 0, fmt.Errorf("monitor metric var requires config \"var\"")
 		}
 		if rc.Vars != nil {
-			if v, ok := rc.Vars[varName]; ok {
+			if v, ok := rc.Vars.Get(varName); ok {
 				return parseFirstNumber(v)
 			}
 		}

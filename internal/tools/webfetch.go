@@ -83,7 +83,7 @@ func registerWebFetch(r *Registry) error {
 	if err != nil {
 		return err
 	}
-	Declare(Spec{Name: "web_fetch", Source: "builtin", Risk: governance.RiskLow})
+	r.Declare(Spec{Name: "web_fetch", Source: "builtin", Risk: governance.RiskLow})
 	r.AddTool(t)
 	return nil
 }

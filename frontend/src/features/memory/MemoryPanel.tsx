@@ -229,7 +229,7 @@ export default defineComponent({
     const feedback = async (row: any, signal: 'positive' | 'negative' | 'disproved') => {
       busy.value = `${row.id}:${signal}`
       try {
-        const r = await wailsCall('MemoryFeedback', row.id, signal)
+        const r = await wailsCall('MemoryFeedback', String(row.id), signal)
         status.value = r?.success ? `Feedback saved: ${signal}` : (r?.error || 'Feedback failed')
         await loadMemories()
         if (result.value) await runQA()

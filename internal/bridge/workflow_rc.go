@@ -46,3 +46,11 @@ func (r *Runtime) executeWorkflow(ctx context.Context, workflowID, input string)
 func (r *Runtime) resumeWorkflow(ctx context.Context, workflowID, checkPointID, interruptID, resumeJSON string) (string, error) {
 	return r.workflowRuntime().Resume(ctx, workflowID, checkPointID, interruptID, resumeJSON)
 }
+
+func (r *Runtime) resumeWorkflowFromGeneration(ctx context.Context, workflowID, checkPointID string, generation int, resumeJSON string) (string, error) {
+	return r.workflowRuntime().ResumeFromGeneration(ctx, workflowID, checkPointID, generation, resumeJSON)
+}
+
+func (r *Runtime) workflowLineage(ctx context.Context, checkPointID string) ([]workflow.LineageEntry, error) {
+	return r.workflowRuntime().Lineage(ctx, checkPointID)
+}

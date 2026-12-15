@@ -15,7 +15,7 @@ func seedChat(t *testing.T, st *Store, title string, lines ...[2]string) string 
 		t.Fatal(err)
 	}
 	for _, l := range lines {
-		if err := st.AppendMessage(ctx, s.ID, l[0], l[1], "text", nil); err != nil {
+		if _, err := st.AppendMessage(ctx, s.ID, l[0], l[1], "text", nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -54,7 +54,7 @@ func TestSearchAllSkipsWhatThePersonNeverSawAndEmptyQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, m := range []struct{ role, typ string }{{"tool", "text"}, {"system", "text"}, {"assistant", "tool_call"}} {
-		if err := st.AppendMessage(ctx, s.ID, m.role, "密钥轮换方案", m.typ, nil); err != nil {
+		if _, err := st.AppendMessage(ctx, s.ID, m.role, "密钥轮换方案", m.typ, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

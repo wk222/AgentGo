@@ -132,8 +132,10 @@ export interface UsageTotals {
   reasoning_tokens: number
   total_tokens: number
   cache_hit_rate: number
+  cost_usd?: number
+  cost_cny?: number
 }
-export interface UsageByModel extends UsageTotals { model: string }
+export interface UsageByModel extends UsageTotals { model: string; provider?: string; endpoint?: string }
 export interface UsageByDay extends UsageTotals { date: string }
 /** Model usage of the last N days, oldest day first (Go: bridge.GetUsageSummary). */
 export interface UsageSummary {
@@ -657,6 +659,27 @@ export interface SessionSummary {
   parent_gone?: boolean
   /** 这条对话以哪位专家的身份工作（Go: sessions.Session.ExpertID）；没有专家时不出现。 */
   expert_id?: string
+  /** 这条对话属于哪个项目（Go: sessions.Session.ProjectID / ProjectRoot）；没有归属时不出现。 */
+  project_id?: string
+  project_root?: string
+  /** 项目的显示名；项目已被删除时没有，只有路径快照。 */
+  project_name?: string
+}
+
+/** 一个项目：AgentGo 记住的一个工作文件夹（Go: bridge.ProjectInfo）。root 是规范化后的路径，name 只是显示名。 */
+export interface ProjectInfo {
+  id: string
+  root: string
+  name: string
+  created_at?: number
+  last_opened_at?: number
+}
+
+/** ListProjects 的返回（Go: bridge.ProjectListReply）：全部项目，最近打开的在前。 */
+export interface ProjectListReply {
+  /** 当前工作区所在的项目；还没有登记项目时为空。 */
+  active_id?: string
+  projects: ProjectInfo[]
 }
 
 /** 专家推荐的一项技能；available=false 表示当前环境没有它（专家照常可用，只是不会引导模型去加载）。 */
@@ -745,6 +768,11 @@ export interface RunningWorkItem {
   task_kind?: string
   run_id?: string
   engine?: string
+  /** 这项工作所属的项目；未绑定项目时为空。 */
+  project_id?: string
+  project_root?: string
+  /** 项目的显示名；项目已被删除时没有，只有路径快照。 */
+  project_name?: string
   stoppable: boolean
 }
 
@@ -775,12 +803,23 @@ export interface WorkflowDefinition {
   [k: string]: unknown
 }
 
+// 一次运行每次暂停留下的快照（Go 的 workflow.LineageEntry）。generation 从 1 起，
+// parent 是这一支从哪一代恢复出来的（0 = 这次运行自己的起点）。
+export interface WorkflowLineageEntry {
+  generation: number
+  checkpoint_id: string
+  interrupt_id: string
+  kind: string
+  parent?: number
+  created_at: number
+}
+
+// 与 Go 的 channels.ChannelStatus 的 json 字段逐一对应（ipc-shapes 对拍保证）。
 export interface ChannelStatus {
-  id: string
-  channel?: string
-  kind?: string
-  state?: string
-  [k: string]: unknown
+  kind: string
+  enabled: boolean
+  label: string
+  note: string
 }
 
 export interface TerminalInfo {
@@ -801,6 +840,9 @@ export interface BackgroundTask {
   error?: string
   created_at?: number
   updated_at?: number
+  /** 这个任务属于哪个项目（Go: taskhub.Task.ProjectID / ProjectRoot）；没有归属时不出现。 */
+  project_id?: string
+  project_root?: string
   [k: string]: unknown
 }
 
@@ -841,4 +883,435 @@ export interface MemoryGraphData {
   nodes: MemoryGraphNode[]
   edges: MemoryGraphEdge[]
   meta: MemoryGraphMeta
+}
+
+export interface ProactiveSettings {
+  enabled: boolean
+  paused?: boolean
+  paused_until?: number
+  llm_enabled: boolean
+  max_stage: 'record' | 'digest' | 'inbox' | 'notify' | 'prepare' | string
+  open_loops_enabled: boolean
+  workspace_signals: boolean
+  prepare_enabled: boolean
+  screen_observer_enabled?: boolean
+  screen_ocr_enabled?: boolean
+  state_discovery_enabled?: boolean
+  autonomous_enabled?: boolean
+  max_autonomous_per_day?: number
+  privacy_blocklist?: string[]
+  away_minutes: number
+  im_relay_enabled: boolean
+  im_target_session: string
+  tray_resident: boolean
+}
+
+export interface WorldStateEventDTO {
+  at: number
+  kind: string
+  app?: string
+  title?: string
+  detail?: string
+}
+
+export interface WorldStateDTO {
+  updated_at: number
+  active_app?: string
+  active_window?: string
+  active_since?: number
+  is_fullscreen?: boolean
+  os_idle_secs?: number
+  previous_app?: string
+  previous_window?: string
+  browser_title?: string
+  workspace_branch?: string
+  workspace_dirty_count?: number
+  workspace_dirty_files?: string[]
+  recent_errors?: string[]
+  app_switches_5m?: number
+  timeline?: WorldStateEventDTO[]
+}
+
+export interface UserPropositionDTO {
+  id: string
+  category: 'goal' | 'habit' | 'preference' | 'knowledge' | 'progress' | string
+  statement: string
+  confidence: number
+  decay_days?: number
+  evidence?: string[]
+  updated_at?: number
+  feedback_pos?: number
+  feedback_neg?: number
+  pinned?: boolean
+}
+
+export interface ProactiveWorldStateReply {
+  success: boolean
+  error?: string
+  world: WorldStateDTO
+  user_model: {
+    updated_at?: number
+    propositions: UserPropositionDTO[]
+  }
+  observer_running: boolean
+  autonomous_today: number
+  autonomous_limit: number
+}
+
+export interface NotifyPrefs {
+  quiet_start?: string
+  quiet_end?: string
+  note?: string
+}
+
+export interface ProactiveDelivery {
+  id: string
+  at: number
+  updated_at?: number
+  session_id?: string
+  stage: 'record' | 'digest' | 'inbox' | 'notify' | 'prepare' | string
+  action?: string
+  source?: string
+  category?: string
+  key?: string
+  task: string
+  evidence?: string[]
+  payload?: Record<string, string>
+  can: number
+  want: number
+  can_used?: number
+  want_used?: number
+  utility: number
+  verdict?: string
+  verdict_note?: string
+  counterfactual?: string
+  outcome?: string
+  reason?: string
+}
+
+export interface ProactiveMuteRule {
+  key: string
+  label?: string
+  at: number
+}
+
+export interface ProactiveInboxReply {
+  success: boolean
+  error?: string
+  items: ProactiveDelivery[]
+  unread: number
+  metrics?: {
+    delivered: number
+    accepted: number
+    rejected: number
+    ignored: number
+    acceptance_rate: number
+    accuracy: number
+  }
+  muted: ProactiveMuteRule[]
+  enabled: boolean
+  paused?: boolean
+  paused_manual?: boolean
+  paused_until?: number
+  max_stage: string
+  prepare_enabled?: boolean
+  autonomous_enabled?: boolean
+  screen_observer_enabled?: boolean
+  im_relay_enabled?: boolean
+  tray_resident?: boolean
+  observer_running?: boolean
+  active_watches: number
+  armed_triggers: number
+  enabled_crons: number
+  open_loops_count: number
+}
+
+export interface ProactiveSettingsReply {
+  success: boolean
+  error?: string
+  settings: ProactiveSettings
+  notify_prefs: NotifyPrefs
+  im_running?: string[] | null
+  im_last_session?: string
+  active_watches: number
+  armed_triggers: number
+  enabled_crons: number
+  open_loops_count: number
+}
+
+export interface ActiveWatchesReply {
+  success: boolean
+  triggers: Array<{ id: string; kind: string; title?: string; path?: string; pattern?: string; fire_at?: number; prompt?: string }>
+  crons: Array<{ id: string; title: string; spec: string; next_run_at: number }>
+  open_loops: string[]
+  total: number
+}
+
+export interface ProactiveReportDTO {
+  enabled: boolean
+  friction: {
+    steers: number
+    approval_rejections: number
+    rollbacks: number
+    gate_hits: number
+    task_failures: number
+    turns: number
+    per_turn: number
+  }
+  metrics: {
+    delivered: number
+    accepted: number
+    rejected: number
+    ignored: number
+    acceptance_rate: number
+    accuracy: number
+  }
+  calibration: {
+    resolved: number
+    pending: number
+    want?: { n: number; brier: number }
+    can?: { n: number; brier: number }
+  }
+  note: string
+}
+
+export interface ProactiveSystemOverviewReply {
+  success: boolean
+  sensors: {
+    observer_running: boolean
+    screen_observer: boolean
+    workspace_signals: boolean
+    im_running_count: number
+    browser_url?: string
+    timeline_count: number
+    recent_errors_count: number
+  }
+  state: {
+    world_updated_at: number
+    propositions_count: number
+    open_loops_count: number
+    kanban_todo_count: number
+    kanban_done_count: number
+  }
+  gate: {
+    enabled: boolean
+    paused: boolean
+    max_stage: string
+    in_quiet_hours: boolean
+    autonomous_today: number
+    autonomous_limit: number
+    pending_inbox_count: number
+  }
+  actuators: {
+    workflows_count: number
+    crons_count: number
+    triggers_count: number
+    experts_count: number
+    apps_count: number
+    durable_tasks_active: number
+  }
+  evolution: {
+    habit_workflows_count: number
+    habit_apps_count: number
+    accepted_count: number
+    acceptance_rate: number
+    habit_workflow_ids: string[]
+    habit_app_names: string[]
+  }
+}
+
+export interface AdminDurableTaskDTO {
+  id: string
+  goal: string
+  status: string
+  steps: string[]
+  current_step: number
+  last_error?: string
+  created_at: number
+  updated_at: number
+  [key: string]: any
+}
+
+export interface ArmorBreakStatusReply {
+  success: boolean
+  name: string
+  visibility: 'public'
+  mode: 'auto' | 'on' | 'off'
+  confirm: boolean
+  current_profile: string
+  active_for_current: boolean
+  reverse_active: boolean
+}
+
+export interface ExtensionPackCounts {
+  tools: number
+  hooks: number
+  prompt_sections: number
+  skills: number
+  experts: number
+  workflows: number
+  apps?: number
+  mcp_servers?: number
+  harnesses?: number
+  subagents?: number
+  proactive_rules?: number
+  services?: number
+  llm_presets?: number
+}
+
+export interface ExtensionPackItem {
+  id: string
+  name: string
+  version?: string
+  visibility?: 'public' | 'private'
+  description?: string
+  author?: string
+  category?: string
+  icon?: string
+  homepage?: string
+  tags?: string[]
+  permissions?: string[]
+  enabled: boolean
+  dir: string
+  source?: string
+  installed_at?: string
+  counts: ExtensionPackCounts
+  problems?: string[]
+}
+
+export interface ExtensionPackListReply {
+  success: boolean
+  dir?: string
+  packs: ExtensionPackItem[]
+  total?: number
+  enabled?: number
+  error?: string
+}
+
+export interface ExtensionPackOpReply {
+  success: boolean
+  id?: string
+  enabled?: boolean
+  pack?: ExtensionPackItem
+  error?: string
+}
+
+export interface ExtensionServiceStatus {
+  pack_id: string
+  id: string
+  name: string
+  description?: string
+  state: 'running' | 'external' | 'starting' | 'stopped' | 'error' | string
+  pid?: number
+  managed: boolean
+  health_url?: string
+  web_ui_url?: string
+  log_path?: string
+  last_error?: string
+}
+
+export interface ExtensionServicesReply {
+  success: boolean
+  services: ExtensionServiceStatus[]
+  error?: string
+}
+
+export interface ExtensionServiceOpReply {
+  success: boolean
+  service?: ExtensionServiceStatus
+  error?: string
+}
+
+export interface ExtensionLLMPresetItem {
+  pack_id: string
+  id: string
+  name: string
+  description?: string
+  api_base: string
+  default_model?: string
+  models: string[]
+  service_id?: string
+  has_key_source?: boolean
+}
+
+export interface ExtensionLLMPresetsReply {
+  success: boolean
+  presets: ExtensionLLMPresetItem[]
+  error?: string
+}
+
+export interface ApplyExtensionLLMPresetReply {
+  success: boolean
+  api_base?: string
+  model?: string
+  api_key_set?: boolean
+  error?: string
+}
+
+export interface ExtensionRegistryEntry {
+  id: string
+  name: string
+  version?: string
+  description?: string
+  path?: string
+  category?: string
+  icon?: string
+  author?: string
+  tags?: string[]
+  capabilities?: string[]
+  installed: boolean
+  enabled: boolean
+}
+
+export interface ExtensionRegistryReply {
+  success: boolean
+  source?: string
+  repo_source?: string
+  updated_at?: string
+  entries: ExtensionRegistryEntry[]
+  error?: string
+}
+
+export interface ExportExtensionPackReply {
+  success: boolean
+  dir?: string
+  installed?: boolean
+  manifest?: Record<string, any>
+  error?: string
+}
+
+export interface AdminStepTrace {
+  task_id: string
+  step_index: number
+  action: string
+  input?: string
+  output?: string
+  duration_ms: number
+  error?: string
+  created_at: number
+}
+
+export interface EffectiveHarnessDTO {
+  harness_id: string
+  harness_label?: string
+  profile: string
+  canvas: string
+  max_iterations: number
+  active_packs_count: number
+  proactive_enabled: boolean
+  autonomous_enabled: boolean
+}
+
+export interface UnifiedCapabilityHubReply {
+  success: boolean
+  experts: Array<{ id: string; name: string; summary: string; category: string; source: string; starters?: string[] }>
+  skills: Array<{ id: string; name: string; description: string; scope: string }>
+  workflows: Array<{ id: string; name: string; description: string; node_count: number }>
+  apps: Array<{ id: string; name: string; description: string; kind: string; enabled: boolean }>
+  extension_packs: ExtensionPackItem[]
+  active_prompt_titles: string[]
+  open_loops: ProactiveDelivery[]
+  connectors_count: number
+  effective_harness?: EffectiveHarnessDTO
+  harnesses?: Array<{ id: string; name?: string; label?: string; desc?: string; profile: string; canvas: string }>
 }

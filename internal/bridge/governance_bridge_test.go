@@ -42,7 +42,7 @@ func TestBridgeGovernancePendingResolve(t *testing.T) {
 	})
 
 	svc := &AppService{rt: rt}
-	out := svc.ResolveApproval(req.ID, true, "approved in test")
+	out := svc.ResolveApproval(req.ID, true, "approved in test", "")
 	if out["success"] != true {
 		t.Fatalf("resolve: %+v", out)
 	}

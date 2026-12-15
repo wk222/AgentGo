@@ -10,6 +10,13 @@ type ToolObserver interface {
 	ToolFinished(callID, name, output string, isError bool)
 }
 
+// SummaryToolObserver is the optional extension of ToolObserver (same rule: only add). A call that left a one-line
+// summary of what it found is reported through it instead of ToolFinished, so the result and its summary arrive
+// together; an observer that does not implement it still gets ToolFinished, without the summary.
+type SummaryToolObserver interface {
+	ToolFinishedWithSummary(callID, name, output, summary string, isError bool)
+}
+
 type toolObserverKey struct{}
 
 // WithToolObserver binds obs to the run carried by ctx.

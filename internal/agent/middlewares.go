@@ -37,6 +37,12 @@ func EinoSpillEnabled() bool {
 
 // BuildTypedMiddlewareStack builds a generic Eino middleware stack for either *schema.Message or *schema.AgenticMessage.
 func BuildTypedMiddlewareStack[M adk.MessageType](ctx context.Context, baseModel model.BaseModel[M], workspaceRoot, dataDir string, bgCoord *BackgroundTaskCoordinator) ([]adk.TypedChatModelAgentMiddleware[M], error) {
+	return BuildTypedMiddlewareStackWithSummary[M](ctx, baseModel, nil, workspaceRoot, dataDir, bgCoord)
+}
+
+// BuildTypedMiddlewareStackWithSummary is BuildTypedMiddlewareStack with another
+// model for the context summary. A nil summaryModel keeps the chat model on it.
+func BuildTypedMiddlewareStackWithSummary[M adk.MessageType](ctx context.Context, baseModel, summaryModel model.BaseModel[M], workspaceRoot, dataDir string, bgCoord *BackgroundTaskCoordinator) ([]adk.TypedChatModelAgentMiddleware[M], error) {
 	var stack []adk.TypedChatModelAgentMiddleware[M]
 	stack = append(stack, &evidenceMiddleware[M]{})
 	policy := CanvasPolicyFromContext(ctx)
@@ -79,7 +85,7 @@ func BuildTypedMiddlewareStack[M adk.MessageType](ctx context.Context, baseModel
 
 	// 2. Summarization (Eino official MW; threshold from ExecutionCanvas)
 	if baseModel != nil {
-		sumMW, err := summarization.NewTyped[M](ctx, contextSummaryConfig(baseModel, policy))
+		sumMW, err := summarization.NewTyped[M](ctx, contextSummaryConfigWithFastModel(baseModel, summaryModel, policy))
 		if err != nil {
 			return stack, err
 		}

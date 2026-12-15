@@ -40,6 +40,8 @@ export default defineConfig({
         manualChunks(id) {
           if (id.includes('node_modules/monaco-editor')) return 'vendor-monaco'
           if (id.includes('node_modules/lucide-vue-next')) return 'vendor-icons'
+          if (id.includes('node_modules/@vue-flow')) return 'vendor-vueflow'
+          if (id.includes('node_modules/@xterm')) return 'vendor-xterm'
         },
       },
     },

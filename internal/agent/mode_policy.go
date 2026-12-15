@@ -38,8 +38,15 @@ func (m SessionMode) normalized() (ModeProfile, ExecutionCanvas) {
 	return p, c
 }
 
-// StaticToolAllowlist returns allowed static tool names; nil means all registered static tools.
+// StaticToolAllowlist returns allowed static tool names; nil means all registered
+// static tools. It reads the process-wide declarations; a run with its own set
+// uses staticToolAllowlistIn.
 func (m SessionMode) StaticToolAllowlist() map[string]bool {
+	return m.StaticToolAllowlistIn(tools.DefaultDeclarations())
+}
+
+// StaticToolAllowlistIn is StaticToolAllowlist reading a specific declaration set.
+func (m SessionMode) StaticToolAllowlistIn(decl *tools.Declarations) map[string]bool {
 	p, c := m.normalized()
 	switch p {
 	case ModeRedTeam:
@@ -92,7 +99,7 @@ func (m SessionMode) StaticToolAllowlist() map[string]bool {
 			allow["invoke_subagent"] = true
 			allow["run_swarm"] = true
 		}
-		allowPluginToolsForProfile(allow, p, c)
+		allowPluginToolsForProfile(allow, p, c, decl)
 		return allow
 	case ModeReverse:
 		allow := map[string]bool{
@@ -115,7 +122,7 @@ func (m SessionMode) StaticToolAllowlist() map[string]bool {
 			allow["invoke_subagent"] = true
 			allow["run_swarm"] = true
 		}
-		allowPluginToolsForProfile(allow, p, c)
+		allowPluginToolsForProfile(allow, p, c, decl)
 		return allow
 	default:
 		allow := map[string]bool{
@@ -165,7 +172,7 @@ func (m SessionMode) StaticToolAllowlist() map[string]bool {
 			allow["invoke_subagent"] = true
 			allow["run_swarm"] = true
 		}
-		allowPluginToolsForProfile(allow, p, c)
+		allowPluginToolsForProfile(allow, p, c, decl)
 		return allow
 	}
 }
@@ -174,8 +181,8 @@ func (m SessionMode) StaticToolAllowlist() map[string]bool {
 // Reverse-engineering tools (re_*) are scoped to ModeReverse (and ModeAdmin via nil allowlist)
 // so ordinary chat profiles do not pay their schema token cost. File-mutating tools stay
 // hidden in the read-only (focused) canvas.
-func allowPluginToolsForProfile(allow map[string]bool, p ModeProfile, c ExecutionCanvas) {
-	for name, mutating := range tools.PluginStaticTools() {
+func allowPluginToolsForProfile(allow map[string]bool, p ModeProfile, c ExecutionCanvas, decl *tools.Declarations) {
+	for name, mutating := range decl.PluginStatic() {
 		if strings.HasPrefix(name, "re_") && p != ModeReverse && p != ModeAdmin {
 			continue
 		}
@@ -219,6 +226,12 @@ func allowWorkspaceActionTools(allow map[string]bool) {
 		"replace_workspace_text",
 		"create_workspace_file",
 		"execute_bash",
+		"code_verify",
+		"git_status",
+		"git_diff",
+		"git_commit",
+		"git_branch",
+		"git_push",
 		"execute_code",
 		"shell_start",
 		"shell_input",
@@ -232,8 +245,14 @@ func allowWorkspaceActionTools(allow map[string]bool) {
 	}
 }
 
-// AllowsDynamicTool filters toolsearch / dynamic registry entries by profile × canvas.
+// AllowsDynamicTool filters toolsearch / dynamic registry entries by profile × canvas,
+// reading the process-wide declarations. A run with its own set uses allowsDynamicToolIn.
 func (m SessionMode) AllowsDynamicTool(name string) bool {
+	return m.AllowsDynamicToolIn(name, tools.DefaultDeclarations())
+}
+
+// AllowsDynamicToolIn is AllowsDynamicTool reading a specific declaration set.
+func (m SessionMode) AllowsDynamicToolIn(name string, decl *tools.Declarations) bool {
 	originalName := strings.TrimSpace(name)
 	name = strings.ToLower(originalName)
 	if name == "" {
@@ -244,7 +263,7 @@ func (m SessionMode) AllowsDynamicTool(name string) bool {
 		return true
 	}
 	if c == CanvasFocused {
-		return isReadOnlyDynamicTool(originalName)
+		return isReadOnlyDynamicTool(originalName, decl)
 	}
 	if p == ModeAssistant && c == CanvasBalanced {
 		if strings.Contains(name, "execute_bash") {
@@ -254,18 +273,20 @@ func (m SessionMode) AllowsDynamicTool(name string) bool {
 	return true
 }
 
-func isReadOnlyDynamicTool(name string) bool {
-	if traits, ok := governance.ToolTraitsOf(name); ok && strings.HasPrefix(traits.Source, "mcp:") {
-		return !traits.Mutating && traits.Risk == governance.RiskLow
+func isReadOnlyDynamicTool(name string, decl *tools.Declarations) bool {
+	if traits, ok := decl.Traits.Of(name); ok {
+		if traits.Mutating || (traits.Risk != "" && traits.Risk != governance.RiskLow) {
+			return false
+		}
 	}
-	if mut, ok := tools.PluginStaticTools()[name]; ok {
+	if mut, ok := decl.PluginStatic()[name]; ok {
 		return !mut
 	}
 	// A plugin that holds a tool behind tool_search (Spec.Deferred) still declared whether it changes files; the
 	// name rule below cannot know that "make_report" writes a document. Before it was deferred the tool was static
 	// and the branch above kept it out of this canvas, so the declaration is read the same way here.
-	if tools.IsDeferredTool(name) {
-		if traits, ok := governance.ToolTraitsOf(name); ok && traits.Mutating {
+	if decl.IsDeferred(name) {
+		if traits, ok := decl.Traits.Of(name); ok && traits.Mutating {
 			return false
 		}
 	}

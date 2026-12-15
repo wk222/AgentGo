@@ -7,7 +7,7 @@
 .mt-panel.resizing { transition: none; user-select: none; }
 .mt-panel-actions { display: flex; align-items: center; gap: 2px; }
 /* The browser tab over the whole window: a page is only readable when the picture is about as wide as the page. */
-.mt-panel.maximized { position: absolute; inset: 0; z-index: 50; width: 100% !important; max-width: none; border-left: 0; box-shadow: none; }
+.mt-panel.maximized { position: absolute; inset: 0; z-index: 50; width: 100% !important; max-width: none; border: 0; border-radius: 0; box-shadow: none; }
 .mt-resizer { position: absolute; top: 0; bottom: 0; left: -5px; z-index: 5; width: 10px; cursor: col-resize; touch-action: none; }
 .mt-resizer::after { content: ''; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; background: transparent; transition: background 0.12s; }
 .mt-resizer:hover::after, .mt-panel.resizing .mt-resizer::after { background: var(--border-strong); }

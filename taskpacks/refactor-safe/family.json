@@ -1,0 +1,10 @@
+{
+  "schema": "taskpack/1",
+  "family": "refactor-safe",
+  "version": "1",
+  "axes": {},
+  "requires": [],
+  "unrelated_to": [],
+  "generator": "",
+  "heldout_ratio": 30
+}

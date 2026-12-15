@@ -77,7 +77,7 @@ func intentApprovalSet(ctrl ControlPolicy) []string {
 // derives from, and a test (or a hot-reload path) that mutates them would move both
 // sides at once and the comparison would always agree.
 func AttestPolicy(p Policy) PolicyAttestation {
-	ctrl := p.NormalizeControl()
+	ctrl := p.Control
 	var intentApproval, intentBlocked []string
 	mode := string(ctrl.Mode)
 	if p.Intent != nil {
@@ -145,13 +145,11 @@ func (p Policy) effectiveApprovalSet() []string {
 			add(n)
 		}
 	}
-	traitsMu.RLock()
-	for n, t := range traits {
+	for n, t := range p.registry().All() {
 		if t.Mutating || t.Risk == RiskHigh || t.Risk == RiskCritical {
 			add(n)
 		}
 	}
-	traitsMu.RUnlock()
 	// Blocked tools are deliberately NOT subtracted here. Approval and blocking are
 	// independent axes: a blocked tool never reaches approval, but subtracting it
 	// would make "the block disappeared" invisible, because the tool would then be

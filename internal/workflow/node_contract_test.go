@@ -83,9 +83,9 @@ func TestEachContractTestGetsFreshVariables(t *testing.T) {
 		NodeTest{Name: "two", Inputs: map[string]any{"text": "b"}},
 	)
 	rc := env.rc()
-	rc.Vars = map[string]string{"keep": "me"}
+	rc.Vars = NewVarBagFrom(map[string]string{"keep": "me"})
 	RunContractTests(context.Background(), m, rc)
-	if len(rc.Vars) != 1 || rc.Vars["keep"] != "me" {
-		t.Fatalf("tests must not write into the caller's variables: %v", rc.Vars)
+	if v, _ := rc.Vars.Get("keep"); rc.Vars.Len() != 1 || v != "me" {
+		t.Fatalf("tests must not write into the caller's variables: %v", rc.Vars.Snapshot())
 	}
 }

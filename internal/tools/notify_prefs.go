@@ -57,7 +57,7 @@ func RegisterNotifyPrefsTool(r *Registry, store *notifyprefs.Store) error {
 	}
 	// Static: "别在晚上打扰我" never names a tool. Medium: the note is added to every scheduled run's
 	// prompt, so a change has to be seen and approved by the person (an injected one would persist).
-	Declare(Spec{Name: "notify_preferences", Source: "builtin", Static: true, Mutating: true, Risk: governance.RiskMedium})
+	r.Declare(Spec{Name: "notify_preferences", Source: "builtin", Static: true, Mutating: true, Risk: governance.RiskMedium})
 	r.AddTool(t)
 	return nil
 }

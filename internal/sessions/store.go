@@ -27,6 +27,10 @@ type Session struct {
 	ParentGone  bool   `json:"parent_gone,omitempty"`
 	// ExpertID is the expert the conversation runs as (see SetExpert); "" for none.
 	ExpertID string `json:"expert_id,omitempty"`
+	// ProjectID/ProjectRoot name the project this conversation runs in (see
+	// SetProject); "" when it is not bound to one.
+	ProjectID   string `json:"project_id,omitempty"`
+	ProjectRoot string `json:"project_root,omitempty"`
 }
 
 type Message struct {
@@ -104,6 +108,9 @@ func NewStore(db *sql.DB) error {
 	if _, err = db.Exec(sessionExpertsSchema); err != nil {
 		return err
 	}
+	if _, err = db.Exec(sessionProjectsSchema); err != nil {
+		return err
+	}
 	if _, err = db.Exec(contextEventsSchema); err != nil {
 		return err
 	}
@@ -122,8 +129,23 @@ func Open(db *sql.DB) (*Store, error) {
 }
 
 func (s *Store) List(ctx context.Context, limit int) ([]Session, error) {
+	list, _, err := s.ListPage(ctx, 0, limit)
+	return list, err
+}
+
+// ListPage returns one page of conversations, newest first, and the total number
+// of conversations. offset is how many of the newest ones to skip, so callers
+// that read the sidebar in pages do not have to load every session first.
+func (s *Store) ListPage(ctx context.Context, offset, limit int) ([]Session, int, error) {
 	if limit <= 0 {
 		limit = 100
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	var total int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM chat_sessions`).Scan(&total); err != nil {
+		return nil, 0, err
 	}
 	// The original's live title wins over the one recorded at fork time, so a
 	// rename shows up in the lineage line; once it is gone the record is all
@@ -134,26 +156,29 @@ func (s *Store) List(ctx context.Context, limit int) ([]Session, error) {
 			COALESCE(f.parent_id, ''),
 			COALESCE((SELECT p.title FROM chat_sessions p WHERE p.id = f.parent_id), f.parent_title, ''),
 			CASE WHEN f.parent_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM chat_sessions p WHERE p.id = f.parent_id) THEN 1 ELSE 0 END,
-			COALESCE(x.expert_id, '')
+			COALESCE(x.expert_id, ''),
+			COALESCE(pr.project_id, ''),
+			COALESCE(pr.project_root, '')
 		FROM chat_sessions s LEFT JOIN chat_session_forks f ON f.session_id = s.id
 			LEFT JOIN chat_session_experts x ON x.session_id = s.id
-		ORDER BY s.updated_at DESC LIMIT ?
-	`, limit)
+			LEFT JOIN chat_session_projects pr ON pr.session_id = s.id
+		ORDER BY s.updated_at DESC LIMIT ? OFFSET ?
+	`, limit, offset)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 	var out []Session
 	for rows.Next() {
 		var x Session
 		var gone int
-		if err := rows.Scan(&x.ID, &x.Title, &x.CreatedAt, &x.UpdatedAt, &x.MessageCount, &x.ParentID, &x.ParentTitle, &gone, &x.ExpertID); err != nil {
-			return nil, err
+		if err := rows.Scan(&x.ID, &x.Title, &x.CreatedAt, &x.UpdatedAt, &x.MessageCount, &x.ParentID, &x.ParentTitle, &gone, &x.ExpertID, &x.ProjectID, &x.ProjectRoot); err != nil {
+			return nil, 0, err
 		}
 		x.ParentGone = gone != 0
 		out = append(out, x)
 	}
-	return out, rows.Err()
+	return out, total, rows.Err()
 }
 
 func (s *Store) Create(ctx context.Context, title string) (Session, error) {
@@ -214,20 +239,32 @@ func (s *Store) AutoTitleFromUserMessage(ctx context.Context, sessionID, content
 	return err
 }
 
-func (s *Store) AppendMessage(ctx context.Context, sessionID, role, content, msgType string, meta map[string]any) error {
+// AppendMessage stores one transcript row and returns its id. Callers that
+// mirror the row into another log (the model's event log) use that id as the
+// durable identity, so a retried mirror cannot store the line twice.
+func (s *Store) AppendMessage(ctx context.Context, sessionID, role, content, msgType string, meta map[string]any) (string, error) {
 	metaJSON := ""
 	if meta != nil {
 		b, _ := json.Marshal(meta)
 		metaJSON = string(b)
 	}
+	id := fmt.Sprintf("msg_%s", uuid.New().String()[:12])
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO chat_messages (id, session_id, role, content, msg_type, meta_json, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
-	`, fmt.Sprintf("msg_%s", uuid.New().String()[:12]), sessionID, role, content, msgType, metaJSON, time.Now().Unix())
+	`, id, sessionID, role, content, msgType, metaJSON, time.Now().Unix())
 	if err == nil {
 		_ = s.Touch(ctx, sessionID)
 	}
-	return err
+	return id, err
+}
+
+// SessionExists reports whether the session row is still there. A run that
+// outlived its conversation asks this before writing anything else.
+func (s *Store) SessionExists(ctx context.Context, sessionID string) (bool, error) {
+	var exists bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM chat_sessions WHERE id = ?)`, strings.TrimSpace(sessionID)).Scan(&exists)
+	return exists, err
 }
 
 // Delete removes a session and all its messages.
@@ -241,8 +278,10 @@ func (s *Store) Delete(ctx context.Context, sessionID string) error {
 
 // deleteSessionRows runs inside the caller's transaction; suffix is a fixed SQL
 // predicate supplied only by the methods below. Delete children before parents.
+// Every table keyed by session_id belongs here: a table left out survives the
+// session it describes and comes back as a ghost binding on the next id.
 func deleteSessionRows(ctx context.Context, tx *sql.Tx, suffix string, args ...any) (int, error) {
-	for _, table := range []string{"chat_lanes", "chat_entries", "chat_messages", "chat_context_events", "chat_run_events", "chat_session_forks", "chat_session_experts", "pending_runs", "session_modes"} {
+	for _, table := range []string{"chat_lanes", "chat_entries", "chat_messages", "chat_context_events", "chat_run_events", "chat_session_forks", "chat_session_experts", "chat_session_projects", "pending_runs", "session_modes"} {
 		query := "DELETE FROM " + table + " WHERE session_id" + suffix
 		values := append([]any(nil), args...)
 		if table == "session_modes" {
@@ -262,7 +301,8 @@ func deleteSessionRows(ctx context.Context, tx *sql.Tx, suffix string, args ...a
 }
 
 // DeleteBatch atomically removes transcripts, native events, tree branches,
-// modes and pending approvals. Any failed delete rolls back the entire batch.
+// modes, project bindings and pending approvals. Any failed delete rolls back
+// the entire batch.
 func (s *Store) DeleteBatch(ctx context.Context, sessionIDs []string) (int, error) {
 	var clean []string
 	seen := map[string]bool{}
@@ -319,12 +359,14 @@ func (s *Store) DeleteAllExcept(ctx context.Context, keepSessionID string) (int,
 	return n, nil
 }
 
-// DeleteByTitle removes all sessions matching the given title across the entire database.
-func (s *Store) DeleteByTitle(ctx context.Context, title string, keepSessionID string) (int, error) {
+// SessionIDsByTitle lists the sessions that DeleteByTitle would remove. A caller
+// that has to stop their runs first resolves the ids here, then deletes exactly
+// those, so the cancelled set and the deleted set cannot differ.
+func (s *Store) SessionIDsByTitle(ctx context.Context, title string, keepSessionID string) ([]string, error) {
 	title = strings.TrimSpace(title)
 	keepSessionID = strings.TrimSpace(keepSessionID)
 	if title == "" {
-		return 0, fmt.Errorf("empty title")
+		return nil, fmt.Errorf("empty title")
 	}
 
 	var rows *sql.Rows
@@ -335,30 +377,49 @@ func (s *Store) DeleteByTitle(ctx context.Context, title string, keepSessionID s
 		rows, err = s.db.QueryContext(ctx, `SELECT id FROM chat_sessions WHERE TRIM(title) = ? AND id != ?`, title, keepSessionID)
 	}
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
+	defer rows.Close()
 	var ids []string
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return 0, err
+			return nil, err
 		}
 		if id != "" {
 			ids = append(ids, id)
 		}
 	}
-	readErr := rows.Err()
-	_ = rows.Close()
-	if readErr != nil {
-		return 0, readErr
+	return ids, rows.Err()
+}
+
+// DeleteByTitle removes all sessions matching the given title across the entire database.
+func (s *Store) DeleteByTitle(ctx context.Context, title string, keepSessionID string) (int, error) {
+	ids, err := s.SessionIDsByTitle(ctx, title, keepSessionID)
+	if err != nil {
+		return 0, err
 	}
 	return s.DeleteBatch(ctx, ids)
 }
 
 func (s *Store) GetMessages(ctx context.Context, sessionID string, limit int) ([]Message, error) {
+	msgs, _, err := s.GetMessagesPage(ctx, sessionID, 0, limit)
+	return msgs, err
+}
+
+// GetMessagesPage returns one page of a session's transcript and the total
+// number of messages it holds. offset counts from the newest message, so offset 0
+// is the page a client shows first; messages inside a page stay oldest first.
+func (s *Store) GetMessagesPage(ctx context.Context, sessionID string, offset, limit int) ([]Message, int, error) {
 	if limit <= 0 {
 		limit = 200
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	var total int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM chat_messages WHERE session_id = ?`, sessionID).Scan(&total); err != nil {
+		return nil, 0, err
 	}
 	// The newest `limit` messages, oldest first. Ordering by created_at alone
 	// (whole seconds) cannot separate a user message from the reply written in
@@ -368,11 +429,11 @@ func (s *Store) GetMessages(ctx context.Context, sessionID string, limit int) ([
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, session_id, role, content, msg_type, meta_json, created_at FROM (
 			SELECT rowid AS rid, id, session_id, role, content, msg_type, meta_json, created_at
-			FROM chat_messages WHERE session_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?
+			FROM chat_messages WHERE session_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?
 		) ORDER BY created_at ASC, rid ASC
-	`, sessionID, limit)
+	`, sessionID, limit, offset)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 	var out []Message
@@ -380,12 +441,12 @@ func (s *Store) GetMessages(ctx context.Context, sessionID string, limit int) ([
 		var m Message
 		var meta sql.NullString
 		if err := rows.Scan(&m.ID, &m.SessionID, &m.Role, &m.Content, &m.Type, &meta, &m.CreatedAt); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		if meta.Valid {
 			m.MetaJSON = meta.String
 		}
 		out = append(out, m)
 	}
-	return out, rows.Err()
+	return out, total, rows.Err()
 }

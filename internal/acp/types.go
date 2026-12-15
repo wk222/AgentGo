@@ -88,11 +88,11 @@ type ConfigOptionEntry struct {
 
 // NewSessionParams defines session creation options.
 type NewSessionParams struct {
-	SessionID       string   `json:"sessionId,omitempty"`
-	WorkspaceTarget string   `json:"workspaceTarget,omitempty"`
-	CWD             string   `json:"cwd,omitempty"`
-	MCPServers      []any    `json:"mcpServers,omitempty"`
-	Mode            string   `json:"mode,omitempty"`
+	SessionID       string `json:"sessionId,omitempty"`
+	WorkspaceTarget string `json:"workspaceTarget,omitempty"`
+	CWD             string `json:"cwd,omitempty"`
+	MCPServers      []any  `json:"mcpServers,omitempty"`
+	Mode            string `json:"mode,omitempty"`
 }
 
 // NewSessionResult returns created session metadata.
@@ -151,7 +151,7 @@ type SessionUpdateNotification struct {
 
 // SessionUpdate content payload (agent message chunk, thought, or tool call).
 type SessionUpdate struct {
-	SessionUpdate string         `json:"sessionUpdate"` // "agent_message_chunk" | "thought" | "tool_call" | "current_mode_update"
+	SessionUpdate string         `json:"sessionUpdate"` // "agent_message_chunk" | "thought" | "agent_notice" | "tool_call" | "current_mode_update"
 	Content       *UpdateContent `json:"content,omitempty"`
 	CurrentModeID string         `json:"currentModeId,omitempty"`
 

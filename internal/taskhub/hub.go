@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -41,6 +42,10 @@ type Task struct {
 	UpdatedAt int64  `json:"updated_at"`
 	Result    string `json:"result,omitempty"`
 	Error     string `json:"error,omitempty"`
+	// ProjectID/ProjectRoot name the project the task runs in; "" when it has
+	// none (see SetProjectResolver / SetDefaultProject).
+	ProjectID   string `json:"project_id,omitempty"`
+	ProjectRoot string `json:"project_root,omitempty"`
 }
 
 // Event is an append-only log entry for reconnect (after_seq).
@@ -63,6 +68,9 @@ type Hub struct {
 	// that: a row left at "running" by a process that died looks exactly the same.
 	liveMu sync.Mutex
 	live   map[string]*liveTask
+
+	// projects is how a new task learns which project it belongs to.
+	projects projectState
 }
 
 type liveTask struct {
@@ -116,6 +124,10 @@ CREATE TABLE IF NOT EXISTS task_events (
 );
 CREATE INDEX IF NOT EXISTS idx_task_events_task ON task_events(task_id, seq);
 `)
+	if err != nil {
+		return err
+	}
+	_, err = h.db.Exec(taskProjectsSchema)
 	return err
 }
 
@@ -136,14 +148,36 @@ func (h *Hub) appendEvent(taskID, typ, payload string) Event {
 	return ev
 }
 
-// Start enqueues and runs a task in the background.
+// Start enqueues and runs a task in the background. The task is filed under the
+// project its session belongs to, or the hub's default project when the session
+// has none (see SetProjectResolver / SetDefaultProject).
 func (h *Hub) Start(kind, sessionID, input string) (Task, error) {
+	return h.start(kind, sessionID, input, "", "")
+}
+
+// StartInProject is Start with the project named by the caller, for a task that
+// does not run in a session.
+func (h *Hub) StartInProject(kind, sessionID, input, projectID, projectRoot string) (Task, error) {
+	return h.start(kind, sessionID, input, projectID, projectRoot)
+}
+
+func (h *Hub) start(kind, sessionID, input, projectID, projectRoot string) (Task, error) {
+	projectID, projectRoot = strings.TrimSpace(projectID), strings.TrimSpace(projectRoot)
+	if projectID == "" || projectRoot == "" {
+		projectID, projectRoot = h.projectFor(sessionID)
+	}
 	id := uuid.NewString()
 	now := time.Now().Unix()
-	t := Task{ID: id, Kind: kind, SessionID: sessionID, Input: input, Status: StatusQueued, CreatedAt: now, UpdatedAt: now}
+	t := Task{
+		ID: id, Kind: kind, SessionID: sessionID, Input: input, Status: StatusQueued,
+		CreatedAt: now, UpdatedAt: now, ProjectID: projectID, ProjectRoot: projectRoot,
+	}
 	_, err := h.db.Exec(`INSERT INTO tasks (id, kind, session_id, input, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?)`,
 		t.ID, t.Kind, t.SessionID, t.Input, t.Status, t.CreatedAt, t.UpdatedAt)
 	if err != nil {
+		return Task{}, err
+	}
+	if err := h.setTaskProject(t.ID, t.ProjectID, t.ProjectRoot); err != nil {
 		return Task{}, err
 	}
 	h.appendEvent(id, EventStatus, `{"status":"queued"}`)
@@ -245,6 +279,28 @@ func (h *Hub) Cancel(id string) bool {
 	return true
 }
 
+// CancelBySession asks every task filed under a conversation to stop and
+// returns how many were running here. Deleting a conversation uses it: a
+// background task would otherwise keep working for a session that is gone.
+func (h *Hub) CancelBySession(sessionID string) int {
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return 0
+	}
+	h.liveMu.Lock()
+	var targets []*liveTask
+	for _, lt := range h.live {
+		if lt.task.SessionID == sessionID {
+			targets = append(targets, lt)
+		}
+	}
+	h.liveMu.Unlock()
+	for _, lt := range targets {
+		lt.cancel()
+	}
+	return len(targets)
+}
+
 func (h *Hub) cancelled(id string) {
 	now := time.Now().Unix()
 	_, _ = h.db.Exec(`UPDATE tasks SET status=?, updated_at=? WHERE id=?`, StatusCancelled, now, id)
@@ -280,7 +336,8 @@ func (h *Hub) List(limit int) ([]Task, error) {
 	if limit <= 0 {
 		limit = 50
 	}
-	rows, err := h.db.Query(`SELECT `+taskColumns+` FROM tasks ORDER BY updated_at DESC LIMIT ?`, limit)
+	rows, err := h.db.Query(`SELECT `+taskColumnsWithProject+
+		` FROM tasks LEFT JOIN task_projects p ON p.task_id = tasks.id ORDER BY tasks.updated_at DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -288,7 +345,8 @@ func (h *Hub) List(limit int) ([]Task, error) {
 	var out []Task
 	for rows.Next() {
 		var t Task
-		if err := rows.Scan(&t.ID, &t.Kind, &t.SessionID, &t.Input, &t.Status, &t.Result, &t.Error, &t.CreatedAt, &t.UpdatedAt); err != nil {
+		if err := rows.Scan(&t.ID, &t.Kind, &t.SessionID, &t.Input, &t.Status, &t.Result, &t.Error, &t.CreatedAt, &t.UpdatedAt,
+			&t.ProjectID, &t.ProjectRoot); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -316,7 +374,9 @@ func (h *Hub) EventsSince(taskID string, afterSeq int64) ([]Event, error) {
 
 func (h *Hub) Get(taskID string) (Task, error) {
 	var t Task
-	err := h.db.QueryRow(`SELECT `+taskColumns+` FROM tasks WHERE id=?`, taskID).
-		Scan(&t.ID, &t.Kind, &t.SessionID, &t.Input, &t.Status, &t.Result, &t.Error, &t.CreatedAt, &t.UpdatedAt)
+	err := h.db.QueryRow(`SELECT `+taskColumnsWithProject+
+		` FROM tasks LEFT JOIN task_projects p ON p.task_id = tasks.id WHERE tasks.id=?`, taskID).
+		Scan(&t.ID, &t.Kind, &t.SessionID, &t.Input, &t.Status, &t.Result, &t.Error, &t.CreatedAt, &t.UpdatedAt,
+			&t.ProjectID, &t.ProjectRoot)
 	return t, err
 }

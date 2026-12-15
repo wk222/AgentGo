@@ -62,6 +62,18 @@ func ValidSurface(s Surface) bool {
 // plugin) win over the built-in name lists, so a plugin tool is classified by its
 // own declaration rather than by a guess from its name.
 func SurfaceOf(toolName string) Surface {
+	return surfaceOfIn(defaultTraits, toolName)
+}
+
+// SurfaceOfIn is SurfaceOf read from a specific declaration set.
+func SurfaceOfIn(reg *TraitRegistry, toolName string) Surface { return surfaceOfIn(reg, toolName) }
+
+// surfaceOf is SurfaceOf read from this policy's declaration set.
+func (p Policy) surfaceOf(toolName string) Surface {
+	return surfaceOfIn(p.registry(), toolName)
+}
+
+func surfaceOfIn(reg *TraitRegistry, toolName string) Surface {
 	name := strings.TrimSpace(toolName)
 	if name == "" {
 		return SurfaceOther
@@ -81,7 +93,7 @@ func SurfaceOf(toolName string) Surface {
 	if name == "computer_use" {
 		return SurfaceComputer
 	}
-	if traits, ok := ToolTraitsOf(name); ok {
+	if traits, ok := reg.Of(name); ok {
 		if strings.HasPrefix(traits.Source, "mcp:") {
 			return SurfaceMCP
 		}

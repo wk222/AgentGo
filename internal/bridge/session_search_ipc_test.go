@@ -11,9 +11,9 @@ func TestSearchSessionsAnswersWithTheHitsAndTheCleanedQuery(t *testing.T) {
 	svc, store, _ := sessionService(t)
 	ctx := t.Context()
 	a, _ := store.Create(ctx, "周报")
-	_ = store.AppendMessage(ctx, a.ID, "user", "帮我写本周周报，重点是季度汇报", "text", nil)
+	_, _ = store.AppendMessage(ctx, a.ID, "user", "帮我写本周周报，重点是季度汇报", "text", nil)
 	b, _ := store.Create(ctx, "闲聊")
-	_ = store.AppendMessage(ctx, b.ID, "user", "今天天气怎么样", "text", nil)
+	_, _ = store.AppendMessage(ctx, b.ID, "user", "今天天气怎么样", "text", nil)
 
 	got := svc.SearchSessions("  季度汇报 ", 10)
 	if got["success"] != true || got["query"] != "季度汇报" {

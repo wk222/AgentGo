@@ -1,13 +1,15 @@
-import { defineComponent, ref, computed, onMounted, onUnmounted } from 'vue'
+import { defineComponent, ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { wailsCall } from '../../shared/wails'
 import type { BackgroundTask } from '../../shared/ipc/types'
 import { sessionIdOf, sessionTitle } from '../../stores/useChat'
 import { useLayout } from '../../stores/useLayout'
 import { useRunningWork } from '../../stores/useRunningWork'
+import { useProactive } from '../../stores/useProactive'
 import { isInterrupted, taskInputSummary, taskKindLabel, taskStatusText, taskStatusTone } from '../../stores/runningWorkModel'
 import KanbanBoardView from './KanbanBoard'
 import PendingBlock from './PendingBlock'
 import WorkflowRunsBlock from './WorkflowRunsBlock'
+import ProactiveInbox from './ProactiveInbox'
 import { useChatContext } from '../chat/chatContext'
 
 interface EngineRunItem {
@@ -79,10 +81,14 @@ export const TasksPanel = defineComponent({
     const selectSession = (id: string) => chatCtx.selectSession(id)
     const layout = useLayout()
     const running = useRunningWork()
+    const proactiveStore = useProactive()
     /** 本程序此刻真在跑的后台任务；库里写着 running 但不在这里的，是上次被打断的。 */
     const liveTaskIds = computed(() => new Set(running.work.value.items.map(i => i.task_id).filter((id): id is string => !!id)))
 
-    const activeSection = ref<'threads' | 'cron' | 'queue'>('threads')
+    const activeSection = ref<'inbox' | 'threads' | 'cron' | 'queue'>(proactiveStore.preferredTasksSection.value || 'inbox')
+    watch(proactiveStore.preferredTasksSection, next => {
+      if (next) activeSection.value = next
+    })
     const autoPoll = ref(true)
     const loading = ref(false)
     const toastMsg = ref('')
@@ -399,27 +405,43 @@ export const TasksPanel = defineComponent({
         {/* Section Tabs */}
         <div class="tm-tabs-bar">
           <button
+            class={['tm-tab-btn', activeSection.value === 'inbox' ? 'active' : '']}
+            onClick={() => { activeSection.value = 'inbox'; proactiveStore.requestTasksTab('inbox') }}
+          >
+            📥 主动收件箱
+            {proactiveStore.unread.value > 0 && <span class="tm-tab-badge live">{proactiveStore.unread.value}</span>}
+          </button>
+          <button
             class={['tm-tab-btn', activeSection.value === 'threads' ? 'active' : '']}
-            onClick={() => { activeSection.value = 'threads' }}
+            onClick={() => { activeSection.value = 'threads'; proactiveStore.requestTasksTab('threads') }}
           >
             ⚡ 运行中线程与终端管理
             {runningThreadCount.value > 0 && <span class="tm-tab-badge live">{runningThreadCount.value}</span>}
           </button>
           <button
             class={['tm-tab-btn', activeSection.value === 'cron' ? 'active' : '']}
-            onClick={() => { activeSection.value = 'cron' }}
+            onClick={() => { activeSection.value = 'cron'; proactiveStore.requestTasksTab('cron') }}
           >
             ⏰ 定时自动唤醒任务 (Cron)
             <span class="tm-tab-badge">{enabledCronCount.value}/{cronJobs.value.length}</span>
           </button>
           <button
             class={['tm-tab-btn', activeSection.value === 'queue' ? 'active' : '']}
-            onClick={() => { activeSection.value = 'queue' }}
+            onClick={() => { activeSection.value = 'queue'; proactiveStore.requestTasksTab('queue') }}
           >
             📋 后台与契约任务队列
             <span class="tm-tab-badge">{bgTasks.value.length + adminTasks.value.length}</span>
           </button>
         </div>
+
+        {activeSection.value === 'inbox' && (
+          <div class="tm-body">
+            <ProactiveInbox
+              onJumpSession={jumpToSession}
+              onOpenSettings={() => layout.setView('settings')}
+            />
+          </div>
+        )}
 
         {/* ══ SECTION 1: ACTIVE THREADS & TERMINALS ══ */}
         {activeSection.value === 'threads' && (

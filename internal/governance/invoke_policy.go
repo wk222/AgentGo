@@ -3,7 +3,10 @@ package governance
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
+
+	"agentgo/internal/coderuntime"
 
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/compose"
@@ -33,12 +36,21 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 		// not to this call, so it must not be mistaken for a resume of it.
 		wasInterrupted, hasState = false, false
 	}
-	ctx = withToolDefinition(ctx, toolName)
+	ctx = withToolDefinition(ctx, m.policy.registry(), toolName)
 	if wasInterrupted && hasState {
 		if st.DefinitionID != ToolDefinitionFromContext(ctx) {
 			return "", fmt.Errorf("governance: tool definition changed; request fresh approval")
 		}
+		// A paused approval belongs to the project it was raised in. Restore that
+		// scope before looking the request up: the approval row is bound to its
+		// workspace, and the resumed run may be assembled under another active one.
+		if st.Workspace != "" {
+			ctx = WithWorkspaceRoot(ctx, st.Workspace)
+		}
 		ctx = restoreExecution(ctx, st.ExecutionID)
+		if st.CheckpointID != "" {
+			ctx = coderuntime.WithCheckpointID(ctx, st.CheckpointID)
+		}
 	}
 
 	if m.policy.BlockedTools[toolName] {
@@ -48,14 +60,14 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 	}
 
 	isDynamic := isLikelyDynamicTool(toolName, m.policy)
-	pipeCtx := PipelineContext(ctx, m.policy, toolName, argumentsInJSON, isDynamic)
+	pipeCtx := PipelineContext(ctx, m.policyForCall(ctx), toolName, argumentsInJSON, isDynamic)
 	if m.queue != nil {
-		n, err := m.queue.recentCalls(ctx, executionID(ctx, m.policy.WorkspaceRoot), toolName)
+		n, err := m.queue.recentCalls(ctx, executionID(ctx, m.workspaceRoot(ctx)), toolName)
 		if err != nil {
 			return "", fmt.Errorf("governance: read execution counters: %w", err)
 		}
 		pipeCtx.RecentCalls = n
-		same, err := m.queue.repeatedIdenticalCalls(ctx, executionID(ctx, m.policy.WorkspaceRoot), CallSignature(toolName, argumentsInJSON))
+		same, err := m.queue.repeatedIdenticalCalls(ctx, executionID(ctx, m.workspaceRoot(ctx)), CallSignature(toolName, argumentsInJSON))
 		if err != nil {
 			return "", fmt.Errorf("governance: read execution counters: %w", err)
 		}
@@ -65,7 +77,7 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 	if m.pipeline != nil {
 		pipeDecision = m.pipeline.Evaluate(pipeCtx)
 	} else {
-		pipeDecision = m.policy.NormalizeControl().EvaluateToolCall(toolName, isDynamic)
+		pipeDecision = m.policy.Control.evaluateToolCall(m.policy.registry(), toolName, isDynamic)
 	}
 	if !pipeDecision.Allowed {
 		reason := pipeDecision.Reason
@@ -94,17 +106,18 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 		if err != nil {
 			resStr = "error: " + err.Error()
 		}
-		m.recordAudit(ctx, "tool_invoke", toolName, argumentsInJSON, resStr, string(risk), "Executed bypass (low risk, no approval required)")
+		m.recordAudit(ctx, "tool_invoke", toolName, argumentsInJSON, resStr, string(risk), "Executed bypass (low risk, no approval required)", out)
 		return out, err
 	}
 
-	if !m.policy.RequiresApprovalFor(ctx, toolName, pipeDecision) {
+	needsApproval, approvalRule := m.policy.ApprovalReasonFor(ctx, toolName, pipeDecision)
+	if !needsApproval {
 		out, err := m.execute(ctx, toolName, argumentsInJSON, risk, endpoint, "", payloadHash, len(pipeDecision.GrantDirs) > 0)
 		resStr := "success"
 		if err != nil {
 			resStr = "error: " + err.Error()
 		}
-		m.recordAudit(ctx, "tool_invoke", toolName, argumentsInJSON, resStr, string(risk), "Executed bypass (policy does not require approval)")
+		m.recordAudit(ctx, "tool_invoke", toolName, argumentsInJSON, resStr, string(risk), "Executed bypass (policy does not require approval)", out)
 		return out, err
 	}
 
@@ -115,25 +128,25 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 	// CRITICAL calls, calls that open folders outside the workspace and calls that
 	// need a private-network host allowed always ask again.
 	if !wasInterrupted && risk != RiskCritical && len(pipeDecision.GrantDirs) == 0 && len(pipeDecision.GrantHosts) == 0 &&
-		IsRemembered(SessionIDFromContext(ctx), toolName, argumentsInJSON) {
+		m.policy.grants().IsRemembered(SessionIDFromContext(ctx), toolName, argumentsInJSON) {
 		out, err := m.execute(ctx, toolName, argumentsInJSON, risk, endpoint, "", payloadHash, false)
 		resStr := "success"
 		if err != nil {
 			resStr = "error: " + err.Error()
 		}
-		m.recordAudit(ctx, "approval_remembered", toolName, argumentsInJSON, resStr, string(risk), "Executed under an earlier approval remembered for this session")
+		m.recordAudit(ctx, "approval_remembered", toolName, argumentsInJSON, resStr, string(risk), "Executed under an earlier approval remembered for this session", out)
 		return out, err
 	}
 	// A saved "this kind of command" rule. Unlike the session memory above it also covers CRITICAL shell calls,
 	// because the rule only ever matches plain commands of a short list of ordinary programs (see pattern_rules.go).
 	if !wasInterrupted && len(pipeDecision.GrantDirs) == 0 && len(pipeDecision.GrantHosts) == 0 &&
-		MatchesPatternRule(toolName, m.policy.WorkspaceRoot, argumentsInJSON) {
+		m.policy.grants().MatchesPatternRule(toolName, m.workspaceRoot(ctx), argumentsInJSON) {
 		out, err := m.execute(ctx, toolName, argumentsInJSON, risk, endpoint, "", payloadHash, false)
 		resStr := "success"
 		if err != nil {
 			resStr = "error: " + err.Error()
 		}
-		m.recordAudit(ctx, "approval_remembered", toolName, argumentsInJSON, resStr, string(risk), "Executed under a saved rule that allows this kind of command")
+		m.recordAudit(ctx, "approval_remembered", toolName, argumentsInJSON, resStr, string(risk), "Executed under a saved rule that allows this kind of command", out)
 		return out, err
 	}
 	if noPrompt(ctx) {
@@ -166,7 +179,7 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 				if err != nil {
 					resStr = "error: " + err.Error()
 				}
-				m.recordAudit(ctx, "approval_approve", toolName, finalArgs, resStr, string(risk), "Resume executed after user approval")
+				m.recordAudit(ctx, "approval_approve", toolName, finalArgs, resStr, string(risk), "Resume executed after user approval", out)
 				return out, err
 			}
 			m.recordAudit(ctx, "approval_reject", toolName, st.Arguments, "rejected", string(risk), "Rejected by user")
@@ -175,19 +188,19 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 		return "", tool.StatefulInterrupt(ctx, m.interruptInfo(st.ApprovalID, toolName, st.Arguments), st)
 	}
 
-	if id, ok := m.queue.findApprovedUnconsumed(ctx, payloadHash, m.policy.WorkspaceRoot); ok {
+	if id, ok := m.queue.findApprovedUnconsumed(ctx, payloadHash, m.workspaceRoot(ctx)); ok {
 		out, err := m.execute(ctx, toolName, argumentsInJSON, risk, endpoint, id, payloadHash, true)
 		resStr := "success"
 		if err != nil {
 			resStr = "error: " + err.Error()
 		}
-		m.recordAudit(ctx, "tool_invoke", toolName, argumentsInJSON, resStr, string(risk), "Executed pre-approved unconsumed request")
+		m.recordAudit(ctx, "tool_invoke", toolName, argumentsInJSON, resStr, string(risk), "Executed pre-approved unconsumed request", out)
 		return out, err
 	}
 
-	if id, ok := m.queue.findPending(ctx, payloadHash, m.policy.WorkspaceRoot); ok {
+	if id, ok := m.queue.findPending(ctx, payloadHash, m.workspaceRoot(ctx)); ok {
 		return "", tool.StatefulInterrupt(ctx, m.interruptInfo(id, toolName, argumentsInJSON),
-			ToolApprovalPause{ApprovalID: id, ToolName: toolName, Arguments: argumentsInJSON, ExecutionID: executionID(ctx, m.policy.WorkspaceRoot), DefinitionID: ToolDefinitionFromContext(ctx)})
+			ToolApprovalPause{ApprovalID: id, ToolName: toolName, Arguments: argumentsInJSON, ExecutionID: executionID(ctx, m.workspaceRoot(ctx)), CheckpointID: coderuntime.CheckpointIDFromContext(ctx), Workspace: m.workspaceRoot(ctx), DefinitionID: ToolDefinitionFromContext(ctx), Patch: filePatchIntent(toolName, argumentsInJSON)})
 	}
 
 	promptMsg := fmt.Sprintf("[%s RISK] Tool call detected: %s with arguments %s. Review required.", risk, toolName, argumentsInJSON)
@@ -198,14 +211,26 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 	approvalReq.Fingerprint = payloadHash
 	approvalReq.Metadata = map[string]interface{}{
 		"tool_definition": ToolDefinitionFromContext(ctx),
-		"execution_id":    executionID(ctx, m.policy.WorkspaceRoot),
+		"execution_id":    executionID(ctx, m.workspaceRoot(ctx)),
 		"session_id":      SessionIDFromContext(ctx),
-		"workspace":       m.policy.WorkspaceRoot,
+		"workspace":       m.workspaceRoot(ctx),
 		"call_id":         callIDFrom(ctx),
 		"tool_name":       toolName,
 		"arguments":       argumentsInJSON,
 		"risk":            risk,
 		"hash":            payloadHash,
+		"approval_rule":   approvalRule,
+	}
+	if cp := coderuntime.CheckpointIDFromContext(ctx); cp != "" {
+		approvalReq.Metadata["checkpoint_id"] = cp
+	}
+	if intent := filePatchIntent(toolName, argumentsInJSON); intent != nil {
+		approvalReq.Metadata["patch"] = intent
+		for k, v := range patchIntentMetadata(intent) {
+			approvalReq.Metadata[k] = v
+		}
+		promptMsg += "\nPatch: " + intent.Summary + " (sha256 " + intent.Hash[:12] + "…)"
+		approvalReq.Prompt = promptMsg
 	}
 	if len(pipeDecision.ControlTags) > 0 {
 		approvalReq.PolicyTags = append(approvalReq.PolicyTags, pipeDecision.ControlTags...)
@@ -230,25 +255,29 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 
 	m.recordAudit(ctx, "approval_create", toolName, argumentsInJSON, "interrupted", string(risk), promptMsg)
 
-	pause := ToolApprovalPause{ApprovalID: approvalReq.ID, ToolName: toolName, Arguments: argumentsInJSON, ExecutionID: executionID(ctx, m.policy.WorkspaceRoot), DefinitionID: ToolDefinitionFromContext(ctx)}
+	pause := ToolApprovalPause{ApprovalID: approvalReq.ID, ToolName: toolName, Arguments: argumentsInJSON, ExecutionID: executionID(ctx, m.workspaceRoot(ctx)), CheckpointID: coderuntime.CheckpointIDFromContext(ctx), Workspace: m.workspaceRoot(ctx), DefinitionID: ToolDefinitionFromContext(ctx), Patch: filePatchIntent(toolName, argumentsInJSON)}
 	return "", tool.StatefulInterrupt(ctx, m.interruptInfo(approvalReq.ID, toolName, argumentsInJSON), pause)
 }
 
 // All paths to a real tool share this boundary. Veto/cancellation happens
 // before admission; admission/approval/counters are committed together.
 func (m *GovernanceMiddleware) execute(ctx context.Context, name, args string, risk RiskLevel, endpoint ToolInvokeFunc, approvalID, fingerprint string, grant bool) (string, error) {
+	ctx = coderuntime.WithRunID(ctx, executionID(ctx, m.workspaceRoot(ctx)))
+	if intent := filePatchIntent(name, args); intent != nil {
+		ctx = coderuntime.WithPatchHash(ctx, intent.Hash)
+	}
 	var ticket string
 	entered := false
 	run := m.withHooks(name, func(ctx context.Context, args string) (string, error) {
 		entered = true
 		if grant {
-			GrantOutsideDirs(m.policy.WorkspaceRoot, args)
+			GrantOutsideDirs(m.workspaceRoot(ctx), args)
 			GrantApprovedHosts(name, args)
 		}
 		return endpoint(ctx, args)
 	}, func(ctx context.Context, _ string) error {
 		var err error
-		ticket, err = m.queue.admitExecution(ctx, executionID(ctx, m.policy.WorkspaceRoot), name, risk, m.policy, approvalID, fingerprint, CallSignature(name, args))
+		ticket, err = m.queue.admitExecution(ctx, executionID(ctx, m.workspaceRoot(ctx)), name, risk, m.policyForCall(ctx), approvalID, fingerprint, CallSignature(name, args))
 		if err != nil {
 			m.recordAudit(ctx, "execution_deny", name, args, "denied", string(risk), err.Error())
 		}
@@ -267,16 +296,49 @@ func (m *GovernanceMiddleware) execute(ctx context.Context, name, args string, r
 	return out, err
 }
 
-func (m *GovernanceMiddleware) recordAudit(ctx context.Context, action, toolName, arguments, result, risk, explanation string) {
+func (m *GovernanceMiddleware) recordAudit(ctx context.Context, action, toolName, arguments, result, risk, explanation string, observedOutput ...string) {
 	notifyAuditObserver(ctx, action, toolName, result, risk, explanation)
 	if m == nil || m.queue == nil {
 		return
 	}
 	policySnap := m.policySnapshotWithAttestation()
 	snapMap := make(map[string]string)
-	snapMap["execution_id"] = executionID(ctx, m.policy.WorkspaceRoot)
+	snapMap["execution_id"] = executionID(ctx, m.workspaceRoot(ctx))
+	if cp := coderuntime.CheckpointIDFromContext(ctx); cp != "" {
+		snapMap["checkpoint_id"] = cp
+	}
 	if definition := ToolDefinitionFromContext(ctx); definition != "" {
 		snapMap["tool_definition"] = definition
+	}
+	for k, v := range patchIntentMetadata(filePatchIntent(toolName, arguments)) {
+		snapMap[k] = v
+	}
+	if len(observedOutput) > 0 {
+		for k, v := range executionPatchMetadata(toolName, result, observedOutput[0]) {
+			snapMap[k] = v
+		}
+	}
+	if isVerifyToolName(toolName) && m.queue != nil {
+		if len(observedOutput) > 0 {
+			if code, ok := verificationExitCode(observedOutput[0]); ok {
+				snapMap["verification_exit_code"] = fmt.Sprintf("%d", code)
+			}
+		}
+		if rows, err := m.queue.QueryAudit(ctx, SessionIDFromContext(ctx)); err == nil {
+			hashes := patchHashesAwaitingVerification(rows, executionID(ctx, m.workspaceRoot(ctx)))
+			snapMap["covered_patch_count"] = fmt.Sprintf("%d", len(hashes))
+			if len(hashes) > 0 {
+				snapMap["covered_patch_hashes"] = strings.Join(hashes, ",")
+				if snapMap["verification_exit_code"] == "0" {
+					if root := m.workspaceRoot(ctx); root != "" {
+						coderuntime.OpenJournal(root).MarkPatchesVerified(SessionIDFromContext(ctx), hashes)
+					}
+				}
+				explanation += fmt.Sprintf("; covers %d patch(es): %s", len(hashes), strings.Join(hashes, ","))
+			} else {
+				explanation += "; covers no unverified file patch"
+			}
+		}
 	}
 	if policySnap != nil {
 		if ctrl, ok := policySnap["control"].(map[string]any); ok {
@@ -332,7 +394,7 @@ func (m *GovernanceMiddleware) validateApprovedArguments(ctx context.Context, na
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	decision := m.pipeline.Evaluate(PipelineContext(ctx, m.policy, name, args, isLikelyDynamicTool(name, m.policy)))
+	decision := m.pipeline.Evaluate(PipelineContext(ctx, m.policyForCall(ctx), name, args, isLikelyDynamicTool(name, m.policy)))
 	if !decision.Allowed {
 		return fmt.Errorf("governance: approved arguments denied by current policy: %s", decision.Reason)
 	}

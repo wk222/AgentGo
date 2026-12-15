@@ -1,6 +1,7 @@
 import { defineComponent, defineAsyncComponent, computed, onMounted, onUnmounted, watch, reactive } from 'vue'
 import { useChat, sessionIdOf, sessionTitle } from '../stores/useChat'
-import { wailsCall, wailsCallRaw } from '../shared/wails'
+import { wailsCall, wailsCallRaw, waitForWailsEvents } from '../shared/wails'
+import { useProactive } from '../stores/useProactive'
 import { loadHarnesses } from '../shared/harness'
 import ChatPanel from '../features/chat/ChatPanel'
 import { provideChatContext } from '../features/chat/chatContext'
@@ -41,6 +42,7 @@ export default defineComponent({
     const mode = useSessionMode()
     const ws = useWorkspace()
     const running = useRunningWork()
+    const proactiveStore = useProactive()
     const s = layout.state
 
     const viewport = reactive({ w: window.innerWidth })
@@ -195,13 +197,41 @@ export default defineComponent({
 
     watch(chat.sessionId, id => { stageState.memorySelection = null; void mode.load(id) })
 
+    let unsubProactive: (() => void) | null = null
+    let unsubNavigate: (() => void) | null = null
+    let lastActivityPing = 0
+    const pingActivity = () => {
+      const now = Date.now()
+      if (now - lastActivityPing < 60000) return
+      lastActivityPing = now
+      void wailsCall('PingDesktopActivity').catch(() => {})
+    }
+
     onMounted(async () => {
       window.addEventListener('resize', onResize)
       window.addEventListener('pointermove', onMove)
       window.addEventListener('pointerup', onUp)
       window.addEventListener('keydown', onKey)
+      window.addEventListener('pointerdown', pingActivity, { passive: true })
+      window.addEventListener('keydown', pingActivity, { passive: true })
       registerAgentSender(text => sendChatMessage(text))
       running.start()
+      void proactiveStore.refresh()
+      pingActivity()
+
+      void waitForWailsEvents().then(ev => {
+        if (!ev?.On) return
+        const u1 = ev.On('proactive:updated', () => { void proactiveStore.refresh() })
+        const u2 = ev.On('ui:navigate', (payload: any) => {
+          const target = typeof payload === 'string' ? payload : payload?.data
+          if (target === 'inbox') {
+            proactiveStore.requestTasksTab('inbox')
+            layout.setView('tasks')
+          }
+        })
+        if (typeof u1 === 'function') unsubProactive = u1
+        if (typeof u2 === 'function') unsubNavigate = u2
+      })
 
       // 并行启动；任一失败只影响自己，不阻塞壳。
       void loadGeneratedPages()
@@ -222,10 +252,14 @@ export default defineComponent({
       registerAgentSender(null)
       running.stop()
       chat.cleanup()
+      unsubProactive?.()
+      unsubNavigate?.()
       window.removeEventListener('resize', onResize)
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('keydown', onKey)
+      window.removeEventListener('pointerdown', pingActivity)
+      window.removeEventListener('keydown', pingActivity)
       document.body.classList.remove('pane-resizing')
     })
 
@@ -375,6 +409,7 @@ export default defineComponent({
           statusLine={chat.runStatusLine.value}
           onJumpWork={jumpToWork}
           onStopWork={stopWork}
+          onOpenInbox={() => { proactiveStore.requestTasksTab('inbox'); layout.setView('tasks') }}
         />
       </div>
     )

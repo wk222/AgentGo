@@ -38,7 +38,7 @@ func registerReadEvidence(r *Registry) error {
 	if err != nil {
 		return err
 	}
-	Declare(Spec{Name: "read_evidence", Source: "builtin", Risk: governance.RiskLow})
+	r.Declare(Spec{Name: "read_evidence", Source: "builtin", Risk: governance.RiskLow})
 	r.AddTool(t)
 	return nil
 }

@@ -180,7 +180,7 @@ func (e *CodingAgentNodeExecutor) Execute(ctx context.Context, n Node, input, la
 		res.ChangedFiles = []CodingChange{}
 	}
 	if rc.Vars != nil {
-		rc.Vars[n.ID+".summary"] = res.Summary
+		rc.Vars.Set(n.ID+".summary", res.Summary)
 	}
 	b, err := json.Marshal(res)
 	if err != nil {

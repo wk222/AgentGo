@@ -122,9 +122,6 @@ func RegisterComputerUseTool(r *Registry) error {
 	if !config.ComputerUse.On() || !computeruse.Supported() {
 		return nil
 	}
-	governance.RegisterToolTraits("computer_use", governance.ToolTraits{
-		Source: "computeruse", Risk: governance.RiskHigh,
-	})
 	backend := sharedComputerUseBackend()
 	// Enhanced, so the screenshot itself can reach the model. That needs the fork of Eino in eino-runtime: upstream
 	// built the tool message as ToolMessage("", callID) with the parts only in UserInputMultiContent, and a text-only
@@ -145,7 +142,7 @@ func RegisterComputerUseTool(r *Registry) error {
 	// tool_search("select:computer_use"), got the schema, and then answered "the tool is not authorised" / invented a
 	// window title without ever calling it. It is only registered when the user turned it on, so it is not paying for
 	// its schema on the machines that do not want it. High risk stays: every call is audited.
-	Declare(Spec{Name: "computer_use", Source: "computeruse", Static: true, Mutating: true, Risk: governance.RiskHigh})
+	r.Declare(Spec{Name: "computer_use", Source: "computeruse", Static: true, Mutating: true, Risk: governance.RiskHigh})
 	r.AddTool(t)
 	return nil
 }

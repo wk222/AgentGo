@@ -26,6 +26,7 @@ func parseInterruptPause(info any, interruptID string) *PendingApproval {
 			ApprovalID:  v.ApprovalID,
 			ToolName:    v.ToolName,
 			Arguments:   v.Arguments,
+			Patch:       v.Patch,
 		}
 	case map[string]any:
 		if tool, _ := v["tool"].(string); tool == "ask_user" {

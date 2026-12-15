@@ -44,8 +44,8 @@ func registerListWorkspace(r *Registry, workspaceRoot string) error {
 	root := workspaceRoot
 	t, err := utils.InferTool("list_workspace_dir",
 		"List files and directories under the AgentGo workspace root. Pass relative_path for subfolders.",
-		func(_ context.Context, in listDirInput) (listDirOutput, error) {
-			_, target, err := resolveWorkspacePath(root, in.RelativePath, true, true)
+		func(ctx context.Context, in listDirInput) (listDirOutput, error) {
+			_, target, err := resolveWorkspacePath(workspaceRootFor(ctx, root), in.RelativePath, true, true)
 			if err != nil {
 				return listDirOutput{}, err
 			}
@@ -124,6 +124,7 @@ func registerExecuteBash(r *Registry, workspaceRoot string) error {
 			// so the pause could never be approved ("not found or already
 			// resolved") and every shell command in those sessions failed.
 
+			root := workspaceRootFor(ctx, root)
 			if in.RunInBackground {
 				if out, started, err := startBashInBackground(ctx, r, root, cmdStr, in.TimeoutSeconds); started {
 					return out, err

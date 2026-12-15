@@ -70,5 +70,8 @@ func runHints(ctx context.Context, sm SessionMode) string {
 	if x := expertBlockFromContext(ctx); x != "" {
 		hint += "\n\n" + x
 	}
+	if ps := promptSectionsFromContext(ctx); ps != "" {
+		hint += "\n\n" + ps
+	}
 	return hint
 }

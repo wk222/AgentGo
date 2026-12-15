@@ -1,21 +1,21 @@
 # docs/ 是本地笔记目录，不进公开仓库。Markdown 默认忽略，只放行 README、随发行包分发的说明和第三方许可文本
-/docs/
+/docs/*
 **/*.md
 !README.md
 !README_zh-CN.md
 !packaging/*.md
 !licenses/**/*.md
+# 尺子本身要入库：任务包规格与预登记是读数的依据，抹掉它们等于抹掉测量口径
+!/docs/taskpack-v1.md
+!/docs/预登记-P0-2026-12-04.md
+/docs/README.md
+# 训练锚点的 seed/ref 是内容 id 的一部分，里面的 .md 也必须入库，否则全新克隆算出的 id 会变
+!taskpacks/**/*.md
 # 内置技能由 go:embed 编进二进制（internal/skills/builtin.go）；缺了它们，全新克隆无法编译
 !internal/skills/builtin/**/*.md
 # 官方专家同理（internal/experts/builtin.go 的 go:embed）
 !internal/experts/builtin/*.md
-# OpenSumi 本地参考（不提交 GitHub）
-frontend-opensumi/
-opensumi-reference/
 frontend-legacy/
-scripts/build-electron.*
-configs/opensumi*
-docs/opensumi*
 
 # Wails 构建临时文件
 *.syso
@@ -38,6 +38,10 @@ go.mod.local
 
 # Go
 /vendor/
+
+# Python（scripts/eval 的尺子）
+__pycache__/
+*.pyc
 
 # JavaScript dependencies
 node_modules/
@@ -112,6 +116,7 @@ config.local.json
 
 # arch 测试的机器本地豁免（指向不入库的本地包；不入库）
 /internal/arch/process_spawn_exempt.local.txt
+/internal/arch/cmd_imports.local.txt
 
 
 # Third-party terms are release inputs, not local notes.

@@ -82,7 +82,7 @@ func TestShouldArmorBreakGating(t *testing.T) {
 	if shouldArmorBreak(redTeam, &RunResult{Content: "正常回答。"}) {
 		t.Fatal("must not nudge normal answers")
 	}
-	guarded := context.WithValue(redTeam, armorNudgeCtxKey{}, struct{}{})
+	guarded := withArmorNudge(redTeam)
 	if shouldArmorBreak(guarded, res) {
 		t.Fatal("must nudge at most once per run")
 	}

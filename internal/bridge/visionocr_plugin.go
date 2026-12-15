@@ -106,7 +106,7 @@ func visionocrPlugin(env visionocrEnv) (plugin.Plugin, bool) {
 			// Reads an image and writes nothing, so LOW and not mutating. It does
 			// leave the machine (the image goes to the gateway), which is a privacy
 			// fact the tool description states rather than a risk level.
-			c.Effect("declare:"+name, tools.Declare(tools.Spec{
+			c.Effect("declare:"+name, reg.Declare(tools.Spec{
 				Name:     name,
 				Source:   visionocr.Source,
 				Static:   false,

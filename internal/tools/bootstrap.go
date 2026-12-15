@@ -40,6 +40,9 @@ func Bootstrap(ctx context.Context, r *Registry, workspaceRoot string) error {
 	if err := registerReadEvidence(r); err != nil {
 		return err
 	}
+	if err := registerGitHubTools(r, workspaceRoot); err != nil {
+		return err
+	}
 
 	// Auto load standard MCP config files (e.g. mcp_servers.json / agentgo_mcp.json)
 	AutoLoadMCPServers(ctx, r, workspaceRoot)
@@ -63,6 +66,12 @@ func RegisterWorkspaceBoundTools(r *Registry, workspaceRoot string) error {
 		return err
 	}
 	if err := registerExecuteBash(r, workspaceRoot); err != nil {
+		return err
+	}
+	if err := registerCodeVerify(r, workspaceRoot); err != nil {
+		return err
+	}
+	if err := registerGitTools(r, workspaceRoot); err != nil {
 		return err
 	}
 	if err := registerRunElevated(r, workspaceRoot); err != nil {
@@ -108,6 +117,9 @@ func RegisterWorkspaceBoundTools(r *Registry, workspaceRoot string) error {
 		_ = err
 	}
 	if err := RegisterSessionMessageTool(r); err != nil {
+		_ = err
+	}
+	if err := RegisterSessionWorkspaceTool(r); err != nil {
 		_ = err
 	}
 	if err := RegisterConversationTools(r); err != nil {

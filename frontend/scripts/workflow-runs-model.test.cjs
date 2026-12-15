@@ -83,3 +83,41 @@ test('结论文字：空 / 有失败 / 有暂停 / 有疑似中断', () => {
   assert.equal(m.runsHeadline(rows, NOW), '最近 4 次运行，1 次失败，1 次停在暂停，1 次疑似中断（超过 30 分钟没有更新）。')
   assert.equal(m.runsHeadline([run()], NOW), '最近 1 次运行。')
 })
+
+test('检查点 id 按后端公式算：wf:<workflowID>:<runID>', () => {
+  assert.equal(m.checkpointIDFor({ workflow_id: 'w', id: 'w:123' }), 'wf:w:w:123')
+})
+
+test('谱系：形状不对的丢掉，按代排序，parent 缺省为 0', () => {
+  const rows = m.normalizeLineage([
+    { generation: 2, checkpoint_id: 'c2', interrupt_id: 'i2', kind: 'wait_signal', parent: 1, created_at: 20 },
+    { generation: 1, checkpoint_id: 'c1', interrupt_id: 'i1', kind: 'ask_user', created_at: 10 },
+    { generation: 0 },
+    null,
+    'x',
+  ])
+  assert.deepEqual(rows.map(r => r.generation), [1, 2])
+  assert.equal(rows[0].parent, 0)
+  assert.equal(rows[1].parent, 1)
+  assert.deepEqual(m.normalizeLineage(undefined), [])
+  assert.deepEqual(m.normalizeLineage('nope'), [])
+})
+
+test('只有 ask_user 能从这里继续：空回答和别的类型都不给按钮', () => {
+  assert.equal(m.resumePayloadFor('ask_user', ' Alice '), '{"payload":"Alice"}')
+  assert.equal(m.resumePayloadFor('ask_user', '   '), null)
+  assert.equal(m.resumePayloadFor('tool_approval', 'yes'), null)
+  assert.equal(m.resumePayloadFor('wait_signal', 'go'), null)
+  assert.equal(m.lineageKindLabel('ask_user'), '等待回答')
+  assert.equal(m.lineageKindLabel('tool_approval'), '等待审批')
+  assert.equal(m.lineageKindLabel(''), '暂停')
+})
+
+test('节点进度事件：没有 node_id 的丢掉，其余原样', () => {
+  assert.deepEqual(m.normalizeNodeEvent({ run_id: 'r', node_id: 'n', kind: 'item', text: 'item 1 of 3 finished' }), {
+    run_id: 'r', node_id: 'n', kind: 'item', text: 'item 1 of 3 finished',
+  })
+  assert.equal(m.normalizeNodeEvent({ run_id: 'r', kind: 'item' }), null)
+  assert.equal(m.normalizeNodeEvent(null), null)
+  assert.equal(m.normalizeNodeEvent('x'), null)
+})

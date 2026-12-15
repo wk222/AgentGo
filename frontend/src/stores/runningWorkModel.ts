@@ -145,6 +145,47 @@ export function itemDetail(it: RunningWorkItem, nowSec: number): string {
   return parts.join(' · ')
 }
 
+/** 项目目录的显示名：最后一级目录；盘根（D:\）就用整段，避免所有盘根都叫同一个名字。 */
+export function projectName(root?: string): string {
+  const r = (root || '').trim().replace(/[\\/]+$/, '')
+  if (!r) return ''
+  const parts = r.split(/[\\/]/).filter(Boolean)
+  if (parts.length <= 1) return r
+  return parts[parts.length - 1] || r
+}
+
+export interface WorkGroup {
+  /** 分组键：项目根；未绑定项目的工作统一为空串。 */
+  key: string
+  name: string
+  root: string
+  items: RunningWorkItem[]
+}
+
+/**
+ * 按项目给运行中的工作分组，保持传入的顺序（后端已按状态和时间排好）。
+ * 只有一个项目（或全都没绑定）时返回单个无标题分组，界面不必为此多一层标题。
+ */
+export function groupByProject(items: RunningWorkItem[]): WorkGroup[] {
+  const groups: WorkGroup[] = []
+  const byRoot = new Map<string, WorkGroup>()
+  for (const it of items) {
+    const root = (it.project_root || '').trim()
+    let g = byRoot.get(root)
+    if (!g) {
+      // The project may have been renamed since the work was filed, so the name
+      // the backend sent wins; the path is only the fallback (and all there is
+      // for a project that was removed).
+      const named = (it.project_name || '').trim()
+      g = { key: root, name: root ? named || projectName(root) : '', root, items: [] }
+      byRoot.set(root, g)
+      groups.push(g)
+    }
+    g.items.push(it)
+  }
+  return groups
+}
+
 /** 点一下能不能跳到对应对话：要有对话，而且它还在列表里（已删除的、内部的打不开）。 */
 export const canJump = (it: Pick<RunningWorkItem, 'session_id' | 'known'>) => !!it.session_id && it.known
 

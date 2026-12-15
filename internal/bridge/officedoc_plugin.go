@@ -82,7 +82,7 @@ func officedocPlugin(env officedocEnv) (plugin.Plugin, bool) {
 				if officedoc.ReadOnly(name) {
 					spec.Mutating, spec.Risk = false, governance.RiskLow
 				}
-				c.Effect("declare:"+name, tools.Declare(spec))
+				c.Effect("declare:"+name, reg.Declare(spec))
 				reg.AddTool(t)
 				c.Contribute("tool", name, func() { reg.RemoveTool(name) })
 			}
