@@ -1,6 +1,7 @@
-import { defineComponent, type PropType } from 'vue'
+import { defineComponent, onUnmounted, ref, type PropType } from 'vue'
 import { Activity, Bell, Cpu } from 'lucide-vue-next'
 import { harnessLabel } from '../shared/harness'
+import { runtimeStatus, onRuntimeStatus } from '../shared/wails'
 import type { RunningWorkItem } from '../shared/ipc/types'
 import { useProactive } from '../stores/useProactive'
 import ContextMeter from './ContextMeter'
@@ -26,6 +27,11 @@ export default defineComponent({
   },
   setup(props) {
     const proactiveStore = useProactive()
+    // runtime 的真实状态：mock（模拟数据）或 unavailable（加载失败）都要在状态栏看得见，
+    // 否则"一切正常但全是假数据"这种回归没人能发现。
+    const runtime = ref(runtimeStatus())
+    const offRuntime = onRuntimeStatus(s => { runtime.value = s })
+    onUnmounted(offRuntime)
     return () => (
       <footer class="app-statusbar">
         <div class="statusbar-left">
@@ -33,6 +39,19 @@ export default defineComponent({
             <span class="status-indicator-dot"></span>
             <span>{props.sending ? (props.statusLine || 'Agent 运行中…') : '就绪'}</span>
           </span>
+
+          {runtime.value.mode === 'mock' && (
+            <span class="statusbar-item status-runtime status-runtime--mock"
+              title={runtime.value.detail || '当前显示的是本地模拟数据，不是真实 AgentGo 运行时'}>
+              <span class="status-runtime-dot" />模拟数据
+            </span>
+          )}
+          {runtime.value.mode === 'unavailable' && (
+            <span class="statusbar-item status-runtime status-runtime--down"
+              title={runtime.value.detail || 'AgentGo 运行时不可用'}>
+              <span class="status-runtime-dot" />运行时不可用
+            </span>
+          )}
 
           <span class="statusbar-divider"></span>
 

@@ -1,7 +1,7 @@
-// 由 wails.ts 机械拆分而来（见 docs/plan.md F6）。
-
+// 内存事件总线：mock 后端（动态加载）用它把假事件派发回页面。
+// 放在 mock/ 之外，是为了 runtime.ts 能在不静态引入任何 mock 数据模块的前提下保持
+// `wailsEvents()` 同步可用；真正的 mock 实现改由 import() 懒加载。
 export type EventHandler = (payload: any) => void
-
 
 export const mockHandlers = new Map<string, Set<EventHandler>>()
 
