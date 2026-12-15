@@ -21,6 +21,8 @@ var (
 		"Responses API reasoning summary mode (auto|concise|detailed)")
 	SystemPrompt = newStr("AGENTGO_SYSTEM_PROMPT", "", GroupModel, "replaces the built-in persona prompt")
 	RewriteModel = newStr("AGENTGO_REWRITE_MODEL", "", GroupModel, "model used for recall query rewriting")
+	ModelClass = newStr("AGENTGO_MODEL_CLASS", "", GroupModel,
+		"capability class of the chat model (e.g. default, non_multimodal); a skill whose front matter lists models: is only offered to the model when the class is in that list; empty = no filtering")
 )
 
 // --- agent pipeline --------------------------------------------------------
@@ -49,7 +51,6 @@ var (
 	EinoBGTask     = newBool("AGENTGO_EINO_BG_TASK", true, GroupAgent, "background task control middleware")
 	EinoPlanTask   = newBool("AGENTGO_EINO_PLAN_TASK", true, GroupAgent, "plan task middleware (TaskCreate/Update/...)")
 	EinoSpill      = newBool("AGENTGO_EINO_SPILL", true, GroupAgent, "offload large tool outputs to the spill store")
-	TurnLoop       = newBool("AGENTGO_TURN_LOOP", false, GroupAgent, "run chats through the ADK TurnLoop")
 	ToolHeal       = newBool("AGENTGO_TOOL_HEAL", true, GroupAgent, "repair malformed tool-call JSON and retry")
 	ToolBarrier    = newBool("AGENTGO_TOOL_BARRIER", true, GroupAgent, "run a reply's file-changing and undeclared tool calls in the order listed; read-only tools stay parallel")
 
@@ -67,6 +68,28 @@ var (
 
 	InlineCompletionMS = newInt("AGENTGO_INLINE_COMPLETION_MS", 2500, GroupAgent,
 		"how long inline (ghost text) completion may wait for the model, in milliseconds; a late suggestion is worthless because the user has typed on, so the default is far below a chat call's; 0 uses 2500")
+
+	// Fast model channel: a cheap, low-latency model for the small tasks that
+	// should not wait on (or pay for) the chat model. An empty model, base or key
+	// falls back to the chat model's, so the channel works without extra setup.
+	FastModel = newStr("AGENTGO_FAST_MODEL", "", GroupModel,
+		"model for small background tasks (titles, routing, summaries, tool-argument repair); empty = the chat model, which is slower and dearer")
+	FastAPIBase = newStr("AGENTGO_FAST_API_BASE", "", GroupModel,
+		"API base for the fast model channel; empty = the chat model's api_base")
+	FastAPIKey = newSecret("AGENTGO_FAST_API_KEY", GroupModel,
+		"API key for the fast model channel; empty = the chat model's key")
+	FastFirstTokenMS = newInt("AGENTGO_FAST_FIRST_TOKEN_MS", 2000, GroupModel,
+		"how long a fast-model call may wait for its first token, in milliseconds; a model that is this slow is not the fast one")
+	FastTimeoutMS = newInt("AGENTGO_FAST_TIMEOUT_MS", 15000, GroupModel,
+		"default total time budget of one fast-model call, in milliseconds; a task may ask for its own")
+	FastMaxTokens = newInt("AGENTGO_FAST_MAX_TOKENS", 512, GroupModel,
+		"default most tokens a fast-model call may generate; a task may ask for its own; 0 = model default")
+	FastTemperature = newFloat("AGENTGO_FAST_TEMPERATURE", 0.1, GroupModel,
+		"sampling temperature for the fast model channel")
+	FastStream = newBool("AGENTGO_FAST_STREAM", true, GroupModel,
+		"stream fast-model calls; off = one non-streaming call per task")
+	FastSummary = newBool("AGENTGO_FAST_SUMMARY", false, GroupModel,
+		"generate the context summary on the fast model channel, falling back to the chat model when it fails; off = the chat model summarizes, as before")
 
 	EagerTools = newStr("AGENTGO_EAGER_TOOLS", "", GroupAgent,
 		"plugins whose bulky tools (Office documents, browser control, document index, learning) are sent on every request instead of being fetched with tool_search when a task needs them: all, or a comma list of officedoc,browsercontrol,docindex,memory; empty = fetched on demand, which keeps the first request small")
@@ -228,6 +251,10 @@ var (
 	ExternalAgents = newStr("AGENTGO_EXTERNAL_AGENTS", "", GroupPlugins,
 		`more agents for external_agent, as JSON: {"name":"command line that starts its ACP server on stdio"}; a name equal to a built-in (claude, codex, gemini, qwen, opencode, hermes, openclaw, codebuddy) replaces it`)
 	ExternalAgentMinutes = newInt("AGENTGO_EXTERNAL_AGENT_MINUTES", 20, GroupPlugins, "time limit of one external_agent turn, in minutes (1-120)")
+
+	// The --mcp server hands AgentGo's agent to MCP clients; it speaks stdio unless this names a
+	// loopback address to serve Streamable HTTP on.
+	MCPServeAddr = newStr("AGENTGO_MCP_ADDR", "", GroupPlugins, "with --mcp: serve Streamable HTTP on this loopback address (host:port) instead of stdio")
 
 	// Document chunking. The adaptive splitter is ported from WeKnora. It is
 	// compiled into every build, including the Windows 7 one, and is off by
