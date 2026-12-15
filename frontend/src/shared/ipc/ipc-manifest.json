@@ -111,6 +111,7 @@
    "terminal:data",
    "terminal:exit",
    "ui:navigate",
+   "workflow:node-event",
    "workflow:notify",
    "workflow:resumed",
    "workspace:filesChanged"
@@ -161,6 +162,7 @@
    "active",
    "active_agent_runs",
    "active_for_current",
+   "active_id",
    "active_jobs",
    "active_packs_count",
    "active_prompt_titles",
@@ -185,6 +187,10 @@
    "agentsmd_mw",
    "alloc_mb",
    "answered",
+   "api.anthropic.com",
+   "api.deepseek.com",
+   "api.moonshot.cn",
+   "api.openai.com",
    "api_base",
    "api_key",
    "api_key_hint",
@@ -275,7 +281,10 @@
    "closed_open_loops",
    "code",
    "code_edit",
+   "code_file_changes",
+   "code_multi_file_edit",
    "code_multiedit",
+   "code_revert_file_changes",
    "code_view",
    "code_write",
    "coder",
@@ -295,6 +304,8 @@
    "context_window",
    "contributes",
    "control_mode",
+   "cost_cny",
+   "cost_usd",
    "count",
    "counts",
    "create",
@@ -307,6 +318,7 @@
    "crons_count",
    "current",
    "current_profile",
+   "dashscope.aliyuncs.com",
    "data",
    "data_dir",
    "data_json",
@@ -336,6 +348,7 @@
    "direction",
    "dirs",
    "dirty_count",
+   "disable_model_invocation",
    "disabled",
    "discarded",
    "discovery_llm_last_at",
@@ -344,6 +357,7 @@
    "distilled",
    "draft_text",
    "dropped",
+   "dry_run",
    "due_hint",
    "duplicates",
    "durable_tasks_active",
@@ -362,6 +376,7 @@
    "enable_subagent",
    "enabled",
    "enabled_crons",
+   "endpoint",
    "endpoints",
    "engine",
    "engine_runs",
@@ -395,6 +410,7 @@
    "failed",
    "fallback_model",
    "field",
+   "file_changes",
    "file_path",
    "filename",
    "files",
@@ -417,8 +433,10 @@
    "gate",
    "gen",
    "generated_at",
+   "generativelanguage.googleapis.com",
    "get_current_time",
    "get_matrix_orchestration",
+   "git_diff",
    "git_root",
    "go_version",
    "goal",
@@ -503,6 +521,7 @@
    "label",
    "language",
    "last_error",
+   "last_opened_at",
    "last_run_at",
    "last_status",
    "level",
@@ -520,6 +539,8 @@
    "log",
    "log_file",
    "log_path",
+   "lsp_rename",
+   "lsp_replace_symbol",
    "manage_code_env",
    "manage_python_env",
    "manifest",
@@ -567,6 +588,7 @@
    "modified_content",
    "more",
    "more_matches_in_record",
+   "multi_file_edit",
    "multiedit",
    "mutating",
    "muted",
@@ -590,9 +612,11 @@
    "notify_prefs",
    "num_cpu",
    "observer_running",
+   "offered",
    "offset",
    "ok",
    "omitted_source_span_records",
+   "open.bigmodel.cn",
    "open_app",
    "open_loops",
    "open_loops_count",
@@ -660,6 +684,11 @@
    "profile",
    "program files",
    "program files (x86)",
+   "project",
+   "project_id",
+   "project_name",
+   "project_root",
+   "projects",
    "prompt",
    "prompt_content",
    "prompt_title",
@@ -669,6 +698,7 @@
    "prop_ids",
    "properties",
    "propositions_count",
+   "provider",
    "proxy_set",
    "query",
    "question",
@@ -720,6 +750,7 @@
    "reused",
    "reverse-engineering",
    "reverse_active",
+   "revert_file_changes",
    "revision",
    "revoked",
    "risk",
@@ -923,7 +954,8 @@
    "world",
    "world_updated_at",
    "writable",
-   "write"
+   "write",
+   "written_at"
   ]
  },
  "jsonParams": [
@@ -1119,6 +1151,12 @@
    "param": "resumeJSON",
    "index": 3,
    "free": "恢复数据的结构由被中断的工作流节点定义，原样交给工作流引擎"
+  },
+  {
+   "method": "ResumeWorkflowFromGeneration",
+   "param": "resumeJSON",
+   "index": 3,
+   "free": "同上：从更早的暂停点恢复时，恢复数据仍由被中断的节点定义"
   },
   {
    "method": "RunSwarm",
@@ -1525,6 +1563,21 @@
    ]
   },
   {
+   "name": "AddProject",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "project",
+    "success"
+   ]
+  },
+  {
    "name": "AnswerQuestion",
    "params": [
     "string",
@@ -1542,6 +1595,7 @@
     "error",
     "interrupt_id",
     "message",
+    "patch",
     "pending",
     "prompt",
     "question",
@@ -1572,6 +1626,7 @@
     "error",
     "interrupt_id",
     "message",
+    "patch",
     "pending",
     "prompt",
     "question",
@@ -1686,6 +1741,22 @@
     "tool_name",
     "workflow_id",
     "workflow_output"
+   ]
+  },
+  {
+   "name": "AssignSessionProject",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "project",
+    "success"
    ]
   },
   {
@@ -4188,6 +4259,21 @@
           "shape": "bool"
          },
          {
+          "name": "project_id",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "project_name",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
+          "name": "project_root",
+          "shape": "string",
+          "omitempty": true
+         },
+         {
           "name": "run_id",
           "shape": "string",
           "omitempty": true
@@ -4924,6 +5010,16 @@
       {
        "name": "kind",
        "shape": "string"
+      },
+      {
+       "name": "project_id",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "project_root",
+       "shape": "string",
+       "omitempty": true
       },
       {
        "name": "result",
@@ -5845,6 +5941,52 @@
    ]
   },
   {
+   "name": "ListProjects",
+   "params": [],
+   "returns": {
+    "fields": [
+     {
+      "name": "active_id",
+      "shape": "string"
+     },
+     {
+      "name": "projects",
+      "shape": {
+       "elem": {
+        "fields": [
+         {
+          "name": "created_at",
+          "shape": "int"
+         },
+         {
+          "name": "id",
+          "shape": "string"
+         },
+         {
+          "name": "last_opened_at",
+          "shape": "int"
+         },
+         {
+          "name": "name",
+          "shape": "string"
+         },
+         {
+          "name": "root",
+          "shape": "string"
+         }
+        ],
+        "kind": "object",
+        "name": "ProjectInfo"
+       },
+       "kind": "array"
+      }
+     }
+    ],
+    "kind": "object",
+    "name": "ProjectListReply"
+   }
+  },
+  {
    "name": "ListRegisteredTools",
    "params": [],
    "returns": {
@@ -5925,6 +6067,9 @@
     "parent_gone",
     "parent_id",
     "parent_title",
+    "project_id",
+    "project_name",
+    "project_root",
     "running",
     "sessions",
     "title",
@@ -5943,9 +6088,11 @@
    },
    "mapKeys": [
     "description",
+    "disable_model_invocation",
     "id",
     "kind",
     "metadata",
+    "models",
     "name",
     "path",
     "scope"
@@ -6011,6 +6158,21 @@
    "mapKeys": [
     "checkpoints",
     "enabled",
+    "success"
+   ]
+  },
+  {
+   "name": "ListWorkflowLineage",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "entries",
+    "error",
     "success"
    ]
   },
@@ -6596,6 +6758,36 @@
     "reused",
     "success",
     "window"
+   ]
+  },
+  {
+   "name": "OpenProject",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "branch",
+    "busy",
+    "dirty_count",
+    "error",
+    "git_root",
+    "holders",
+    "is_git",
+    "name",
+    "preview_limit_bytes",
+    "project",
+    "root",
+    "running",
+    "success",
+    "waiting",
+    "warning",
+    "watch_mode",
+    "workspace",
+    "writable"
    ]
   },
   {
@@ -7644,6 +7836,36 @@
    ]
   },
   {
+   "name": "RemoveProject",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success"
+   ]
+  },
+  {
+   "name": "RenameProject",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "project",
+    "success"
+   ]
+  },
+  {
    "name": "RenameSession",
    "params": [
     "string",
@@ -7925,6 +8147,31 @@
    ]
   },
   {
+   "name": "ResumeWorkflowFromGeneration",
+   "params": [
+    "string",
+    "string",
+    "int",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "approval_id",
+    "arguments",
+    "checkpoint_id",
+    "error",
+    "interrupt_id",
+    "interrupt_kind",
+    "interrupted",
+    "output",
+    "success",
+    "tool_name"
+   ]
+  },
+  {
    "name": "RetryAdminTask",
    "params": [
     "string"
@@ -8146,6 +8393,7 @@
     "fork_dir",
     "fork_session_id",
     "interrupt_id",
+    "patch",
     "prompt",
     "prop_ids",
     "question",
@@ -9016,6 +9264,7 @@
     "error",
     "interrupt_id",
     "messages",
+    "patch",
     "prompt",
     "question",
     "session_id",
@@ -9983,6 +10232,7 @@
     "interrupt_id",
     "messages",
     "model",
+    "patch",
     "prompt",
     "question",
     "session_id",
