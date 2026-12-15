@@ -21,6 +21,30 @@ type Info struct {
 	WatchMode         string `json:"watch_mode"`
 }
 
+// evalSymlinksLenient resolves links and short Windows names for as much of p
+// as exists. A deleted folder makes EvalSymlinks(p) fail outright; resolving
+// the nearest existing ancestor and rejoining the rest still tells a short
+// spelling (RUNNER~1) from its long one (runneradmin), so a project whose
+// folder was removed can still be found by either spelling.
+func evalSymlinksLenient(p string) string {
+	if eval, err := filepath.EvalSymlinks(p); err == nil {
+		return eval
+	}
+	dir := p
+	var rest []string
+	for {
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return p
+		}
+		rest = append([]string{filepath.Base(dir)}, rest...)
+		dir = parent
+		if eval, err := filepath.EvalSymlinks(dir); err == nil {
+			return filepath.Join(append([]string{eval}, rest...)...)
+		}
+	}
+}
+
 func NormalizeRoot(path string) (string, error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
@@ -30,9 +54,7 @@ func NormalizeRoot(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if eval, err := filepath.EvalSymlinks(abs); err == nil {
-		abs = eval
-	}
+	abs = evalSymlinksLenient(abs)
 	info, err := os.Stat(abs)
 	if err != nil {
 		return "", err
@@ -83,12 +105,8 @@ func SamePath(a, b string) bool {
 	if errA != nil || errB != nil {
 		return false
 	}
-	if ea, err := filepath.EvalSymlinks(aa); err == nil {
-		aa = ea
-	}
-	if eb, err := filepath.EvalSymlinks(bb); err == nil {
-		bb = eb
-	}
+	aa = evalSymlinksLenient(aa)
+	bb = evalSymlinksLenient(bb)
 	aa, bb = filepath.Clean(aa), filepath.Clean(bb)
 	if aa == bb {
 		return true

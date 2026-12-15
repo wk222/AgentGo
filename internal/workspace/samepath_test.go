@@ -39,6 +39,20 @@ func TestSamePathWithAWindowsShortName(t *testing.T) {
 	if !SamePath(long, short) || !SamePath(short, long) {
 		t.Errorf("the short and the long spelling are the same folder: %q %q", short, long)
 	}
+	// And once the folder is gone (its own name spelled the same either way,
+	// the difference only in an ancestor): the whole-path resolve fails, so
+	// the nearest existing ancestor has to carry the short-name expansion.
+	leaf := filepath.Join(filepath.Dir(long), "001")
+	if err := os.MkdirAll(leaf, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	shortLeaf := linktest.Short(t, leaf)
+	if err := os.RemoveAll(leaf); err != nil {
+		t.Fatal(err)
+	}
+	if !SamePath(leaf, shortLeaf) || !SamePath(shortLeaf, leaf) {
+		t.Errorf("a deleted folder is still the same place by either spelling: %q %q", shortLeaf, leaf)
+	}
 }
 
 func TestSamePathCaseRuleFollowsThePlatform(t *testing.T) {
