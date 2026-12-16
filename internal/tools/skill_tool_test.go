@@ -129,11 +129,11 @@ func TestActivateSkillDescriptionCapsTheUsersOwnSkills(t *testing.T) {
 
 func TestSkillTriggerStopsAtTheWhenClause(t *testing.T) {
 	for in, want := range map[string]string{
-		"用户要做看板时先读本技能：成品是 xlsx。":           "用户要做看板",
+		"用户要做看板时先读本技能：成品是 xlsx。":                 "用户要做看板",
 		"Build the weekly report. Needs python.": "Build the weekly report. Needs python.",
-		"周报：怎么做":                                "周报",
-		"  多个   空格\n换行 ":                          "多个 空格 换行",
-		"":                                      "",
+		"周报：怎么做":                                 "周报",
+		"  多个   空格\n换行 ":                         "多个 空格 换行",
+		"":                                       "",
 	} {
 		if got := skillTrigger(in); got != want {
 			t.Errorf("skillTrigger(%q) = %q, want %q", in, got, want)

@@ -184,18 +184,13 @@ func TestRuntimeTurnSharesContextEvidenceAndCompletionAcrossTransports(t *testin
 	if desktop.Error != "" || desktop.Pending || done != 1 {
 		t.Fatalf("desktop result: %+v done=%d", desktop, done)
 	}
-	legacy := svc.SendMessageWithSession("legacy-turn", "/review @fixture.txt", nil)
-	if legacy.Error != "" {
-		t.Fatal(legacy.Error)
-	}
-	assertTurnStored(t, rt, "legacy-turn", "checked artifact")
 	svc.RunEngineSync(EinoEngineID, "stream-turn", "/review @fixture.txt", nil, engine.SinkFunc(func(engine.Event) {}))
 	assertTurnStored(t, rt, "stream-turn", "checked artifact")
 	stopHooksWG.Wait()
-	if executed.Load() != 4 {
+	if executed.Load() != 3 {
 		t.Fatalf("tool executions=%d", executed.Load())
 	}
-	for _, sid := range []string{"gateway-turn", "desktop-turn", "legacy-turn", "stream-turn"} {
+	for _, sid := range []string{"gateway-turn", "desktop-turn", "stream-turn"} {
 		rows, _ := rt.Sessions().GetMessages(context.Background(), sid, 100)
 		n := 0
 		for _, row := range rows {
@@ -221,7 +216,7 @@ func TestRuntimeTurnSharesContextEvidenceAndCompletionAcrossTransports(t *testin
 	for _, run := range rt.hooksEngine().Status().Recent {
 		counts[run.Event]++
 	}
-	if counts[string(userhooks.UserPromptSubmit)] != 4 || counts[string(userhooks.Stop)] != 4 {
+	if counts[string(userhooks.UserPromptSubmit)] != 3 || counts[string(userhooks.Stop)] != 3 {
 		t.Fatalf("duplicate/missing turn hooks: %v", counts)
 	}
 }

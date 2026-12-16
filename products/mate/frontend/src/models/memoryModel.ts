@@ -4,7 +4,7 @@
 // What the engine does (read from internal/, not assumed):
 //   - Every finished turn stores the assistant's reply as an "episode" memory (agent/middleware.go AfterAgent,
 //     memory_episode.go): scope = the session id, source_trust 0.35, metadata.verification = "assistant_report_unverified".
-//     The older SendMessage path stores "User: …\nAssistant: …" in one record; both are shown.
+//     Older turns store "User: …\nAssistant: …" in one record; both are shown.
 //   - With auto-learn on (default), the user's message is queued and distilled into typed memories in the background.
 //   - "Forget" is MemoryFeedback(id, "disproved"): the record's status becomes "forgotten" and ListActive no longer
 //     returns it. There is no delete and no way back from this screen.

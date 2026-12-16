@@ -22,17 +22,17 @@ type Record struct {
 
 // Stats is the aggregate view of the recorded calls.
 type Stats struct {
-	Requests      int     `json:"requests"`
-	OK            int     `json:"ok"`
-	Timeouts      int     `json:"timeouts"`
-	Cancelled     int     `json:"cancelled"`
-	Errors        int     `json:"errors"`
-	FirstTokenP50 int64   `json:"first_token_p50_ms"`
-	FirstTokenP95 int64   `json:"first_token_p95_ms"`
-	TotalP50      int64   `json:"total_p50_ms"`
-	TotalP95      int64   `json:"total_p95_ms"`
-	Model         string  `json:"model"`
-	Dedicated     bool    `json:"dedicated"`
+	Requests      int            `json:"requests"`
+	OK            int            `json:"ok"`
+	Timeouts      int            `json:"timeouts"`
+	Cancelled     int            `json:"cancelled"`
+	Errors        int            `json:"errors"`
+	FirstTokenP50 int64          `json:"first_token_p50_ms"`
+	FirstTokenP95 int64          `json:"first_token_p95_ms"`
+	TotalP50      int64          `json:"total_p50_ms"`
+	TotalP95      int64          `json:"total_p95_ms"`
+	Model         string         `json:"model"`
+	Dedicated     bool           `json:"dedicated"`
 	ByLabel       map[string]int `json:"by_label"`
 }
 

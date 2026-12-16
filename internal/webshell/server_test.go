@@ -275,7 +275,7 @@ func TestEventStream(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	payload := map[string]any{"k": "v"}
-	s.Publish("chat:chunk", payload)
+	s.Publish("test:event", payload)
 	payload["k"] = "changed" // must not leak into the already queued event
 
 	lines := make(chan string, 4)
@@ -297,7 +297,7 @@ func TestEventStream(t *testing.T) {
 		if err := json.Unmarshal([]byte(line), &ev); err != nil {
 			t.Fatal(err)
 		}
-		if ev.Name != "chat:chunk" || ev.Data["k"] != "v" {
+		if ev.Name != "test:event" || ev.Data["k"] != "v" {
 			t.Fatalf("event %+v", ev)
 		}
 	case <-time.After(3 * time.Second):

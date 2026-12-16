@@ -71,19 +71,19 @@ func TestSurfaceOfClassifiesByBehaviour(t *testing.T) {
 	t.Cleanup(RegisterToolTraits("plugin_writer", ToolTraits{Source: "someplugin", Mutating: true, Risk: RiskMedium}))
 
 	cases := map[string]Surface{
-		"execute_bash":           SurfaceHostShell,
-		"run_elevated":           SurfaceHostShell,
-		"create_tool":            SurfaceToolMutation,
-		"define_workflow_node":   SurfaceToolMutation,
-		"invoke_subagent":        SurfaceDelegation,
-		"external_agent":         SurfaceDelegation,
-		"computer_use":           SurfaceComputer,
-		"mcp:connector__do":      SurfaceMCP,
-		"plugin_writer":          SurfaceFileEdit,
-		"create_workspace_file":  SurfaceFileEdit,
-		"read_workspace_file":    SurfaceOther,
-		"search_workspace":       SurfaceOther,
-		"":                       SurfaceOther,
+		"execute_bash":          SurfaceHostShell,
+		"run_elevated":          SurfaceHostShell,
+		"create_tool":           SurfaceToolMutation,
+		"define_workflow_node":  SurfaceToolMutation,
+		"invoke_subagent":       SurfaceDelegation,
+		"external_agent":        SurfaceDelegation,
+		"computer_use":          SurfaceComputer,
+		"mcp:connector__do":     SurfaceMCP,
+		"plugin_writer":         SurfaceFileEdit,
+		"create_workspace_file": SurfaceFileEdit,
+		"read_workspace_file":   SurfaceOther,
+		"search_workspace":      SurfaceOther,
+		"":                      SurfaceOther,
 	}
 	for tool, want := range cases {
 		if got := SurfaceOf(tool); got != want {

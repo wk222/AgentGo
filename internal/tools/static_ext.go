@@ -16,10 +16,10 @@ func PluginStaticTools() map[string]bool {
 
 // staticSet is one owner's always-visible plugin tools: name -> mutating.
 type staticSet struct {
-	mu   sync.RWMutex
+	mu     sync.RWMutex
 	byName map[string]bool
-	gen  map[string]int64
-	seq  int64
+	gen    map[string]int64
+	seq    int64
 }
 
 func newStaticSet() *staticSet {

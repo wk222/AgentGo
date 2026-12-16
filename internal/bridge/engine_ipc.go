@@ -195,7 +195,7 @@ func (rt *Runtime) runEngineTurn(parent context.Context, req engine.RunRequest, 
 	forward := engine.SinkFunc(func(ev engine.Event) {
 		if ev.Type == engine.EventDone {
 			// How long the person waited, on the one protocol the clients read.
-			// The legacy chat:done carried this; the transcript has no timestamps.
+			// The transcript has no timestamps, so this must ride the event.
 			if ev.Payload == nil {
 				ev.Payload = map[string]any{}
 			}

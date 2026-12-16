@@ -353,12 +353,17 @@ export default defineComponent({
                 pending={pending.value}
                 sessions={chat.sessions.value}
                 currentId={chat.sessionId.value}
+                total={chat.sessionsTotal.value}
+                hasMore={chat.sessionsHasMore.value}
+                loadingMore={chat.sessionsLoadingMore.value}
                 badges={sidebarBadges.value}
                 onNew={newChat}
                 onSelect={selectSession}
                 onDelete={(id: string) => void chat.deleteSession(id)}
                 onRename={(id: string, title: string) => chat.renameSession(id, title)}
                 onFork={onForkFromSidebar}
+                onLoadMore={() => void chat.loadMoreSessions()}
+                onSearch={(query: string) => chat.searchSessions(query)}
                 onDeleteBatch={(ids: string[]) => void chat.deleteSessionsBatch(ids)}
                 onDeleteOthers={(keepId?: string) => chat.deleteOtherSessions(keepId)}
                 onDeleteByTitle={(title: string) => chat.deleteSessionsByTitle(title)}
