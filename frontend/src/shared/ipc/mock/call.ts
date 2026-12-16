@@ -47,6 +47,14 @@ export async function mockCall(method: string, ...params: any[]): Promise<any> {
     case 'ExtensionVersions': return {success:false,error:'版本恢复需要桌面运行环境'}
     case 'ListSessions':
       return publicSessions()
+    case 'ListSessionsPage': {
+      // Same shape as the backend: newest first, offset skips the newest ones, total and has_more drive the sidebar.
+      const offset = Math.max(0, Number(params[0]) || 0)
+      const limit = Number(params[1]) > 0 ? Number(params[1]) : 100
+      const all = publicSessions().sort((a: any, b: any) => String(b.updated_at).localeCompare(String(a.updated_at)))
+      const page = all.slice(offset, offset + limit)
+      return { success: true, sessions: page, total: all.length, offset, limit, has_more: offset + page.length < all.length }
+    }
     case 'NewSession': {
       const title = String(params[0] || '新对话')
       const session: MockSession = { id: `preview-${Date.now()}`, title, updated_at: nowISO(), message_count: 0, messages: [] }
@@ -98,7 +106,8 @@ export async function mockCall(method: string, ...params: any[]): Promise<any> {
     case 'DeleteSession': {
       const sid = String(params[0] || '')
       saveMockSessions(getMockSessions().filter(s => s.id !== sid))
-      return { success: true, id: sid }
+      // Nothing is running in the preview, so no stop was signalled and nobody had to leave.
+      return { success: true, id: sid, cancelled: false, stopped: true }
     }
     case 'RenameSession': {
       const sid = String(params[0] || '')
@@ -158,6 +167,18 @@ export async function mockCall(method: string, ...params: any[]): Promise<any> {
       const sid = String(params[0] || '')
       const session = ensureSession(sid)
       return { session_id: sid, messages: clone(session.messages), count: session.messages.length }
+    }
+    case 'GetSessionMessagesPage': {
+      // offset counts from the newest message so offset 0 is what the chat shows first; inside a page messages stay oldest first.
+      const sid = String(params[0] || '')
+      const offset = Math.max(0, Number(params[1]) || 0)
+      const limit = Number(params[2]) > 0 ? Number(params[2]) : 200
+      const session = ensureSession(sid)
+      const total = session.messages.length
+      const end = Math.max(0, total - offset)
+      const start = Math.max(0, end - limit)
+      const messages = clone(session.messages.slice(start, end))
+      return { session_id: sid, messages, count: messages.length, total, offset, limit, has_more: offset + messages.length < total }
     }
     case 'GetRunEvents': {
       const sid = String(params[0] || '')
