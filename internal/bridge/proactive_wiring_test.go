@@ -154,7 +154,6 @@ func TestEveryTransportIsObservedAtTheSharedFunnel(t *testing.T) {
 	}
 	svc := &AppService{rt: rt}
 	svc.RunEngineSync(EinoEngineID, "t-desktop", "你好", nil, engine.SinkFunc(func(engine.Event) {}))
-	svc.SendMessageWithSession("t-legacy", "你好", nil)
 	svc.RunEngineSync(EinoEngineID, "t-stream", "你好", nil, engine.SinkFunc(func(engine.Event) {}))
 
 	asks, ends := map[string]int{}, map[string]int{}
@@ -166,7 +165,7 @@ func TestEveryTransportIsObservedAtTheSharedFunnel(t *testing.T) {
 			ends[o.SessionID]++
 		}
 	}
-	for _, sid := range []string{"t-gateway", "t-desktop", "t-legacy", "t-stream"} {
+	for _, sid := range []string{"t-gateway", "t-desktop", "t-stream"} {
 		if asks[sid] != 1 || ends[sid] != 1 {
 			t.Errorf("%s: %d asks and %d finished turns recorded, want 1 and 1", sid, asks[sid], ends[sid])
 		}

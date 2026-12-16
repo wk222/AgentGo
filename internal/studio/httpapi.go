@@ -111,7 +111,9 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-func fail(w http.ResponseWriter, code int, err error) { writeJSON(w, code, map[string]any{"error": err.Error()}) }
+func fail(w http.ResponseWriter, code int, err error) {
+	writeJSON(w, code, map[string]any{"error": err.Error()})
+}
 
 // runView is a run plus the files a reviewer wants to look at, as URLs the page can load.
 type runView struct {

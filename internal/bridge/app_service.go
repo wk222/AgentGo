@@ -314,7 +314,7 @@ func (s *AppService) ResolveApproval(approvalID string, approved bool, note, fin
 // two different things, and only the first one needs the caller to wait.
 //
 // The caller gets success + accepted, and follows the work through the same
-// engine events a fresh turn emits (tool calls, deltas, and a final chat:done).
+// engine events a fresh turn emits (tool calls, deltas, and a final done event).
 // A resumed run that fails reports that through those events; it cannot be
 // reported in this reply because the reply has already gone.
 func (s *AppService) ResolveApprovalAsync(approvalID string, approved bool, note, finalArgs string) map[string]any {
@@ -352,11 +352,6 @@ func (s *AppService) ResolveApprovalAsync(approvalID string, approved bool, note
 	}()
 
 	return decided
-}
-
-// SendMessage runs workspace + memory + ReAct/LLM.
-func (s *AppService) SendMessage(userText string) SendMessageResult {
-	return s.SendMessageWithSession("desktop", strings.TrimSpace(userText), nil)
 }
 
 // OpenWorkflowWindow opens a new independent desktop window for the Workflow Flowgram editor.

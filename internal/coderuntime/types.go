@@ -24,11 +24,11 @@ type ExecutionRequest struct {
 
 // ExecutionResult captures stdout, stderr, return value, and timing.
 type ExecutionResult struct {
-	Stdout     string        `json:"stdout"`
-	Stderr     string        `json:"stderr"`
-	ExitCode   int           `json:"exit_code"`
-	DurationMS int64         `json:"duration_ms"`
-	Error      string        `json:"error,omitempty"`
+	Stdout     string `json:"stdout"`
+	Stderr     string `json:"stderr"`
+	ExitCode   int    `json:"exit_code"`
+	DurationMS int64  `json:"duration_ms"`
+	Error      string `json:"error,omitempty"`
 }
 
 // Runtime executes user/model scripts in a controlled environment.

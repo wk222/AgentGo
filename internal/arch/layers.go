@@ -134,18 +134,18 @@ var BridgeImporters = map[string]bool{
 // Entrypoints under mods/ are not listed: that tree is not in this repository, so its entrypoints
 // are declared per machine in cmd_imports.local.txt (git-ignored, like process_spawn_exempt.local.txt).
 var CMDAllowedImports = map[string][]string{
-	"cmd/agentgo":                 {"agentgo/internal/bridge", "agentgo/internal/config", "agentgo/internal/hostui"},
-	"cmd/agentgo-cli":             {"agentgo/internal/applog", "agentgo/internal/bridge", "agentgo/internal/cli", "agentgo/internal/config", "agentgo/internal/engine", "agentgo/internal/tui"},
-	"cmd/agentgo-cua":             {"agentgo/internal/computeruse"},
-	"cmd/agentgo-eval":            {"agentgo/internal/evaluation", "agentgo/internal/memeval"},
-	"cmd/agentgo-re":              {"agentgo/internal/config", "agentgo/internal/rekit"},
-	"cmd/agentgo-web":             {"agentgo/internal/bridge", "agentgo/internal/hostui", "agentgo/internal/webshell"},
-	"cmd/llmtest":                 {"agentgo/internal/bridge", "agentgo/internal/config"},
-	"cmd/smoketest":               {"agentgo/internal/agent", "agentgo/internal/governance", "agentgo/internal/memory", "agentgo/internal/workspace"},
-	"cmd/studio-app":              {"agentgo/internal/studio"},
-	"cmd/studio-slice":            {"agentgo/internal/studio"},
-	"products/mate/cmd/mate":      {"agentgo/internal/bridge", "agentgo/internal/hostui"},
-	"products/mate/cmd/mate-web":  {"agentgo/internal/bridge", "agentgo/internal/hostui", "agentgo/internal/webshell"},
+	"cmd/agentgo":                {"agentgo/internal/bridge", "agentgo/internal/config", "agentgo/internal/hostui"},
+	"cmd/agentgo-cli":            {"agentgo/internal/applog", "agentgo/internal/bridge", "agentgo/internal/cli", "agentgo/internal/config", "agentgo/internal/engine", "agentgo/internal/tui"},
+	"cmd/agentgo-cua":            {"agentgo/internal/computeruse"},
+	"cmd/agentgo-eval":           {"agentgo/internal/evaluation", "agentgo/internal/memeval"},
+	"cmd/agentgo-re":             {"agentgo/internal/config", "agentgo/internal/rekit"},
+	"cmd/agentgo-web":            {"agentgo/internal/bridge", "agentgo/internal/hostui", "agentgo/internal/webshell"},
+	"cmd/llmtest":                {"agentgo/internal/bridge", "agentgo/internal/config"},
+	"cmd/smoketest":              {"agentgo/internal/agent", "agentgo/internal/governance", "agentgo/internal/memory", "agentgo/internal/workspace"},
+	"cmd/studio-app":             {"agentgo/internal/studio"},
+	"cmd/studio-slice":           {"agentgo/internal/studio"},
+	"products/mate/cmd/mate":     {"agentgo/internal/bridge", "agentgo/internal/hostui"},
+	"products/mate/cmd/mate-web": {"agentgo/internal/bridge", "agentgo/internal/hostui", "agentgo/internal/webshell"},
 }
 
 // LayerLabel returns a human-readable name.

@@ -544,7 +544,7 @@ func patternCandidateMeta(pat proactive.Pattern, rulesPath string) candidateMeta
 			Source:   "pattern",
 			Category: "approval_policy",
 			Payload: map[string]string{
-				"tool_name": pat.Objection,
+				"tool_name":  pat.Objection,
 				"draft_text": fmt.Sprintf("建议操作：将 %s 的常规用法加入工作区策略确认提示，或补充安全参数说明（最近被拒绝 %d 次）。", pat.Objection, pat.Count),
 			},
 		}

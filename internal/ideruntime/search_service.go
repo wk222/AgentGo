@@ -42,9 +42,9 @@ type SearchMatch struct {
 
 // SearchResult groups matches by file.
 type SearchResult struct {
-	FileURI   string        `json:"file_uri"`
-	FilePath  string        `json:"file_path"`
-	Matches   []SearchMatch `json:"matches"`
+	FileURI  string        `json:"file_uri"`
+	FilePath string        `json:"file_path"`
+	Matches  []SearchMatch `json:"matches"`
 }
 
 // SearchService executes ripgrep commands through ProcessSupervisor.

@@ -8,6 +8,11 @@
 # 尺子本身要入库：任务包规格与预登记是读数的依据，抹掉它们等于抹掉测量口径
 !/docs/taskpack-v1.md
 !/docs/预登记-P0-2026-12-04.md
+# 被代码点名的契约文档也要入库：ARCHITECTURE.md 是分层硬规则的说明出处
+# （internal/arch/hard_rules_test.go），docs/kernel-plugin-consensus.md 是协议 v1 与插件边界的共识
+# （internal/engine、internal/audio、internal/bridge 共 6 处引用）。它们不进仓库，注释里的指针就是死链。
+!/ARCHITECTURE.md
+!/docs/kernel-plugin-consensus.md
 /docs/README.md
 # 训练锚点的 seed/ref 是内容 id 的一部分，里面的 .md 也必须入库，否则全新克隆算出的 id 会变
 !taskpacks/**/*.md

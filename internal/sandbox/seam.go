@@ -22,12 +22,12 @@ var (
 
 // CommandRequest defines the command execution parameters.
 type CommandRequest struct {
-	Command       string            `json:"command"`
-	WorkspaceRoot string            `json:"workspace_root"`
-	Timeout       time.Duration     `json:"timeout,omitempty"`
-	Env           map[string]string `json:"env,omitempty"`
-	ReadOnlyPaths []string          `json:"read_only_paths,omitempty"`
-	ReadWritePaths []string         `json:"read_write_paths,omitempty"`
+	Command        string            `json:"command"`
+	WorkspaceRoot  string            `json:"workspace_root"`
+	Timeout        time.Duration     `json:"timeout,omitempty"`
+	Env            map[string]string `json:"env,omitempty"`
+	ReadOnlyPaths  []string          `json:"read_only_paths,omitempty"`
+	ReadWritePaths []string          `json:"read_write_paths,omitempty"`
 }
 
 // CommandResult represents the execution outcome.

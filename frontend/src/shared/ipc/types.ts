@@ -666,6 +666,35 @@ export interface SessionSummary {
   project_name?: string
 }
 
+/**
+ * Go: bridge.ListSessionsPage。offset 从最新的一条会话起跳，侧栏因此不必先读全部；
+ * total 是会话总数，has_more 表示这一页后面还有。
+ */
+export interface SessionPageReply {
+  success?: boolean
+  error?: string
+  sessions?: SessionSummary[]
+  total?: number
+  offset?: number
+  limit?: number
+  has_more?: boolean
+}
+
+/**
+ * Go: bridge.GetSessionMessagesPage。offset 从最新的一条消息起跳，页内仍是旧到新；
+ * total 是整条对话的消息数，has_more 表示更早的消息还有。
+ */
+export interface SessionMessagesPageReply {
+  session_id?: string
+  messages?: Array<Record<string, unknown>>
+  count?: number
+  total?: number
+  offset?: number
+  limit?: number
+  has_more?: boolean
+  error?: string
+}
+
 /** 一个项目：AgentGo 记住的一个工作文件夹（Go: bridge.ProjectInfo）。root 是规范化后的路径，name 只是显示名。 */
 export interface ProjectInfo {
   id: string

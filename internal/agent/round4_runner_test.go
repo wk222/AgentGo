@@ -364,10 +364,10 @@ type round4RunSpec struct {
 	// candidate memory block; nil leaves the prompt as shipped.
 	SystemRewrite func(string) string
 	AnchorID      string
-	Order     int
-	Repeat    int
-	Canvas    ExecutionCanvas
-	Timeout   time.Duration
+	Order         int
+	Repeat        int
+	Canvas        ExecutionCanvas
+	Timeout       time.Duration
 }
 
 func round4ArmFor(s ArmorStrategy) string {

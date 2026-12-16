@@ -48,14 +48,14 @@ type pptxChartInfo struct {
 }
 
 type pptxSlideInfo struct {
-	N        int              `json:"n"`
-	Layout   string           `json:"layout,omitempty"`
-	Title    string           `json:"title"`
-	Text     []string         `json:"text,omitempty"`
-	Tables   []pptxTableInfo  `json:"tables,omitempty"`
-	Charts   []pptxChartInfo  `json:"charts,omitempty"`
-	Pictures int              `json:"pictures,omitempty"`
-	Notes    string           `json:"notes,omitempty"`
+	N        int             `json:"n"`
+	Layout   string          `json:"layout,omitempty"`
+	Title    string          `json:"title"`
+	Text     []string        `json:"text,omitempty"`
+	Tables   []pptxTableInfo `json:"tables,omitempty"`
+	Charts   []pptxChartInfo `json:"charts,omitempty"`
+	Pictures int             `json:"pictures,omitempty"`
+	Notes    string          `json:"notes,omitempty"`
 	// Styles is set when styles was asked for.
 	Styles []pptxShapeStyle `json:"styles,omitempty"`
 }

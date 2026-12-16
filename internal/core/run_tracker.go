@@ -197,7 +197,7 @@ func runHint(s map[string]any) string {
 	case "idle":
 		return "后端空闲：若界面仍在转圈，多半是前端未收到事件或旧进程"
 	case "ipc_ack":
-		return "已收到 SendMessageStream，等待 goroutine 启动"
+		return "已收到本轮请求，等待 goroutine 启动"
 	case "goroutine", "agent_run":
 		if trace != "" {
 			return "Agent 运行中 · " + trace + "（等待 API/工具返回）"

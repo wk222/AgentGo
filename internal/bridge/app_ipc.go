@@ -11,7 +11,6 @@ import (
 	"agentgo/internal/applog"
 	"agentgo/internal/capability"
 	"agentgo/internal/channels"
-	"agentgo/internal/engine"
 	"agentgo/internal/memory"
 	"agentgo/internal/sessions"
 	"agentgo/internal/tools"
@@ -647,22 +646,6 @@ func (s *AppService) ListRegisteredTools() []string {
 		return nil
 	}
 	return s.rt.AgentRunner().ToolNames(ctx)
-}
-
-// SendMessageWithSession attaches session persistence + ReAct when possible.
-func (s *AppService) SendMessageWithSession(sessionID, userText string, images []string) SendMessageResult {
-	sessionID = strings.TrimSpace(sessionID)
-	if sessionID == "" {
-		applog.Warn("SendMessageWithSession empty session_id (desktop fallback)")
-		return s.SendMessage(userText)
-	}
-	applog.IPC("SendMessageWithSession", "enter session=%s len=%d", sessionID, len(userText))
-	res := sendResultFromEngine(s.rt.runEngineTurn(context.Background(), engine.RunRequest{
-		Engine: EinoEngineID, SessionID: sessionID, Input: userText, Images: images,
-		UseSessionProject: true, // opening a conversation chooses the project it belongs to
-	}, nil))
-	s.emitPendingMessages(sessionID, res.Messages)
-	return res
 }
 
 // SteerSession provides mid-flight guidance/instruction to a running agent task (Codex parity).

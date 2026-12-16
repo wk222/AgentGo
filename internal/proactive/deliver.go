@@ -107,12 +107,12 @@ type Delivery struct {
 	// because nothing is shown, so this is the only place the decision the
 	// system *would* have made is kept — and a replay needs it to tell a good
 	// silence (abstained, never asked for) from a miss (abstained, asked for).
-	Action   string   `json:"action,omitempty"`
-	Source   string   `json:"source,omitempty"`
-	Category string   `json:"category,omitempty"`
-	Key      string   `json:"key,omitempty"`
-	Task     string   `json:"task"`
-	Evidence []string `json:"evidence,omitempty"`
+	Action   string            `json:"action,omitempty"`
+	Source   string            `json:"source,omitempty"`
+	Category string            `json:"category,omitempty"`
+	Key      string            `json:"key,omitempty"`
+	Task     string            `json:"task"`
+	Evidence []string          `json:"evidence,omitempty"`
 	Payload  map[string]string `json:"payload,omitempty"`
 	// Can and Want are the raw predictions, the ones calibration is checked
 	// against. CanUsed and WantUsed are what the judge actually saw after the

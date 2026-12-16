@@ -459,6 +459,43 @@ button { font-family: var(--font-ui); cursor: pointer; }
 }
 .sb-empty { padding: 6px 14px; font-size: 12px; color: var(--text-dim); }
 
+/* 翻页：底部一枚「加载更多」，和上面的会话行同宽，不抢注意力。 */
+.sb-load-more {
+  display: block;
+  width: calc(100% - 24px);
+  margin: 6px 12px 4px;
+  padding: 5px 0;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.sb-load-more:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-text); background: var(--accent-bg); }
+.sb-load-more:disabled { opacity: 0.6; cursor: default; }
+
+/* 搜索结果：标题一行、命中片段一行；片段不能把侧栏撑开。 */
+.sb-hit { align-items: flex-start; }
+.sb-hit-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sb-hit-snippet {
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sb-hit-count {
+  flex-shrink: 0;
+  font-style: normal;
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: var(--hover-bg);
+  color: var(--text-dim);
+}
+
 .sb-session-item {
   width: 100%;
   display: flex;

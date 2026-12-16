@@ -14,6 +14,7 @@ import {
 } from '../shared/wails'
 import { setupEventsWhenReady, type EventsChannel, type EventsReadyHandle } from '../shared/ipc/events-ready'
 import { notify } from '../shared/ui/notify'
+import type { SessionSearchHit } from '../shared/ipc/types'
 import { forkNotice, forkedId } from './forkModel'
 import { checkpointWarning, rowMeta, tagStartedCheckpoint } from './turnCheckpointModel'
 import { projectToolToStage } from './agentBridge'
@@ -128,10 +129,21 @@ function makeAUIMessage(payload: any): Message {
 /** 续跑（批准 / 回答）返回后，等多久还没收到 done 事件就用返回的消息收尾。 */
 const RESUME_SETTLE_MS = 2500
 
+/** 会话列表一页多少条：侧栏先读这一页，滚动到底再要下一页。 */
+const SESSIONS_PAGE_SIZE = 100
+/** 一条对话一次读多少条消息：从最新的一页读起。 */
+const MESSAGES_PAGE_SIZE = 200
+/** 搜索一次最多返回多少条对话。 */
+const SESSION_SEARCH_LIMIT = 50
+
 export function useChat() {
   const sessions = ref<Session[]>([])
   const sessionId = ref('')
   const sessionLoading = ref(false)
+  /** 服务端记着的会话总数；还没读到的旧对话由 sessionsHasMore 表示。 */
+  const sessionsTotal = ref(0)
+  const sessionsHasMore = ref(false)
+  const sessionsLoadingMore = ref(false)
   const chatPaneKey = ref(0)
   const formInputs = ref<Record<string, Record<string, any>>>({})
 
@@ -321,11 +333,61 @@ export function useChat() {
     return rowsToMessages(rows, sid)
   }
 
+  /** 读一条对话最新的一页消息（offset 0 = 最新 200 条；页内仍是旧到新）。 */
+  const fetchMessagesPage = (sid: string) =>
+    wailsCallWithTimeout('GetSessionMessagesPage', 8000, sid, 0, MESSAGES_PAGE_SIZE)
+
   const loadSessions = async () => {
     try {
-      const list = await wailsCall('ListSessions') || []
-      sessions.value = list
-    } catch { sessions.value = [] }
+      const r = await wailsCall('ListSessionsPage', 0, SESSIONS_PAGE_SIZE)
+      if (r?.success === false) throw new Error(String(r.error || '读取会话列表失败'))
+      sessions.value = r?.sessions || []
+      sessionsTotal.value = Number(r?.total || 0)
+      sessionsHasMore.value = Boolean(r?.has_more)
+    } catch {
+      sessions.value = []
+      sessionsTotal.value = 0
+      sessionsHasMore.value = false
+    }
+  }
+
+  /** 侧栏「加载更多」：从已读条数接着读下一页，按 id 去重后追加。 */
+  const loadMoreSessions = async () => {
+    if (sessionsLoadingMore.value || !sessionsHasMore.value) return
+    sessionsLoadingMore.value = true
+    try {
+      const r = await wailsCall('ListSessionsPage', sessions.value.length, SESSIONS_PAGE_SIZE)
+      if (r?.success === false) {
+        notify.error(String(r.error || '加载更多对话失败'))
+        return
+      }
+      const seen = new Set(sessions.value.map(sessionIdOf))
+      const next = (r?.sessions || []).filter(s => !seen.has(sessionIdOf(s)))
+      sessions.value = [...sessions.value, ...next]
+      sessionsTotal.value = Number(r?.total || sessionsTotal.value)
+      sessionsHasMore.value = Boolean(r?.has_more) && next.length > 0
+    } catch (e: any) {
+      notify.error(e instanceof Error ? e.message : '加载更多对话失败')
+    } finally {
+      sessionsLoadingMore.value = false
+    }
+  }
+
+  /**
+   * 在全部对话的文字里找词（用户与助理说过的话，不含工具输出）。
+   * 由后端搜索，不受已加载页数限制；空词不发起调用，直接返回空结果。
+   */
+  const searchSessions = async (query: string, limit = SESSION_SEARCH_LIMIT): Promise<SessionSearchHit[]> => {
+    const q = String(query || '').trim()
+    if (!q) return []
+    try {
+      const r = await wailsCall('SearchSessions', q, limit)
+      if (r?.success === false) return []
+      return r?.hits || []
+    } catch (e: any) {
+      console.error('[AgentGo] searchSessions:', e?.message)
+      return []
+    }
   }
 
   /** 新建会话并切过去。正在跑的会话不受影响，继续在后台运行。 */
@@ -522,7 +584,7 @@ export function useChat() {
 
     try {
       await nextTick()
-      const resp = await wailsCallWithTimeout('GetSessionMessages', 8000, id)
+      const resp = await fetchMessagesPage(id)
       if (mySeq !== sessionLoadSeq || sessionId.value !== id) return
       if (st.sending || st.starting) return // 加载期间用户已在这个会话里发了消息
       const next = parseResp(resp, id)
@@ -936,7 +998,7 @@ export function useChat() {
     if (!id || st.sending || st.starting) return // 运行中的流式内容还没落库，重新加载会把它冲掉
     sessionLoading.value = true
     try {
-      const resp = await wailsCallWithTimeout('GetSessionMessages', 8000, id)
+      const resp = await fetchMessagesPage(id)
       if (st.sending || st.starting) return
       applyMessages(id, parseResp(resp, id))
     } catch {}
@@ -1106,7 +1168,7 @@ export function useChat() {
     const sid = st.sid
     if (!sid) return
     try {
-      const resp = await wailsCallWithTimeout('GetSessionMessages', 8000, sid)
+      const resp = await fetchMessagesPage(sid)
       if (st.sid !== sid) return // 用户已经切到别的会话
       const next = parseResp(resp, sid)
       if (next.length) applyMessages(sid, next)
@@ -1285,7 +1347,8 @@ export function useChat() {
   return {
     messages, sessions, sessionId, sessionLoading, sending,
     awaitingInteract, runStatusLine, chatPaneKey, streamMsgIndex, formInputs, runBadges,
-    loadSessions, newSession, selectSession, deleteSession, renameSession, forkSession, forking, deleteSessionsBatch, deleteOtherSessions, deleteSessionsByTitle, clearSession, stopGeneration, stopSessionById, sendMessage,
+    loadSessions, loadMoreSessions, searchSessions,
+    sessionsTotal, sessionsHasMore, sessionsLoadingMore, newSession, selectSession, deleteSession, renameSession, forkSession, forking, deleteSessionsBatch, deleteOtherSessions, deleteSessionsByTitle, clearSession, stopGeneration, stopSessionById, sendMessage,
     handleApprove, handleReject, steerSession, submitQuestion, submitAUIForm, submitAUIAction,
     reloadCurrentSession, setupWailsEvents, cleanup, leaveCurrent,
   }

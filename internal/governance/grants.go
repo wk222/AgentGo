@@ -85,4 +85,6 @@ func (g *Grants) RemovePatternRule(toolName, workspace, prefix string) bool {
 func (g *Grants) SetAppFacts(f AppFacts) (restore func()) { return g.orDefault().facts.set(f) }
 
 // RegisterToolHook adds h to this set; the returned func removes it.
-func (g *Grants) RegisterToolHook(h ToolHook) (dispose func()) { return g.orDefault().hooks.register(h) }
+func (g *Grants) RegisterToolHook(h ToolHook) (dispose func()) {
+	return g.orDefault().hooks.register(h)
+}

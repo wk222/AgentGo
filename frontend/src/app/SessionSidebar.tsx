@@ -1,6 +1,7 @@
-import { defineComponent, ref, reactive, computed, nextTick, type PropType } from 'vue'
+import { defineComponent, ref, reactive, computed, watch, nextTick, onUnmounted, type PropType } from 'vue'
 import { Plus, Search, MessageSquare, Trash2, X, Settings, PanelRight, AppWindow, FolderTree, Pencil, GitBranch } from 'lucide-vue-next'
 import { sessionIdOf, sessionTitle, type Session } from '../stores/useChat'
+import type { SessionSearchHit } from '../shared/ipc/types'
 import { forkLineage, lineageText } from '../stores/forkModel'
 import { pinnedPages, generatedPageName } from '../stores/generatedPages'
 import { exportSession } from '../stores/sessionExport'
@@ -11,7 +12,8 @@ import { notify } from '../shared/ui/notify'
 import SessionExportDialog from '../features/chat/SessionExportDialog'
 import '../features/chat/fork.css'
 
-const MAX_SHOWN = 100
+/** 边打字边搜：停手这么久才发一次，免得每敲一个字都问后端。 */
+const SEARCH_DEBOUNCE_MS = 220
 
 export default defineComponent({
   name: 'SessionSidebar',
@@ -19,6 +21,10 @@ export default defineComponent({
     pending: { type: Number, default: 0 },
     sessions: { type: Array as PropType<Session[]>, required: true },
     currentId: { type: String, default: '' },
+    /** 服务端记着的会话总数；未加载的旧对话靠「加载更多」翻页。 */
+    total: { type: Number, default: 0 },
+    hasMore: { type: Boolean, default: false },
+    loadingMore: { type: Boolean, default: false },
     /** 各会话的运行标记：running 正在跑，awaiting 停在等用户处理。 */
     badges: { type: Object as PropType<Record<string, 'running' | 'awaiting'>>, default: () => ({}) },
     onNew: { type: Function as PropType<() => void>, required: true },
@@ -31,11 +37,19 @@ export default defineComponent({
     onRename: { type: Function as PropType<(id: string, title: string) => Promise<string>>, default: undefined },
     /** 分叉：整条复制成新对话并切过去（原对话不动）。 */
     onFork: { type: Function as PropType<(id: string) => void>, default: undefined },
+    /** 翻页：读下一页会话（由 useChat 按 offset 接着读）。 */
+    onLoadMore: { type: Function as PropType<() => void>, default: undefined },
+    /** 搜索：在后端全部对话的文字里找词，不受已加载页数限制。 */
+    onSearch: { type: Function as PropType<(query: string) => Promise<SessionSearchHit[]>>, default: undefined },
   },
   setup(props) {
     const layout = useLayout()
     const openView = (id: string) => { if (id.startsWith('app:')) { stageState.activeAppName=id.slice(4); layout.openWorkbench('apps') } else layout.setView(id); if (window.innerWidth < 900) layout.state.sidebarOpen = false }
     const filter = ref('')
+    const hits = ref<SessionSearchHit[]>([])
+    const searching = ref(false)
+    let searchTimer: ReturnType<typeof setTimeout> | undefined
+    let searchSeq = 0
     const cleaning = ref(false)
     const ctxMenu = reactive<{ visible: boolean; x: number; y: number; sid: string; title: string }>({
       visible: false,
@@ -45,12 +59,37 @@ export default defineComponent({
       title: '',
     })
 
-    const shown = computed(() => {
-      const q = filter.value.toLowerCase().trim()
-      const all = props.sessions
-      const list = q ? all.filter(s => sessionTitle(s).toLowerCase().includes(q) || sessionIdOf(s).toLowerCase().includes(q)) : all
-      return list.slice(0, MAX_SHOWN)
+    const searchingMode = computed(() => !!filter.value.trim())
+    /** 已经读到内存里的会话（分页加载，不再在前端截断）。 */
+    const shown = computed(() => props.sessions)
+    /** 后端搜到的对话，顺序由后端按最近更新排好。 */
+    const matchIds = computed(() => hits.value.map(h => h.session_id).filter(Boolean))
+
+    // 输入即搜：先清掉上一次的结果，停手后才问后端；过期回答不能覆盖新一次搜索。
+    watch(filter, () => {
+      if (searchTimer) clearTimeout(searchTimer)
+      const q = filter.value.trim()
+      searchSeq++
+      if (!q || !props.onSearch) {
+        hits.value = []
+        searching.value = false
+        return
+      }
+      searching.value = true
+      const seq = searchSeq
+      searchTimer = setTimeout(async () => {
+        try {
+          const found = await props.onSearch!(q)
+          if (seq !== searchSeq || filter.value.trim() !== q) return
+          hits.value = found
+        } catch {
+          if (seq === searchSeq) hits.value = []
+        } finally {
+          if (seq === searchSeq) searching.value = false
+        }
+      }, SEARCH_DEBOUNCE_MS)
     })
+    onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 
     const titleCounts = computed(() => {
       const counts = new Map<string, number>()
@@ -121,13 +160,15 @@ export default defineComponent({
     const handleDeleteOne = (e: MouseEvent, sid: string) => {
       e.stopPropagation()
       closeMenu()
+      hits.value = hits.value.filter(h => h.session_id !== sid)
       props.onDelete?.(sid)
     }
 
     const handleCleanFiltered = async (e?: MouseEvent) => {
       e?.stopPropagation()
       closeMenu()
-      const ids = shown.value.map(s => sessionIdOf(s)).filter(Boolean)
+      // 搜索是在全部对话里做的：要清理的就是搜到的这些，不受已加载页数限制。
+      const ids = matchIds.value
       if (!ids.length || cleaning.value) return
       cleaning.value = true
       try {
@@ -231,9 +272,11 @@ export default defineComponent({
           <div class="sb-section">
             <div class="sb-section-head">
               <span class="sb-section-label">
-                对话 {props.sessions.length > 0 ? `(${props.sessions.length})` : ''}
+                {searchingMode.value
+                  ? `搜索结果 ${searching.value ? '…' : `(${hits.value.length})`}`
+                  : `对话 ${props.total > 0 ? `(${props.total})` : ''}`}
               </span>
-              {filter.value.trim() && shown.value.length > 0 ? (
+              {searchingMode.value && matchIds.value.length > 0 ? (
                 <button
                   type="button"
                   class="sb-clean-btn danger"
@@ -242,9 +285,9 @@ export default defineComponent({
                   onMousedown={(e: MouseEvent) => e.preventDefault()}
                   onClick={(e: MouseEvent) => void handleCleanFiltered(e)}
                 >
-                  {cleaning.value ? '清理中…' : `清理匹配 (${shown.value.length})`}
+                  {cleaning.value ? '清理中…' : `清理匹配 (${matchIds.value.length})`}
                 </button>
-              ) : props.sessions.length > 1 ? (
+              ) : !searchingMode.value && props.sessions.length > 1 ? (
                 <button
                   type="button"
                   class="sb-clean-btn"
@@ -258,11 +301,44 @@ export default defineComponent({
               ) : null}
             </div>
 
-            {shown.value.length === 0 && (
-              <div class="sb-empty">{filter.value ? '没有匹配的对话' : '暂无对话'}</div>
-            )}
-
-            {shown.value.map(s => {
+            {searchingMode.value ? (
+              <>
+                {hits.value.length === 0 && (
+                  <div class="sb-empty">{searching.value ? '搜索中…' : '没有匹配的对话'}</div>
+                )}
+                {hits.value.map(h => (
+                  <div
+                    key={h.session_id}
+                    class={['sb-session-item', 'sb-hit', h.session_id === props.currentId && 'active']}
+                    onClick={() => {
+                      closeMenu()
+                      props.onSelect(h.session_id)
+                    }}
+                    onContextmenu={(e: MouseEvent) => onContextMenu(e, { id: h.session_id, title: h.title })}
+                    title={`${h.title || '新对话'} (${h.session_id})\n${h.snippet}`}
+                  >
+                    <MessageSquare size={12} class="sb-session-icon" />
+                    {props.badges[h.session_id] && (
+                      <span
+                        class={['sb-session-badge', props.badges[h.session_id]]}
+                        role="status"
+                        title={props.badges[h.session_id] === 'awaiting' ? '等待你的批准或回答' : '正在运行'}
+                      />
+                    )}
+                    <span class="sb-hit-body">
+                      <span class="sb-session-title">{h.title || '新对话'}</span>
+                      <span class="sb-hit-snippet">{h.snippet}</span>
+                    </span>
+                    {h.matches > 1 && (
+                      <em class="sb-hit-count" title={`这条对话里有 ${h.matches} 条消息提到它`}>{h.matches}</em>
+                    )}
+                  </div>
+                ))}
+              </>
+            ) : shown.value.length === 0 ? (
+              <div class="sb-empty">暂无对话</div>
+            ) : (
+              shown.value.map(s => {
               const sid = sessionIdOf(s)
               const active = sid === props.currentId
               const title = sessionTitle(s)
@@ -345,7 +421,18 @@ export default defineComponent({
                   )}
                 </div>
               )
-            })}
+              })
+            )}
+            {!searchingMode.value && props.hasMore && props.onLoadMore && (
+              <button
+                type="button"
+                class="sb-load-more"
+                disabled={props.loadingMore}
+                onClick={(e: MouseEvent) => { e.stopPropagation(); props.onLoadMore?.() }}
+              >
+                {props.loadingMore ? '加载中…' : '加载更多'}
+              </button>
+            )}
           </div>
         </div>
 
