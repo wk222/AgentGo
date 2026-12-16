@@ -130,7 +130,9 @@ func (c Config) loadJob(project, key string) (Job, bool) {
 	return j, true
 }
 
-func (c Config) saveJob(project string, j Job) error { return writeJSONAtomic(c.jobPath(project, j.Key), j) }
+func (c Config) saveJob(project string, j Job) error {
+	return writeJSONAtomic(c.jobPath(project, j.Key), j)
+}
 
 // recordSpend appends to the same ledger file the Python tools use, same fields.
 func (c Config) recordSpend(channel, model string, yuan float64, note, taskID, status string) {

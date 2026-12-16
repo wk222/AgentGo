@@ -117,8 +117,8 @@ func shadowWhyNot(ctx context.Context, toolName string) string {
 // shadowSnapshot renders a verdict as audit fields.
 func (v ShadowVerdict) shadowSnapshot() map[string]string {
 	out := map[string]string{
-		"shadow_mode": string(ShadowTurnNet),
-		"shadow_tool": v.Tool,
+		"shadow_mode":       string(ShadowTurnNet),
+		"shadow_tool":       v.Tool,
 		"shadow_would_skip": fmt.Sprintf("%t", v.WouldSkip),
 	}
 	if v.Reason != "" {

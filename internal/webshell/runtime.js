@@ -1,7 +1,7 @@
 // AgentGo browser runtime. It stands in for the Wails desktop runtime
 // (/wails/runtime.js) so the same frontend runs in a normal browser:
 //   Call.ByName("pkg.Service.Method", ...args)  ->  POST /api/ipc/call
-//   Events.On("chat:chunk", cb)                 ->  Server-Sent Events /api/ipc/events
+//   Events.On("engine:event", cb)               ->  Server-Sent Events /api/ipc/events
 
 function methodOf(name) {
   const i = name.lastIndexOf('.')

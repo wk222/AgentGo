@@ -330,8 +330,8 @@ func (h *Host) Disable(name string) error {
 
 // Edge is one dependency between plugins through a service.
 type Edge struct {
-	From     string `json:"from"`     // the plugin that needs the service
-	To       string `json:"to"`       // the plugin that provides it ("core" for Host.Provide)
+	From     string `json:"from"` // the plugin that needs the service
+	To       string `json:"to"`   // the plugin that provides it ("core" for Host.Provide)
 	Service  string `json:"service"`
 	Optional bool   `json:"optional,omitempty"`
 	// Resolved is true when the service is available right now.

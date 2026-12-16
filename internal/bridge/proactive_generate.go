@@ -99,10 +99,10 @@ type ScanResult struct {
 	// Model are the model's candidates newly recorded.
 	Model []proactive.Delivery `json:"model"`
 	// ModelRan is whether the model was called at all, and Skipped says why not.
-	ModelRan bool           `json:"model_ran"`
-	Skipped  string         `json:"skipped,omitempty"`
+	ModelRan bool               `json:"model_ran"`
+	Skipped  string             `json:"skipped,omitempty"`
 	Gen      proactive.GenStats `json:"gen"`
-	Error    string         `json:"error,omitempty"`
+	Error    string             `json:"error,omitempty"`
 }
 
 // proactiveScan runs the deterministic pass and, when allowed, the model pass.

@@ -40,7 +40,9 @@ type RunState struct {
 	UpdatedAt   string `json:"updated_at"`
 }
 
-func (c Config) runStatePath(runID string) string { return filepath.Join(c.Root, "runs", runID+".json") }
+func (c Config) runStatePath(runID string) string {
+	return filepath.Join(c.Root, "runs", runID+".json")
+}
 
 // OpenHost opens <root>/workflow.db (creating it) and registers the studio nodes.
 func OpenHost(d Deps) (*Host, error) {

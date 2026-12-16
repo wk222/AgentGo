@@ -26,16 +26,16 @@ type UsageRecord struct {
 
 // SessionUsageSummary aggregates token usage and costs for a session or lane.
 type SessionUsageSummary struct {
-	SessionID            string             `json:"session_id"`
-	TotalRequests        int                `json:"total_requests"`
-	TotalPromptTokens    int                `json:"total_prompt_tokens"`
-	TotalCompletionTokens int               `json:"total_completion_tokens"`
-	TotalReasoningTokens int                `json:"total_reasoning_tokens"`
-	TotalCacheReadTokens int                `json:"total_cache_read_tokens"`
-	TotalTokens          int                `json:"total_tokens"`
-	TotalCostUSD         float64            `json:"total_cost_usd"`
-	TotalCostCNY         float64            `json:"total_cost_cny"`
-	ModelBreakdown       map[string]float64 `json:"model_breakdown"`
+	SessionID             string             `json:"session_id"`
+	TotalRequests         int                `json:"total_requests"`
+	TotalPromptTokens     int                `json:"total_prompt_tokens"`
+	TotalCompletionTokens int                `json:"total_completion_tokens"`
+	TotalReasoningTokens  int                `json:"total_reasoning_tokens"`
+	TotalCacheReadTokens  int                `json:"total_cache_read_tokens"`
+	TotalTokens           int                `json:"total_tokens"`
+	TotalCostUSD          float64            `json:"total_cost_usd"`
+	TotalCostCNY          float64            `json:"total_cost_cny"`
+	ModelBreakdown        map[string]float64 `json:"model_breakdown"`
 }
 
 // Store persists usage ledger entries and queries aggregates.
