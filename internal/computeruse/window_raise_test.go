@@ -30,6 +30,22 @@ func TestUIFocusWithAWindowBringsItToTheFront(t *testing.T) {
 	}
 }
 
+func TestUIFocusWithOnlyAWindowJustRaisesIt(t *testing.T) {
+	sub := &raiseSub{fakeSub: newFake(1920, 1080)}
+	c := uiCtl(sub, &fakeUI{nodes: sampleNodes()})
+	res, err := c.Do(context.Background(), Request{Action: "ui_focus", Window: "fake"})
+	if err != nil || !strings.Contains(res.Text, "in front") || len(sub.raised) != 1 {
+		t.Fatalf("res=%v err=%v raised=%v", res, err, sub.raised)
+	}
+	sub.err = errors.New("foreground lock")
+	if _, err := c.Do(context.Background(), Request{Action: "ui_focus", Window: "fake"}); err == nil {
+		t.Fatal("a refused raise with nothing else to do must be an error, not a success")
+	}
+	if _, err := c.Do(context.Background(), Request{Action: "ui_press", Window: "fake"}); err == nil {
+		t.Fatal("ui_press still needs an element")
+	}
+}
+
 func TestARefusedRaiseIsReportedNotHidden(t *testing.T) {
 	sub := &raiseSub{fakeSub: newFake(1920, 1080), err: errors.New("foreground lock")}
 	c := uiCtl(sub, &fakeUI{nodes: sampleNodes()})

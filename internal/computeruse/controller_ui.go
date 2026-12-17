@@ -31,6 +31,9 @@ func (c *Controller) uiAction(ctx context.Context, act string, req Request) (*Re
 	}
 
 	sel := UISelector{ID: req.ElementID, Role: req.Role, Name: req.Name, NameExact: req.NameExact, AutomationID: req.AutomationID}
+	if sel.Empty() && act == "ui_focus" && strings.TrimSpace(req.Window) != "" {
+		return c.raiseOnly(req.Window)
+	}
 	if sel.Empty() {
 		return nil, NewError(CodeInvalidArguments, "say which element: element_id from ui_tree, or role and/or name, name_exact, automation_id")
 	}
@@ -93,6 +96,19 @@ func (c *Controller) uiAction(ctx context.Context, act string, req Request) (*Re
 		return c.afterInput(ctx, fmt.Sprintf("%s: %s to %q.", what, note, oneLine(req.Value, 80)), before)
 	}
 	return c.afterInput(ctx, fmt.Sprintf("%s: %s.%s", what, note, raiseNote), before)
+}
+
+// raiseOnly is ui_focus with a window and no element: just bring the window to
+// the front, which is what a model wants before typing into it.
+func (c *Controller) raiseOnly(window string) (*Result, error) {
+	r, ok := c.sub.(WindowRaiser)
+	if !ok {
+		return nil, NewError(CodeUnsupported, "bringing a window to the front is not supported on this system; say which element to focus")
+	}
+	if err := r.RaiseWindow(window); err != nil {
+		return nil, AsError(err)
+	}
+	return &Result{Text: fmt.Sprintf("Window %q is now in front.", window)}, nil
 }
 
 // pressByPixel is ui_press's fallback for an element with no actionable
