@@ -1,4 +1,5 @@
-package agentpack
+// Package nodeforge lets the agent define, test, version and retire reusable workflow nodes.
+package nodeforge
 
 import (
 	"context"
@@ -12,6 +13,23 @@ import (
 	"agentgo/internal/tools"
 	"agentgo/internal/workflow"
 )
+
+// Deps is what the node tools need from the host.
+type Deps struct {
+	WF  *workflow.Store
+	Reg *tools.Registry
+	Dyn *tools.DynamicStore
+	// HotLoadTool makes a generated tool callable right away. Nil: Reg.RegisterDynamicTool.
+	HotLoadTool func(def tools.DynamicToolDef) error
+	// NodeRunContext builds the governed context contract tests run in. Nil: tests run straight against Reg.
+	NodeRunContext func() *workflow.RunContext
+}
+
+// Forge implements the node tools on top of Deps.
+type Forge struct{ Deps }
+
+// New returns a Forge over d.
+func New(d Deps) *Forge { return &Forge{d} }
 
 // contractTestBudget caps one whole contract-test run (each test is also bounded by the node's own timeout).
 const contractTestBudget = 5 * time.Minute
@@ -33,7 +51,9 @@ func nodeFail(format string, a ...any) map[string]any {
 	return map[string]any{"success": false, "error": fmt.Sprintf(format, a...)}
 }
 
-func registerNodeTools(reg *tools.Registry, e *Engine) error {
+// RegisterTools wires define_workflow_node and list_workflow_nodes onto reg. deps is read on every call,
+// so stores the host wires later are honoured.
+func RegisterTools(reg *tools.Registry, deps func() Deps) error {
 	define, err := utils.InferTool("define_workflow_node",
 		"Create or change a reusable workflow node with a typed input/output contract. Anything that takes inputs and returns outputs can be a node, however complex: "+
 			"a registered tool (backend.kind tool; ref = tool name; MCP tools and external agents and invoke_inner_app included), "+
@@ -43,7 +63,7 @@ func registerNodeTools(reg *tools.Registry, e *Engine) error {
 			"action create = new id; update = new version of an existing id (workflows that use it pick it up on their next run); test = re-run the stored tests; retire; rollback = republish an older version. "+
 			"Look at list_workflow_nodes first so existing nodes are reused.",
 		func(ctx context.Context, in defineNodeInput) (map[string]any, error) {
-			return e.DefineNode(ctx, in), nil
+			return New(deps()).defineNode(ctx, in), nil
 		})
 	if err != nil {
 		return err
@@ -52,7 +72,7 @@ func registerNodeTools(reg *tools.Registry, e *Engine) error {
 	list, err := utils.InferTool("list_workflow_nodes",
 		"List the reusable custom workflow nodes: id and what it does and typed inputs and outputs and backend and version. Pass id for the full definition including code and version history and the workflows that use it. Use a node in a workflow as type custom:<id>.",
 		func(ctx context.Context, in listNodesInput) (map[string]any, error) {
-			return e.ListNodes(in), nil
+			return New(deps()).listNodes(in), nil
 		})
 	if err != nil {
 		return err
@@ -61,42 +81,42 @@ func registerNodeTools(reg *tools.Registry, e *Engine) error {
 	return nil
 }
 
-// lintEnv tells workflow.Lint what exists in this installation.
-func (e *Engine) lintEnv() workflow.LintEnv {
+// LintEnv tells workflow.Lint what exists in this installation.
+func (f *Forge) LintEnv() workflow.LintEnv {
 	var env workflow.LintEnv
-	if e.Reg != nil {
-		env.ToolExists = func(name string) bool { _, ok := e.Reg.Get(name); return ok }
+	if f.Reg != nil {
+		env.ToolExists = func(name string) bool { _, ok := f.Reg.Get(name); return ok }
 	}
-	if e.WF != nil {
+	if f.WF != nil {
 		env.Workflow = func(id string) (workflow.Definition, bool) {
-			d, err := e.WF.Get(id)
+			d, err := f.WF.Get(id)
 			return d, err == nil
 		}
-		env.Node = e.WF.GetNode
+		env.Node = f.WF.GetNode
 	}
 	return env
 }
 
-// DefineNode implements define_workflow_node.
-func (e *Engine) DefineNode(ctx context.Context, in defineNodeInput) map[string]any {
-	if e.WF == nil {
+// defineNode implements define_workflow_node.
+func (f *Forge) defineNode(ctx context.Context, in defineNodeInput) map[string]any {
+	if f.WF == nil {
 		return nodeFail("workflow store unavailable")
 	}
 	action := strings.ToLower(strings.TrimSpace(in.Action))
 	switch action {
 	case "create", "update":
-		return e.publishNode(ctx, action, in.Spec)
+		return f.publishNode(ctx, action, in.Spec)
 	case "test":
-		return e.testStoredNode(ctx, in.ID)
+		return f.testStoredNode(ctx, in.ID)
 	case "retire":
-		return e.retireNode(in.ID)
+		return f.retireNode(in.ID)
 	case "rollback":
-		return e.rollbackNode(ctx, in.ID, in.Version)
+		return f.rollbackNode(ctx, in.ID, in.Version)
 	}
 	return nodeFail("unknown action %q; use create, update, test, retire or rollback", in.Action)
 }
 
-func (e *Engine) publishNode(ctx context.Context, action string, in *workflow.NodeSpec) map[string]any {
+func (f *Forge) publishNode(ctx context.Context, action string, in *workflow.NodeSpec) map[string]any {
 	if in == nil {
 		return nodeFail("spec is required for %s", action)
 	}
@@ -104,7 +124,7 @@ func (e *Engine) publishNode(ctx context.Context, action string, in *workflow.No
 	if err := spec.Normalize(); err != nil {
 		return nodeFail("%v", err)
 	}
-	prev, exists := e.WF.GetNode(spec.ID)
+	prev, exists := f.WF.GetNode(spec.ID)
 	switch {
 	case action == "create" && exists && prev.Retired:
 		return nodeFail("node %q is retired (version %d); use action update to revive it", spec.ID, prev.Version)
@@ -116,28 +136,28 @@ func (e *Engine) publishNode(ctx context.Context, action string, in *workflow.No
 	if len(spec.Tests) == 0 {
 		return nodeFail("at least one contract test is required: add tests with realistic inputs and what the result must contain or equal (a negative test uses expect.error_contains)")
 	}
-	if err := e.checkBackend(spec, exists); err != nil {
+	if err := f.checkBackend(spec, exists); err != nil {
 		return nodeFail("%v", err)
 	}
-	return e.commitNode(ctx, spec, prev, exists)
+	return f.commitNode(ctx, spec, prev, exists)
 }
 
 // checkBackend rejects what can be known to be wrong before anything is installed.
-func (e *Engine) checkBackend(spec workflow.NodeSpec, nodeExists bool) error {
+func (f *Forge) checkBackend(spec workflow.NodeSpec, nodeExists bool) error {
 	switch spec.Backend.Kind {
 	case workflow.BackendTool:
-		if e.Reg != nil {
-			if _, ok := e.Reg.Get(spec.Backend.Ref); !ok {
+		if f.Reg != nil {
+			if _, ok := f.Reg.Get(spec.Backend.Ref); !ok {
 				return fmt.Errorf("tool %q is not registered (find the exact name with tool_search)", spec.Backend.Ref)
 			}
 		}
 	case workflow.BackendSubworkflow:
-		def, err := e.WF.Get(spec.Backend.Ref)
+		def, err := f.WF.Get(spec.Backend.Ref)
 		if err != nil {
 			return fmt.Errorf("workflow %q does not exist (create it first)", spec.Backend.Ref)
 		}
 		// The workflow behind the node must not be able to reach the node again.
-		env := e.lintEnv()
+		env := f.LintEnv()
 		stored := env.Node
 		env.Node = func(id string) (workflow.NodeManifest, bool) {
 			if id == spec.ID {
@@ -151,14 +171,14 @@ func (e *Engine) checkBackend(spec workflow.NodeSpec, nodeExists bool) error {
 			}
 		}
 	case workflow.BackendPython:
-		if e.Dyn == nil || e.Reg == nil {
+		if f.Dyn == nil || f.Reg == nil {
 			return fmt.Errorf("python nodes need the generated-tool store and registry, which are unavailable here")
 		}
 		name := spec.Backend.Ref
-		if _, err := e.Dyn.Get(name); err == nil && !nodeExists {
+		if _, err := f.Dyn.Get(name); err == nil && !nodeExists {
 			return fmt.Errorf("a generated tool named %q already exists and is not the backend of this node; pick another node id", name)
 		}
-		if _, taken := e.Reg.Get(name); taken && !e.Reg.IsDynamicCompiled(name) {
+		if _, taken := f.Reg.Get(name); taken && !f.Reg.IsDynamicCompiled(name) {
 			return fmt.Errorf("a built-in tool named %q already exists; pick another node id", name)
 		}
 	}
@@ -168,18 +188,18 @@ func (e *Engine) checkBackend(spec workflow.NodeSpec, nodeExists bool) error {
 // commitNode installs the backend, runs the contract tests and, only if every
 // test passes, saves the manifest as the next version. Anything installed for a
 // failed attempt is removed again.
-func (e *Engine) commitNode(ctx context.Context, spec workflow.NodeSpec, prev workflow.NodeManifest, existed bool) map[string]any {
+func (f *Forge) commitNode(ctx context.Context, spec workflow.NodeSpec, prev workflow.NodeManifest, existed bool) map[string]any {
 	ownTool := ""
 	var undo func()
 	if spec.Backend.Kind == workflow.BackendPython {
-		u, err := e.installPythonTool(ctx, spec)
+		u, err := f.installPythonTool(ctx, spec)
 		if err != nil {
 			return nodeFail("%v", err)
 		}
 		ownTool, undo = spec.Backend.Ref, u
 	}
 	candidate := workflow.NodeManifest{NodeSpec: spec, Version: prev.Version + 1}
-	results := e.runNodeTests(ctx, candidate, ownTool)
+	results := f.runNodeTests(ctx, candidate, ownTool)
 	if !workflow.AllPassed(results) {
 		if undo != nil {
 			undo()
@@ -188,7 +208,7 @@ func (e *Engine) commitNode(ctx context.Context, spec workflow.NodeSpec, prev wo
 		out["tests"] = results
 		return out
 	}
-	saved, err := e.WF.SaveNode(spec)
+	saved, err := f.WF.SaveNode(spec)
 	if err != nil {
 		if undo != nil {
 			undo()
@@ -202,7 +222,7 @@ func (e *Engine) commitNode(ctx context.Context, spec workflow.NodeSpec, prev wo
 		"how_to_use": "workflow node type custom:" + saved.ID + "; set config.inputs per input (a value or a template like {{input}} {{last}} {{var.x}}), or leave an input out to read it by name from the previous node's JSON output",
 		"message":    fmt.Sprintf("node %q version %d published; %d contract tests passed", saved.ID, saved.Version, len(results)),
 	}
-	if users := e.WF.NodeUsage(saved.ID); existed && len(users) > 0 {
+	if users := f.WF.NodeUsage(saved.ID); existed && len(users) > 0 {
 		out["used_by"] = users
 		out["note"] = "these workflows use the node and pick up this version on their next run; run_workflow one of them to confirm"
 	}
@@ -231,7 +251,7 @@ func nodeWarnings(spec workflow.NodeSpec) []string {
 
 // installPythonTool turns the python backend into a generated tool and hot-loads
 // it. The returned func puts the previous state back.
-func (e *Engine) installPythonTool(ctx context.Context, spec workflow.NodeSpec) (func(), error) {
+func (f *Forge) installPythonTool(ctx context.Context, spec workflow.NodeSpec) (func(), error) {
 	name := spec.Backend.Ref
 	def := tools.DynamicToolDef{
 		Name:        name,
@@ -244,35 +264,35 @@ func (e *Engine) installPythonTool(ctx context.Context, spec workflow.NodeSpec) 
 	if err := tools.ValidateDynamicToolDef(ctx, def); err != nil {
 		return nil, fmt.Errorf("python backend rejected: %w", err)
 	}
-	prev, prevErr := e.Dyn.Get(name)
+	prev, prevErr := f.Dyn.Get(name)
 	hadPrev := prevErr == nil
 	undo := func() {
 		if hadPrev {
-			_ = e.Dyn.Save(prev)
-			_ = e.hotLoad(prev)
+			_ = f.Dyn.Save(prev)
+			_ = f.hotLoad(prev)
 			return
 		}
-		_ = e.Dyn.Delete(name)
-		e.Reg.RemoveDynamicTool(name)
+		_ = f.Dyn.Delete(name)
+		f.Reg.RemoveDynamicTool(name)
 	}
-	if err := e.Dyn.Save(def); err != nil {
+	if err := f.Dyn.Save(def); err != nil {
 		return nil, err
 	}
-	if err := e.hotLoad(def); err != nil {
+	if err := f.hotLoad(def); err != nil {
 		undo()
 		return nil, fmt.Errorf("python backend could not be registered: %w", err)
 	}
 	return undo, nil
 }
 
-func (e *Engine) hotLoad(def tools.DynamicToolDef) error {
-	if e.HotLoadTool != nil {
-		return e.HotLoadTool(def)
+func (f *Forge) hotLoad(def tools.DynamicToolDef) error {
+	if f.HotLoadTool != nil {
+		return f.HotLoadTool(def)
 	}
-	if e.Reg == nil {
+	if f.Reg == nil {
 		return fmt.Errorf("tool registry unavailable")
 	}
-	return e.Reg.RegisterDynamicTool(def)
+	return f.Reg.RegisterDynamicTool(def)
 }
 
 // nodeParametersSchema renders the declared inputs as the JSON schema a generated tool stores.
@@ -303,27 +323,27 @@ func nodeParametersSchema(inputs []workflow.NodeField) string {
 	return string(b)
 }
 
-// nodeRunContext is the context contract tests run in: the host's governed
+// RunContext is the context contract tests run in: the host's governed
 // workflow context. The node's own generated tool is the one exception: its code
 // is exactly what the caller just approved by calling define_workflow_node.
-func (e *Engine) nodeRunContext(ownTool string) workflow.RunContext {
+func (f *Forge) RunContext(ownTool string) workflow.RunContext {
 	var rc workflow.RunContext
-	if e.NodeRunContext != nil {
-		if p := e.NodeRunContext(); p != nil {
+	if f.NodeRunContext != nil {
+		if p := f.NodeRunContext(); p != nil {
 			rc = *p
 		}
 	}
-	if rc.ToolRunner == nil && e.Reg != nil {
-		rc.ToolRunner = workflow.ToolRunnerFunc(e.Reg.InvokeJSON)
+	if rc.ToolRunner == nil && f.Reg != nil {
+		rc.ToolRunner = workflow.ToolRunnerFunc(f.Reg.InvokeJSON)
 	}
-	if rc.ResolveNode == nil && e.WF != nil {
-		rc.ResolveNode = e.WF.GetNode
+	if rc.ResolveNode == nil && f.WF != nil {
+		rc.ResolveNode = f.WF.GetNode
 	}
-	if ownTool != "" && e.Reg != nil {
+	if ownTool != "" && f.Reg != nil {
 		host := rc.ToolRunner
 		rc.ToolRunner = workflow.ToolRunnerFunc(func(ctx context.Context, name, args string) (string, error) {
 			if name == ownTool || host == nil {
-				return e.Reg.InvokeJSON(ctx, name, args)
+				return f.Reg.InvokeJSON(ctx, name, args)
 			}
 			return host.Invoke(ctx, name, args)
 		})
@@ -331,15 +351,15 @@ func (e *Engine) nodeRunContext(ownTool string) workflow.RunContext {
 	return rc
 }
 
-func (e *Engine) runNodeTests(ctx context.Context, m workflow.NodeManifest, ownTool string) []workflow.TestResult {
+func (f *Forge) runNodeTests(ctx context.Context, m workflow.NodeManifest, ownTool string) []workflow.TestResult {
 	ctx, cancel := context.WithTimeout(ctx, contractTestBudget)
 	defer cancel()
-	return workflow.RunContractTests(ctx, m, e.nodeRunContext(ownTool))
+	return workflow.RunContractTests(ctx, m, f.RunContext(ownTool))
 }
 
-func (e *Engine) testStoredNode(ctx context.Context, id string) map[string]any {
+func (f *Forge) testStoredNode(ctx context.Context, id string) map[string]any {
 	id = strings.ToLower(strings.TrimSpace(id))
-	m, ok := e.WF.GetNode(id)
+	m, ok := f.WF.GetNode(id)
 	if !ok {
 		return nodeFail("node %q does not exist", id)
 	}
@@ -350,65 +370,65 @@ func (e *Engine) testStoredNode(ctx context.Context, id string) map[string]any {
 	if m.Backend.Kind == workflow.BackendPython {
 		own = m.Backend.Ref
 	}
-	results := e.runNodeTests(ctx, m, own)
+	results := f.runNodeTests(ctx, m, own)
 	return map[string]any{"success": workflow.AllPassed(results), "node": m.Summary(), "tests": results}
 }
 
-func (e *Engine) retireNode(id string) map[string]any {
+func (f *Forge) retireNode(id string) map[string]any {
 	id = strings.ToLower(strings.TrimSpace(id))
-	if err := e.WF.RetireNode(id); err != nil {
+	if err := f.WF.RetireNode(id); err != nil {
 		return nodeFail("%v", err)
 	}
 	out := map[string]any{"success": true, "message": fmt.Sprintf("node %q retired; it can be revived with action update or rollback", id)}
-	if users := e.WF.NodeUsage(id); len(users) > 0 {
+	if users := f.WF.NodeUsage(id); len(users) > 0 {
 		out["used_by"] = users
 		out["note"] = "these workflows still use the node and will fail at it until they are changed"
 	}
 	return out
 }
 
-func (e *Engine) rollbackNode(ctx context.Context, id string, version int) map[string]any {
+func (f *Forge) rollbackNode(ctx context.Context, id string, version int) map[string]any {
 	id = strings.ToLower(strings.TrimSpace(id))
-	cur, ok := e.WF.GetNode(id)
+	cur, ok := f.WF.GetNode(id)
 	if !ok {
 		return nodeFail("node %q does not exist", id)
 	}
-	old, err := e.WF.GetNodeVersion(id, version)
+	old, err := f.WF.GetNodeVersion(id, version)
 	if err != nil {
-		versions, _ := e.WF.NodeVersions(id)
+		versions, _ := f.WF.NodeVersions(id)
 		return nodeFail("%v (existing versions: %v)", err, versions)
 	}
 	if old.Version == cur.Version && !cur.Retired {
 		return nodeFail("version %d is already the current version", version)
 	}
-	if err := e.checkBackend(old.NodeSpec, true); err != nil {
+	if err := f.checkBackend(old.NodeSpec, true); err != nil {
 		return nodeFail("%v", err)
 	}
-	out := e.commitNode(ctx, old.NodeSpec, cur, true)
+	out := f.commitNode(ctx, old.NodeSpec, cur, true)
 	if ok, _ := out["success"].(bool); ok {
 		out["message"] = fmt.Sprintf("version %d republished as version %d", old.Version, cur.Version+1)
 	}
 	return out
 }
 
-// ListNodes implements list_workflow_nodes.
-func (e *Engine) ListNodes(in listNodesInput) map[string]any {
-	if e.WF == nil {
+// listNodes implements list_workflow_nodes.
+func (f *Forge) listNodes(in listNodesInput) map[string]any {
+	if f.WF == nil {
 		return nodeFail("workflow store unavailable")
 	}
 	if id := strings.ToLower(strings.TrimSpace(in.ID)); id != "" {
-		m, ok := e.WF.GetNode(id)
+		m, ok := f.WF.GetNode(id)
 		if !ok {
 			return nodeFail("node %q does not exist", id)
 		}
-		versions, _ := e.WF.NodeVersions(id)
+		versions, _ := f.WF.NodeVersions(id)
 		out := map[string]any{"success": true, "node": m, "versions": versions}
-		if users := e.WF.NodeUsage(id); len(users) > 0 {
+		if users := f.WF.NodeUsage(id); len(users) > 0 {
 			out["used_by"] = users
 		}
 		return out
 	}
-	all, err := e.WF.ListNodes(in.IncludeRetired)
+	all, err := f.WF.ListNodes(in.IncludeRetired)
 	if err != nil {
 		return nodeFail("%v", err)
 	}

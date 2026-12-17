@@ -77,6 +77,7 @@ var PackageLayer = map[string]Layer{
 	"extpack":                         LayerAssets, // composable extension packs (tools, hooks, prompt sections, experts, skills) installed into <data dir>/extensions
 	"studio":                          LayerAssets, // slice/media workflow host and ffmpeg helpers
 	"agentpack":                       LayerAssets,
+	"nodeforge":                       LayerAssets, // agent-defined reusable workflow nodes: contract-tested, versioned; sits on workflow and tools
 	"kanban":                          LayerAssets,
 	"taskhub":                         LayerAssets,
 	"scheduler":                       LayerAssets,
