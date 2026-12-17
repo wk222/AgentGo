@@ -1,6 +1,7 @@
 package agentpack
 
 import (
+	"agentgo/internal/nodeforge"
 	"agentgo/internal/skills"
 	"agentgo/internal/tools"
 	"agentgo/internal/workflow"
@@ -71,7 +72,7 @@ func RegisterEvolutionTools(reg *tools.Registry, e *Engine) error {
 			if e.WF == nil {
 				return map[string]any{"success": false, "error": "workflow store unavailable"}, nil
 			}
-			issues := workflow.Lint(d, e.lintEnv())
+			issues := workflow.Lint(d, nodeforge.New(e.nodeDeps()).LintEnv())
 			if len(workflow.LintErrors(issues)) > 0 {
 				return map[string]any{
 					"success": false,
@@ -109,7 +110,7 @@ func RegisterEvolutionTools(reg *tools.Registry, e *Engine) error {
 		return err
 	}
 	reg.AddTool(save)
-	if err := registerNodeTools(reg, e); err != nil {
+	if err := nodeforge.RegisterTools(reg, e.nodeDeps); err != nil {
 		return err
 	}
 	catalog, err := utils.InferTool("extension_catalog",

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"agentgo/internal/apps"
+	"agentgo/internal/nodeforge"
 	"agentgo/internal/tools"
 	"agentgo/internal/workflow"
 )
@@ -54,11 +55,14 @@ type Engine struct {
 	OutDir      string // default directory for exported packs
 	VersionsDir string
 	OnReload    func() error
-	// NodeRunContext builds the governed context a custom node's contract tests
-	// run in (the host's workflow run context). Nil: tests run straight against Reg.
+	// NodeRunContext and HotLoadTool are handed to the custom workflow node tools (package nodeforge).
 	NodeRunContext func() *workflow.RunContext
-	// HotLoadTool makes a generated tool callable right away. Nil: Reg.RegisterDynamicTool.
-	HotLoadTool func(def tools.DynamicToolDef) error
+	HotLoadTool    func(def tools.DynamicToolDef) error
+}
+
+// nodeDeps is read on every node tool call, so fields set after registration are honoured.
+func (e *Engine) nodeDeps() nodeforge.Deps {
+	return nodeforge.Deps{WF: e.WF, Reg: e.Reg, Dyn: e.Dyn, HotLoadTool: e.HotLoadTool, NodeRunContext: e.NodeRunContext}
 }
 
 // ExportRequest selects the artifacts to bundle.
