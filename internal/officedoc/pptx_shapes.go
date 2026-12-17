@@ -148,7 +148,7 @@ func (s *sb) deco(name string, x, y, w, h float64, fill string, alpha int, prst 
 	s.box(x, y, w, h, nil, boxOpts{name: name, fill: fill, alpha: alpha, prst: prst})
 }
 
-var titleSizes = []float64{30, 28, 26, 24, 22, 20}
+var titleSizes = []float64{36, 32, 30, 28, 26, 24, 22, 20}
 
 // titlePH adds the slide title as the title placeholder, with a rule under it.
 func (s *sb) titlePH(text string) {

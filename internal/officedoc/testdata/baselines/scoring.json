@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "M0 baseline for the PPT toolchain. Three fixed briefs are generated with create_pptx and scored with the checks below. 'auto' checks are computed by TestPptxBaselines (go test ./internal/officedoc) from create_pptx, inspect_pptx and the package itself; 'auto_when_render_available' needs the machine's WPS or PowerPoint; 'semi' needs render_pptx plus a vision model or a person; 'manual' is a person. auto_score = weight of passed auto checks / weight of all auto checks * 100 (the auto checks weigh 60 in total; transition_valid took one point each from slide_count, points_per_slide, min_font, notes_coverage and content_present, the five checks the briefs fix in advance). baseline.json holds the last accepted measurement; the test fails when a check that passed there fails now or auto_score drops. Regenerate with OFFICEDOC_UPDATE_BASELINES=1.",
+  "about": "M0 baseline for the PPT toolchain. Three fixed briefs are generated with create_pptx and scored with the checks below. 'auto' checks are computed by TestPptxBaselines (go test ./internal/officedoc) from create_pptx, inspect_pptx and the package itself; 'auto_when_render_available' needs the machine's WPS or PowerPoint; 'semi' needs render_pptx plus a vision model or a person; 'manual' is a person. auto_score = weight of passed auto checks / weight of all auto checks * 100 (the auto checks weigh 80 in total: 60 from the first sheet - transition_valid took one point each from slide_count, points_per_slide, min_font, notes_coverage and content_present, the five checks the briefs fix in advance - and 20 from M4, which made four visual checks measurable: image_crop_distortion, color_harmony, visual_overlap and visual_hierarchy; the code is internal/officedoc/pptx_quality*.go. visual_blank reads the pictures render_pptx draws, so it counts only where a renderer exists. narrative_arc and image_text_relevance stay unmeasured: they need a reader or a vision model). baseline.json holds the last accepted measurement; the test fails when a check that passed there fails now or auto_score drops. Regenerate with OFFICEDOC_UPDATE_BASELINES=1.",
   "decks": [
     {
       "id": "01-text-plan",
@@ -75,12 +75,16 @@
       "pass": "render_pptx 成功，返回的页数等于总页数；没有 WPS 或 PowerPoint 的机器记为未测，不计入 auto_score"
     },
     {
-      "id": "visual_overlap_blank", "name": "无重叠、溢出、大块空白、对比度不足", "weight": 10, "automation": "semi",
-      "pass": "用 render_pptx 出图后，由 vision_advisor 按固定问句逐页判断（元素重叠、文字出框、一大块空白、对比度、logo 被遮），或由人看图；每页 0 处问题才算通过"
+      "id": "visual_overlap", "name": "无重叠、溢出", "weight": 5, "automation": "auto",
+      "pass": "由包里读回的形状外框计算：同一页的正文、图片、图表、表格两两之间被压住的部分不超过较小者的 8%（落在有底色的卡片或面板内的不算）；没有内容伸出页面边缘 4 像素以上（页脚、页码、装饰不查）"
     },
     {
-      "id": "visual_hierarchy", "name": "版面层次与统一", "weight": 5, "automation": "manual",
-      "pass": "人工 1 到 5 分，4 分及以上通过：标题、正文、强调的层次清楚；相邻页版式有变化；配色和字体统一；封面有视觉锚点"
+      "id": "visual_blank", "name": "无大块空白、不过满", "weight": 5, "automation": "auto_when_render_available",
+      "pass": "用 render_pptx 出图，把每页分成 24x14 格，格内有 3% 以上的像素与页面底色相差超过 24 算有内容；内容页有内容的格占 25% 到 80%，最大的一块空矩形不超过全页的 40%；封面、章节页、结束页（居中标题版式）不查；没有渲染器的机器记为未测，不计入 auto_score"
+    },
+    {
+      "id": "visual_hierarchy", "name": "版面层次与变化", "weight": 5, "automation": "auto",
+      "pass": "用可算的指标近似层次清楚、版式有变化：每个有正文的页标题字号不小于正文字号（按字数加权的中位数）的 1.4 倍；一页不超过 4 种字号；不超过 2 页连续用同一种构造（形状种类和个数、背景色相同）；8 页以上的稿至少有 3 种构造。配色统一、封面视觉锚点仍要人看"
     },
     {
       "id": "narrative_arc", "name": "叙事结构", "weight": 5, "automation": "semi",
@@ -91,12 +95,12 @@
       "pass": "每张图对应的页：图与页标题说的是同一件事，并且支撑它的结论，不是纯装饰。出图后由 vision_advisor 按固定问句（这张图和标题“…”有关吗？它支撑结论吗？）逐张回答，或由人逐张打 1 到 5 分，每张都不低于 4 分才算通过；题目里没有图片时不适用（n/a）"
     },
     {
-      "id": "image_crop_distortion", "name": "图片裁切与变形", "weight": 5, "automation": "semi",
-      "pass": "图片在页面上的显示宽高比与源图宽高比相差不超过 2%（没被拉伸或压扁），主体没被裁掉、没被文字或形状压住。外框比例可由 inspect_pptx styles 里图片形状的 box_px 与源图像素算出，目前没有实现，先由出图后看图或人判断；题目里没有图片时不适用（n/a）"
+      "id": "image_crop_distortion", "name": "图片裁切与变形", "weight": 5, "automation": "auto",
+      "pass": "图片在页面上的显示宽高比（外框，扣掉 srcRect 裁剪）与源图像素的宽高比相差不超过 2%；文字框压住图片的面积不超过图片的 5%；组合里的图片和读不出像素的图片记为未测量，不算通过也不算失败；题目里没有图片时不适用（n/a）。主体有没有被裁掉仍要人看"
     },
     {
-      "id": "color_harmony", "name": "配色协调", "weight": 5, "automation": "semi",
-      "pass": "全稿主色不超过 4 种，强调色只用于强调；图表、图片与主题色不冲突；文字与底色对比清晰。出图后由 vision_advisor 按固定问句判断，或由人打 1 到 5 分，4 分及以上通过"
+      "id": "color_harmony", "name": "配色与文字对比", "weight": 5, "automation": "auto",
+      "pass": "全稿用到的色相族（30 度一族，灰、近黑、近白不算）不超过 4 个；每段文字与它的底色（自己的填充、其下最小的有底色形状、页面背景）的 WCAG 对比度不低于 4.5，18 pt 以上或 14 pt 粗体不低于 3；渐变和图片底上的文字记为未测量。强调色是否只用于强调仍要人看"
     }
   ]
 }

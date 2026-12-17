@@ -62,7 +62,7 @@ func (d *deck) bulletsSlide(in pptxSlideIn) (*slide, error) {
 	}
 	s := d.contentSlide(layoutContent, in.Title, in.Notes)
 	tb := textBlock{widthIn: d.fr.w, heightIn: d.fr.h, insetX: 0.1, insetY: 0.05}
-	ps, size, ok := fitParas(tb, []float64{26, 24, 22, 20, 18, 16, 14}, func(sz float64) []para { return bulletParas(in.Bullets, sz, d.pal) })
+	ps, size, ok := fitParas(tb, []float64{22, 20, 18, 16, 14}, func(sz float64) []para { return bulletParas(in.Bullets, sz, d.pal) })
 	if !ok {
 		d.warn("these %d points do not fit even at %.0f pt; split the slide or shorten the text", len(ps), size)
 	}
@@ -111,7 +111,7 @@ func (d *deck) twoColumnSlide(in pptxSlideIn) (*slide, error) {
 		}
 		x := d.fr.x + float64(i)*(w+gap)
 		tb := textBlock{widthIn: w, heightIn: h, insetX: 0.3, insetY: 0.25}
-		ps, size, ok := fitParas(tb, []float64{24, 22, 20, 18, 16, 14, 12}, func(sz float64) []para { return d.columnParas(col, sz) })
+		ps, size, ok := fitParas(tb, []float64{22, 20, 18, 16, 14, 12}, func(sz float64) []para { return d.columnParas(col, sz) })
 		if !ok {
 			d.warn("the %s column does not fit even at %.0f pt; shorten it", []string{"left", "right"}[i], size)
 		}

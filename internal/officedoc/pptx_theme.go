@@ -20,11 +20,11 @@ type palette struct {
 
 var palettes = map[string]palette{
 	"blue": {
-		Primary: "1F3A5F", Secondary: "2F6DB5", Accent: "F28C28", Surface: "F2F5FA", Text: "1F2937", Muted: "6B7280",
+		Primary: "1F3A5F", Secondary: "2F6DB5", Accent: "F28C28", Surface: "F2F5FA", Text: "1F2937", Muted: "676E7C",
 		Line: "D6DEE8", Soft: "C9D8EC", Chart: []string{"2F6DB5", "F28C28", "3FA796", "8E6CC7", "E15759", "8C99A8"},
 	},
 	"mobile": {
-		Primary: "0B4F8A", Secondary: "0085CE", Accent: "FF8F1F", Surface: "EEF6FB", Text: "1B2A38", Muted: "62758A",
+		Primary: "0B4F8A", Secondary: "0085CE", Accent: "FF8F1F", Surface: "EEF6FB", Text: "1B2A38", Muted: "5E7084",
 		Line: "CFE2F0", Soft: "BFE0F5", Chart: []string{"0085CE", "8CC63F", "FFB400", "00A3A1", "7A5CC8", "E0524D"},
 	},
 	"green": {
@@ -36,7 +36,7 @@ var palettes = map[string]palette{
 		Line: "ECD9D4", Soft: "F1CFCB", Chart: []string{"C0392B", "C9A227", "2F6DB5", "3FA796", "8E6CC7", "8C8C8C"},
 	},
 	"gray": {
-		Primary: "262E3A", Secondary: "4B5B70", Accent: "0EA5A4", Surface: "F4F5F7", Text: "1F2328", Muted: "6A727D",
+		Primary: "262E3A", Secondary: "4B5B70", Accent: "0EA5A4", Surface: "F4F5F7", Text: "1F2328", Muted: "676F7A",
 		Line: "DADDE2", Soft: "C8CDD5", Chart: []string{"4B5B70", "0EA5A4", "F59E0B", "6366F1", "EF4444", "9CA3AF"},
 	},
 }
@@ -118,14 +118,14 @@ func (d *deck) masterXML(layoutCount int) string {
 		fmt.Fprintf(&b, `<p:sldLayoutId id="%d" r:id="rId%d"/>`, int64(2147483648)+int64(i), i) // int64: the id exceeds int on 32-bit builds
 	}
 	title := fmt.Sprintf(`<a:lvl1pPr algn="l" defTabSz="914400" rtl="0" eaLnBrk="1" latinLnBrk="0" hangingPunct="1"><a:lnSpc><a:spcPct val="90000"/></a:lnSpc>` +
-		`<a:spcBef><a:spcPct val="0"/></a:spcBef><a:buNone/><a:defRPr sz="3000" b="1" kern="1200"><a:solidFill><a:schemeClr val="tx2"/></a:solidFill>` +
+		`<a:spcBef><a:spcPct val="0"/></a:spcBef><a:buNone/><a:defRPr sz="3600" b="1" kern="1200"><a:solidFill><a:schemeClr val="tx2"/></a:solidFill>` +
 		`<a:latin typeface="+mj-lt"/><a:ea typeface="+mj-ea"/><a:cs typeface="+mj-cs"/></a:defRPr></a:lvl1pPr>`)
 	body := ""
 	for lvl := 1; lvl <= 3; lvl++ {
 		body += fmt.Sprintf(`<a:lvl%dpPr marL="%d" indent="%d" algn="l" defTabSz="914400" rtl="0" eaLnBrk="1" latinLnBrk="0" hangingPunct="1">`+
 			`<a:spcBef><a:spcPts val="900"/></a:spcBef><a:buFont typeface="Arial"/><a:buChar char="•"/>`+
 			`<a:defRPr sz="%d" kern="1200"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mn-lt"/><a:ea typeface="+mn-ea"/><a:cs typeface="+mn-cs"/></a:defRPr></a:lvl%dpPr>`,
-			lvl, emu(0.32+0.38*float64(lvl-1)), -emu(0.26), 2400-200*(lvl-1), lvl)
+			lvl, emu(0.32+0.38*float64(lvl-1)), -emu(0.26), 2200-200*(lvl-1), lvl)
 	}
 	b.WriteString(`</p:sldLayoutIdLst><p:txStyles><p:titleStyle>` + title + `</p:titleStyle><p:bodyStyle>` + body + `</p:bodyStyle>` +
 		`<p:otherStyle><a:defPPr><a:defRPr lang="zh-CN"/></a:defPPr></p:otherStyle></p:txStyles></p:sldMaster>`)
