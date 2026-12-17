@@ -33,6 +33,7 @@ type pendingFileEdit struct {
 	ops        []multiEditOp
 	rangeEdits []RangeTextEdit
 	existed    bool
+	deleted    bool // the file is removed, not written
 	before     []byte
 	after      []byte
 	readOK     bool
@@ -133,18 +134,26 @@ func (t *fsTools) multiFileEdit(ctx context.Context, sessionID, callID string, a
 		return errResult("The transaction would change nothing; every file already holds the requested content."), nil
 	}
 
+	desc := fmt.Sprintf("Apply one edit transaction to %s", plural(len(pending), "file", "files"))
+	done := fmt.Sprintf("Edited %s in one transaction: %s.", plural(len(pending), "file", "files"), multiFileNames(pending))
+	return t.commitPending(ctx, sessionID, callID, "multi_file_edit", desc, done, pending, a.DryRun)
+}
+
+// commitPending is the shared end of the multi-file tools: every file is checked, one approval
+// covers them all, the writes are applied together, and a failure part-way restores the earlier
+// ones. done is the confirmation returned after a real write.
+func (t *fsTools) commitPending(ctx context.Context, sessionID, callID, tool, desc, done string, pending []*pendingFileEdit, dryRun bool) (ToolResult, error) {
 	for _, p := range pending {
 		if r := t.guardContent(p.path, string(p.before), string(p.after)); r != nil {
 			return *r, nil
 		}
 	}
 
-	desc := fmt.Sprintf("Apply one edit transaction to %s", plural(len(pending), "file", "files"))
-	req := FSRequest{SessionID: sessionID, CallID: callID, Tool: "multi_file_edit", Action: "write", Path: pending[0].path, Description: desc, DryRun: a.DryRun}
+	req := FSRequest{SessionID: sessionID, CallID: callID, Tool: tool, Action: "write", Path: pending[0].path, Description: desc, DryRun: dryRun}
 	if !t.approve(ctx, req) {
 		return errResult(refusedByUser), nil
 	}
-	if a.DryRun {
+	if dryRun {
 		return okResult(multiFilePreview(pending)), nil
 	}
 
@@ -171,6 +180,15 @@ func (t *fsTools) multiFileEdit(ctx context.Context, sessionID, callID string, a
 				return errResult("Transaction aborted before writing " + p.path + ": it changed after validation. Earlier writes were rolled back.\n" + r.Content), nil
 			}
 		}
+		if p.deleted {
+			t.backupBeforeOverwrite(p.path)
+			if err := os.Remove(p.path); err != nil {
+				rollback()
+				return errResult(fmt.Sprintf("Transaction aborted while deleting %s: %v. Earlier writes were rolled back.", p.path, err)), nil
+			}
+			written = append(written, p)
+			continue
+		}
 		if err := os.MkdirAll(filepath.Dir(p.path), 0o755); err != nil {
 			rollback()
 			return errResult(fmt.Sprintf("Transaction aborted before writing %s: cannot create its parent folders (%v). Earlier writes were rolled back.", p.path, err)), nil
@@ -185,11 +203,11 @@ func (t *fsTools) multiFileEdit(ctx context.Context, sessionID, callID string, a
 		written = append(written, p)
 	}
 	for _, p := range pending {
-		c := change{tool: "multi_file_edit", path: p.path, desc: desc, before: p.before, existed: p.existed, readOK: p.readOK, after: p.after}
+		c := change{tool: tool, path: p.path, desc: desc, before: p.before, existed: p.existed, readOK: p.readOK, after: p.after}
 		t.record(ctx, sessionID, callID, c)
 		t.markViewed(sessionID, p.path)
 	}
-	return okResult(fmt.Sprintf("Edited %s in one transaction: %s.", plural(len(pending), "file", "files"), multiFileNames(pending))), nil
+	return okResult(done), nil
 }
 
 func (t *fsTools) prepareFileEdit(sessionID string, f multiFileEditFile) (*pendingFileEdit, *ToolResult, error) {
@@ -247,6 +265,10 @@ func multiFilePreview(files []*pendingFileEdit) string {
 		if !p.existed {
 			oldText = ""
 			oldName = "/dev/null"
+		}
+		if p.deleted {
+			newText = ""
+			newName = "/dev/null"
 		}
 		diff, added, removed := unifiedDiff(oldName, newName, oldText, newText, 3)
 		totalAdd += added

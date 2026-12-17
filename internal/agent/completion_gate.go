@@ -50,8 +50,8 @@ var (
 
 // editTools are the tools that change a file. A test run before the last of them says nothing about the file now.
 var editTools = map[string]bool{
-	"code_edit": true, "code_multiedit": true, "code_multi_file_edit": true, "code_write": true,
-	"edit": true, "multiedit": true, "multi_file_edit": true, "write": true,
+	"code_edit": true, "code_multiedit": true, "code_multi_file_edit": true, "code_apply_patch": true, "code_write": true,
+	"edit": true, "multiedit": true, "multi_file_edit": true, "apply_patch": true, "write": true,
 	"code_revert_file_changes": true, "revert_file_changes": true,
 	"lsp_rename": true, "lsp_replace_symbol": true,
 }

@@ -85,7 +85,7 @@ func TestCodeToolSetIsKnown(t *testing.T) {
 	// lsp_replace_symbol is pre-classified in IsMutating in case the toolbox
 	// starts shipping it; today it does not.
 	want := []string{
-		"edit", "glob", "grep", "ls", "lsp_call_hierarchy", "lsp_definition", "lsp_diagnostics",
+		"apply_patch", "edit", "glob", "grep", "ls", "lsp_call_hierarchy", "lsp_definition", "lsp_diagnostics",
 		"lsp_references", "lsp_rename", "lsp_symbols", "lsp_workspace_diagnostics", "multi_file_edit", "multiedit", "view", "write",
 	}
 	sort.Strings(want)

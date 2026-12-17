@@ -113,7 +113,7 @@ func newFSTools(opts FSOptions) *fsTools {
 }
 
 func (t *fsTools) tools() []Tool {
-	out := []Tool{t.viewTool(), t.writeTool(), t.editTool(), t.multiEditTool(), t.multiFileEditTool()}
+	out := []Tool{t.viewTool(), t.writeTool(), t.editTool(), t.multiEditTool(), t.multiFileEditTool(), t.applyPatchTool()}
 	if t.opts.Journal != nil {
 		out = append(out, t.changesTool(), t.revertTool())
 	}
