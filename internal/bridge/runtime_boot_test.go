@@ -335,7 +335,7 @@ func TestConfigurationChoosesWhichOptionalPluginsStart(t *testing.T) {
 	if st := sts["capability-sync"]; st.State != plugin.StateRunning {
 		t.Errorf("capability-sync: %+v", st)
 	}
-	if rt.supervisor != nil || rt.workspaceFS != nil {
+	if rt.supervisor != nil || rt.searchSvc != nil || rt.terminalSvc != nil {
 		t.Error("the IDE services must not exist when the ide plugin is disabled")
 	}
 	// The graph reports why: ide's service is missing, nobody hard-depends on it.

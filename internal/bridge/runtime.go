@@ -127,10 +127,8 @@ type Runtime struct {
 	workspaceReviews *workspaceReviewStore
 	turnCheckpoints  *turnCheckpointStore // per-turn workspace checkpoints (workspace_checkpoint.go)
 	supervisor       *ideruntime.ProcessSupervisor
-	workspaceFS      *ideruntime.WorkspaceFS
 	terminalSvc      *ideruntime.TerminalService
 	searchSvc        *ideruntime.SearchService
-	gitSvc           *ideruntime.GitService
 
 	// projects records the folders this AgentGo works in; activeProjectID is the
 	// project the workspace root belongs to. Both are set by applyWorkspaceRoot,
@@ -160,7 +158,6 @@ type Runtime struct {
 }
 
 func (r *Runtime) Supervisor() *ideruntime.ProcessSupervisor    { return r.supervisor }
-func (r *Runtime) WorkspaceFS() *ideruntime.WorkspaceFS         { return r.workspaceFS }
 func (r *Runtime) TerminalService() *ideruntime.TerminalService { return r.terminalSvc }
 
 func (r *Runtime) ensureExtServiceManager() *extpack.ServiceManager {
@@ -251,7 +248,6 @@ func (r *Runtime) ExtensionLLMPresets() []extpack.ResolvedLLMPreset {
 	return out
 }
 func (r *Runtime) SearchService() *ideruntime.SearchService { return r.searchSvc }
-func (r *Runtime) GitService() *ideruntime.GitService       { return r.gitSvc }
 
 func registerActivateSkillOnRegistry(r *tools.Registry, loader *skills.Loader) error {
 	return tools.RegisterActivateSkill(r, loader)
