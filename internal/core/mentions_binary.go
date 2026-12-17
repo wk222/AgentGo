@@ -19,7 +19,7 @@ var binaryDocTools = map[string]string{
 	".docx": "`parse_file` 读取",
 	".doc":  "旧版 .doc 格式读不了，请用户另存为 .docx 后再处理",
 	".pdf":  "`parse_file` 读取",
-	".pptx": "`inspect_pptx` 读取",
+	".pptx": "`inspect_pptx` 读取，`edit_pptx` 修改",
 	".ppt":  "旧版 .ppt 格式读不了，请用户另存为 .pptx 后再处理",
 }
 

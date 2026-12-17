@@ -98,10 +98,23 @@ func TestOfficeSkillsMatchTheTools(t *testing.T) {
 		add("office-xlsx", keys(names)...)
 	}
 	add("office-xlsx", xlsxOps...)
+
+	var pptxOps []string
+	if f, ok := reflect.TypeOf(pptxOp{}).FieldByName("Op"); ok {
+		desc := strings.TrimPrefix(f.Tag.Get("jsonschema"), "required,description=")
+		for _, w := range strings.Split(desc, "|") {
+			pptxOps = append(pptxOps, strings.TrimSpace(w))
+		}
+	}
+	if len(pptxOps) < 8 {
+		t.Fatalf("could not read the edit_pptx op names from the schema: %v", pptxOps)
+	}
+	add("office-pptx", pptxOps...)
 	add("office-xlsx", ToolAnalyzeXlsx)
 	add("office-xlsx", keys(chartKinds)...)
 
 	for _, typ := range []any{createPptxInput{}, pptxSlideIn{}, inspectPptxInput{}, renderPptxInput{}, renderPptxOutput{}, tplInfo{},
+		editPptxInput{}, pptxOp{}, editPptxOutput{},
 		pptxSlideInfo{}, pptxShapeStyle{}, pptxParaStyle{}, pptxRunStyle{}} {
 		names := map[string]bool{}
 		jsonNames(reflect.TypeOf(typ), names)
@@ -178,6 +191,9 @@ func TestOfficeSkillsMatchTheTools(t *testing.T) {
 	mustMention("office-pptx", keys(palettes)...)
 	mustMention("office-pptx", "template", "layouts", "cover_layout", "content_layout", "closing_layout", "template_layout")
 	mustMention("office-pptx", "styles")
+	mustMention("office-pptx", ToolEditPptx, "operations", "save_as", "overwrite", "no_backup",
+		"slide", "to", "find", "replace", "shape", "text", "image", "categories", "series")
+	mustMention("office-pptx", pptxOps...)
 	mustMention("office-docx", ToolCreateDocx)
 	// The scenario skills say which tools to call.
 	mustMention("office-dashboard", ToolCreateXlsx, ToolReadXlsx, ToolEditXlsx, ToolAnalyzeXlsx)
