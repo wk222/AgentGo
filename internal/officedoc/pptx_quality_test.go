@@ -3,6 +3,7 @@ package officedoc
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
@@ -278,5 +279,36 @@ func TestContrastRatioMatchesWCAG(t *testing.T) {
 	}
 	if got := contrastRatio("#767676", "#FFFFFF"); got < 4.5 || got > 4.6 {
 		t.Errorf("#767676 on white = %.2f, want 4.54", got)
+	}
+}
+
+func TestCreatePptxReturnsADesignReview(t *testing.T) {
+	create := func(slides []map[string]any) createPptxOutput {
+		_, ts := newXlsxTools(t)
+		raw, err := run(t, ToolCreatePptx, ts, map[string]any{"relative_path": "r.pptx", "title": "评审", "slides": slides})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out createPptxOutput
+		if err := json.Unmarshal([]byte(raw), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	good := create([]map[string]any{
+		{"layout": "bullets", "title": "缓存命中率只有 62%，是首屏慢的主要原因", "bullets": []string{"命中率 62%，低于目标 90%", "过期策略一刀切", "回源没有合并请求"}},
+		{"layout": "two_column", "title": "问题出在过期策略和回源方式，不在容量",
+			"left": map[string]any{"heading": "现状", "bullets": []string{"统一 TTL 10 分钟"}}, "right": map[string]any{"heading": "改后", "bullets": []string{"按热度分级 TTL"}}},
+	})
+	if len(good.Review) != 0 {
+		t.Errorf("a plain deck got a review: %q", good.Review)
+	}
+	var same []map[string]any
+	for i := 0; i < 5; i++ {
+		same = append(same, map[string]any{"layout": "bullets", "title": "第" + string(rune('一'+i)) + "页要点各自写出一条结论", "bullets": []string{"甲", "乙"}})
+	}
+	bad := create(same)
+	if len(bad.Review) == 0 || !strings.Contains(strings.Join(bad.Review, "\n"), "built the same way") {
+		t.Errorf("five bullet pages in a row got no review: %q", bad.Review)
 	}
 }

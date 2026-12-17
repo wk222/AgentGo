@@ -62,6 +62,8 @@ type createPptxOutput struct {
 	Slides   int      `json:"slides"`
 	Outline  []string `json:"outline"`
 	Warnings []string `json:"warnings,omitempty"`
+	// Review lists design problems found in the written deck (built-in layouts only), one per line.
+	Review []string `json:"review,omitempty"`
 }
 
 // deck is the state of one presentation being built.
@@ -201,6 +203,9 @@ func createPptx(env Env, in createPptxInput) (createPptxOutput, error) {
 		createOutput: createOutput{Path: filepath.ToSlash(rel), Bytes: len(data), Detail: fmt.Sprintf("%d slides, %d charts", len(d.slides), len(d.charts))},
 		Slides:       len(d.slides),
 		Warnings:     d.warnings,
+	}
+	if tpl == nil {
+		out.Review = designReview(data)
 	}
 	for i, s := range d.slides {
 		out.Outline = append(out.Outline, fmt.Sprintf("%d. %s", i+1, firstNonEmpty(s.title, "(untitled)")))
