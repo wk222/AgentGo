@@ -162,6 +162,12 @@ ON CONFLICT(name) DO UPDATE SET
 	return err
 }
 
+// Delete removes an inner app record. A bundle directory on disk is the caller's to clean up.
+func (s *Store) Delete(ctx context.Context, id string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM inner_apps WHERE id=?`, id)
+	return err
+}
+
 func (s *Store) GetByName(ctx context.Context, name string) (InnerApp, error) {
 	row := s.db.QueryRowContext(ctx, `
 SELECT id, name, description, kind, workflow_id, system_prompt, bundle_path, exports, enabled, metadata, created_at

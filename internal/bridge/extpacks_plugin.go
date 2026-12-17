@@ -2,7 +2,6 @@ package bridge
 
 import (
 	"context"
-	"encoding/json"
 	"log"
 	"strings"
 	"time"
@@ -121,22 +120,7 @@ func extpacksPlugin(rt *Runtime) (plugin.Plugin, bool) {
 			}
 			if wfStore != nil {
 				for _, rw := range bundle.Workflows {
-					var def workflow.Definition
-					if err := json.Unmarshal(rw.RawJSON, &def); err != nil {
-						log.Printf("[extpacks] workflow %s: %v", rw.FilePath, err)
-						continue
-					}
-					if def.ID == "" || def.Name == "" {
-						continue
-					}
-					if def.Meta == nil {
-						def.Meta = map[string]any{}
-					}
-					def.Meta["source"] = "extpack"
-					def.Meta["pack_id"] = rw.PackID
-					if err := wfStore.Save(def); err != nil {
-						log.Printf("[extpacks] save workflow %s: %v", def.ID, err)
-					}
+					mirrorPackWorkflow(wfStore, rw)
 				}
 			}
 
@@ -148,39 +132,7 @@ func extpacksPlugin(rt *Runtime) (plugin.Plugin, bool) {
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 				defer cancel()
 				for _, ra := range bundle.Apps {
-					name := strings.TrimSpace(ra.Decl.Name)
-					if name == "" {
-						continue
-					}
-					id := "ext-" + ra.PackID + "-" + name
-					if existing, err := appStore.GetByName(ctx, name); err == nil && existing.ID != "" {
-						id = existing.ID
-					}
-					kind := strings.TrimSpace(ra.Decl.Kind)
-					if kind == "" {
-						if ra.BundlePath != "" {
-							kind = "ui"
-						} else if ra.Decl.WorkflowID != "" {
-							kind = "workflow"
-						} else {
-							kind = "agent"
-						}
-					}
-					app := apps.InnerApp{
-						ID:           id,
-						Name:         name,
-						Description:  ra.Decl.Description,
-						Kind:         kind,
-						WorkflowID:   ra.Decl.WorkflowID,
-						SystemPrompt: ra.Decl.SystemPrompt,
-						BundlePath:   ra.BundlePath,
-						Exports:      ra.Decl.Exports,
-						Enabled:      true,
-						Metadata:     map[string]string{"source": "extpack", "pack_id": ra.PackID},
-					}
-					if err := appStore.Upsert(ctx, app); err != nil {
-						log.Printf("[extpacks] upsert app %s: %v", name, err)
-					}
+					mirrorPackApp(ctx, appStore, ra)
 				}
 			}
 

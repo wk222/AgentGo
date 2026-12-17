@@ -130,6 +130,9 @@ func (s *AppService) UninstallExtensionPack(id string) map[string]any {
 	if err := store.Uninstall(id); err != nil {
 		return map[string]any{"success": false, "error": err.Error()}
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	releasePackAssets(ctx, s.rt.wfStore, s.rt.appStore, id)
 	s.reloadExtpacksPlugin()
 	return map[string]any{"success": true, "id": id}
 }

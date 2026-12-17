@@ -146,6 +146,12 @@ func (s *Store) Save(def Definition) error {
 	return err
 }
 
+// Delete removes a workflow definition. Its past runs stay in the run history.
+func (s *Store) Delete(id string) error {
+	_, err := s.db.Exec(`DELETE FROM workflows WHERE id=?`, id)
+	return err
+}
+
 func (s *Store) Get(id string) (Definition, error) {
 	var body, name, desc string
 	var created int64
