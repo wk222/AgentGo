@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -13,8 +12,8 @@ import (
 	"agentgo/internal/agentpack"
 	"agentgo/internal/im"
 	"agentgo/internal/proactive"
-	"agentgo/internal/processutil"
 	"agentgo/internal/trigger"
+	"agentgo/internal/workspace"
 )
 
 // ProactiveScan runs one scan now: the deterministic pass always, the model
@@ -385,14 +384,11 @@ func (rt *Runtime) scanWorkspaceGitSignal() {
 	if ws == "" {
 		return
 	}
-	cmd := exec.Command("git", "status", "--porcelain")
-	cmd.Dir = ws
-	processutil.HideWindow(cmd)
-	out, err := cmd.Output()
+	out, err := workspace.RunGit(ws, "status", "--porcelain")
 	if err != nil {
 		return
 	}
-	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	lines := strings.Split(strings.TrimSpace(out), "\n")
 	count := 0
 	for _, l := range lines {
 		if strings.TrimSpace(l) != "" {

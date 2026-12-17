@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -13,7 +12,6 @@ import (
 	"agentgo/internal/agent"
 	"agentgo/internal/apps"
 	"agentgo/internal/proactive"
-	"agentgo/internal/processutil"
 	"agentgo/internal/scheduler"
 	"agentgo/internal/sessions"
 	"agentgo/internal/workflow"
@@ -603,17 +601,11 @@ func (rt *Runtime) runSpeculativeForkWork(forkDir string, d *proactive.Delivery)
 
 	gitStatus := ""
 	gitStat := ""
-	cmd := exec.Command("git", "status", "--short")
-	cmd.Dir = forkDir
-	processutil.HideWindow(cmd)
-	if out, err := cmd.Output(); err == nil {
-		gitStatus = strings.TrimSpace(string(out))
+	if out, err := workspace.RunGit(forkDir, "status", "--short"); err == nil {
+		gitStatus = strings.TrimSpace(out)
 	}
-	statCmd := exec.Command("git", "diff", "--stat")
-	statCmd.Dir = forkDir
-	processutil.HideWindow(statCmd)
-	if out, err := statCmd.Output(); err == nil {
-		gitStat = strings.TrimSpace(string(out))
+	if out, err := workspace.RunGit(forkDir, "diff", "--stat"); err == nil {
+		gitStat = strings.TrimSpace(out)
 	}
 
 	patched := 0
