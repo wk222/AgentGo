@@ -106,11 +106,24 @@ func buildSampleDeck(t *testing.T) (root string, out createPptxOutput, data []by
 // type for every part, relationship targets that exist, unique shape ids.
 func checkPackage(t *testing.T, data []byte) map[string]string {
 	t.Helper()
+	parts, issues := packageIssues(data)
+	if parts == nil {
+		t.Fatal(issues[0])
+	}
+	for _, s := range issues {
+		t.Error(s)
+	}
+	return parts
+}
+
+// packageIssues lists what is wrong with a .pptx package; parts is nil when it is not a zip at all.
+func packageIssues(data []byte) (parts map[string]string, issues []string) {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		t.Fatal(err)
+		return nil, []string{err.Error()}
 	}
-	parts := map[string]string{}
+	bad := func(format string, args ...any) { issues = append(issues, fmt.Sprintf(format, args...)) }
+	parts = map[string]string{}
 	for _, f := range zr.File {
 		rc, _ := f.Open()
 		b, _ := io.ReadAll(rc)
@@ -118,7 +131,7 @@ func checkPackage(t *testing.T, data []byte) map[string]string {
 		parts[f.Name] = string(b)
 	}
 	if zr.File[0].Name != "[Content_Types].xml" {
-		t.Errorf("[Content_Types].xml must be first, got %s", zr.File[0].Name)
+		bad("[Content_Types].xml must be first, got %s", zr.File[0].Name)
 	}
 
 	var ct struct {
@@ -130,7 +143,8 @@ func checkPackage(t *testing.T, data []byte) map[string]string {
 		} `xml:"Override"`
 	}
 	if err := xml.Unmarshal([]byte(parts["[Content_Types].xml"]), &ct); err != nil {
-		t.Fatal(err)
+		bad("[Content_Types].xml: %v", err)
+		return parts, issues
 	}
 	defaults := map[string]bool{}
 	for _, d := range ct.Default {
@@ -140,16 +154,19 @@ func checkPackage(t *testing.T, data []byte) map[string]string {
 	for _, o := range ct.Override {
 		overrides[strings.TrimPrefix(o.PartName, "/")] = true
 		if _, ok := parts[strings.TrimPrefix(o.PartName, "/")]; !ok {
-			t.Errorf("content type override for missing part %s", o.PartName)
+			bad("content type override for missing part %s", o.PartName)
 		}
 	}
 	idRe := regexp.MustCompile(`<p:cNvPr id="(\d+)"`)
 	for name, body := range parts {
 		if strings.HasSuffix(name, ".xml") || strings.HasSuffix(name, ".rels") {
-			wellFormed(t, name, body)
+			if err := xmlWellFormed(body); err != nil {
+				bad("%s is not well-formed XML: %v", name, err)
+				continue
+			}
 		}
 		if name != "[Content_Types].xml" && !overrides[name] && !defaults[strings.TrimPrefix(path.Ext(name), ".")] {
-			t.Errorf("part %s has no content type", name)
+			bad("part %s has no content type", name)
 		}
 		if strings.HasSuffix(name, ".rels") {
 			base := path.Dir(path.Dir(name)) // directory of the part the rels belong to
@@ -160,12 +177,16 @@ func checkPackage(t *testing.T, data []byte) map[string]string {
 				} `xml:"Relationship"`
 			}
 			if err := xml.Unmarshal([]byte(body), &rels); err != nil {
-				t.Fatal(err)
+				bad("%s: %v", name, err)
+				continue
 			}
 			for _, r := range rels.Rel {
+				if r.Mode == "External" {
+					continue
+				}
 				target := path.Join(base, r.Target)
 				if _, ok := parts[target]; !ok {
-					t.Errorf("%s points at missing %s", name, target)
+					bad("%s points at missing %s", name, target)
 				}
 			}
 		}
@@ -173,13 +194,25 @@ func checkPackage(t *testing.T, data []byte) map[string]string {
 			seen := map[string]bool{}
 			for _, m := range idRe.FindAllStringSubmatch(body, -1) {
 				if seen[m[1]] {
-					t.Errorf("%s repeats shape id %s", name, m[1])
+					bad("%s repeats shape id %s", name, m[1])
 				}
 				seen[m[1]] = true
 			}
 		}
 	}
-	return parts
+	return parts, issues
+}
+
+func xmlWellFormed(s string) error {
+	dec := xml.NewDecoder(strings.NewReader(s))
+	for {
+		if _, err := dec.Token(); err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+	}
 }
 
 func TestCreatePptxBuildsAValidPackage(t *testing.T) {

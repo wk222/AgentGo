@@ -1,0 +1,206 @@
+{
+  "01-text-plan": {
+    "slides": 11,
+    "create_warnings": 0,
+    "inspect_warn": 0,
+    "inspect_info": 0,
+    "auto_score": 100,
+    "checks": {
+      "content_present": {
+        "pass": true,
+        "detail": "0 pictures (need 0), 0 charts (need 0)"
+      },
+      "data_fidelity": {
+        "pass": true,
+        "detail": "n/a"
+      },
+      "generator_clean": {
+        "pass": true
+      },
+      "inspect_info_budget": {
+        "pass": true,
+        "detail": "0 info: "
+      },
+      "inspect_no_warn": {
+        "pass": true
+      },
+      "min_font": {
+        "pass": true
+      },
+      "narrative_arc": {
+        "pass": null,
+        "detail": "not measured: semi"
+      },
+      "notes_coverage": {
+        "pass": true,
+        "detail": "8 of 9 content slides have notes"
+      },
+      "package_valid": {
+        "pass": true
+      },
+      "points_per_slide": {
+        "pass": true
+      },
+      "render_all_pages": {
+        "pass": true,
+        "detail": "11 pages of 11"
+      },
+      "slide_count": {
+        "pass": true,
+        "detail": "11 slides"
+      },
+      "title_quality": {
+        "pass": true
+      },
+      "visual_hierarchy": {
+        "pass": null,
+        "detail": "not measured: manual"
+      },
+      "visual_overlap_blank": {
+        "pass": null,
+        "detail": "not measured: semi"
+      }
+    },
+    "manual": {
+      "narrative_arc": null,
+      "visual_hierarchy": null,
+      "visual_overlap_blank": null
+    }
+  },
+  "02-mixed-product": {
+    "slides": 9,
+    "create_warnings": 0,
+    "inspect_warn": 0,
+    "inspect_info": 0,
+    "auto_score": 100,
+    "checks": {
+      "content_present": {
+        "pass": true,
+        "detail": "2 pictures (need 2), 0 charts (need 0)"
+      },
+      "data_fidelity": {
+        "pass": true,
+        "detail": "n/a"
+      },
+      "generator_clean": {
+        "pass": true
+      },
+      "inspect_info_budget": {
+        "pass": true,
+        "detail": "0 info: "
+      },
+      "inspect_no_warn": {
+        "pass": true
+      },
+      "min_font": {
+        "pass": true
+      },
+      "narrative_arc": {
+        "pass": null,
+        "detail": "not measured: semi"
+      },
+      "notes_coverage": {
+        "pass": true,
+        "detail": "7 of 7 content slides have notes"
+      },
+      "package_valid": {
+        "pass": true
+      },
+      "points_per_slide": {
+        "pass": true
+      },
+      "render_all_pages": {
+        "pass": true,
+        "detail": "9 pages of 9"
+      },
+      "slide_count": {
+        "pass": true,
+        "detail": "9 slides"
+      },
+      "title_quality": {
+        "pass": true
+      },
+      "visual_hierarchy": {
+        "pass": null,
+        "detail": "not measured: manual"
+      },
+      "visual_overlap_blank": {
+        "pass": null,
+        "detail": "not measured: semi"
+      }
+    },
+    "manual": {
+      "narrative_arc": null,
+      "visual_hierarchy": null,
+      "visual_overlap_blank": null
+    }
+  },
+  "03-charts-report": {
+    "slides": 9,
+    "create_warnings": 0,
+    "inspect_warn": 0,
+    "inspect_info": 0,
+    "auto_score": 100,
+    "checks": {
+      "content_present": {
+        "pass": true,
+        "detail": "0 pictures (need 0), 4 charts (need 4)"
+      },
+      "data_fidelity": {
+        "pass": true,
+        "detail": "5 charts/tables match"
+      },
+      "generator_clean": {
+        "pass": true
+      },
+      "inspect_info_budget": {
+        "pass": true,
+        "detail": "0 info: "
+      },
+      "inspect_no_warn": {
+        "pass": true
+      },
+      "min_font": {
+        "pass": true
+      },
+      "narrative_arc": {
+        "pass": null,
+        "detail": "not measured: semi"
+      },
+      "notes_coverage": {
+        "pass": true,
+        "detail": "7 of 7 content slides have notes"
+      },
+      "package_valid": {
+        "pass": true
+      },
+      "points_per_slide": {
+        "pass": true
+      },
+      "render_all_pages": {
+        "pass": true,
+        "detail": "9 pages of 9"
+      },
+      "slide_count": {
+        "pass": true,
+        "detail": "9 slides"
+      },
+      "title_quality": {
+        "pass": true
+      },
+      "visual_hierarchy": {
+        "pass": null,
+        "detail": "not measured: manual"
+      },
+      "visual_overlap_blank": {
+        "pass": null,
+        "detail": "not measured: semi"
+      }
+    },
+    "manual": {
+      "narrative_arc": null,
+      "visual_hierarchy": null,
+      "visual_overlap_blank": null
+    }
+  }
+}

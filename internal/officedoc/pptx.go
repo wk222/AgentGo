@@ -49,7 +49,7 @@ type pptxSlideIn struct {
 	Steps    []pptxStepIn  `json:"steps,omitempty" jsonschema:"description=timeline: 2-6 steps."`
 	Image    string        `json:"image,omitempty" jsonschema:"description=image: workspace-relative path of a .png or .jpg."`
 	Caption  string        `json:"caption,omitempty" jsonschema:"description=table or image: a small note under it\\, e.g. the data source."`
-	Svg      string        `json:"svg,omitempty" jsonschema:"description=svg: the whole slide as ONE constrained SVG document\\, viewBox=\"0 0 1280 720\"\\, converted to native editable PowerPoint shapes. Allowed: rect circle ellipse line polyline polygon path text/tspan image g\\, linear/radialGradient\\, feDropShadow. No CSS\\, use\\, clipPath\\, mask\\, pattern. Give the main heading id=\"title\". Wrong SVG is rejected with a list of problems. Read the office-pptx skill first."`
+	Svg      string        `json:"svg,omitempty" jsonschema:"description=svg: the whole slide as ONE constrained SVG document\\, viewBox=\"0 0 1280 720\"\\, converted to native editable PowerPoint shapes. Allowed: rect circle ellipse line polyline polygon path text/tspan image g\\, linear/radialGradient\\, feDropShadow. No CSS\\, use\\, clipPath\\, mask\\, pattern. Give the main heading id=\"title\". Wrong SVG is rejected with a list of problems. Read skill:office-pptx-svg first."`
 	Notes    string        `json:"notes,omitempty" jsonschema:"description=Speaker notes for the slide."`
 
 	TemplateLayout string `json:"template_layout,omitempty" jsonschema:"description=Template mode only: the template layout (number or name from inspect_pptx layouts) this slide sits on. Default: content_layout."`

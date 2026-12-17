@@ -1,0 +1,76 @@
+{
+  "relative_path": "decks/02-mixed-product.pptx",
+  "title": "智能巡检：让一线少跑一半的路",
+  "subtitle": "产品介绍与试点计划",
+  "author": "网络运维部",
+  "date": "2026年11月",
+  "theme": "mobile",
+  "closing": "谢谢，期待试点合作",
+  "slides": [
+    {
+      "layout": "bullets",
+      "title": "一线每月巡检 2400 次，其中四成是无效出行",
+      "bullets": [
+        "全省 1800 个基站，人工巡检周期 15 天",
+        "巡检发现的问题里，**四成**在出发前就能由数据判断",
+        "平均单次出行 1.5 小时，路上时间占六成",
+        "- 偏远站点单程超过 2 小时"
+      ],
+      "notes": "先讲痛点：多数出行是可以避免的。"
+    },
+    {
+      "layout": "image",
+      "title": "系统由采集、判断、派单三层组成",
+      "image": "assets/arch.png",
+      "caption": "图：智能巡检系统总体架构（示意）",
+      "notes": "采集层复用现有动环数据，不新增硬件。"
+    },
+    {
+      "layout": "svg",
+      "title": "从告警到闭环只需要四步",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1280 720\"><defs><marker id=\"arrow\"><path d=\"M0 0 L8 4 L0 8 z\"/></marker></defs><rect width=\"1280\" height=\"720\" fill=\"surface\"/><text id=\"title\" x=\"64\" y=\"72\" font-size=\"38\" font-weight=\"bold\" fill=\"primary\">从告警到闭环只需要四步</text><g id=\"step1\"><rect x=\"64\" y=\"240\" width=\"256\" height=\"180\" rx=\"14\" fill=\"primary\"/><text x=\"192\" y=\"310\" font-size=\"28\" font-weight=\"bold\" fill=\"#FFFFFF\" text-anchor=\"middle\">1 发现</text><text font-size=\"18\" fill=\"soft\" text-anchor=\"middle\"><tspan x=\"192\" y=\"352\">数据异常自动告警</tspan></text></g><line x1=\"320\" y1=\"330\" x2=\"384\" y2=\"330\" stroke=\"muted\" stroke-width=\"3\" marker-end=\"url(#arrow)\"/><g id=\"step2\"><rect x=\"384\" y=\"240\" width=\"256\" height=\"180\" rx=\"14\" fill=\"secondary\"/><text x=\"512\" y=\"310\" font-size=\"28\" font-weight=\"bold\" fill=\"#FFFFFF\" text-anchor=\"middle\">2 研判</text><text font-size=\"18\" fill=\"soft\" text-anchor=\"middle\"><tspan x=\"512\" y=\"352\">判断是否必须到场</tspan></text></g><line x1=\"640\" y1=\"330\" x2=\"704\" y2=\"330\" stroke=\"muted\" stroke-width=\"3\" marker-end=\"url(#arrow)\"/><g id=\"step3\"><rect x=\"704\" y=\"240\" width=\"256\" height=\"180\" rx=\"14\" fill=\"accent\"/><text x=\"832\" y=\"310\" font-size=\"28\" font-weight=\"bold\" fill=\"#FFFFFF\" text-anchor=\"middle\">3 派单</text><text font-size=\"18\" fill=\"#FFFFFF\" text-anchor=\"middle\"><tspan x=\"832\" y=\"352\">就近派给在途人员</tspan></text></g><line x1=\"960\" y1=\"330\" x2=\"1024\" y2=\"330\" stroke=\"muted\" stroke-width=\"3\" marker-end=\"url(#arrow)\"/><g id=\"step4\"><rect x=\"1024\" y=\"240\" width=\"192\" height=\"180\" rx=\"14\" fill=\"chart4\"/><text x=\"1120\" y=\"310\" font-size=\"28\" font-weight=\"bold\" fill=\"#FFFFFF\" text-anchor=\"middle\">4 闭环</text><text font-size=\"18\" fill=\"#FFFFFF\" text-anchor=\"middle\"><tspan x=\"1120\" y=\"352\">现场反馈并复核</tspan></text></g></svg>",
+      "notes": "四步都有明确的责任人和时限。"
+    },
+    {
+      "layout": "two_column",
+      "title": "试点站点的无效出行下降了 38%",
+      "left": {
+        "heading": "试点做法",
+        "bullets": ["选 60 个站点，覆盖城区、郊区、山区", "判断规则由运维专家确认", "派单只给在途人员"]
+      },
+      "right": {
+        "heading": "试点结果",
+        "bullets": ["无效出行下降 38%", "平均处理时长从 6 小时降到 3.5 小时", "一线反馈派单合理率 91%"]
+      },
+      "notes": "试点周期 8 周，数据来自工单系统。"
+    },
+    {
+      "layout": "image",
+      "title": "山区站点的数据判断覆盖了九成场景",
+      "image": "assets/site.png",
+      "caption": "图：试点山区站点的数据判断覆盖范围（示意）",
+      "notes": "剩余一成需要到场，系统会标注原因。"
+    },
+    {
+      "layout": "stats",
+      "title": "全省推广后每年可节省 2.1 万小时出行时间",
+      "stats": [
+        {"value": "2.1 万", "label": "年节省出行小时"},
+        {"value": "38%", "label": "无效出行下降", "note": "试点 60 站"},
+        {"value": "91%", "label": "派单合理率"}
+      ],
+      "notes": "推广测算按试点比例外推，口径在附件。"
+    },
+    {
+      "layout": "bullets",
+      "title": "建议下季度扩大到 600 个站点",
+      "bullets": [
+        "扩大范围：城区 200、郊区 250、山区 150",
+        "补齐三类传感器数据接入，预计 6 周",
+        "同步培训一线，每个地市一场",
+        "每月复盘一次判断规则，持续调整"
+      ],
+      "notes": "需要网络部和各地市配合接入数据。"
+    }
+  ]
+}

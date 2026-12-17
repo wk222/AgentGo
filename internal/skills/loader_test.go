@@ -12,7 +12,7 @@ import (
 // officeSkills follow the office switch; the router comes first and names the rest.
 var officeSkills = []string{
 	"office", "office-dashboard", "office-docx", "office-financial-model", "office-minutes", "office-paper",
-	"office-pitch-deck", "office-pptx", "office-report", "office-xlsx",
+	"office-pitch-deck", "office-pptx", "office-pptx-svg", "office-report", "office-xlsx",
 }
 
 // otherBuiltins are the built-in skills that do not belong to the office group.
@@ -71,7 +71,7 @@ func TestDetailedOfficeSkillsPointToTheirScenarioSkills(t *testing.T) {
 	got := byID(NewLoader(t.TempDir()).Reload())
 	for from, to := range map[string][]string{
 		"office-docx":   {"office-paper"},
-		"office-pptx":   {"office-pitch-deck"},
+		"office-pptx":   {"office-pitch-deck", "office-pptx-svg"},
 		"office-xlsx":   {"office-dashboard", "office-financial-model"},
 		"office-report": {"office-minutes"},
 	} {
