@@ -53,11 +53,11 @@ func RegisterChannelManagerTool(r *Registry, workspaceRoot string) error {
 			action := strings.ToLower(strings.TrimSpace(in.Action))
 			switch action {
 			case "list":
-				return channelManagerOutput{
-					Success:  true,
-					Action:   "list",
-					Channels: hub.List(),
-				}, nil
+				specs := hub.List()
+				for i := range specs {
+					specs[i] = specs[i].Redacted()
+				}
+				return channelManagerOutput{Success: true, Action: "list", Channels: specs}, nil
 
 			case "upsert":
 				spec, err := hub.Upsert(channels.ChannelSpec{
@@ -75,10 +75,11 @@ func RegisterChannelManagerTool(r *Registry, workspaceRoot string) error {
 				if err != nil {
 					return channelManagerOutput{Success: false, Action: "upsert", Message: err.Error()}, nil
 				}
+				shown := spec.Redacted()
 				return channelManagerOutput{
 					Success: true,
 					Action:  "upsert",
-					Channel: &spec,
+					Channel: &shown,
 					Message: "channel adapter saved and enabled",
 				}, nil
 
@@ -101,7 +102,7 @@ func RegisterChannelManagerTool(r *Registry, workspaceRoot string) error {
 				return channelManagerOutput{
 					Success: true,
 					Action:  "send",
-					Send:    res,
+					Send:    res.Redacted(),
 				}, nil
 
 			case "parse_inbound":
