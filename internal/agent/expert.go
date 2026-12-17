@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"strings"
+	"sync"
 )
 
 // ExpertResolver says which expert a conversation runs as, in the form of the
@@ -11,6 +12,24 @@ import (
 // to the second one. The agent package does not know what an expert is: the host
 // builds this function from the session store and the expert library.
 type ExpertResolver func(sessionID string) string
+
+// expertSlot holds the installed resolver; its zero value means none.
+type expertSlot struct {
+	mu sync.RWMutex
+	fn ExpertResolver
+}
+
+func (s *expertSlot) set(fn ExpertResolver) {
+	s.mu.Lock()
+	s.fn = fn
+	s.mu.Unlock()
+}
+
+func (s *expertSlot) get() ExpertResolver {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.fn
+}
 
 type expertCtxKey struct{}
 
@@ -38,9 +57,7 @@ func (r *Runner) SetExpertResolver(fn ExpertResolver) {
 	if r == nil {
 		return
 	}
-	r.expertMu.Lock()
-	r.expertResolver = fn
-	r.expertMu.Unlock()
+	r.experts.set(fn)
 }
 
 // expertBlockFor is the text that makes sessionID run as its expert, or "".
@@ -53,9 +70,7 @@ func (r *Runner) expertBlockFor(sessionID string) string {
 	if r == nil || strings.TrimSpace(sessionID) == "" {
 		return ""
 	}
-	r.expertMu.RLock()
-	fn := r.expertResolver
-	r.expertMu.RUnlock()
+	fn := r.experts.get()
 	if fn == nil {
 		return ""
 	}
