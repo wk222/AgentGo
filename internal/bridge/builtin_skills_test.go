@@ -130,7 +130,8 @@ func runtimeVocabulary(t *testing.T) map[string]bool {
 		browsercontrol.ToolOpen, browsercontrol.ToolSnapshot, browsercontrol.ToolClick, browsercontrol.ToolFill,
 		browsercontrol.ToolPress, browsercontrol.ToolScroll, browsercontrol.ToolBack, browsercontrol.ToolScreenshot,
 		browsercontrol.ToolNetwork, browsercontrol.ToolInspect, browsercontrol.ToolClose,
-		officedoc.ToolRenderPptx, // only registered when WPS or PowerPoint is installed
+		officedoc.ToolRenderPptx,    // only registered when WPS or PowerPoint is installed
+		officedoc.ToolGenerateImage, // only registered when AGENTGO_IMAGE_GEN is on
 	} {
 		words[w] = true
 	}

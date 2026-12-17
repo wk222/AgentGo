@@ -256,6 +256,14 @@ func TestImageAlreadyMadeIsTrueOnlyForTheSameRequest(t *testing.T) {
 // The whole path a call takes in the app: governance holds a new picture for approval, shows the person the note, and
 // lets the same request through without asking once the picture exists.
 func TestGovernanceAsksForANewPictureAndNotForAnExistingOne(t *testing.T) {
+	// Declared as the app declares it (bridge.officedocSpec): a billed, file-writing tool. HIGH is what keeps open mode asking.
+	defer governance.RegisterToolTraits(ToolGenerateImage, governance.ToolTraits{Source: Source, Mutating: true, Risk: governance.RiskHigh})()
+	for _, mode := range []string{"strict", "balanced", "open"} {
+		t.Run(mode, func(t *testing.T) { askForANewPictureNotAnExistingOne(t, mode) })
+	}
+}
+
+func askForANewPictureNotAnExistingOne(t *testing.T, mode string) {
 	f := newImageFixture(t, nil)
 	defer governance.RegisterApprovalAid(ToolGenerateImage, governance.ApprovalAid{
 		Note:  f.env.ImageApprovalNote,
@@ -266,8 +274,7 @@ func TestGovernanceAsksForANewPictureAndNotForAnExistingOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer q.Close()
-	mw := governance.NewGovernanceMiddleware(q, governance.Policy{WorkspaceRoot: f.root,
-		ToolRiskLevels: map[string]governance.RiskLevel{ToolGenerateImage: governance.RiskHigh}})
+	mw := governance.NewGovernanceMiddleware(q, governance.Policy{WorkspaceRoot: f.root, Control: governance.ControlPolicyFromMode(mode)})
 	ctx := governance.WithCallID(governance.WithSessionID(context.Background(), "s-img"), "c-img")
 	var inner tool.InvokableTool
 	for _, bt := range f.ts {
