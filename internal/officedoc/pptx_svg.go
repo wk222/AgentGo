@@ -2,6 +2,7 @@ package officedoc
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -21,6 +22,9 @@ func (d *deck) svgSlide(in pptxSlideIn) (*slide, error) {
 	}
 	for _, w := range sc.warnings {
 		d.warn("%s", w)
+	}
+	for _, a := range sc.adjusted {
+		d.adjusted = append(d.adjusted, fmt.Sprintf("slide %d: %s", d.cur, a))
 	}
 	var s *sb
 	if d.tpl != nil {

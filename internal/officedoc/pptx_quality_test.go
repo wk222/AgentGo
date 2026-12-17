@@ -193,7 +193,7 @@ func TestHierarchyCheckCatchesFlatTitlesAndRepeatedPages(t *testing.T) {
 
 	var same []map[string]any
 	for i := 0; i < 7; i++ {
-		same = append(same, map[string]any{"layout": "bullets", "title": "第" + string(rune('一'+i)) + "页要点各自写出一条结论", "bullets": []string{"甲", "乙"}})
+		same = append(same, map[string]any{"layout": "bullets", "title": "第" + string(rune('一'+i)) + "页要点各自写出一条结论", "bullets": []string{longPoint("甲"), longPoint("乙"), longPoint("丙")}})
 	}
 	repeated := qualityDeck(t, same...)
 	wantFinding(t, "bullets page after bullets page", findingsOf(t, repeated, hierarchyProblems), "built the same way")
@@ -305,7 +305,7 @@ func TestCreatePptxReturnsADesignReview(t *testing.T) {
 	}
 	var same []map[string]any
 	for i := 0; i < 5; i++ {
-		same = append(same, map[string]any{"layout": "bullets", "title": "第" + string(rune('一'+i)) + "页要点各自写出一条结论", "bullets": []string{"甲", "乙"}})
+		same = append(same, map[string]any{"layout": "bullets", "title": "第" + string(rune('一'+i)) + "页要点各自写出一条结论", "bullets": []string{longPoint("甲"), longPoint("乙"), longPoint("丙")}})
 	}
 	bad := create(same)
 	if len(bad.Review) == 0 || !strings.Contains(strings.Join(bad.Review, "\n"), "built the same way") {

@@ -23,9 +23,14 @@ func TestRevealGroupsAreOnePerParagraphAndRefuseSubPoints(t *testing.T) {
 	}
 }
 
+// longPoint is a point of three lines, so a page of three is a full page and keeps its one text box.
+func longPoint(lead string) string {
+	return lead + "：命中率低是首屏慢的主要原因，过期策略和回源方式都要改，不是简单扩容就能解决的问题，需要分三步上线并逐步放量"
+}
+
 func revealDeck(extra map[string]any) map[string]any {
 	slide := map[string]any{"layout": "bullets", "title": "逐条出现的要点页", "reveal": "by_click",
-		"bullets": []string{"第一点", "第二点", "第三点"}}
+		"bullets": []string{longPoint("第一点"), longPoint("第二点"), longPoint("第三点")}}
 	for k, v := range extra {
 		slide[k] = v
 	}
