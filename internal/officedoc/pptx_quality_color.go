@@ -50,10 +50,18 @@ func hueFamily(hex string) int {
 	return int(h/hueBin) % int(360/hueBin)
 }
 
+// What is behind a text is not known when it is a picture, or a page whose background could not be read. These say which.
+const (
+	underPicture    = "a picture"
+	underPagePhoto  = "a picture background"
+	underUnreadable = "a background that could not be read"
+)
+
 // behind lists the colours the text of shape i sits on: its own fill, else the smallest bigger shape around its centre,
-// else the page. A gradient gives the colours at the corners and centre of the text box, a translucent fill the colour
-// it makes over what lies under it. It is not known (false) when a picture or an unreadable page is behind the text.
-func (s qSlide) behind(i int) ([]string, bool) {
+// else the page. A gradient (on a shape or the page) gives the colours at the corners and centre of the text box, a
+// translucent fill the colour it makes over what lies under it. When the colour is not known the list is empty and
+// the second result says what is behind the text.
+func (s qSlide) behind(i int) ([]string, string) {
 	sh := s.shapes[i]
 	if isColor(sh.Fill) || sh.grad != nil {
 		return s.shows(sh, i, sh.box)
@@ -62,7 +70,7 @@ func (s qSlide) behind(i int) ([]string, bool) {
 }
 
 // under is what shows through at over, below the shape self of the given area.
-func (s qSlide) under(self int, area float64, over qBox) ([]string, bool) {
+func (s qSlide) under(self int, area float64, over qBox) ([]string, string) {
 	cx, cy := over.centre()
 	best, bestArea, picArea := -1, math.MaxFloat64, math.MaxFloat64
 	for j, o := range s.shapes {
@@ -80,32 +88,36 @@ func (s qSlide) under(self int, area float64, over qBox) ([]string, bool) {
 	}
 	switch {
 	case picArea < bestArea:
-		return nil, false
+		return nil, underPicture
 	case best >= 0:
 		return s.shows(s.shapes[best], best, over)
 	case isColor(s.bg):
-		return []string{s.bg}, true
+		return []string{s.bg}, ""
+	case s.bgGrad != nil:
+		return gradientBehind(s.bgGrad.stops, s.bgGrad.radial, s.bgGrad.deg, s.page, over), ""
+	case s.bgPicture:
+		return nil, underPagePhoto
 	}
-	return nil, false
+	return nil, underUnreadable
 }
 
 // shows is the colours shape o (index j) puts over the box over.
-func (s qSlide) shows(o qShape, j int, over qBox) ([]string, bool) {
+func (s qSlide) shows(o qShape, j int, over qBox) ([]string, string) {
 	switch {
 	case o.grad != nil:
-		return gradientBehind(o.grad.stops, o.grad.radial, o.grad.deg, o.box, over), true
+		return gradientBehind(o.grad.stops, o.grad.radial, o.grad.deg, o.box, over), ""
 	case o.fillAlpha > 0:
-		below, ok := s.under(j, o.box.area(), over)
-		if !ok {
-			return nil, false
+		below, why := s.under(j, o.box.area(), over)
+		if why != "" {
+			return nil, why
 		}
 		out := make([]string, len(below))
 		for k, b := range below {
 			out[k] = lerpHex(b, o.Fill, o.fillAlpha)
 		}
-		return out, true
+		return out, ""
 	}
-	return []string{o.Fill}, true
+	return []string{o.Fill}, ""
 }
 func isColor(c string) bool { return len(c) == 7 && c[0] == '#' }
 
@@ -126,15 +138,19 @@ func colorProblems(d *qDeck) []qFinding {
 				d.unmeasured++
 				continue
 			}
-			bgs, known := s.behind(i)
+			bgs, why := s.behind(i)
 			for _, p := range sh.Paras {
 				for _, run := range p.Runs {
 					if !isColor(run.Color) {
 						continue
 					}
 					note(run.Color)
-					if !known {
+					if why != "" {
 						d.unmeasured++
+						if key := "~" + why; !seen[key] && why != underUnreadable { // once a slide for each kind of background
+							seen[key] = true
+							d.notMeasured = append(d.notMeasured, qFinding{s.n, fmt.Sprintf("text %q sits on %s, so its contrast was not measured; check it in render_pptx", clipText(sh.text(), 14), why)})
+						}
 						continue
 					}
 					need := minTextContrast

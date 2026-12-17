@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -218,8 +219,14 @@ func TestInspectPptxFlagsOverflowFromAnOverfullSlide(t *testing.T) {
 			t.Errorf("a clamped slide still overflows: %+v", is)
 		}
 	}
-	if _, err := run(t, ToolEditPptx, ts, map[string]any{"relative_path": "d.pptx", "operations": []map[string]any{
-		{"op": "set_text", "slide": 2, "shape": "body", "text": strings.Join(long, "\n")}}}); err != nil {
+	// A tool that writes text without fitting it (edit_pptx cuts it, see the set_text tests) is stood in for by editing the XML.
+	stuffed := mutate(t, mustRead(t, root+"/d.pptx"), func(name, body string) string {
+		if name != "ppt/slides/slide2.xml" {
+			return body
+		}
+		return regexp.MustCompile(`<a:t>[^<]{20,}</a:t>`).ReplaceAllString(body, "<a:t>"+strings.Join(long, "")+"</a:t>")
+	})
+	if err := os.WriteFile(root+"/d.pptx", stuffed, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	out, err := inspect(t, ts, map[string]any{"relative_path": "d.pptx"})

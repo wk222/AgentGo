@@ -12,9 +12,15 @@ const contrastHead = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 
 // svgDeck creates a deck with one svg slide and returns the file, what create_pptx said and the text colours of the slide.
 func svgDeck(t *testing.T, body string) ([]byte, createPptxOutput, map[string]string) {
 	t.Helper()
+	return svgPage(t, contrastHead+body+`</svg>`)
+}
+
+// svgPage is svgDeck for a whole svg, so that the first rectangle can be the page itself.
+func svgPage(t *testing.T, svg string) ([]byte, createPptxOutput, map[string]string) {
+	t.Helper()
 	root, ts := newXlsxTools(t)
 	raw, err := run(t, ToolCreatePptx, ts, map[string]any{"relative_path": "s.pptx", "title": "对比度", "theme": "mobile",
-		"slides": []map[string]any{{"layout": "svg", "title": "对比度", "svg": contrastHead + body + `</svg>`}}})
+		"slides": []map[string]any{{"layout": "svg", "title": "对比度", "svg": svg}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,12 +79,13 @@ func TestSvgTextOnAColouredShapeIsMadeReadable(t *testing.T) {
 	}
 }
 
-func TestSvgContrastGuardLeavesWhatItCannotJudge(t *testing.T) {
+func TestSvgContrastGuardJudgesTranslucentPanelsAndLeavesTranslucentText(t *testing.T) {
 	body := `<rect x="64" y="240" width="256" height="180" fill="#FF8F1F" fill-opacity="0.5"/><text x="192" y="330" font-size="28" font-weight="bold" fill="#FFFFFF" text-anchor="middle">半透明底</text>` +
 		`<rect x="384" y="240" width="256" height="180" fill="accent"/><text x="512" y="330" font-size="28" font-weight="bold" fill="#FFFFFF" fill-opacity="0.6" text-anchor="middle">半透明字</text>`
 	_, out, colours := svgDeck(t, body)
-	if colours["半透明底"] != "#FFFFFF" || len(out.Adjusted) != 0 {
-		t.Errorf("text on a translucent panel is not judged: %v %q", colours, out.Adjusted)
+	// Half orange over the pale page is a pale orange: white on it is judged on that colour, and repaired.
+	if colours["半透明底"] == "#FFFFFF" || len(out.Adjusted) != 1 || !strings.Contains(out.Adjusted[0], "半透明底") {
+		t.Errorf("text on a translucent panel is judged on what shows through: %v %q", colours, out.Adjusted)
 	}
 	if colours["半透明字"] != "#FFFFFF" {
 		t.Errorf("translucent text is left as the author wrote it: %s", colours["半透明字"])

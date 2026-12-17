@@ -204,9 +204,19 @@ func (s *slideScan) setText(i int, text string) (textEdit, error) {
 	}
 	var b strings.Builder
 	for _, line := range strings.Split(strings.ReplaceAll(strings.TrimRight(text, "\r\n"), "\r\n", "\n"), "\n") {
-		b.WriteString(`<a:p>` + pPr)
+		b.WriteString(`<a:p>` + withDirection(pPr, isRTL(line)))
 		if nonEmpt.MatchString(line) {
-			b.WriteString(`<a:r>` + rPr + `<a:t>` + escapeXML(line) + `</a:t></a:r>`)
+			base := rPr
+			if lang := paraLang(line); lang != "zh-CN" { // Chinese and Latin text keep the language the author set
+				base = withLang(rPr, lang)
+			}
+			for _, run := range splitEmoji(line) {
+				rp := base
+				if run.emoji {
+					rp = emojiRPr(base)
+				}
+				b.WriteString(`<a:r>` + rp + `<a:t>` + escapeXML(run.text) + `</a:t></a:r>`)
+			}
 		}
 		b.WriteString(`</a:p>`)
 	}
@@ -276,12 +286,23 @@ func (e *pptxEditor) setText(op pptxOp) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("slide %d: %w", op.Slide, err)
 	}
-	ed, err := sc.setText(i, op.Text)
+	text, cut := op.Text, ""
+	if sh := sc.shapes[i]; !shrinksItself(sc.src[sh.start:sh.end]) {
+		if fr, ok := e.frameOf(part, sh.id); ok {
+			fr.insetX, fr.insetY = insetsOf(sc.src[sh.start:sh.end])
+			text, cut = fr.fitText(op.Text)
+		}
+	}
+	ed, err := sc.setText(i, text)
 	if err != nil {
 		return "", err
 	}
 	e.pkg.put(part, splice(sc.src, []textEdit{ed}))
-	return fmt.Sprintf("slide %d: text of %s replaced", op.Slide, sc.shapeLabel(i)), nil
+	label := sc.shapeLabel(i)
+	if cut != "" {
+		e.spillToNotes(op.Slide, label, cut)
+	}
+	return fmt.Sprintf("slide %d: text of %s replaced", op.Slide, label), nil
 }
 
 func (e *pptxEditor) setNotes(op pptxOp) (string, error) {

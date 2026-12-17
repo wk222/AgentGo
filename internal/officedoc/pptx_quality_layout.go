@@ -97,7 +97,7 @@ func slideSignature(s qSlide) string {
 	if len(s.pics) > 0 {
 		counts["picture"] = len(s.pics)
 	}
-	parts := []string{"bg:" + s.bg}
+	parts := []string{"bg:" + s.bg + fmt.Sprint(s.bgGrad != nil, s.bgPicture)}
 	for k, n := range counts {
 		parts = append(parts, fmt.Sprintf("%s:%d", k, n))
 	}

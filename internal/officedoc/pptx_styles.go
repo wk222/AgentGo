@@ -55,6 +55,9 @@ type pptxShapeStyle struct {
 	// written without an alpha) and the gradient that fills the shape when it has no solid fill.
 	fillAlpha float64
 	grad      *qGrad
+	// id is the shape's id on its slide and widthIn, heightIn its size where that is known (0 otherwise).
+	id                int
+	widthIn, heightIn float64
 }
 
 // qGrad is a gradient fill: linear at deg (clockwise from the x axis) or radial.
@@ -180,6 +183,7 @@ type stPh struct {
 
 type stNV struct {
 	C struct {
+		ID    int    `xml:"id,attr"`
 		Name  string `xml:"name,attr"`
 		Descr string `xml:"descr,attr"`
 	} `xml:"cNvPr"`
@@ -1009,12 +1013,14 @@ func (r *stResolver) shape(sh *stShape, tf stTf) *pptxShapeStyle {
 	if sh.SpPr.Prst != nil {
 		s.Geometry = sh.SpPr.Prst.Prst
 	}
+	s.id = sh.NV.C.ID
 	x, y, w, h, from := r.boxOf(&sh.SpPr, sh.NV.Ph)
 	switch {
 	case from == "shape" && !tf.lossy:
-		s.BoxPx, s.BoxFrom = r.boxPx(tf.mapBox(x, y, w, h)), from
+		mx, my, mw, mh := tf.mapBox(x, y, w, h)
+		s.BoxPx, s.BoxFrom, s.widthIn, s.heightIn = r.boxPx(mx, my, mw, mh), from, mw, mh
 	case from != "" && tf == identityTf():
-		s.BoxPx, s.BoxFrom = r.boxPx(x, y, w, h), from
+		s.BoxPx, s.BoxFrom, s.widthIn, s.heightIn = r.boxPx(x, y, w, h), from, w, h
 	}
 	s.Fill = r.fillOf(&sh.SpPr, sh.NV.Ph)
 	s.fillAlpha = r.alphaOf(sh.SpPr.Fill)
