@@ -208,6 +208,20 @@ func TestInspectPptxFlagsOverflowFromAnOverfullSlide(t *testing.T) {
 	if len(created.Warnings) == 0 {
 		t.Fatalf("the generator should warn: %s", raw)
 	}
+	// The generator cuts what does not fit, so its own deck does not overflow; a deck edited afterwards can.
+	first, err := inspect(t, ts, map[string]any{"relative_path": "d.pptx"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, is := range first.Issues {
+		if strings.Contains(is.Message, "may overflow") {
+			t.Errorf("a clamped slide still overflows: %+v", is)
+		}
+	}
+	if _, err := run(t, ToolEditPptx, ts, map[string]any{"relative_path": "d.pptx", "operations": []map[string]any{
+		{"op": "set_text", "slide": 2, "shape": "body", "text": strings.Join(long, "\n")}}}); err != nil {
+		t.Fatal(err)
+	}
 	out, err := inspect(t, ts, map[string]any{"relative_path": "d.pptx"})
 	if err != nil {
 		t.Fatal(err)

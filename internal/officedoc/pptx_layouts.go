@@ -61,14 +61,16 @@ func (d *deck) bulletsSlide(in pptxSlideIn) (*slide, error) {
 		return nil, errors.New("bullets is required")
 	}
 	tb := textBlock{widthIn: d.fr.w, heightIn: d.fr.h, insetX: 0.1, insetY: 0.05}
-	ps, size, ok := fitParas(tb, []float64{22, 20, 18, 16, 14}, func(sz float64) []para { return bulletParas(in.Bullets, sz, d.pal) })
+	ps, _, ok := fitParas(tb, []float64{22, 20, 18, 16, 14}, func(sz float64) []para { return bulletParas(in.Bullets, sz, d.pal) })
 	if ok && d.wantsCards(in, tb.need(ps), tb.heightIn) {
 		return d.cardBulletsSlide(in), nil
 	}
-	s := d.contentSlide(layoutContent, in.Title, in.Notes)
+	var cut string
 	if !ok {
-		d.warn("these %d points do not fit even at %.0f pt; split the slide or shorten the text", len(ps), size)
+		ps, cut = clampParas(tb, ps)
 	}
+	s := d.contentSlide(layoutContent, in.Title, in.Notes)
+	d.spill(s, "要点", cut)
 	opts := boxOpts{name: "Content", ph: `idx="1"`}
 	if d.tpl != nil { // a template's layouts have no body placeholder of ours to fill
 		opts.ph = ""
@@ -114,9 +116,11 @@ func (d *deck) twoColumnSlide(in pptxSlideIn) (*slide, error) {
 		}
 		x := d.fr.x + float64(i)*(w+gap)
 		tb := textBlock{widthIn: w, heightIn: h, insetX: 0.3, insetY: 0.25}
-		ps, size, ok := fitParas(tb, []float64{22, 20, 18, 16, 14, 12}, func(sz float64) []para { return d.columnParas(col, sz) })
+		ps, _, ok := fitParas(tb, []float64{22, 20, 18, 16, 14, 12}, func(sz float64) []para { return d.columnParas(col, sz) })
 		if !ok {
-			d.warn("the %s column does not fit even at %.0f pt; shorten it", []string{"left", "right"}[i], size)
+			var cut string
+			ps, cut = clampParas(tb, ps)
+			d.spill(s, []string{"左栏", "右栏"}[i], cut)
 		}
 		s.box(x, d.fr.y, w, h, ps, boxOpts{name: []string{"Left column", "Right column"}[i], fill: d.pal.Surface, insetX: 0.3, insetY: 0.25})
 		barColor := d.pal.Secondary
@@ -153,7 +157,7 @@ func (d *deck) statsSlide(in pptxSlideIn) (*slide, error) {
 		if rows == 2 {
 			valueSizes = valueSizes[2:]
 		}
-		ps, size, ok := fitParas(tb, valueSizes, func(sz float64) []para {
+		ps, _, ok := fitParas(tb, valueSizes, func(sz float64) []para {
 			out := []para{{text: strings.TrimSpace(st.Value), size: sz, bold: true, color: d.pal.Secondary, spacing: 0.95},
 				{text: strings.TrimSpace(st.Label), size: 18 - float64(rows-1)*2, bold: true, color: d.pal.Text, before: 6}}
 			if note := strings.TrimSpace(st.Note); note != "" {
@@ -162,7 +166,9 @@ func (d *deck) statsSlide(in pptxSlideIn) (*slide, error) {
 			return out
 		})
 		if !ok {
-			d.warn("stat %d (%q) does not fit even at %.0f pt; shorten it", i+1, st.Value, size)
+			var cut string
+			ps, cut = clampParas(tb, ps)
+			d.spill(s, fmt.Sprintf("第 %d 个数字", i+1), cut)
 		}
 		s.box(x, y, cw, ch, ps, boxOpts{name: fmt.Sprintf("Stat %d", i+1), fill: d.pal.Surface, anchor: "ctr", insetX: 0.35, insetY: 0.15})
 		s.deco("Deco stat bar", x, y, 0.09, ch, d.pal.Secondary, 0, "rect")
@@ -185,21 +191,27 @@ func (d *deck) timelineSlide(in pptxSlideIn) (*slide, error) {
 	titleTB := textBlock{widthIn: textW, heightIn: 1.0, insetX: 0.05, insetY: 0.03}
 	detailTB := textBlock{widthIn: textW, heightIn: 2.6, insetX: 0.05, insetY: 0.03}
 	titleSize, detailSize := 20.0, 16.0
-	for _, st := range in.Steps {
+	steps := append([]pptxStepIn(nil), in.Steps...)
+	for _, st := range steps {
 		_, ts, _ := fitParas(titleTB, []float64{20, 18, 16, 14, 12}, func(sz float64) []para {
 			return []para{{text: st.Title, size: sz, bold: true, align: "ctr"}}
 		})
 		titleSize = min(titleSize, ts)
-		_, ds, ok := fitParas(detailTB, []float64{16, 15, 14, 13, 12}, func(sz float64) []para {
+		_, ds, _ := fitParas(detailTB, []float64{16, 15, 14, 13, 12}, func(sz float64) []para {
 			return []para{{text: st.Detail, size: sz, align: "ctr", spacing: 1.05}}
 		})
 		detailSize = min(detailSize, ds)
-		if !ok {
-			d.warn("the detail of step %q does not fit; shorten it", truncateRunes(st.Title, 12))
-		}
+	}
+	for i, st := range steps { // what still does not fit at the smallest size is cut
+		tp, cut := clampParas(titleTB, []para{{text: st.Title, size: titleSize, bold: true, align: "ctr"}})
+		steps[i].Title = tp[0].text
+		d.spill(s, fmt.Sprintf("第 %d 步的标题", i+1), cut)
+		dp, cut := clampParas(detailTB, []para{{text: st.Detail, size: detailSize, align: "ctr", spacing: 1.05}})
+		steps[i].Detail = dp[0].text
+		d.spill(s, fmt.Sprintf("第 %d 步的说明", i+1), cut)
 	}
 	var titleH, detailH float64
-	for _, st := range in.Steps {
+	for _, st := range steps {
 		titleH = max(titleH, titleTB.need([]para{{text: st.Title, size: titleSize, bold: true, align: "ctr"}}))
 		if strings.TrimSpace(st.Detail) != "" {
 			detailH = max(detailH, detailTB.need([]para{{text: st.Detail, size: detailSize, align: "ctr", spacing: 1.05}}))
@@ -208,7 +220,7 @@ func (d *deck) timelineSlide(in pptxSlideIn) (*slide, error) {
 	top := d.fr.y + max(0.1, (d.fr.h-0.1-(circle+0.2+titleH+0.1+detailH))*0.4)
 	lineY := top + circle/2
 	s.deco("Deco timeline", d.fr.x+colW/2, lineY-0.025, colW*float64(n-1), 0.05, d.pal.Line, 0, "rect")
-	for i, st := range in.Steps {
+	for i, st := range steps {
 		cx := d.fr.x + colW*(float64(i)+0.5)
 		x := d.fr.x + colW*float64(i) + 0.1
 		s.box(cx-circle/2, top, circle, circle, []para{{text: fmt.Sprint(i + 1), size: 20, bold: true, color: "FFFFFF", align: "ctr"}},
@@ -245,24 +257,33 @@ func (d *deck) heroSlide(title, sub, meta, notes string, big bool) *slide {
 	if !big {
 		sizes = []float64{40, 36, 32, 28, 24}
 	}
-	ps, size, ok := fitParas(tb, sizes, func(sz float64) []para {
+	ps, _, ok := fitParas(tb, sizes, func(sz float64) []para {
 		return []para{{text: title, size: sz, bold: true, color: "FFFFFF", spacing: 0.95}}
 	})
 	if !ok {
-		d.warn("the title %q is too long for this slide at %.0f pt; shorten it", truncateRunes(title, 24), size)
+		var cut string
+		ps, cut = clampParas(tb, ps)
+		d.spill(s, "标题", cut)
 	}
 	// The title box is as tall as its text, so the subtitle sits right under it.
 	titleBoxH := min(max(tb.need(ps), 0.9)+0.1, tb.heightIn)
 	s.box(0.9, y+0.2, 8.6, titleBoxH, ps, boxOpts{name: "Title", ph: `type="ctrTitle"`, anchor: "t", insetX: 0.05, insetY: 0.05})
 	if strings.TrimSpace(sub) != "" {
 		stb := textBlock{widthIn: 8.6, heightIn: 0.95, insetX: 0.05, insetY: 0.05}
-		sps, _, _ := fitParas(stb, []float64{22, 20, 18, 16}, func(sz float64) []para {
+		sps, _, ok := fitParas(stb, []float64{22, 20, 18, 16}, func(sz float64) []para {
 			return []para{{text: strings.TrimSpace(sub), size: sz, color: d.pal.Soft, spacing: 1.05}}
 		})
+		if !ok {
+			var cut string
+			sps, cut = clampParas(stb, sps)
+			d.spill(s, "副标题", cut)
+		}
 		s.box(0.9, y+0.2+titleBoxH+0.2, 8.6, 0.95, sps, boxOpts{name: "Subtitle", ph: `type="subTitle" idx="1"`, insetX: 0.05, insetY: 0.05})
 	}
 	if strings.TrimSpace(meta) != "" {
-		s.box(0.9, 6.35, 8.6, 0.5, []para{{text: strings.TrimSpace(meta), size: 14, color: d.pal.Soft}},
+		mps, cut := clampParas(textBlock{widthIn: 8.6, heightIn: 0.5, insetX: 0.05, insetY: 0.03}, []para{{text: strings.TrimSpace(meta), size: 14, color: d.pal.Soft}})
+		d.spill(s, "作者与日期", cut)
+		s.box(0.9, 6.35, 8.6, 0.5, mps,
 			boxOpts{name: "Meta", anchor: "ctr", insetX: 0.05, insetY: 0.03})
 	}
 	return s.finish()

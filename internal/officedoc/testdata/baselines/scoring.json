@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "M0 baseline for the PPT toolchain. Three fixed briefs are generated with create_pptx and scored with the checks below. 'auto' checks are computed by TestPptxBaselines (go test ./internal/officedoc) from create_pptx, inspect_pptx and the package itself; 'auto_when_render_available' needs the machine's WPS or PowerPoint; 'semi' needs render_pptx plus a vision model or a person; 'manual' is a person. auto_score = weight of passed auto checks / weight of all auto checks * 100 (the auto checks weigh 80 in total: 60 from the first sheet - transition_valid took one point each from slide_count, points_per_slide, min_font, notes_coverage and content_present, the five checks the briefs fix in advance - and 20 from M4, which made four visual checks measurable: image_crop_distortion, color_harmony, visual_overlap and visual_hierarchy; the code is internal/officedoc/pptx_quality*.go. visual_blank reads the pictures render_pptx draws, so it counts only where a renderer exists. narrative_arc and image_text_relevance stay unmeasured: they need a reader or a vision model). baseline.json holds the last accepted measurement; the test fails when a check that passed there fails now or auto_score drops. Regenerate with OFFICEDOC_UPDATE_BASELINES=1.",
+  "about": "M0 baseline for the PPT toolchain. Four fixed briefs are generated with create_pptx and scored with the checks below. 'auto' checks are computed by TestPptxBaselines (go test ./internal/officedoc) from create_pptx, inspect_pptx and the package itself; 'auto_when_render_available' needs the machine's WPS or PowerPoint; 'semi' needs render_pptx plus a vision model or a person; 'manual' is a person. auto_score = weight of passed auto checks / weight of all auto checks * 100 (the auto checks weigh 80 in total: 60 from the first sheet - transition_valid took one point each from slide_count, points_per_slide, min_font, notes_coverage and content_present, the five checks the briefs fix in advance - and 20 from M4, which made four visual checks measurable: image_crop_distortion, color_harmony, visual_overlap and visual_hierarchy; the code is internal/officedoc/pptx_quality*.go. visual_blank reads the pictures render_pptx draws, so it counts only where a renderer exists. narrative_arc and image_text_relevance stay unmeasured: they need a reader or a vision model). baseline.json holds the last accepted measurement; the test fails when a check that passed there fails now or auto_score drops. Regenerate with OFFICEDOC_UPDATE_BASELINES=1.",
   "decks": [
     {
       "id": "01-text-plan",
@@ -19,6 +19,12 @@
       "scene": "含图表：季度复盘（折线、柱状、饼图、堆叠、表格）",
       "brief": "briefs/03-charts-report.json",
       "expect": {"slides_min": 8, "slides_max": 11, "pictures_min": 0, "charts_min": 4, "notes_min_ratio": 0.8}
+    },
+    {
+      "id": "04-dark-pages",
+      "scene": "暗色底：纯黑、深蓝、渐变暗底与半透明玻璃卡片",
+      "brief": "briefs/04-dark-pages.json",
+      "expect": {"slides_min": 4, "slides_max": 6, "pictures_min": 0, "charts_min": 0, "notes_min_ratio": 0.8}
     }
   ],
   "checks": [

@@ -154,23 +154,30 @@ var titleSizes = []float64{36, 32, 30, 28, 26, 24, 22, 20}
 func (s *sb) titlePH(text string) {
 	d := s.d
 	tb := textBlock{widthIn: contentW, heightIn: titleH, insetX: 0.05, insetY: 0.03}
-	ps, size, ok := fitParas(tb, titleSizes, func(sz float64) []para {
+	ps, _, ok := fitParas(tb, titleSizes, func(sz float64) []para {
 		return []para{{text: text, size: sz, bold: true, color: d.pal.Primary, spacing: 0.9}}
 	})
-	if !ok {
-		d.warn("slide title %q is too long for two lines at %.0f pt; shorten it", truncateRunes(text, 24), size)
+	if !ok { // more than two lines at the smallest size: the title is cut, the whole of it goes to the notes
+		var cut string
+		ps, cut = clampParas(tb, ps)
+		d.spill(s, "标题", cut)
 	}
 	s.title = text
 	s.box(marginX, titleY, contentW, titleH, ps, boxOpts{name: "Title", ph: `type="title"`, anchor: "b", insetX: 0.05, insetY: 0.03})
 	s.deco("Deco rule", marginX+0.05, titleY+titleH+0.05, 0.9, 0.055, d.pal.Accent, 0, "rect")
 }
 
+// footerBlock is the box of the footer text: one line.
+var footerBlock = textBlock{widthIn: 9.0, heightIn: 0.3, insetX: 0.05, insetY: 0.02}
+
+const footerSize = 10
+
 // footer adds the footer text, a hairline and the page number.
 func (s *sb) footer() {
 	d := s.d
 	s.deco("Deco footer line", marginX, 6.93, contentW, 0.012, d.pal.Line, 0, "rect")
 	if d.footer != "" {
-		s.box(marginX, 6.98, 9.0, 0.3, []para{{text: d.footer, size: 10, color: d.pal.Muted}},
+		s.box(marginX, 6.98, footerBlock.widthIn, footerBlock.heightIn, []para{{text: d.footer, size: footerSize, color: d.pal.Muted}},
 			boxOpts{name: "Footer", anchor: "ctr", insetX: 0.05, insetY: 0.02})
 	}
 	if d.numbers {

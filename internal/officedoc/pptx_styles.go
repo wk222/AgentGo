@@ -50,6 +50,18 @@ type pptxShapeStyle struct {
 	Fill        string          `json:"fill,omitempty"`
 	Line        string          `json:"line,omitempty"`
 	Paras       []pptxParaStyle `json:"paras,omitempty"`
+
+	// What a reader of the colours needs and the JSON does not carry: how see-through the solid fill is (0 = opaque, as
+	// written without an alpha) and the gradient that fills the shape when it has no solid fill.
+	fillAlpha float64
+	grad      *qGrad
+}
+
+// qGrad is a gradient fill: linear at deg (clockwise from the x axis) or radial.
+type qGrad struct {
+	stops  []gradStop
+	radial bool
+	deg    float64
 }
 
 // --- XML of the parts a style comes from (namespace-agnostic) ---
@@ -64,6 +76,7 @@ type stClr struct {
 	LumOff *stVal `xml:"lumOff"`
 	Tint   *stVal `xml:"tint"`
 	Shade  *stVal `xml:"shade"`
+	Alpha  *stVal `xml:"alpha"`
 }
 
 type stFill struct {
@@ -184,7 +197,21 @@ type stSpPr struct {
 		Prst string `xml:"prst,attr"`
 	} `xml:"prstGeom"`
 	Fill *stFill `xml:"solidFill"`
+	Grad *stGrad `xml:"gradFill"`
 	Ln   *stLine `xml:"ln"`
+}
+
+// stGrad is a gradient fill: its stops, and the angle of a linear one.
+type stGrad struct {
+	Stops []struct {
+		Pos    int    `xml:"pos,attr"`
+		Srgb   *stClr `xml:"srgbClr"`
+		Scheme *stClr `xml:"schemeClr"`
+	} `xml:"gsLst>gs"`
+	Lin *struct {
+		Ang int `xml:"ang,attr"`
+	} `xml:"lin"`
+	Path *struct{} `xml:"path"`
 }
 
 type stShape struct {
@@ -680,6 +707,39 @@ func (r *stResolver) fillOf(sp *stSpPr, ph *stPh) string {
 	return ""
 }
 
+// alphaOf is how see-through a solid fill is: 0 when it is opaque.
+func (r *stResolver) alphaOf(f *stFill) float64 {
+	if f == nil {
+		return 0
+	}
+	for _, c := range []*stClr{f.Srgb, f.Scheme} {
+		if c != nil && c.Alpha != nil && c.Alpha.Val < 100000 {
+			return float64(c.Alpha.Val) / 100000
+		}
+	}
+	return 0
+}
+
+// gradOf reads a gradient fill; nil when it has no usable stop.
+func (r *stResolver) gradOf(g *stGrad) *qGrad {
+	if g == nil {
+		return nil
+	}
+	out := &qGrad{radial: g.Path != nil}
+	for _, s := range g.Stops {
+		if c := r.color(&stFill{Srgb: s.Srgb, Scheme: s.Scheme}); c != "" {
+			out.stops = append(out.stops, gradStop{pos: float64(s.Pos) / 100000, color: c})
+		}
+	}
+	if g.Lin != nil {
+		out.deg = float64(g.Lin.Ang) / 60000
+	}
+	if len(out.stops) == 0 {
+		return nil
+	}
+	return out
+}
+
 func (r *stResolver) lineOf(sp *stSpPr, ph *stPh) string {
 	for _, s := range []*stSpPr{sp, spOf(r.layoutPH(ph)), spOf(r.masterPH(ph))} {
 		if s == nil || s.Ln == nil {
@@ -957,6 +1017,10 @@ func (r *stResolver) shape(sh *stShape, tf stTf) *pptxShapeStyle {
 		s.BoxPx, s.BoxFrom = r.boxPx(x, y, w, h), from
 	}
 	s.Fill = r.fillOf(&sh.SpPr, sh.NV.Ph)
+	s.fillAlpha = r.alphaOf(sh.SpPr.Fill)
+	if s.Fill == "" {
+		s.grad = r.gradOf(sh.SpPr.Grad)
+	}
 	s.Line = r.lineOf(&sh.SpPr, sh.NV.Ph)
 	s.Paras = r.paras(sh)
 	if s.BoxPx == "" && s.Fill == "" && s.Line == "" && len(s.Paras) == 0 {

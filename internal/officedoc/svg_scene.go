@@ -162,7 +162,8 @@ func (d *deck) convertSVG(src string) (*svgScene, error) {
 	if len(nodes) == 0 {
 		return nil, errors.New("the SVG draws nothing")
 	}
-	sc := &svgScene{nodes: nodes, warnings: c.warns, adjusted: d.guardContrast(nodes)}
+	adjusted, stuck := d.guardContrast(nodes)
+	sc := &svgScene{nodes: nodes, warnings: append(c.warns, stuck...), adjusted: adjusted}
 	if bg, ok := backgroundOf(nodes[0]); ok {
 		sc.bg = bg
 		sc.nodes = nodes[1:]

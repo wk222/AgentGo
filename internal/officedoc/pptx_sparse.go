@@ -75,17 +75,16 @@ func (d *deck) cardBulletsSlide(in pptxSlideIn) *slide {
 	// One size for every card: the largest at which the fullest card fits.
 	size := 22.0
 	for _, g := range groups {
-		_, sz, ok := fitParas(tb, []float64{22, 20, 18, 16, 14}, func(sz float64) []para { return cardParas(g, sz, d.pal) })
+		_, sz, _ := fitParas(tb, []float64{22, 20, 18, 16, 14}, func(sz float64) []para { return cardParas(g, sz, d.pal) })
 		size = min(size, sz)
-		if !ok {
-			d.warn("the point %q does not fit its card even at %.0f pt; shorten it", truncateRunes(g[0], 16), sz)
-		}
 	}
 	top := d.fr.y + (bodyH-(n*cardH+cardGap*(n-1)))*cardTopBias
 	var steps []revealStep
 	for i, g := range groups {
 		y := top + float64(i)*(cardH+cardGap)
-		s.box(d.fr.x, y, d.fr.w, cardH, cardParas(g, size, d.pal), boxOpts{name: fmt.Sprintf("Point %d", i+1), fill: d.pal.Surface, anchor: "ctr", insetX: style.insetX, insetY: 0.12})
+		ps, cut := clampParas(tb, cardParas(g, size, d.pal)) // a point too long for its card at the smallest size is cut
+		d.spill(s, fmt.Sprintf("第 %d 点", i+1), cut)
+		s.box(d.fr.x, y, d.fr.w, cardH, ps, boxOpts{name: fmt.Sprintf("Point %d", i+1), fill: d.pal.Surface, anchor: "ctr", insetX: style.insetX, insetY: 0.12})
 		step := revealStep{{id: s.next, text: true}} // the box just took the last id
 		if style.numbered {
 			s.box(d.fr.x+0.3, y+(cardH-chipSize)/2, chipSize, chipSize, []para{{text: fmt.Sprint(i + 1), size: 20, bold: true, color: "FFFFFF", align: "ctr"}},

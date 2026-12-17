@@ -271,5 +271,96 @@
       "reveal": true,
       "transition": true
     }
+  },
+  "04-dark-pages": {
+    "slides": 5,
+    "create_warnings": 0,
+    "inspect_warn": 0,
+    "inspect_info": 0,
+    "auto_score": 100,
+    "checks": {
+      "color_harmony": {
+        "pass": true,
+        "detail": "ok, 8 things not measurable"
+      },
+      "content_present": {
+        "pass": true,
+        "detail": "0 pictures (need 0), 0 charts (need 0)"
+      },
+      "data_fidelity": {
+        "pass": true,
+        "detail": "n/a"
+      },
+      "generator_clean": {
+        "pass": true
+      },
+      "image_crop_distortion": {
+        "pass": true,
+        "detail": "n/a: no pictures"
+      },
+      "image_text_relevance": {
+        "pass": null,
+        "detail": "not measured: semi"
+      },
+      "inspect_info_budget": {
+        "pass": true,
+        "detail": "0 info: "
+      },
+      "inspect_no_warn": {
+        "pass": true
+      },
+      "min_font": {
+        "pass": true
+      },
+      "narrative_arc": {
+        "pass": null,
+        "detail": "not measured: semi"
+      },
+      "notes_coverage": {
+        "pass": true,
+        "detail": "3 of 3 content slides have notes"
+      },
+      "package_valid": {
+        "pass": true
+      },
+      "points_per_slide": {
+        "pass": true
+      },
+      "render_all_pages": {
+        "pass": true,
+        "detail": "5 pages of 5"
+      },
+      "slide_count": {
+        "pass": true,
+        "detail": "5 slides"
+      },
+      "title_quality": {
+        "pass": true
+      },
+      "transition_valid": {
+        "pass": true,
+        "detail": "0 pages ask for a transition, 0 have one; 0 reveal steps asked, 0 found"
+      },
+      "visual_blank": {
+        "pass": true,
+        "detail": "3 body slides judged, no findings"
+      },
+      "visual_hierarchy": {
+        "pass": true,
+        "detail": "ok, 0 things not measurable"
+      },
+      "visual_overlap": {
+        "pass": true,
+        "detail": "ok, 0 things not measurable"
+      }
+    },
+    "manual": {
+      "image_text_relevance": null,
+      "narrative_arc": null
+    },
+    "playback": {
+      "reveal": null,
+      "transition": null
+    }
   }
 }
