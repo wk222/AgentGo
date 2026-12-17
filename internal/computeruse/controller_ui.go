@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // uiAction runs the accessibility actions. They share the Controller's Stop,
@@ -57,6 +58,21 @@ func (c *Controller) uiAction(ctx context.Context, act string, req Request) (*Re
 	if req.ElementID != nil {
 		expect = c.expectedNode(req.Window, depth, *req.ElementID)
 	}
+	// ui_focus with a window also brings that window to the front: key and type
+	// reach only the window in front, so focusing a control in a covered window
+	// would otherwise leave the next keys going somewhere else. When Windows
+	// refuses, the control is still focused and the result says the window is
+	// not in front.
+	var raiseNote string
+	if kind == UIFocus && strings.TrimSpace(req.Window) != "" {
+		if r, ok := c.sub.(WindowRaiser); ok {
+			if err := r.RaiseWindow(req.Window); err != nil {
+				raiseNote = " The window could not be brought to the front: " + AsError(err).Message + "."
+			} else {
+				raiseNote = " The window is now in front."
+			}
+		}
+	}
 	var before beforeShot
 	if kind != UIRead {
 		before = c.grabFor(req.Window)
@@ -76,7 +92,7 @@ func (c *Controller) uiAction(ctx context.Context, act string, req Request) (*Re
 	case UISetValue:
 		return c.afterInput(ctx, fmt.Sprintf("%s: %s to %q.", what, note, oneLine(req.Value, 80)), before)
 	}
-	return c.afterInput(ctx, fmt.Sprintf("%s: %s.", what, note), before)
+	return c.afterInput(ctx, fmt.Sprintf("%s: %s.%s", what, note, raiseNote), before)
 }
 
 // pressByPixel is ui_press's fallback for an element with no actionable

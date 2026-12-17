@@ -238,7 +238,22 @@ func (winSubstrate) Preflight(hasPoint bool, x, y float64) *Error {
 		return NewError(CodeTargetElevated,
 			"the window under (%.0f, %.0f) runs elevated and this process does not, so Windows drops the input. Ask the user to run agentgo as administrator or to use another window", x, y)
 	}
+	// Keys and text go to the window in front, wherever the pointer is.
+	if fg := uintptr(windows.GetForegroundWindow()); !hasPoint && fg != 0 && hwndElevated(fg) {
+		return NewError(CodeTargetElevated,
+			"the window in front (%q) runs elevated and this process does not, so Windows drops keys and text sent to it. Ask the user to run agentgo as administrator or to bring another window to the front", windowTitle(fg))
+	}
 	return nil
+}
+
+// frontWindowNote names the window in front and whether it is elevated, for
+// errors whose cause Windows does not give.
+func frontWindowNote() string {
+	fg := uintptr(windows.GetForegroundWindow())
+	if fg == 0 {
+		return "no window is in front"
+	}
+	return fmt.Sprintf("the window in front is %q (elevated: %v)", windowTitle(fg), hwndElevated(fg))
 }
 
 func inputDesktopIsDefault() bool {
@@ -267,6 +282,13 @@ func targetElevated(x, y float64) bool {
 	if hwnd == 0 {
 		return false
 	}
+	return hwndElevated(hwnd)
+}
+
+// hwndElevated reports whether the process owning hwnd's top-level window runs
+// at a higher integrity level than this one (UIPI then drops our input to it).
+// A process whose token cannot be read counts as not elevated.
+func hwndElevated(hwnd uintptr) bool {
 	if root, _, _ := procGetAncestor.Call(hwnd, gaRoot); root != 0 {
 		hwnd = root
 	}
@@ -325,7 +347,7 @@ func sendInput(ins []input) error {
 func setCursor(x, y float64) error {
 	ensureDPIAware()
 	if ok, _, e := procSetCursorPos.Call(uintptr(int32(x)), uintptr(int32(y))); ok == 0 {
-		return fmt.Errorf("SetCursorPos(%.0f, %.0f) failed: %v", x, y, e)
+		return fmt.Errorf("SetCursorPos(%.0f, %.0f) failed (Windows gave no reason, %v; %s): the pointer was not moved, so nothing was clicked", x, y, e, frontWindowNote())
 	}
 	return nil
 }
