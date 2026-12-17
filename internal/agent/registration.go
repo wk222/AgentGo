@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"fmt"
 	"sort"
 	"strings"
 	"sync"
@@ -151,12 +150,4 @@ func Scopes() []Registration {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
-}
-
-// scopeLabel renders a scope for an error message without printing a pointer.
-func scopeLabel(s *RunnerScope) string {
-	if s == nil || s.name == "" {
-		return "(unnamed)"
-	}
-	return fmt.Sprintf("%q", s.name)
 }

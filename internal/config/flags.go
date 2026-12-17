@@ -19,7 +19,6 @@ var (
 		"reasoning_effort sent to the model (none|low|medium|high); empty = model default")
 	ReasoningSummary = newStr("AGENTGO_REASONING_SUMMARY", "", GroupModel,
 		"Responses API reasoning summary mode (auto|concise|detailed)")
-	SystemPrompt = newStr("AGENTGO_SYSTEM_PROMPT", "", GroupModel, "replaces the built-in persona prompt")
 	RewriteModel = newStr("AGENTGO_REWRITE_MODEL", "", GroupModel, "model used for recall query rewriting")
 	ModelClass   = newStr("AGENTGO_MODEL_CLASS", "", GroupModel,
 		"capability class of the chat model (e.g. default, non_multimodal); a skill whose front matter lists models: is only offered to the model when the class is in that list; empty = no filtering")

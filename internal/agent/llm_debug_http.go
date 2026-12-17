@@ -42,10 +42,6 @@ func DebugLogf(format string, args ...any) {
 
 type llmShapeTransport struct{ next http.RoundTripper }
 
-func newLLMShapeClient() *http.Client {
-	return &http.Client{Transport: llmShapeTransport{next: http.DefaultTransport}}
-}
-
 func (t llmShapeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.Body != nil && req.Method == http.MethodPost {
 		raw, err := io.ReadAll(req.Body)
