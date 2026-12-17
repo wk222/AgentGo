@@ -74,22 +74,8 @@ type Runtime struct {
 	// its settings are read per call, so a model change takes effect at once.
 	fastModelSvc  *fastmodel.Service
 	fastModelOnce sync.Once
-	// proactive collects the corrections this runtime already records and, in
-	// shadow mode, turns repeats into candidates. Nil when the feature is off.
-	proactive           *proactiveLoop
-	proactiveOnce       sync.Once
-	proactiveMu         sync.RWMutex
-	onProactiveUpdated  func()
+	proactiveHost
 	lastDesktopActivity atomic.Int64
-	proactiveForks      *workspace.ForkRegistry
-	proactiveForksOnce  sync.Once
-	worldEngine         *proactive.WorldEngine
-	worldOnce           sync.Once
-	userModel           *proactive.UserModelStore
-	userModelOnce       sync.Once
-	observerMu          sync.Mutex
-	observerStop        context.CancelFunc
-	observerRunning     atomic.Bool
 	notifyPrefs         *notifyprefs.Store // when not to disturb the person, and which pushes they want
 	notifyPrefsOnce     sync.Once
 	schedRunner         *scheduler.Runner
