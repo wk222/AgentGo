@@ -21,7 +21,7 @@ func TestExpandUserMentions_FileAndKeywords(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rt := (&Runtime{workspace: tempDir}).bindProactive()
+	rt := (&Runtime{workspace: tempDir}).bindHosts()
 	svc := &AppService{rt: rt}
 
 	ctx := context.Background()
@@ -59,7 +59,7 @@ func TestExpandUserInput_ReviewCommandAndMentions(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "sample.txt"), []byte("Hello AgentGo Mentions!"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	svc := &AppService{rt: (&Runtime{workspace: dir}).bindProactive()}
+	svc := &AppService{rt: (&Runtime{workspace: dir}).bindHosts()}
 	ctx := context.Background()
 
 	got := svc.expandUserInput(ctx, "/review 重点看 @sample.txt")

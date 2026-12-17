@@ -286,7 +286,7 @@ func TestCheckpointsOfAnotherWorkspaceAreNotOffered(t *testing.T) {
 func TestSwitchingWorkspaceDropsCheckpointsButReapplyingKeepsThem(t *testing.T) {
 	a, b := t.TempDir(), t.TempDir()
 	writeRigFile(t, a, "f.txt", "x")
-	r := (&Runtime{dataDir: t.TempDir(), workspace: a, turnCheckpoints: newTurnCheckpointStore()}).bindProactive()
+	r := (&Runtime{dataDir: t.TempDir(), workspace: a, turnCheckpoints: newTurnCheckpointStore()}).bindHosts()
 	if _, err := r.turnCheckpoints.Begin("s", a, "x"); err != nil {
 		t.Fatal(err)
 	}

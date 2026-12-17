@@ -44,7 +44,7 @@ func connectorService(t *testing.T) (*AppService, *tools.Registry, string) {
 	reg := tools.NewRegistry()
 	reg.SetMCPConfigDir(dir)
 	t.Cleanup(reg.CloseMCPServers)
-	return &AppService{rt: (&Runtime{dataDir: dir, toolReg: reg}).bindProactive()}, reg, reg.MCPConfigPath()
+	return &AppService{rt: (&Runtime{dataDir: dir, toolReg: reg}).bindHosts()}, reg, reg.MCPConfigPath()
 }
 
 func onlyConnector(t *testing.T, list MCPConnectorList) MCPConnectorView {
@@ -299,7 +299,7 @@ func TestMCPConnectorsNeedARuntime(t *testing.T) {
 		t.Fatalf("test without a runtime: %+v", res)
 	}
 	// A registry without a directory has nowhere to save.
-	svc = &AppService{rt: (&Runtime{toolReg: tools.NewRegistry()}).bindProactive()}
+	svc = &AppService{rt: (&Runtime{toolReg: tools.NewRegistry()}).bindHosts()}
 	if _, err := svc.ListMCPConnectors(); err == nil {
 		t.Fatal("no config directory must be an error")
 	}

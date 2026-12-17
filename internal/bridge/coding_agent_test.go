@@ -26,7 +26,7 @@ func (e scriptedEngine) Run(_ context.Context, req engine.RunRequest, em engine.
 }
 
 func TestCodingAgentRunFoldsEvents(t *testing.T) {
-	rt := (&Runtime{engineRouter: engine.NewRouter()}).bindProactive()
+	rt := (&Runtime{engineRouter: engine.NewRouter()}).bindHosts()
 	rt.engineRouter.Register(scriptedEngine{id: EinoEngineID})
 	res, err := rt.codingAgentRun(context.Background(), workflow.CodingRequest{Prompt: "go", WorkDir: "C:/w", SessionID: "s"})
 	if err != nil {
@@ -59,7 +59,7 @@ func (e *baselineProbeEngine) Run(ctx context.Context, req engine.RunRequest, em
 func TestCodingAgentRunUsesTurnExecutionBaseline(t *testing.T) {
 	root := t.TempDir()
 	probe := &baselineProbeEngine{}
-	rt := (&Runtime{engineRouter: engine.NewRouter(), workspace: root, turnCheckpoints: newTurnCheckpointStore()}).bindProactive()
+	rt := (&Runtime{engineRouter: engine.NewRouter(), workspace: root, turnCheckpoints: newTurnCheckpointStore()}).bindHosts()
 	rt.engineRouter.Register(probe)
 	res, err := rt.codingAgentRun(context.Background(), workflow.CodingRequest{Prompt: "go", WorkDir: root, SessionID: "s"})
 	if err != nil {
@@ -77,7 +77,7 @@ func TestCodingAgentRunUsesTurnExecutionBaseline(t *testing.T) {
 func TestNestedCodingAgentCheckpointUsesJournalExecutionID(t *testing.T) {
 	root := t.TempDir()
 	probe := &baselineProbeEngine{}
-	rt := (&Runtime{engineRouter: engine.NewRouter(), workspace: root, turnCheckpoints: newTurnCheckpointStore()}).bindProactive()
+	rt := (&Runtime{engineRouter: engine.NewRouter(), workspace: root, turnCheckpoints: newTurnCheckpointStore()}).bindHosts()
 	rt.engineRouter.Register(probe)
 	parent := governance.WithExecutionID(context.Background(), "root-execution")
 	if _, err := rt.codingAgentRun(parent, workflow.CodingRequest{Prompt: "go", WorkDir: root, SessionID: "s"}); err != nil {
@@ -94,7 +94,7 @@ func TestNestedCodingAgentCheckpointUsesJournalExecutionID(t *testing.T) {
 
 // A saved workflow that names the removed Crush engine runs on Eino.
 func TestCodingAgentLegacyCrushEngineNameMapsToEino(t *testing.T) {
-	rt := (&Runtime{engineRouter: engine.NewRouter()}).bindProactive()
+	rt := (&Runtime{engineRouter: engine.NewRouter()}).bindHosts()
 	rt.engineRouter.Register(scriptedEngine{id: EinoEngineID})
 	res, err := rt.codingAgentRun(context.Background(), workflow.CodingRequest{Prompt: "go", Engine: "crush", WorkDir: "C:/w"})
 	if err != nil || res.Engine != EinoEngineID {
@@ -108,7 +108,7 @@ func TestCodingAgentRunWithoutRouter(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	// Router present but the engine is not registered -> a clear router error, not a panic.
-	rt := (&Runtime{engineRouter: engine.NewRouter()}).bindProactive()
+	rt := (&Runtime{engineRouter: engine.NewRouter()}).bindHosts()
 	rt.engineRouter.Register(scriptedEngine{id: "other"})
 	res, err := rt.codingAgentRun(context.Background(), workflow.CodingRequest{Prompt: "x", WorkDir: "C:/w"})
 	if err == nil {
@@ -120,7 +120,7 @@ func TestCodingAgentRunWithoutRouter(t *testing.T) {
 // directory must fail instead of editing the wrong tree.
 func TestCodingAgentRefusesAForeignWorkDir(t *testing.T) {
 	active, other := t.TempDir(), t.TempDir()
-	rt := (&Runtime{engineRouter: engine.NewRouter(), workspace: active}).bindProactive()
+	rt := (&Runtime{engineRouter: engine.NewRouter(), workspace: active}).bindHosts()
 	rt.engineRouter.Register(scriptedEngine{id: EinoEngineID})
 	_, err := rt.codingAgentRun(context.Background(), workflow.CodingRequest{Prompt: "x", WorkDir: other})
 	if err == nil || !strings.Contains(err.Error(), "active workspace") {

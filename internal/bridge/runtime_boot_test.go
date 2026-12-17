@@ -531,7 +531,7 @@ func TestDefaultModelFollowsTheSettings(t *testing.T) {
 }
 
 func TestPluginNamesAreUniqueAndEveryServiceHasOneProvider(t *testing.T) {
-	rt := (&Runtime{}).bindProactive()
+	rt := (&Runtime{}).bindHosts()
 	seenName := map[string]bool{}
 	seenSvc := map[string]string{}
 	var names []string

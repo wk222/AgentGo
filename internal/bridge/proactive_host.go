@@ -22,7 +22,7 @@ import (
 
 // proactiveHost is the proactive subsystem: its own state plus the narrow view of the rest of
 // the runtime it needs (deps). Runtime embeds it, so its methods stay callable as rt.proactiveFor,
-// rt.ObserveSteer and so on. deps must be bound (Runtime.bindProactive) before use.
+// rt.ObserveSteer and so on. deps must be bound (Runtime.bindHosts) before use.
 type proactiveHost struct {
 	deps proactiveDeps
 
@@ -69,32 +69,10 @@ type proactiveDeps interface {
 	WorkflowExec() func(ctx context.Context, workflowID, input string) (string, error)
 }
 
-// proactiveRuntime exposes a Runtime as proactiveDeps: the embedded Runtime supplies the methods,
-// the accessors below supply the stores.
-type proactiveRuntime struct{ *Runtime }
-
-var _ proactiveDeps = proactiveRuntime{}
-
-func (p proactiveRuntime) AppStore() *apps.Store          { return p.appStore }
-func (p proactiveRuntime) Kanban() *kanban.Store          { return p.kanban }
-func (p proactiveRuntime) Memory() memory.Engine          { return p.mem }
-func (p proactiveRuntime) Scheduler() *scheduler.Store    { return p.sched }
-func (p proactiveRuntime) TaskHub() *taskhub.Hub          { return p.taskHub }
-func (p proactiveRuntime) WorkflowStore() *workflow.Store { return p.wfStore }
-func (p proactiveRuntime) WorkflowExec() func(ctx context.Context, workflowID, input string) (string, error) {
-	return p.wfExec
-}
-
 // dep returns the bound runtime view and fails loudly when the Runtime was assembled without it.
 func (h *proactiveHost) dep() proactiveDeps {
 	if h.deps == nil {
-		panic("bridge: proactive subsystem used before Runtime.bindProactive")
+		panic("bridge: proactive subsystem used before Runtime.bindHosts")
 	}
 	return h.deps
-}
-
-// bindProactive wires the proactive subsystem to this runtime and returns it.
-func (rt *Runtime) bindProactive() *Runtime {
-	rt.proactiveHost.deps = proactiveRuntime{rt}
-	return rt
 }

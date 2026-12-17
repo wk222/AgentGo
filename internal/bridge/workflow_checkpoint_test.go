@@ -47,7 +47,7 @@ func TestRuntimeWorkflowWaitSignalCheckpointResume(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rt := (&Runtime{wfStore: wfStore, cpStore: cpStore}).bindProactive()
+	rt := (&Runtime{wfStore: wfStore, cpStore: cpStore}).bindHosts()
 	ctx := context.Background()
 
 	_, err = rt.executeWorkflow(ctx, def.ID, "hello")
@@ -80,7 +80,7 @@ func TestWorkflowCheckpointDisabled(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 
 	cpStore, _ := checkpoint.OpenSQLiteStore(db)
-	rt := (&Runtime{cpStore: cpStore}).bindProactive()
+	rt := (&Runtime{cpStore: cpStore}).bindHosts()
 	rc := rt.workflowRunContextPtr("x")
 	if rc.CheckPointStore != nil {
 		t.Fatal("checkpoint store should be nil when disabled")

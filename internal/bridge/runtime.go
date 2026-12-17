@@ -24,7 +24,6 @@ import (
 	"agentgo/internal/governance"
 	"agentgo/internal/ideruntime"
 	"agentgo/internal/kanban"
-	"agentgo/internal/matrixcore"
 	"agentgo/internal/memory"
 	"agentgo/internal/notifyprefs"
 	"agentgo/internal/plugin"
@@ -65,10 +64,7 @@ type Runtime struct {
 	relay         core.ApprovalRelay // decisions on approvals, for surfaces waiting on another surface
 	taskHub       *taskhub.Hub
 	sched         *scheduler.Store
-	// matrixKernel bounds and records capability-bus follow-ups. Built on first
-	// use; nil means this runtime never wired it (tests, CLI).
-	matrixKernel     *matrixcore.Kernel
-	matrixKernelOnce sync.Once
+	matrixHost
 	// fastModel is the cheap channel for small background tasks (memory
 	// journal, distill, reflect, contradiction checks). Built on first use, and
 	// its settings are read per call, so a model change takes effect at once.

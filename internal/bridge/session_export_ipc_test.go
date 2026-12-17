@@ -28,7 +28,7 @@ func sessionService(t *testing.T) (*AppService, *sessions.Store, string) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	return &AppService{rt: (&Runtime{dataDir: dir, sessions: store}).bindProactive()}, store, dir
+	return &AppService{rt: (&Runtime{dataDir: dir, sessions: store}).bindHosts()}, store, dir
 }
 
 func TestRenameSessionStoresTheCleanedTitle(t *testing.T) {
@@ -113,7 +113,7 @@ func TestExportSessionRefusesWhatItCannotExport(t *testing.T) {
 	if got := svc.ExportSession(" "); got["success"] != false || got["error"] != "empty session_id" {
 		t.Fatalf("empty id: %v", got)
 	}
-	if got := (&AppService{rt: (&Runtime{}).bindProactive()}).ExportSession("sess_a"); got["success"] != false {
+	if got := (&AppService{rt: (&Runtime{}).bindHosts()}).ExportSession("sess_a"); got["success"] != false {
 		t.Fatalf("no data dir: %v", got)
 	}
 }

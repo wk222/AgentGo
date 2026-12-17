@@ -28,7 +28,7 @@ func newOCRService(t *testing.T) (*AppService, *tools.Registry, *capability.Bus)
 	t.Helper()
 	reg := tools.NewRegistry()
 	bus := capability.NewBus()
-	rt := (&Runtime{capBus: bus, toolReg: reg, workspace: t.TempDir(), dataDir: t.TempDir()}).bindProactive()
+	rt := (&Runtime{capBus: bus, toolReg: reg, workspace: t.TempDir(), dataDir: t.TempDir()}).bindHosts()
 	rt.llm = LLMConfig{APIBase: "http://gateway.test/v1", APIKey: "test-key", Model: "chat-model"}
 	s := NewAppService(rt)
 	t.Cleanup(s.Close)
@@ -87,7 +87,7 @@ func TestVisionOCRPluginSkipsWhenNoProviderAvailable(t *testing.T) {
 	t.Setenv("AGENTGO_OCR", "1")
 	reg := tools.NewRegistry()
 	bus := capability.NewBus()
-	rt := (&Runtime{capBus: bus, toolReg: reg, workspace: t.TempDir(), dataDir: t.TempDir()}).bindProactive()
+	rt := (&Runtime{capBus: bus, toolReg: reg, workspace: t.TempDir(), dataDir: t.TempDir()}).bindHosts()
 	rt.llm = LLMConfig{} // no endpoint, no key
 	s := NewAppService(rt)
 	t.Cleanup(s.Close)

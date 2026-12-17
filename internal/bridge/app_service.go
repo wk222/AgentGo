@@ -71,7 +71,7 @@ func NewAppService(rt *Runtime) *AppService {
 		rt = &Runtime{}
 	}
 	if rt.proactiveHost.deps == nil {
-		rt.bindProactive()
+		rt.bindHosts()
 	}
 	rt.mu.Lock()
 	if rt.engineRouter == nil {

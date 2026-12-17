@@ -81,7 +81,7 @@ func TestWorkflowToolApprovalResolveResumesRun(t *testing.T) {
 		approvals: queue,
 		toolReg:   reg,
 		pending:   core.NewPendingStore(),
-	}).bindProactive()
+	}).bindHosts()
 	rt.wfExec = rt.executeWorkflow
 	rt.wfResume = rt.resumeWorkflow
 

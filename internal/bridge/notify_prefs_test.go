@@ -38,7 +38,7 @@ func outcomeRuntime(t *testing.T, result func(input string) error) (*Runtime, ch
 		ran <- tk
 		return result(tk.Input)
 	})
-	return (&Runtime{sched: st, taskHub: hub, dataDir: t.TempDir()}).bindProactive(), ran
+	return (&Runtime{sched: st, taskHub: hub, dataDir: t.TempDir()}).bindHosts(), ran
 }
 
 func waitFor(t *testing.T, what string, ok func() bool) {

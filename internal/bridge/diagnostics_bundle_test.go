@@ -167,7 +167,7 @@ func diagnosticsService(t *testing.T) (*AppService, string) {
 			APIBase: "https://user:pw@gw.example.com/v1?key=sk-querysecret123456", APIKey: "sk-thisisthesecretkey123456",
 			Model: "big-model", FallbackModel: "small-model",
 		},
-	}).bindProactive()
+	}).bindHosts()
 	return &AppService{rt: rt}, dir
 }
 
@@ -239,14 +239,14 @@ func keysOf(m map[string]string) []string {
 }
 
 func TestExportDiagnosticsWithoutADataDirSaysSo(t *testing.T) {
-	svc := &AppService{rt: (&Runtime{}).bindProactive()}
+	svc := &AppService{rt: (&Runtime{}).bindHosts()}
 	if got := svc.ExportDiagnostics(); got["success"] != false || got["error"] == nil {
 		t.Fatalf("expected a refusal: %v", got)
 	}
 }
 
 func TestGetAppInfoNamesTheBuild(t *testing.T) {
-	svc := &AppService{rt: (&Runtime{dataDir: "D:/data"}).bindProactive()}
+	svc := &AppService{rt: (&Runtime{dataDir: "D:/data"}).bindHosts()}
 	info := svc.GetAppInfo()
 	if info["version"] == "" || info["host"] != hostKind || info["data_dir"] != "D:/data" || info["go_version"] == "" {
 		t.Fatalf("%v", info)

@@ -73,7 +73,7 @@ func TestSummarizeUsageOfNothingIsEmptyNotNull(t *testing.T) {
 }
 
 func TestGetUsageSummaryWithoutARunnerSaysSo(t *testing.T) {
-	svc := &AppService{rt: (&Runtime{}).bindProactive()}
+	svc := &AppService{rt: (&Runtime{}).bindHosts()}
 	got := svc.GetUsageSummary(7)
 	if got["success"] != false || got["error"] == nil {
 		t.Fatalf("expected a refusal, got %v", got)
