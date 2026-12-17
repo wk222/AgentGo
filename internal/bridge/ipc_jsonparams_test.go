@@ -143,7 +143,6 @@ var jsonStringParams = []jsonParamSpec{
 
 // 被 AST 守卫扫到、但不是 JSON 的 string 参数。
 var notJSONStringParams = map[string]string{
-	"FSWriteFile.content":         "文件内容，原样写盘",
 	"ImportChatFile.base64Data":   "base64，不是 JSON",
 	"UploadAttachment.base64Data": "base64，不是 JSON",
 }

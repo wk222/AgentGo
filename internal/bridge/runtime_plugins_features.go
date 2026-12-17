@@ -288,8 +288,7 @@ func (rt *Runtime) featurePlugins() []plugin.Plugin {
 				return nil
 			}),
 
-		// IDE foundations: process supervision, the workspace file system and
-		// its watcher, terminals, search and git.
+		// IDE foundations: process supervision, terminals and file-name search.
 		optionalPlugin("ide", []string{svcIDE}, []string{svcWorkspace}, nil, func(c *plugin.Context) error {
 			supervisor, supErr := ideruntime.NewProcessSupervisor()
 			if supErr != nil {
@@ -297,20 +296,6 @@ func (rt *Runtime) featurePlugins() []plugin.Plugin {
 			} else {
 				rt.supervisor = supervisor
 				c.Effect("close process supervisor", func() { _ = supervisor.Close() })
-			}
-
-			workspaceFS, fsErr := ideruntime.NewWorkspaceFS(rt.workspace)
-			if fsErr != nil {
-				applog.Warn("WorkspaceFS init failed: %v", fsErr)
-			} else {
-				rt.workspaceFS = workspaceFS
-				_ = workspaceFS.StartWatcher()
-				c.Effect("stop file watcher", workspaceFS.StopWatcher)
-				workspaceFS.OnFilesChanged(func(batch ideruntime.FSChangeBatch) {
-					if eventsOn() {
-						emitEvent("workspace:filesChanged", batch)
-					}
-				})
 			}
 
 			if rt.supervisor != nil {
@@ -335,10 +320,7 @@ func (rt *Runtime) featurePlugins() []plugin.Plugin {
 						}
 					}
 				})
-				if rt.workspaceFS != nil {
-					rt.searchSvc = ideruntime.NewSearchService(rt.supervisor, rt.workspaceFS)
-					rt.gitSvc = ideruntime.NewGitService(rt.supervisor, rt.workspaceFS)
-				}
+				rt.searchSvc = ideruntime.NewSearchService(rt.supervisor, rt.WorkspaceRoot)
 			}
 			return c.Provide(svcIDE, true)
 		}),
