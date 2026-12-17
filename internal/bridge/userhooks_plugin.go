@@ -29,17 +29,20 @@ const skillUsageFile = "skill-usage.json"
 
 // claudeToolAliases lets a hook written for Claude Code or Codex name our tools
 // the way those products do: a matcher "Bash" selects execute_bash, "Edit"
-// selects code_edit, and so on. Our own names keep working.
+// selects code_edit, and so on. Our own names keep working. A hook on Edit, Write or
+// MultiEdit also covers the tools that change files the same way (apply_patch,
+// multi_file_edit), so a patch cannot walk around a guard written for those names.
 var claudeToolAliases = map[string][]string{
-	"Bash":      {"execute_bash"},
-	"Read":      {codetools.ToolName("view")},
-	"Write":     {codetools.ToolName("write")},
-	"Edit":      {codetools.ToolName("edit")},
-	"MultiEdit": {codetools.ToolName("multiedit")},
-	"Glob":      {codetools.ToolName("glob")},
-	"Grep":      {codetools.ToolName("grep")},
-	"LS":        {codetools.ToolName("ls")},
-	"WebSearch": {"web_search"},
+	"Bash":       {"execute_bash"},
+	"Read":       {codetools.ToolName("view")},
+	"Write":      {codetools.ToolName("write"), codetools.ToolName("apply_patch")},
+	"Edit":       {codetools.ToolName("edit"), codetools.ToolName("apply_patch")},
+	"MultiEdit":  {codetools.ToolName("multiedit"), codetools.ToolName("multi_file_edit")},
+	"ApplyPatch": {codetools.ToolName("apply_patch")},
+	"Glob":       {codetools.ToolName("glob")},
+	"Grep":       {codetools.ToolName("grep")},
+	"LS":         {codetools.ToolName("ls")},
+	"WebSearch":  {"web_search"},
 }
 
 // userHooksPlugin starts the user's hooks. With AGENTGO_USER_HOOKS=0 nothing is

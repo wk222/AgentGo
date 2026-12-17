@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -205,9 +206,15 @@ func TestClaudeToolNamesMapToOurs(t *testing.T) {
 	for claude, want := range map[string]string{
 		"Bash": "execute_bash", "Read": "code_view", "Write": "code_write", "Edit": "code_edit",
 		"MultiEdit": "code_multiedit", "Glob": "code_glob", "Grep": "code_grep", "LS": "code_ls",
+		"ApplyPatch": "code_apply_patch",
 	} {
-		if got := claudeToolAliases[claude]; len(got) != 1 || got[0] != want {
+		if got := claudeToolAliases[claude]; len(got) == 0 || got[0] != want {
 			t.Errorf("%s -> %v, want %s", claude, got, want)
+		}
+	}
+	for claude, extra := range map[string]string{"Edit": "code_apply_patch", "Write": "code_apply_patch", "MultiEdit": "code_multi_file_edit"} {
+		if !slices.Contains(claudeToolAliases[claude], extra) {
+			t.Errorf("%s must also cover %s", claude, extra)
 		}
 	}
 }
