@@ -27,22 +27,22 @@ import (
 // audit.
 
 const computerUseDescription = `See and control the user's Windows desktop: take a screenshot, then click, type and press keys, like a person at the keyboard.
-This tool is in your tool list: call it directly. Do not call tool_search for it, and never claim you cannot see the screen without having called action=screenshot first.
+This tool is in your tool list: call it directly, never tool_search for it, and never claim you cannot see the screen without having called action=screenshot first.
 
 Loop: 1) action=screenshot  2) decide from the image  3) one action (click/type/key/scroll/drag)  4) every action returns a fresh screenshot - look at it before the next step.
 
 Rules:
-- Coordinates are pixels of the LATEST screenshot, origin top-left. Never guess coordinates from an old image.
-- To read small text or hit a tiny target use action=zoom (x1,y1,x2,y2), then pass the returned zoom_id with x,y measured in the zoom image.
-- action=screenshot with window (part of a title) returns just that window's picture, complete even when other windows cover it. When the window is in front you also get a zoom_id to click through; when it is covered you can only read it.
-- type and key (and clicks) reach the window IN FRONT, never a covered one: a ui_ action on a window does not bring it forward. When you mean to type into a particular window, pass window on type/key so the call is refused instead of typing into some other window; the result also names the window the input went to, so check it. Ctrl+A then Delete in the wrong window destroys the user's text.
-- Prefer keys over mouse when a shortcut exists (ctrl+l, alt+tab, enter).
-- Prefer the accessibility actions over pixel clicks when the app exposes controls: ui_tree (window = part of the title; lists controls with ids and the center in screenshot pixels), then ui_press / ui_set_value / ui_read / ui_focus with element_id or role+name. They do not depend on layout, scaling or theme. ui_press clicks the center itself when a control has no invoke pattern. ui_focus with window brings that window to the front (the result says so, or says Windows refused; with no element it does only that); do that before type/key, which only reach the window in front. type is paced at roughly 40 characters per second so slow apps do not garble it and "Typed N characters" only says they were sent: read the field back (ui_read) or screenshot the window to confirm the text is exact, and use ui_set_value for long text. If ui_tree reports no tree (games, custom-drawn or web-content areas) fall back to screenshot + click.
-- An element id belongs to the ui_tree that produced it: if the window re-rendered since, the call comes back stale_observation (naming what the id was and what it is now) and nothing was clicked. Run ui_tree again and use the new ids, or select by role+name, which survives re-renders.
-- Every input action reports an "Effect" line: it compares the screen before and after. "changed" gives the region that differs; "no_visible_change" means the action may not have worked, so look at the new screenshot and change something (another target, a wait, a key) instead of repeating the same action blindly; "small_change" is likely only a caret or clock. A ui_ action that names a window is judged on that window's own picture (so it works while the window is covered); ui_press never pixel-clicks an element another window covers.
-- Use batch to run several steps with one screenshot at the end, only when nothing in between needs a look. Keys that delete, cut, close or lock need allow_destructive=true.
-- Errors carry an "escalation": retry = fix the arguments and call again; use_different_tool = take a screenshot first; ask_user = tell the user what is wrong; stop = the user pressed Stop, do not call this tool again this turn.
-- Do not type passwords or secrets. If a UAC prompt or the lock screen appears, ask the user.`
+- Coordinates are pixels of the LATEST screenshot, origin top-left; never reuse old ones. For small text or tiny targets use action=zoom (x1,y1,x2,y2), then pass its zoom_id with x,y measured in the zoom image.
+- screenshot with window (part of a title) returns that window's own complete picture even when covered; when it is in front you also get a zoom_id to click through.
+- type, key and clicks reach the window IN FRONT. Pass window on type/key so the call is refused when another window is in front (Ctrl+A then Delete in the wrong window destroys the user's text); the result names the window that got the input.
+- Prefer shortcuts over the mouse (ctrl+l, alt+tab, enter).
+- Prefer ui_ actions when the app exposes controls: ui_tree (window = part of the title) lists controls with ids, then ui_press / ui_set_value / ui_read / ui_focus by element_id or role+name. They ignore layout and scaling. ui_focus with window brings that window to the front (the result says if Windows refused): do it before type/key. No tree (games, custom-drawn or web content): screenshot + click.
+- An element id belongs to the ui_tree that produced it: after a re-render the call returns stale_observation and nothing is clicked; run ui_tree again or select by role+name.
+- type is paced (about 40 characters per second) and "Typed N characters" only means sent: confirm with ui_read or a window screenshot, and use ui_set_value for long text.
+- Every input action returns an Effect line comparing the screen before and after: "changed" names the region; "no_visible_change" means it may not have worked, so change something instead of repeating it; "small_change" is likely a caret or clock. A ui_ action naming a window is judged on that window's picture, and ui_press never pixel-clicks an element another window covers.
+- batch runs several steps with one screenshot at the end, only when nothing in between needs a look. Keys that delete, cut, close or lock need allow_destructive=true.
+- Errors carry an "escalation": retry = fix the arguments; use_different_tool = screenshot first; ask_user = tell the user; stop = the user pressed Stop, do not call this tool again this turn.
+- Never type passwords or secrets. On a UAC prompt or the lock screen, ask the user.`
 
 // computerUseBackend lazily starts either an in-process Controller or a
 // sidecar connection, and re-launches the sidecar if its connection dies.
