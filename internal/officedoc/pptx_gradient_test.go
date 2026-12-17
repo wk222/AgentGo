@@ -89,47 +89,87 @@ func TestBehindReadsTheLayersUnderAText(t *testing.T) {
 		return qSlide{bg: "#000000", shapes: append(extra, qShape{box: text, hasBox: true})}
 	}
 	for _, c := range []struct {
-		name   string
-		slide  qSlide
-		want   []string
-		wantOK bool
+		name  string
+		slide qSlide
+		want  []string
 	}{
-		{"the page colour when nothing is under the text", label(), []string{"#000000"}, true},
-		{"a solid card over the page", label(solidShape("#FF8F1F", 0, card)), []string{"#FF8F1F"}, true},
-		{"the smallest of two cards that hold the text", label(solidShape("#112233", 0, page), solidShape("#FF8F1F", 0, card)), []string{"#FF8F1F"}, true},
-		{"a shape smaller than the text is not behind it", label(solidShape("#FF0000", 0, qBox{2.4, 1.7, 0.2, 0.1})), []string{"#000000"}, true},
-		{"a card that does not hold the text centre is ignored", label(solidShape("#FF8F1F", 0, qBox{6, 1, 2, 2})), []string{"#000000"}, true},
-		{"a translucent card blends over the page", label(solidShape("#FFFFFF", 0.5, card)), []string{"#808080"}, true},
-		{"two translucent layers blend one over the other", label(solidShape("#FFFFFF", 0.5, page), solidShape("#000000", 0.5, card)), []string{"#404040"}, true},
+		{"the page colour when nothing is under the text", label(), []string{"#000000"}},
+		{"a solid card over the page", label(solidShape("#FF8F1F", 0, card)), []string{"#FF8F1F"}},
+		{"the smallest of two cards that hold the text", label(solidShape("#112233", 0, page), solidShape("#FF8F1F", 0, card)), []string{"#FF8F1F"}},
+		{"a shape smaller than the text is not behind it", label(solidShape("#FF0000", 0, qBox{2.4, 1.7, 0.2, 0.1})), []string{"#000000"}},
+		{"a card that does not hold the text centre is ignored", label(solidShape("#FF8F1F", 0, qBox{6, 1, 2, 2})), []string{"#000000"}},
+		{"a translucent card blends over the page", label(solidShape("#FFFFFF", 0.5, card)), []string{"#808080"}},
+		{"two translucent layers blend one over the other", label(solidShape("#FFFFFF", 0.5, page), solidShape("#000000", 0.5, card)), []string{"#404040"}},
 	} {
-		got, ok := c.slide.behind(len(c.slide.shapes) - 1)
-		if ok != c.wantOK || len(got) != len(c.want) || (ok && got[0] != c.want[0]) {
-			t.Errorf("%s: got %q %v, want %q", c.name, got, ok, c.want)
+		got, why := c.slide.behind(len(c.slide.shapes) - 1)
+		if why != "" || len(got) != len(c.want) || got[0] != c.want[0] {
+			t.Errorf("%s: got %q (%s), want %q", c.name, got, why, c.want)
 		}
 	}
 	grad := qShape{pptxShapeStyle: pptxShapeStyle{grad: &qGrad{stops: []gradStop{{0, "#000000"}, {1, "#FFFFFF"}}}}, box: page, hasBox: true}
-	s := label(grad)
-	if got, ok := s.behind(1); !ok || len(got) != 5 {
-		t.Errorf("a gradient gives its sampled colours: %q %v", got, ok)
+	if got, why := label(grad).behind(1); why != "" || len(got) != 5 {
+		t.Errorf("a gradient gives its sampled colours: %q %s", got, why)
 	}
-	// A picture under the text, or a page that has no single colour: the colour is not known, not guessed.
+	// A picture under the text, or a page that has no single colour: the colour is not known, not guessed, and the
+	// reason is told.
 	withPic := label()
 	withPic.pics = []qPic{{box: card, hasBox: true}}
-	withPic.shapes[0].box = text
-	if _, ok := withPic.behind(0); ok {
-		t.Error("text over a picture has no known background")
+	if got, why := withPic.behind(0); why != underPicture || got != nil {
+		t.Errorf("text over a picture: %q %q", got, why)
 	}
 	noBg := label()
 	noBg.bg = ""
-	if _, ok := noBg.behind(0); ok {
-		t.Error("a page with no single colour has no known background")
+	if _, why := noBg.behind(0); why != underUnreadable {
+		t.Errorf("a page nobody could read: %q", why)
+	}
+	photoBg := label()
+	photoBg.bg, photoBg.bgPicture = "", true
+	if _, why := photoBg.behind(0); why != underPagePhoto {
+		t.Errorf("a page with a picture for background: %q", why)
 	}
 	// A solid card on top of a picture hides it.
 	cardOverPic := label(solidShape("#FF8F1F", 0, qBox{1.2, 1.2, 3, 2}))
 	cardOverPic.pics = []qPic{{box: card, hasBox: true}}
-	if got, ok := cardOverPic.behind(1); !ok || got[0] != "#FF8F1F" {
-		t.Errorf("a smaller solid card over a picture is what the text sits on: %q %v", got, ok)
+	if got, why := cardOverPic.behind(1); why != "" || got[0] != "#FF8F1F" {
+		t.Errorf("a smaller solid card over a picture is what the text sits on: %q %s", got, why)
 	}
+	// A page that is a gradient is the bottom layer: text on the dark end reads dark, a translucent card over it blends
+	// with the gradient under the card.
+	ramp := []gradStop{{0, "#000000"}, {1, "#FFFFFF"}}
+	onPage := func(g *qGrad, extra ...qShape) qSlide {
+		s := label(extra...)
+		s.bg, s.bgGrad, s.page = "", g, page
+		return s
+	}
+	darkEnd := qSlide{page: page, bgGrad: &qGrad{stops: ramp}, shapes: []qShape{{box: qBox{0.1, 1, 2, 0.5}, hasBox: true}}}
+	if got, why := darkEnd.behind(0); why != "" || len(got) != 5 || bestOf(got) > 0.2 {
+		t.Errorf("text at the dark end of a page gradient: %q %s", got, why)
+	}
+	both := onPage(&qGrad{stops: ramp})
+	both.shapes[0].box = qBox{0, 1, 10, 0.5}
+	if got, _ := both.behind(0); !(worstOf(got) < 0.1 && bestOf(got) > 0.9) {
+		t.Errorf("text across a page gradient sees both ends: %q", got)
+	}
+	glass, _ := onPage(&qGrad{stops: ramp}, solidShape("#FFFFFF", 0.5, qBox{0, 0, 3, 3})).behind(1)
+	if len(glass) != 5 || worstOf(glass) < 0.2 {
+		t.Errorf("glass over the dark end of a page gradient is mid grey at least: %q", glass)
+	}
+}
+
+func worstOf(cs []string) float64 {
+	low := math.MaxFloat64
+	for _, c := range cs {
+		low = math.Min(low, luminance(c))
+	}
+	return low
+}
+
+func bestOf(cs []string) float64 {
+	high := 0.0
+	for _, c := range cs {
+		high = math.Max(high, luminance(c))
+	}
+	return high
 }
 
 // The writer's reading of a background: solid, gradient, or unknown (translucent stop, picture, nothing).
@@ -150,6 +190,24 @@ func TestBackingOfReadsTheShapeBehindAText(t *testing.T) {
 	}
 	if got := backingOf(text, []*scNode{rect(ramp(0.5))}); got != nil {
 		t.Errorf("a gradient with a translucent stop is not judged: %q", got)
+	}
+	// A translucent panel makes the colour it makes over what lies under it; over nothing, or a picture, it is not known.
+	glass := &scNode{kind: "rect", x: 0.5, y: 0.5, w: 5, h: 3, fill: svgPaint{rgb: "FFFFFF", alpha: 0.5}}
+	if got := backingOf(text, []*scNode{rect(solidPaint("000000")), glass}); len(got) != 1 || got[0] != "#808080" {
+		t.Errorf("half white over black: %q", got)
+	}
+	if got := backingOf(text, []*scNode{rect(ramp(1)), glass}); len(got) != 5 {
+		t.Errorf("half white over a gradient keeps its samples: %q", got)
+	}
+	if got := backingOf(text, []*scNode{glass}); got != nil {
+		t.Errorf("a translucent panel over nothing is not known: %q", got)
+	}
+	picture := &scNode{kind: "image", x: 0, y: 0, w: 10, h: 6}
+	if got := backingOf(text, []*scNode{picture}); got != nil {
+		t.Errorf("a picture is not a colour: %q", got)
+	}
+	if got := backingOf(text, []*scNode{picture, glass}); got != nil {
+		t.Errorf("a translucent panel over a picture is not known: %q", got)
 	}
 	if got := backingOf(text, []*scNode{rect(svgPaint{none: true, alpha: 1})}); got != nil {
 		t.Errorf("an unfilled shape paints nothing: %q", got)

@@ -18,6 +18,7 @@ func designReview(data []byte) []string {
 	for _, check := range []func(*qDeck) []qFinding{imageProblems, colorProblems, overlapProblems, hierarchyProblems} {
 		all = append(all, check(d)...)
 	}
+	all = append(all, d.notMeasured...) // read after colorProblems has filled it in
 	var out []string
 	for i, f := range all {
 		if i == maxReview {

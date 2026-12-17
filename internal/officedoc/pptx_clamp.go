@@ -91,6 +91,16 @@ func closeCut(s string) string {
 	return s + ellipsis
 }
 
+// tplFit cuts text written into a template's placeholder, whose own size and box the generator does not control: it is
+// judged at size pt in a box width inches wide and lines lines tall. It returns the text to draw, and the part cut off goes
+// to the slide's notes like any other text that did not fit.
+func (d *deck) tplFit(s *sb, what, text string, width, size float64, lines int) string {
+	box := textBlock{widthIn: width, heightIn: float64(lines) * size * lineFactor / ptPerInch}
+	ps, cut := clampParas(box, []para{{text: text, size: size}})
+	d.spill(s, what, cut)
+	return ps[0].text
+}
+
 // spill records text a slide had no room for: a warning for the caller, and the full text in the notes so nothing the
 // user wrote is lost.
 func (d *deck) spill(s *sb, what, cut string) {

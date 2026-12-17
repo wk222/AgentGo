@@ -273,7 +273,7 @@
     }
   },
   "04-dark-pages": {
-    "slides": 5,
+    "slides": 6,
     "create_warnings": 0,
     "inspect_warn": 0,
     "inspect_info": 0,
@@ -281,7 +281,7 @@
     "checks": {
       "color_harmony": {
         "pass": true,
-        "detail": "ok, 8 things not measurable"
+        "detail": "ok, 0 things not measurable"
       },
       "content_present": {
         "pass": true,
@@ -318,7 +318,7 @@
       },
       "notes_coverage": {
         "pass": true,
-        "detail": "3 of 3 content slides have notes"
+        "detail": "4 of 4 content slides have notes"
       },
       "package_valid": {
         "pass": true
@@ -328,11 +328,11 @@
       },
       "render_all_pages": {
         "pass": true,
-        "detail": "5 pages of 5"
+        "detail": "6 pages of 6"
       },
       "slide_count": {
         "pass": true,
-        "detail": "5 slides"
+        "detail": "6 slides"
       },
       "title_quality": {
         "pass": true
@@ -343,7 +343,7 @@
       },
       "visual_blank": {
         "pass": true,
-        "detail": "3 body slides judged, no findings"
+        "detail": "4 body slides judged, no findings"
       },
       "visual_hierarchy": {
         "pass": true,

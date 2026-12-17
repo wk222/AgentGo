@@ -1,6 +1,7 @@
 package officedoc
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -115,4 +116,51 @@ func keycapBase(rs []rune, i int) bool {
 		j++
 	}
 	return j < len(rs) && rs[j] == 0x20E3
+}
+
+// The helpers below change run and paragraph properties that already exist in a deck (set_text reuses the first
+// paragraph's, a template's placeholder text carries its own), so they edit the XML text instead of building it.
+var (
+	rPrFaceRE = regexp.MustCompile(`<a:(?:latin|ea|cs|sym)\b[^>]*/>`)
+	rPrTailRE = regexp.MustCompile(`<a:(?:hlinkClick|hlinkMouseOver|rtl|extLst)\b`)
+	rPrLangRE = regexp.MustCompile(`(<a:rPr\b[^>]*?\s)lang="[^"]*"`)
+	pPrRtlRE  = regexp.MustCompile(`\srtl="[01]"`)
+)
+
+// emojiRPr is a run's properties with its fonts replaced by the emoji font, placed where the schema wants them.
+func emojiRPr(rPr string) string {
+	fonts := faceXML(emojiFont) + `<a:sym typeface="` + emojiFont + `"/>`
+	if strings.HasSuffix(rPr, "/>") && !strings.Contains(rPr, "</a:rPr>") {
+		return strings.TrimSuffix(rPr, "/>") + ">" + fonts + "</a:rPr>"
+	}
+	rPr = rPrFaceRE.ReplaceAllString(rPr, "")
+	if loc := rPrTailRE.FindStringIndex(rPr); loc != nil {
+		return rPr[:loc[0]] + fonts + rPr[loc[0]:]
+	}
+	return strings.TrimSuffix(rPr, "</a:rPr>") + fonts + "</a:rPr>"
+}
+
+// withLang is a run's properties tagged with the language lang.
+func withLang(rPr, lang string) string {
+	if rPrLangRE.MatchString(rPr) {
+		return rPrLangRE.ReplaceAllString(rPr, `${1}lang="`+lang+`"`)
+	}
+	return strings.Replace(rPr, "<a:rPr", `<a:rPr lang="`+lang+`"`, 1)
+}
+
+// withDirection is a paragraph's properties with the reading direction of its text: right to left for Arabic and Hebrew,
+// and the direction left alone (or taken off, if the old text had one) for everything else.
+func withDirection(pPr string, rtl bool) string {
+	had := pPrRtlRE.MatchString(pPr)
+	if !rtl && !had {
+		return pPr
+	}
+	pPr = pPrRtlRE.ReplaceAllString(pPr, "")
+	switch {
+	case !rtl:
+		return pPr
+	case pPr == "":
+		return `<a:pPr rtl="1"/>`
+	}
+	return strings.Replace(pPr, "<a:pPr", `<a:pPr rtl="1"`, 1)
 }

@@ -48,7 +48,16 @@ func (s *sb) phText(ph tplPH, name string, lines []string, style *phStyle) {
 		if isRTL(ln) { // the template's own alignment stays; only the direction is set
 			pPr = `<a:pPr rtl="1"/>`
 		}
-		ps.WriteString(`<a:p>` + pPr + `<a:r>` + style.rPr(paraLang(ln)) + `<a:t>` + escapeXML(ln) + `</a:t></a:r></a:p>`)
+		rPr := style.rPr(paraLang(ln))
+		ps.WriteString(`<a:p>` + pPr)
+		for _, run := range splitEmoji(ln) {
+			rp := rPr
+			if run.emoji {
+				rp = emojiRPr(rPr)
+			}
+			ps.WriteString(`<a:r>` + rp + `<a:t>` + escapeXML(run.text) + `</a:t></a:r>`)
+		}
+		ps.WriteString(`</a:p>`)
 	}
 	id := s.id()
 	fmt.Fprintf(&s.shapes, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="%s %d"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph%s/></p:nvPr></p:nvSpPr>`+
@@ -98,27 +107,24 @@ func (d *deck) templateSlide(title, notes string) *sb {
 	s.notes = notes
 	s.title = title
 	if tp := l.titlePH(); tp != nil {
-		d.checkTemplateTitle(title, tp)
-		s.phText(*tp, "Title", []string{title}, nil)
+		d.templateTitle(s, title, tp)
 	}
 	return s
 }
 
-// checkTemplateTitle warns about titles that are likely to run into the logo
-// that templates keep in a top corner. The layout's title size is not known
-// here, so 24 pt is assumed.
-func (d *deck) checkTemplateTitle(title string, ph *tplPH) {
-	var em float64
-	for _, r := range title {
-		em += charEm(r)
-	}
+// templateTitle writes the slide title into the layout's title placeholder. The layout's title size is not known
+// here, so 24 pt is assumed, in the width that keeps clear of the logo templates keep in a top corner: a title longer
+// than that line gets a warning, one longer than two lines is cut with an ellipsis and the rest goes to the notes.
+func (d *deck) templateTitle(s *sb, title string, ph *tplPH) {
 	limit := 0.62 * d.tpl.w
 	if ph.Geo {
 		limit = min(limit, ph.W)
 	}
-	if em*24/ptPerInch > limit {
+	shown := d.tplFit(s, "标题", title, limit, 24, 2)
+	if shown == title && !(textBlock{widthIn: limit, heightIn: 24 * lineFactor / ptPerInch}).fits([]para{{text: title, size: 24}}) {
 		d.warn("the title %q is long for this template's title area; shorten it so it does not run into the logo", truncateRunes(title, 24))
 	}
+	s.phText(*ph, "Title", []string{shown}, nil)
 }
 
 // tplHero is a cover, section or closing slide: the layout's title, and the
@@ -126,8 +132,14 @@ func (d *deck) checkTemplateTitle(title string, ph *tplPH) {
 func (d *deck) tplHero(l *tplLayout, title string, lines []string, notes string) *slide {
 	s := d.newSlide(l.N)
 	s.notes, s.title = notes, title
+	if sp := l.subtitlePH(); sp != nil {
+		for i, ln := range lines { // the placeholder's own size is not known: its style's 20 pt is assumed
+			lines[i] = d.tplFit(s, "副标题", ln, d.heroWidth(sp), 20, 2)
+		}
+	}
 	if tp := l.titlePH(); tp != nil {
-		s.phText(*tp, "Title", []string{title}, d.heroTitleStyle(tp, title))
+		shown := d.tplFit(s, "标题", title, d.heroWidth(tp), 32, 2) // the smallest size heroTitleStyle picks
+		s.phText(*tp, "Title", []string{shown}, d.heroTitleStyle(tp, shown))
 	} else {
 		d.warn("layout %q (number %d) has no title placeholder, so the title is drawn as plain text", l.Name, l.N)
 		s.box(1, d.tpl.h*0.35, d.tpl.w-2, 1.4, []para{{text: title, size: 40, bold: true, color: d.pal.Secondary, align: "ctr"}},
@@ -147,6 +159,15 @@ func (d *deck) tplHero(l *tplLayout, title string, lines []string, notes string)
 	return s.finish()
 }
 
+// heroWidth is the width a cover or section line has in its placeholder: the placeholder's own, less its margins, or
+// 10 inches when the layout gives it none.
+func (d *deck) heroWidth(ph *tplPH) float64 {
+	if ph != nil && ph.Geo {
+		return ph.W - 0.3
+	}
+	return 10
+}
+
 // heroTitleStyle formats a cover title when its layout leaves the text plain
 // (a plain default title would come out black and small on a branded cover): bold, in the
 // brand colour, as large as fits on one line.
@@ -158,10 +179,7 @@ func (d *deck) heroTitleStyle(ph *tplPH, title string) *phStyle {
 	for _, r := range title {
 		em += charEm(r)
 	}
-	width := 10.0
-	if ph.Geo {
-		width = ph.W - 0.3
-	}
+	width := d.heroWidth(ph)
 	size := 32.0
 	for _, sz := range []float64{54, 48, 44, 40, 36} {
 		if em*sz/ptPerInch <= width {

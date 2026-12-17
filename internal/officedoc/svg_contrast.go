@@ -44,27 +44,43 @@ func (n *scNode) contains(x, y float64) bool {
 
 // backingOf lists the colours a text node sits on: the smallest bigger shape drawn before it that holds its centre,
 // the way colorProblems judges a finished slide. One colour for a solid fill; for a gradient the colours at the
-// corners and centre of the text box (every stop for a radial one). nil when the shape is translucent or a picture
-// (the colour behind the text is then not known), or when the SVG draws nothing there.
+// corners and centre of the text box (every stop for a radial one); for a translucent fill the colours it makes over
+// whatever lies under it. nil when a picture is behind the text or nothing is drawn there (the colour is not known).
 func backingOf(text *scNode, below []*scNode) []string {
-	cx, cy := text.x+text.w/2, text.y+text.h/2
-	var best *scNode
-	for _, o := range below {
-		if !o.paintsArea() || !o.contains(cx, cy) || o.w*o.h <= text.w*text.h {
+	return backingUnder(qBox{text.x, text.y, text.w, text.h}, below)
+}
+
+// backingUnder is backingOf for the region over, which is smaller than the shapes in below that can hold it.
+func backingUnder(over qBox, below []*scNode) []string {
+	cx, cy := over.centre()
+	best := -1
+	for i, o := range below {
+		if !o.paintsArea() || !o.contains(cx, cy) || o.w*o.h <= over.area() {
 			continue
 		}
-		if best == nil || o.w*o.h <= best.w*best.h { // equal areas: the later one is drawn on top
-			best = o
+		if best < 0 || o.w*o.h <= below[best].w*below[best].h { // equal areas: the later one is drawn on top
+			best = i
 		}
 	}
-	if best == nil {
+	if best < 0 || below[best].kind == "image" {
 		return nil
 	}
-	if rgb, ok := best.solidFill(); ok {
+	o := below[best]
+	if rgb, ok := o.solidFill(); ok {
 		return []string{rgb}
 	}
-	g := best.fill.grad
-	if best.kind == "image" || best.fill.none || g == nil || len(g.stops) == 0 {
+	if o.fill.grad == nil {
+		if o.fill.rgb == "" {
+			return nil
+		}
+		under := backingUnder(over, below[:best])
+		for i, b := range under {
+			under[i] = lerpHex(b, "#"+o.fill.rgb, o.fill.alpha)
+		}
+		return under
+	}
+	g := o.fill.grad
+	if len(g.stops) == 0 {
 		return nil
 	}
 	stops := make([]gradStop, len(g.stops))
@@ -74,7 +90,7 @@ func backingOf(text *scNode, below []*scNode) []string {
 		}
 		stops[i] = gradStop{pos: s.pos, color: "#" + s.rgb}
 	}
-	return gradientBehind(stops, g.radial, g.angle(best.w, best.h), qBox{best.x, best.y, best.w, best.h}, qBox{text.x, text.y, text.w, text.h})
+	return gradientBehind(stops, g.radial, g.angle(o.w, o.h), qBox{o.x, o.y, o.w, o.h}, over)
 }
 
 // readableOn picks a text colour that meets need on every one of the backings, staying on the side of the original: a

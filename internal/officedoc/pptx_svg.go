@@ -32,9 +32,9 @@ func (d *deck) svgSlide(in pptxSlideIn) (*slide, error) {
 		d.svgDropTitles(sc, l)
 		d.svgOverlaps(sc, l)
 		s = d.newSlide(l.N)
+		s.notes = in.Notes
 		if tp := l.titlePH(); tp != nil {
-			d.checkTemplateTitle(in.Title, tp)
-			s.phText(*tp, "Title", []string{in.Title}, nil)
+			d.templateTitle(s, in.Title, tp)
 		}
 	} else {
 		s = d.newSlide(layoutTitleOnly)

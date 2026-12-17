@@ -126,8 +126,12 @@ type qSlide struct {
 	part   string
 	shapes []qShape
 	pics   []qPic
-	// bg is the page colour as #RRGGBB, "" when it is a gradient, a picture or could not be resolved.
-	bg string
+	// bg is the page colour as #RRGGBB, "" when it is a gradient, a picture or could not be resolved; then bgGrad or
+	// bgPicture says which of the first two it is. page is the slide in the same pixels as the shapes.
+	bg        string
+	bgGrad    *qGrad
+	bgPicture bool
+	page      qBox
 	// partial is set when slideStyles left shapes out, so what is measured is not the whole slide.
 	partial bool
 }
@@ -136,6 +140,8 @@ type qDeck struct {
 	slideW, slideH float64
 	slides         []qSlide
 	unmeasured     int
+	// notMeasured says where the text sits on a picture, whose colour is not known; colorProblems fills it in.
+	notMeasured []qFinding
 }
 
 func (d *qDeck) hasPictures() bool {
@@ -216,7 +222,8 @@ func analyzeDeck(data []byte) (*qDeck, error) {
 			}
 			walk(doc.Tree.Groups)
 		}
-		s.bg = pageBackground(pkg, part, w)
+		bg := pageBackground(pkg, part, w)
+		s.bg, s.bgGrad, s.bgPicture, s.page = bg.color, bg.grad, bg.picture, qBox{0, 0, 1280, 1280 * h / w}
 		d.slides = append(d.slides, s)
 	}
 	return d, nil
