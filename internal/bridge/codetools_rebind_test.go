@@ -190,7 +190,7 @@ func TestClosedServiceIsUnboundFromWorkspaceSwitches(t *testing.T) {
 	a, b := markedWorkspace(t, "ALPHA"), markedWorkspace(t, "BRAVO")
 	s, _, _ := newCodetoolsService(t, a)
 	s.Close()
-	if n := len(s.rt.wsBinders); n != 0 {
+	if n := len(s.rt.binders.snapshot()); n != 0 {
 		t.Fatalf("%d binders left after Close", n)
 	}
 	if _, err := s.rt.SetWorkspaceRoot(b); err != nil {

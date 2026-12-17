@@ -138,9 +138,7 @@ type Runtime struct {
 	// resumeFn replaces the agent resume in tests; nil in production.
 	resumeFn func(ctx context.Context, pr core.PendingRun, resume *governance.ResumePayload) (*agent.RunResult, error)
 
-	bindMu       sync.Mutex // guards workspaceBinders (see workspace_runtime.go)
-	wsBinders    []workspaceBinderEntry
-	nextBinderID int
+	binders binderRegistry // workspace rebinding hooks (see workspace_runtime.go)
 }
 
 func (r *Runtime) Supervisor() *ideruntime.ProcessSupervisor    { return r.supervisor }
