@@ -184,7 +184,20 @@ func Tools(env Env) ([]tool.BaseTool, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []tool.BaseTool{docx, xlsx, readX, analyzeX, editX, pptx, inspect, renderTool}, nil
+	editP, err := utils.InferTool(ToolEditPptx,
+		"Edit an existing PowerPoint (.pptx) deck in place without rebuilding it: replace text everywhere (a phrase split over differently formatted runs still matches), "+
+			"set the text of a title or text box, set speaker notes, delete / move / duplicate slides, swap a picture, and replace the data of a chart (its Edit Data workbook too). "+
+			"Everything you do not touch stays byte for byte as the author saved it, so a company template keeps its design. "+
+			"All operations are applied together or not at all; an in-place edit first leaves a timestamped backup next to the file. "+
+			"Use inspect_pptx first to see slide numbers, titles and charts. To change the look of a slide, or add one, make a new deck with create_pptx instead. "+
+			"Playbook: activate_skill skill:office-pptx.",
+		func(ctx context.Context, in editPptxInput) (editPptxOutput, error) {
+			return editPptx(ctx, env, in)
+		})
+	if err != nil {
+		return nil, err
+	}
+	return []tool.BaseTool{docx, xlsx, readX, analyzeX, editX, pptx, inspect, renderTool, editP}, nil
 }
 
 func createDocx(ctx context.Context, env Env, in createDocxInput) (createOutput, error) {
