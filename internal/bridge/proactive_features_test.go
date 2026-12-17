@@ -13,7 +13,7 @@ import (
 func TestProactiveSettingsPersistenceAndInboxFlow(t *testing.T) {
 	dir := t.TempDir()
 	ws := t.TempDir()
-	rt := (&Runtime{dataDir: dir, workspace: ws}).bindProactive()
+	rt := (&Runtime{dataDir: dir, workspace: ws}).bindHosts()
 	svc := &AppService{rt: rt}
 
 	if rt.proactiveEnabled() {
@@ -76,7 +76,7 @@ func TestProactiveSettingsPersistenceAndInboxFlow(t *testing.T) {
 
 func TestProactiveMutePreventsFuturePattern(t *testing.T) {
 	dir := t.TempDir()
-	rt := (&Runtime{dataDir: dir}).bindProactive()
+	rt := (&Runtime{dataDir: dir}).bindHosts()
 	svc := &AppService{rt: rt}
 	_ = svc.SaveProactiveSettings(`{"enabled": true, "max_stage": "inbox"}`)
 
@@ -115,7 +115,7 @@ func TestProactivePrepareForkMergeAndDiscard(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(ws, "RULES.md"), []byte("# Rules\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	rt := (&Runtime{dataDir: dir, workspace: ws}).bindProactive()
+	rt := (&Runtime{dataDir: dir, workspace: ws}).bindHosts()
 	svc := &AppService{rt: rt}
 	_ = svc.SaveProactiveSettings(`{"enabled": true, "max_stage": "prepare", "prepare_enabled": true}`)
 
@@ -161,7 +161,7 @@ func TestProactivePrepareForkMergeAndDiscard(t *testing.T) {
 
 func TestOpenLoopExtractionAndAttentionRouting(t *testing.T) {
 	dir := t.TempDir()
-	rt := (&Runtime{dataDir: dir}).bindProactive()
+	rt := (&Runtime{dataDir: dir}).bindHosts()
 	svc := &AppService{rt: rt}
 	_ = svc.SaveProactiveSettings(`{"enabled": true, "max_stage": "inbox", "open_loops_enabled": true}`)
 

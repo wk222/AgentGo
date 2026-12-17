@@ -93,7 +93,7 @@ func newCodingHITL(t *testing.T) *codingHITL {
 	h.rt = (&Runtime{
 		wfStore: wfStore, cpStore: cpStore, approvals: queue,
 		toolReg: tools.NewRegistry(), pending: core.NewPendingStore(), workspace: h.ws,
-	}).bindProactive()
+	}).bindHosts()
 	h.rt.wfExec = h.rt.executeWorkflow
 	h.rt.wfResume = h.rt.resumeWorkflow
 

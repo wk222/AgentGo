@@ -48,7 +48,7 @@ func newCodetoolsService(t *testing.T, workspace string) (*AppService, *tools.Re
 	t.Helper()
 	reg := tools.NewRegistry()
 	bus := capability.NewBus()
-	rt := (&Runtime{capBus: bus, toolReg: reg, workspace: workspace, dataDir: t.TempDir()}).bindProactive()
+	rt := (&Runtime{capBus: bus, toolReg: reg, workspace: workspace, dataDir: t.TempDir()}).bindHosts()
 	s := NewAppService(rt)
 	t.Cleanup(s.Close)
 	return s, reg, bus

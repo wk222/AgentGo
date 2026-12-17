@@ -19,7 +19,7 @@ func TestBridgeGovernancePendingResolve(t *testing.T) {
 	rt := (&Runtime{
 		approvals: queue,
 		pending:   core.NewPendingStore(),
-	}).bindProactive()
+	}).bindHosts()
 	ctx := context.Background()
 
 	req := governance.NewApprovalRequest(
@@ -71,7 +71,7 @@ func TestBridgeGovernancePendingResolveWithArguments(t *testing.T) {
 	rt := (&Runtime{
 		approvals: queue,
 		pending:   core.NewPendingStore(),
-	}).bindProactive()
+	}).bindHosts()
 	ctx := context.Background()
 
 	req := governance.NewApprovalRequest(

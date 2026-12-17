@@ -19,7 +19,7 @@ func matrixTraceContext(ctx context.Context, sessionID string) context.Context {
 	}))
 }
 
-func (rt *Runtime) matrixRegisterPause(res *agent.RunResult, ev capability.Event, prompt string) {
+func (h *matrixHost) matrixRegisterPause(res *agent.RunResult, ev capability.Event, prompt string) {
 	if res == nil || res.PendingApproval == nil {
 		return
 	}
@@ -32,7 +32,7 @@ func (rt *Runtime) matrixRegisterPause(res *agent.RunResult, ev capability.Event
 	if interruptID == "" {
 		interruptID = approvalID
 	}
-	rt.pending.Set(core.PendingRun{
+	h.dep().Pending().Set(core.PendingRun{
 		SessionID:   agent.MatrixCoordinatorSession,
 		UserText:    prompt,
 		ToolName:    p.ToolName,
@@ -42,7 +42,7 @@ func (rt *Runtime) matrixRegisterPause(res *agent.RunResult, ev capability.Event
 		ResumeKind:  "matrix",
 		MatrixEvent: ev.Type + ":" + ev.Source,
 	})
-	rt.RouteAttention(AttentionEvent{
+	h.dep().RouteAttention(AttentionEvent{
 		Source:     "approval",
 		Category:   "approval_policy",
 		Title:      "后台矩阵等待确认：" + p.ToolName,

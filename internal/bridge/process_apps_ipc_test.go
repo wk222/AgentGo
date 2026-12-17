@@ -91,7 +91,7 @@ func TestProcessAppRowCarriesRunningStateAndHowItEnded(t *testing.T) {
 }
 
 func TestProcessAppIPCSaysSoWhenTheFeatureIsOff(t *testing.T) {
-	s := &AppService{rt: (&Runtime{}).bindProactive()}
+	s := &AppService{rt: (&Runtime{}).bindHosts()}
 	for name, out := range map[string]map[string]any{
 		"start":  s.StartProcessApp("report-bot", false),
 		"stop":   s.StopProcessApp("report-bot"),
@@ -129,7 +129,7 @@ func TestListProcessAppsOnlyListsProcessAppsAndShowsWhatIsRunning(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	rt := (&Runtime{appStore: store}).bindProactive()
+	rt := (&Runtime{appStore: store}).bindHosts()
 	s := &AppService{rt: rt}
 
 	off := s.ListProcessApps()
@@ -152,7 +152,7 @@ func TestListProcessAppsOnlyListsProcessAppsAndShowsWhatIsRunning(t *testing.T) 
 }
 
 func TestStopProcessAppWithNothingRunningIsNotAnError(t *testing.T) {
-	rt := (&Runtime{}).bindProactive()
+	rt := (&Runtime{}).bindHosts()
 	rt.processApps.Store(&apps.ProcessAppService{Supervisor: apps.NewSupervisor()})
 	out := (&AppService{rt: rt}).StopProcessApp("report-bot")
 	if out["success"] != true || out["stopped"] != false {

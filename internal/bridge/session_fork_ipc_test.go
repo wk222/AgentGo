@@ -104,7 +104,7 @@ func TestForkSessionAnswersPlainlyWhenItCannot(t *testing.T) {
 			t.Errorf("ForkSession(%q) = %v, want error %q", c.id, got, c.wantErr)
 		}
 	}
-	if got := (&AppService{rt: (&Runtime{}).bindProactive()}).ForkSession("sess_a", ""); got["success"] != false {
+	if got := (&AppService{rt: (&Runtime{}).bindHosts()}).ForkSession("sess_a", ""); got["success"] != false {
 		t.Errorf("without a store: %v", got)
 	}
 	if n := len(svc.ListSessions()); n != 1 {

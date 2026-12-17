@@ -22,7 +22,7 @@ func TestExtPacksLifecycleIPC(t *testing.T) {
 		toolReg:     tools.NewRegistry(),
 		agentRunner: runner,
 		skillLoader: newSkillLoader(t.TempDir(), dataDir),
-	}).bindProactive()
+	}).bindHosts()
 	s := NewAppService(rt)
 	defer s.Close()
 
@@ -187,7 +187,7 @@ func TestExtPackServiceAndLLMPresetIPC(t *testing.T) {
 		dataDir:     dataDir,
 		toolReg:     tools.NewRegistry(),
 		agentRunner: &agent.Runner{},
-	}).bindProactive()
+	}).bindHosts()
 	s := NewAppService(rt)
 	t.Cleanup(func() { s.Close() })
 

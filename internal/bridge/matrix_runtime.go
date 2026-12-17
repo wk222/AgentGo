@@ -12,12 +12,12 @@ import (
 	"agentgo/internal/sessions"
 )
 
-func (rt *Runtime) onCapabilityEvent(ev capability.Event) {
+func (h *matrixHost) onCapabilityEvent(ev capability.Event) {
 	if !matrixFollowupEvent(ev.Type) {
 		return
 	}
 	log.Printf("[capability] %s %s session=%s", ev.Type, ev.Source, ev.SessionID)
-	rt.maybeMatrixFollowup(ev)
+	h.maybeMatrixFollowup(ev)
 }
 
 // matrixFollowupEvent says which capability events the kernel reacts to. The
@@ -33,11 +33,11 @@ func matrixFollowupEvent(t string) bool {
 	return false
 }
 
-func (rt *Runtime) maybeMatrixFollowup(ev capability.Event) {
+func (h *matrixHost) maybeMatrixFollowup(ev capability.Event) {
 	if !agent.MatrixAutoFollowupEnabled() {
 		return
 	}
-	runner := rt.agentRunner
+	runner := h.dep().AgentRunner()
 	if runner == nil {
 		return
 	}
@@ -46,7 +46,7 @@ func (rt *Runtime) maybeMatrixFollowup(ev capability.Event) {
 	// inside a matrix-governed run carries its chain tags; everything else
 	// starts one, with the identity computed from its content.
 	o := matrixOrigin(ev)
-	ticket, err := rt.admitMatrixEvent(ev, o)
+	ticket, err := h.admitMatrixEvent(ev, o)
 	if err != nil || ticket == nil {
 		return
 	}
@@ -59,11 +59,11 @@ func (rt *Runtime) maybeMatrixFollowup(ev capability.Event) {
 		// that started it, so the kernel can refuse a chain that never ends; and
 		// every model call of this run feeds the same chain's token budget.
 		ctx = matrixcore.WithOrigin(ctx, o.Next())
-		ctx = rt.withChainTokenObserver(ctx, o.RootID)
+		ctx = h.withChainTokenObserver(ctx, o.RootID)
 		ctx = sessions.AppendWorkflowLine(ctx, sessions.FormatWorkflowContext(
 			"能力总线 "+ev.Type+" source="+ev.Source+" session="+ev.SessionID))
 
-		cfg := rt.AgentLLMSettings()
+		cfg := h.dep().AgentLLMSettings()
 		prompt := matrixEventPromptFromCapability(ev)
 
 		paused := false
@@ -89,7 +89,7 @@ func (rt *Runtime) maybeMatrixFollowup(ev capability.Event) {
 					return "", false, err
 				}
 				if res != nil && res.PendingApproval != nil {
-					rt.matrixRegisterPause(res, ev, p)
+					h.matrixRegisterPause(res, ev, p)
 					log.Printf("[app_matrix] supervisor paused for approval: %s", res.PendingApproval.ApprovalID)
 					return strings.TrimSpace(res.Content), true, nil
 				}
@@ -103,7 +103,7 @@ func (rt *Runtime) maybeMatrixFollowup(ev capability.Event) {
 				if !agent.MatrixComposeEnabled() {
 					return "", "", false
 				}
-				st, err := rt.RunMatrixCompose(ctx, e)
+				st, err := h.RunMatrixCompose(ctx, e)
 				if err != nil {
 					log.Printf("[app_matrix] compose error: %v", err)
 					return "", err.Error(), false
@@ -119,22 +119,22 @@ func (rt *Runtime) maybeMatrixFollowup(ev capability.Event) {
 				return summary, st.Error, summary != "" || st.Error != ""
 			},
 			RunLegacy: func(ctx context.Context, p string) (string, error) {
-				s := rt.matrixLegacyFollowup(ctx, runner, ev)
+				s := h.matrixLegacyFollowup(ctx, runner, ev)
 				return s, nil
 			},
 		})
 
 		if fu.Stopped {
 			paused = true
-			rt.recordMatrixRun(ev, o, matrixFollowupTierName(fu.TierUsed), matrixcore.OutcomePaused, "", time.Since(took), matrixSummaryHint(fu.Summary))
+			h.recordMatrixRun(ev, o, matrixFollowupTierName(fu.TierUsed), matrixcore.OutcomePaused, "", time.Since(took), matrixSummaryHint(fu.Summary))
 			return
 		}
 		switch {
 		case fu.Summary != "":
-			rt.recordMatrixRun(ev, o, matrixFollowupTierName(fu.TierUsed), matrixcore.OutcomeRan, fu.Error, time.Since(took), matrixSummaryHint(fu.Summary))
-			rt.publishMatrixOrchestrated(ev, fu.Summary, fu.Error)
+			h.recordMatrixRun(ev, o, matrixFollowupTierName(fu.TierUsed), matrixcore.OutcomeRan, fu.Error, time.Since(took), matrixSummaryHint(fu.Summary))
+			h.publishMatrixOrchestrated(ev, fu.Summary, fu.Error)
 			if ev.Type == "heartbeat.goal_check" {
-				rt.RouteAttention(AttentionEvent{
+				h.dep().RouteAttention(AttentionEvent{
 					Source:    "heartbeat",
 					Category:  "digest",
 					Title:     "定时目标巡检摘要",
@@ -144,9 +144,9 @@ func (rt *Runtime) maybeMatrixFollowup(ev capability.Event) {
 				})
 			}
 		case fu.Error != "":
-			rt.recordMatrixRun(ev, o, matrixFollowupTierName(fu.TierUsed), matrixcore.OutcomeFailed, fu.Error, time.Since(took), 0)
+			h.recordMatrixRun(ev, o, matrixFollowupTierName(fu.TierUsed), matrixcore.OutcomeFailed, fu.Error, time.Since(took), 0)
 		default:
-			rt.recordMatrixRun(ev, o, matrixFollowupTierName(fu.TierUsed), matrixcore.OutcomeEmpty, "", time.Since(took), 0)
+			h.recordMatrixRun(ev, o, matrixFollowupTierName(fu.TierUsed), matrixcore.OutcomeEmpty, "", time.Since(took), 0)
 		}
 	}()
 }
@@ -197,12 +197,12 @@ func matrixOrigin(ev capability.Event) matrixcore.Origin {
 	return agent.MatrixEventOrigin(ev.Type, ev.Source, ev.SessionID, ev.Payload)
 }
 
-func (rt *Runtime) matrixLegacyFollowup(ctx context.Context, runner *agent.Runner, ev capability.Event) string {
+func (h *matrixHost) matrixLegacyFollowup(ctx context.Context, runner *agent.Runner, ev capability.Event) string {
 	prompt := matrixEventPromptFromCapability(ev)
 	if prompt == "" {
 		return ""
 	}
-	cfg := rt.AgentLLMSettings()
+	cfg := h.dep().AgentLLMSettings()
 	mctx := agent.WithSessionMode(
 		agent.BindRunContext(ctx, agent.MatrixCoordinatorSession),
 		agent.SessionMode{Profile: agent.ModeAppMatrix, Canvas: agent.CanvasDeep},
@@ -218,14 +218,14 @@ func (rt *Runtime) matrixLegacyFollowup(ctx context.Context, runner *agent.Runne
 	return ""
 }
 
-func (rt *Runtime) publishMatrixOrchestrated(ev capability.Event, summary, orchErr string) {
+func (h *matrixHost) publishMatrixOrchestrated(ev capability.Event, summary, orchErr string) {
 	log.Printf("[app_matrix] coordinator replied (%d chars)", len(summary))
 	// The result is published as an event, not re-queued as a task. Re-queuing
 	// ran the coordinator's own summary as a new instruction, which could
 	// publish another workflow result and start the whole loop again; the depth
 	// limit would eventually stop it, but only after spending the tokens.
-	if rt.capBus != nil {
-		rt.capBus.Publish(capability.Event{
+	if h.dep().CapabilityBus() != nil {
+		h.dep().CapabilityBus().Publish(capability.Event{
 			Type: "matrix.orchestrated", Source: ev.Source, SessionID: ev.SessionID,
 			Payload: map[string]string{
 				"summary": summary, "event_type": ev.Type, "error": orchErr,

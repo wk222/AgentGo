@@ -79,7 +79,7 @@ func TestCustomNodeBackendApprovalPausesAndResumesTheRun(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rt := (&Runtime{wfStore: wfStore, cpStore: cpStore, approvals: queue, toolReg: reg, pending: core.NewPendingStore()}).bindProactive()
+	rt := (&Runtime{wfStore: wfStore, cpStore: cpStore, approvals: queue, toolReg: reg, pending: core.NewPendingStore()}).bindHosts()
 	rt.wfExec = rt.executeWorkflow
 	rt.wfResume = rt.resumeWorkflow
 

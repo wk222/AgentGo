@@ -27,22 +27,22 @@ import (
 
 // matrixKernelFor returns the process kernel, building it on first use.
 // A nil return means the kernel is disabled for this runtime.
-func (rt *Runtime) matrixKernelFor() *matrixcore.Kernel {
-	rt.matrixKernelOnce.Do(func() {
-		dir := rt.dataDir
+func (h *matrixHost) matrixKernelFor() *matrixcore.Kernel {
+	h.matrixKernelOnce.Do(func() {
+		dir := h.dep().DataDir()
 		if !config.MatrixLedger.On() {
 			dir = "" // the gate still bounds; nothing is written
 		}
-		rt.matrixKernel = matrixcore.NewKernel(dir, agent.MatrixKernelConfig())
+		h.matrixKernel = matrixcore.NewKernel(dir, agent.MatrixKernelConfig())
 	})
-	return rt.matrixKernel
+	return h.matrixKernel
 }
 
 // admitMatrixEvent asks the kernel whether ev may run under origin o.
 // The returned ticket is released by the caller when the run is over; a paused
 // run keeps it until resumeMatrixEvent.
-func (rt *Runtime) admitMatrixEvent(ev capability.Event, o matrixcore.Origin) (*matrixcore.Ticket, error) {
-	k := rt.matrixKernelFor()
+func (h *matrixHost) admitMatrixEvent(ev capability.Event, o matrixcore.Origin) (*matrixcore.Ticket, error) {
+	k := h.matrixKernelFor()
 	if k == nil {
 		return nil, nil
 	}
@@ -55,15 +55,15 @@ func (rt *Runtime) admitMatrixEvent(ev capability.Event, o matrixcore.Origin) (*
 }
 
 // resumeMatrixEvent frees the session a paused coordinator was holding.
-func (rt *Runtime) resumeMatrixEvent() {
-	if k := rt.matrixKernel; k != nil {
+func (h *matrixHost) resumeMatrixEvent() {
+	if k := h.matrixKernel; k != nil {
 		k.Resume(agent.MatrixCoordinatorSession)
 	}
 }
 
 // recordMatrixRun writes one line for a run the kernel admitted.
-func (rt *Runtime) recordMatrixRun(ev capability.Event, o matrixcore.Origin, tier, outcome, reason string, took time.Duration, chars int) {
-	k := rt.matrixKernel
+func (h *matrixHost) recordMatrixRun(ev capability.Event, o matrixcore.Origin, tier, outcome, reason string, took time.Duration, chars int) {
+	k := h.matrixKernel
 	if k == nil {
 		return
 	}
@@ -83,8 +83,8 @@ func (rt *Runtime) recordMatrixRun(ev capability.Event, o matrixcore.Origin, tie
 }
 
 // MatrixLedgerRecords returns the last limit records, newest last.
-func (rt *Runtime) MatrixLedgerRecords(limit int) ([]matrixcore.Record, error) {
-	k := rt.matrixKernelFor()
+func (h *matrixHost) MatrixLedgerRecords(limit int) ([]matrixcore.Record, error) {
+	k := h.matrixKernelFor()
 	if k == nil {
 		return nil, nil
 	}
@@ -92,8 +92,8 @@ func (rt *Runtime) MatrixLedgerRecords(limit int) ([]matrixcore.Record, error) {
 }
 
 // MatrixLedgerPath is the file the ledger appends to ("" when disabled).
-func (rt *Runtime) MatrixLedgerPath() string {
-	k := rt.matrixKernelFor()
+func (h *matrixHost) MatrixLedgerPath() string {
+	k := h.matrixKernelFor()
 	if k == nil {
 		return ""
 	}
@@ -106,8 +106,8 @@ func (rt *Runtime) MatrixLedgerPath() string {
 // "is this thing looping?" and a page of JSON does not answer it. Each record
 // follows; a refusal prints the rule that fired, which is the part that says
 // whether the bound is doing its job or standing in the way.
-func (rt *Runtime) MatrixLedger(format string, limit int) (string, error) {
-	k := rt.matrixKernelFor()
+func (h *matrixHost) MatrixLedger(format string, limit int) (string, error) {
+	k := h.matrixKernelFor()
 	if k == nil {
 		return "", nil
 	}
@@ -197,8 +197,8 @@ func (o chainTokenObserver) ModelUsage(prompt, completion int) {
 // withChainTokenObserver attaches the observer when the kernel has a token cap.
 // The root is the chain the run belongs to, so budgets are shared across every
 // run and sub-agent of that chain.
-func (rt *Runtime) withChainTokenObserver(ctx context.Context, root string) context.Context {
-	k := rt.matrixKernel
+func (h *matrixHost) withChainTokenObserver(ctx context.Context, root string) context.Context {
+	k := h.matrixKernel
 	if k == nil || root == "" || k.Limits().MaxTokensPerChain <= 0 {
 		return ctx
 	}
@@ -211,8 +211,8 @@ func (rt *Runtime) withChainTokenObserver(ctx context.Context, root string) cont
 // pre-supervisor behaviour) instead of clobbering a running checkpoint. The
 // origin is per invocation — a person may legitimately run the same graph
 // twice, so it gets no dedup and a fresh chain each time.
-func (rt *Runtime) gateCoreSupervisor(ctx context.Context) (func(), bool) {
-	k := rt.matrixKernelFor()
+func (h *matrixHost) gateCoreSupervisor(ctx context.Context) (func(), bool) {
+	k := h.matrixKernelFor()
 	sessionID := agent.SessionIDFromContext(ctx)
 	root := matrixcore.Identity(matrixcore.Event{
 		Type: "orchestration.summarize", Source: "run_matrix_orchestration",

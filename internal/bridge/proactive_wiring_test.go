@@ -36,14 +36,14 @@ func quiet(rt *Runtime) *proactiveLoop {
 func TestTheDesktopWritesAndTheCLIReads(t *testing.T) {
 	t.Setenv("AGENTGO_PROACTIVE", "1")
 	dir := t.TempDir()
-	desktop := (&Runtime{dataDir: dir}).bindProactive()
+	desktop := (&Runtime{dataDir: dir}).bindHosts()
 	desktop.ObserveTurnEnded("s1", "r1")
 	desktop.ObserveSteer("s1", "先跑测试")
 	desktop.ObserveTurnEnded("s1", "r2")
 	desktop.ObserveApprovalRejected("s1", "a1", "execute_bash", "太危险")
 
 	// A different process over the same data dir, with no memory of the first.
-	cli := (&Runtime{dataDir: dir}).bindProactive()
+	cli := (&Runtime{dataDir: dir}).bindHosts()
 	f := cli.proactiveFriction(time.Now().Add(-time.Hour))
 	if f.Steers != 1 || f.ApprovalRejections != 1 || f.Turns != 2 {
 		t.Fatalf("the CLI saw %+v; this is the zero that memory-only observations produced", f)
@@ -85,7 +85,7 @@ func TestAScanIsIdempotentAcrossPassesAndProcesses(t *testing.T) {
 		t.Fatal("a recorded candidate has no identity")
 	}
 	// The CLI scanning the same data dir must not write it a second time.
-	cli := (&Runtime{dataDir: rt.dataDir}).bindProactive()
+	cli := (&Runtime{dataDir: rt.dataDir}).bindHosts()
 	if again := cli.proactiveShadowPass(); len(again) != 0 {
 		t.Fatalf("a second process re-recorded %d candidates", len(again))
 	}
@@ -355,7 +355,7 @@ func TestTheModelPassSpendsItsBudgetOncePerHourAcrossRestarts(t *testing.T) {
 	}
 
 	// A restarted process has no memory of the call and must obey the same budget.
-	restarted := (&Runtime{dataDir: rt.dataDir}).bindProactive()
+	restarted := (&Runtime{dataDir: rt.dataDir}).bindHosts()
 	res = restarted.proactiveGenerate(ctx, complete, now.Add(30*time.Minute), ScanResult{})
 	if res.ModelRan || calls != 1 {
 		t.Fatalf("a restart reset the budget: %+v calls=%d", res, calls)

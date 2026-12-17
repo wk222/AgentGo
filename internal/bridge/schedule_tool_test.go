@@ -35,7 +35,7 @@ func scheduleRuntime(t *testing.T) *Runtime {
 		started <- tk
 		return nil
 	})
-	return (&Runtime{sched: st, taskHub: hub}).bindProactive()
+	return (&Runtime{sched: st, taskHub: hub}).bindHosts()
 }
 
 func TestScheduleHandlerOwnership(t *testing.T) {

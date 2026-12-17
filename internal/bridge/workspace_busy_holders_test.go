@@ -16,7 +16,7 @@ func TestBusyHoldersNameTheSessions(t *testing.T) {
 	// A second request from the same conversation is still one holder.
 	pending.Set(core.PendingRun{ApprovalID: "a3", SessionID: "sess-a", ToolName: "execute_bash"})
 
-	rt := (&Runtime{pending: pending}).bindProactive()
+	rt := (&Runtime{pending: pending}).bindHosts()
 	holders := rt.WorkspaceBusyHolders()
 	if len(holders.Waiting) != 2 || holders.Waiting[0] != "sess-a" || holders.Waiting[1] != "sess-b" {
 		t.Fatalf("waiting holders = %v, want sess-a and sess-b once each", holders.Waiting)
@@ -45,7 +45,7 @@ func TestBusyHoldersAreCapped(t *testing.T) {
 
 // An idle runtime names nobody and still reports the workspace as free.
 func TestIdleWorkspaceHasNoHolders(t *testing.T) {
-	rt := (&Runtime{pending: core.NewPendingStore()}).bindProactive()
+	rt := (&Runtime{pending: core.NewPendingStore()}).bindHosts()
 	if reason := rt.workspaceBusyReason(); reason != "" {
 		t.Fatalf("idle runtime should not be busy, got %q", reason)
 	}
