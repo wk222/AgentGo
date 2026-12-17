@@ -28,7 +28,7 @@ func newDocindexService(t *testing.T, workspace string) (*AppService, *tools.Reg
 	}
 	reg := tools.NewRegistry()
 	bus := capability.NewBus()
-	rt := &Runtime{capBus: bus, toolReg: reg, workspace: workspace, dataDir: t.TempDir(), memStore: store}
+	rt := (&Runtime{capBus: bus, toolReg: reg, workspace: workspace, dataDir: t.TempDir(), memStore: store}).bindProactive()
 	s := NewAppService(rt)
 	t.Cleanup(func() {
 		s.Close()

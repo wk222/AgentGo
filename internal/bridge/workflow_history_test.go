@@ -50,11 +50,11 @@ func TestWorkflowExecutionHistoryPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rt := &Runtime{
+	rt := (&Runtime{
 		wfStore: wfStore,
 		cpStore: cpStore,
 		toolReg: reg,
-	}
+	}).bindProactive()
 
 	ctx := context.Background()
 	_, err = rt.executeWorkflow(ctx, def.ID, "world")

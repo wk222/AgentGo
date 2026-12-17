@@ -26,7 +26,7 @@ func TestInitialWorkspaceFallbackIsSeparateFromData(t *testing.T) {
 
 func TestWorkspaceSwitchRebindsExtensionEngine(t *testing.T) {
 	a, b := t.TempDir(), t.TempDir()
-	r := &Runtime{dataDir: t.TempDir(), agentPack: &agentpack.Engine{Workspace: a}}
+	r := (&Runtime{dataDir: t.TempDir(), agentPack: &agentpack.Engine{Workspace: a}}).bindProactive()
 	if err := r.applyWorkspaceRoot(b); err != nil {
 		t.Fatal(err)
 	}

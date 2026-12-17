@@ -49,7 +49,7 @@ func TestStateDrivenPipeline_AutonomyRecommendSilenceAndClosedFeedback(t *testin
 	}
 	_ = os.WriteFile(filepath.Join(ws, "README.md"), []byte("hello\n"), 0o644)
 
-	rt := &Runtime{dataDir: dir, workspace: ws}
+	rt := (&Runtime{dataDir: dir, workspace: ws}).bindProactive()
 	svc := &AppService{rt: rt}
 
 	res := svc.SaveProactiveSettings(`{
@@ -134,7 +134,7 @@ func TestStateDrivenPipeline_AutonomyRecommendSilenceAndClosedFeedback(t *testin
 
 func TestProactivePauseAndControlPresets(t *testing.T) {
 	dir := t.TempDir()
-	rt := &Runtime{dataDir: dir}
+	rt := (&Runtime{dataDir: dir}).bindProactive()
 	svc := NewAppService(rt)
 
 	if !IsPrivacyBlocked("mate.exe", "Work Partner", nil) {
@@ -207,7 +207,7 @@ func TestProactivePauseAndControlPresets(t *testing.T) {
 
 func TestAttentionQuietHoursAndExternalError(t *testing.T) {
 	dir := t.TempDir()
-	rt := &Runtime{dataDir: dir}
+	rt := (&Runtime{dataDir: dir}).bindProactive()
 	svc := NewAppService(rt)
 	svc.SetProactiveControl("enable", 0, "")
 
@@ -240,14 +240,14 @@ func TestAttentionQuietHoursAndExternalError(t *testing.T) {
 func TestCapabilityBindingRunWorkflowAndOpenApp(t *testing.T) {
 	dir := t.TempDir()
 	var ranID, ranInput string
-	rt := &Runtime{
+	rt := (&Runtime{
 		dataDir: dir,
 		wfExec: func(_ context.Context, workflowID, input string) (string, error) {
 			ranID = workflowID
 			ranInput = input
 			return "ok:" + workflowID, nil
 		},
-	}
+	}).bindProactive()
 	svc := NewAppService(rt)
 	svc.SetProactiveControl("enable", 0, "")
 
@@ -334,7 +334,7 @@ func TestKanbanOpenLoopClosing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("kanban.Open: %v", err)
 	}
-	rt := &Runtime{dataDir: dir, kanban: kb}
+	rt := (&Runtime{dataDir: dir, kanban: kb}).bindProactive()
 	svc := NewAppService(rt)
 	svc.SetProactiveControl("enable", 0, "")
 
@@ -375,7 +375,7 @@ func TestHabitPromotionAndWorkflowCreation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("workflow.NewStore: %v", err)
 	}
-	rt := &Runtime{dataDir: dir, wfStore: wfs}
+	rt := (&Runtime{dataDir: dir, wfStore: wfs}).bindProactive()
 	svc := NewAppService(rt)
 	svc.SetProactiveControl("enable", 0, "")
 
@@ -452,13 +452,13 @@ func TestHabitPromoteCronAndApp(t *testing.T) {
 		t.Fatalf("apps.NewStore: %v", err)
 	}
 	appsRoot := filepath.Join(dir, "apps")
-	rt := &Runtime{
+	rt := (&Runtime{
 		dataDir:  dir,
 		wfStore:  wfs,
 		sched:    sched,
 		appStore: appStore,
 		appsRoot: appsRoot,
-	}
+	}).bindProactive()
 	svc := NewAppService(rt)
 	svc.SetProactiveControl("enable", 0, "")
 
@@ -512,7 +512,7 @@ func TestProactiveSystemOverviewAndExport(t *testing.T) {
 	kb, _ := kanban.Open(db)
 	appsRoot := filepath.Join(dir, "apps")
 
-	rt := &Runtime{
+	rt := (&Runtime{
 		dataDir:  dir,
 		wfStore:  wfs,
 		sched:    sched,
@@ -525,7 +525,7 @@ func TestProactiveSystemOverviewAndExport(t *testing.T) {
 			AppsRoot: appsRoot,
 			OutDir:   filepath.Join(dir, "shared"),
 		},
-	}
+	}).bindProactive()
 	svc := NewAppService(rt)
 	svc.SetProactiveControl("enable", 0, "")
 
@@ -571,7 +571,7 @@ func TestSpeculativePrepareAndMerge(t *testing.T) {
 		t.Fatalf("seed workspace file: %v", err)
 	}
 
-	rt := &Runtime{dataDir: dir, workspace: ws}
+	rt := (&Runtime{dataDir: dir, workspace: ws}).bindProactive()
 	svc := NewAppService(rt)
 	svc.SetProactiveControl("enable", 0, "")
 
@@ -618,7 +618,7 @@ func TestGenerateDailyBriefAndMultiNodeDistill(t *testing.T) {
 	defer db.Close()
 	kb, _ := kanban.Open(db)
 	wfs, _ := workflow.NewStore(db)
-	rt := &Runtime{dataDir: dir, kanban: kb, wfStore: wfs}
+	rt := (&Runtime{dataDir: dir, kanban: kb, wfStore: wfs}).bindProactive()
 	svc := NewAppService(rt)
 	svc.SetProactiveControl("enable", 0, "")
 

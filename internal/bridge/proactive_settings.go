@@ -71,12 +71,12 @@ func proactiveSettingsPath(dataDir string) string {
 	return filepath.Join(dataDir, "proactive", "settings.json")
 }
 
-func (rt *Runtime) readSavedProactiveSettings() (ProactiveSettings, bool) {
+func (h *proactiveHost) readSavedProactiveSettings() (ProactiveSettings, bool) {
 	def := defaultProactiveSettings()
-	if rt == nil {
+	if h == nil {
 		return def, false
 	}
-	p := proactiveSettingsPath(rt.dataDir)
+	p := proactiveSettingsPath(h.dep().DataDir())
 	if p == "" {
 		return def, false
 	}
@@ -103,8 +103,8 @@ func (rt *Runtime) readSavedProactiveSettings() (ProactiveSettings, bool) {
 
 // ProactiveSettings returns the effective proactive configuration (persisted settings
 // merged with AGENTGO_PROACTIVE / AGENTGO_PROACTIVE_LLM env flags).
-func (rt *Runtime) ProactiveSettings() ProactiveSettings {
-	s, ok := rt.readSavedProactiveSettings()
+func (h *proactiveHost) ProactiveSettings() ProactiveSettings {
+	s, ok := h.readSavedProactiveSettings()
 	if !ok {
 		// When activated purely via env var without a saved settings file, stay in shadow StageRecord
 		// so CLI/test shadow expectations remain unchanged.
@@ -132,16 +132,16 @@ func (s ProactiveSettings) IsPaused(now time.Time) bool {
 }
 
 // IsProactivePaused reports whether proactive mode is currently paused (manual or timed snooze).
-func (rt *Runtime) IsProactivePaused(now time.Time) bool {
-	return rt != nil && rt.ProactiveSettings().IsPaused(now)
+func (h *proactiveHost) IsProactivePaused(now time.Time) bool {
+	return h != nil && h.ProactiveSettings().IsPaused(now)
 }
 
 // SetProactiveControl applies one-click enable, disable, timed/manual pause, resume, preset or quick toggle actions.
-func (rt *Runtime) SetProactiveControl(action string, minutes int, preset string) (ProactiveSettings, error) {
-	if rt == nil {
+func (h *proactiveHost) SetProactiveControl(action string, minutes int, preset string) (ProactiveSettings, error) {
+	if h == nil {
 		return ProactiveSettings{}, fmt.Errorf("runtime is nil")
 	}
-	s := rt.ProactiveSettings()
+	s := h.ProactiveSettings()
 	now := time.Now()
 	switch strings.ToLower(strings.TrimSpace(action)) {
 	case "enable":
@@ -216,25 +216,25 @@ func (rt *Runtime) SetProactiveControl(action string, minutes int, preset string
 	default:
 		return s, fmt.Errorf("unknown proactive control action %q", action)
 	}
-	return rt.SaveProactiveSettings(s)
+	return h.SaveProactiveSettings(s)
 }
 
-func (rt *Runtime) proactiveEnabled() bool {
-	if rt == nil {
+func (h *proactiveHost) proactiveEnabled() bool {
+	if h == nil {
 		return false
 	}
 	if config.Proactive.On() {
 		return true
 	}
-	s, ok := rt.readSavedProactiveSettings()
+	s, ok := h.readSavedProactiveSettings()
 	return ok && s.Enabled
 }
 
-func (rt *Runtime) effectiveProactiveStage() proactive.Stage {
-	if rt == nil {
+func (h *proactiveHost) effectiveProactiveStage() proactive.Stage {
+	if h == nil {
 		return proactive.StageRecord
 	}
-	s, ok := rt.readSavedProactiveSettings()
+	s, ok := h.readSavedProactiveSettings()
 	if !ok {
 		return proactive.StageRecord
 	}
@@ -243,11 +243,11 @@ func (rt *Runtime) effectiveProactiveStage() proactive.Stage {
 
 // TrayResidentEnabled reports whether closing the main desktop window should hide to tray
 // instead of terminating the background agent runtime.
-func (rt *Runtime) TrayResidentEnabled() bool {
-	if rt == nil {
+func (h *proactiveHost) TrayResidentEnabled() bool {
+	if h == nil {
 		return false
 	}
-	s, ok := rt.readSavedProactiveSettings()
+	s, ok := h.readSavedProactiveSettings()
 	if !ok {
 		return false
 	}
@@ -255,7 +255,7 @@ func (rt *Runtime) TrayResidentEnabled() bool {
 }
 
 // SaveProactiveSettings validates and persists settings atomically, then refreshes runtime hooks.
-func (rt *Runtime) SaveProactiveSettings(in ProactiveSettings) (ProactiveSettings, error) {
+func (h *proactiveHost) SaveProactiveSettings(in ProactiveSettings) (ProactiveSettings, error) {
 	if in.AwayMinutes <= 0 {
 		in.AwayMinutes = 10
 	}
@@ -268,7 +268,7 @@ func (rt *Runtime) SaveProactiveSettings(in ProactiveSettings) (ProactiveSetting
 	in.MaxStage = string(proactive.ParseStage(in.MaxStage))
 	in.IMTargetSession = strings.TrimSpace(in.IMTargetSession)
 
-	p := proactiveSettingsPath(rt.dataDir)
+	p := proactiveSettingsPath(h.dep().DataDir())
 	if p != "" {
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			return in, err
@@ -287,15 +287,15 @@ func (rt *Runtime) SaveProactiveSettings(in ProactiveSettings) (ProactiveSetting
 		}
 	}
 
-	eff := rt.ProactiveSettings()
+	eff := h.ProactiveSettings()
 	if eff.Enabled {
 		agent.SetGateObserver(func(sessionID, kind, evidence string) {
-			rt.ObserveGateHit(sessionID, kind, evidence)
+			h.ObserveGateHit(sessionID, kind, evidence)
 		})
 	} else {
 		agent.SetGateObserver(nil)
 	}
-	if r := rt.AgentRunner(); r != nil && r.Heartbeat() != nil {
+	if r := h.dep().AgentRunner(); r != nil && r.Heartbeat() != nil {
 		hb := r.Heartbeat()
 		cfg := hb.GetConfig()
 		wantActive := eff.Enabled && !eff.Paused && eff.OpenLoopsEnabled
@@ -307,27 +307,27 @@ func (rt *Runtime) SaveProactiveSettings(in ProactiveSettings) (ProactiveSetting
 			hb.Start()
 		}
 	}
-	rt.syncProactiveObserver()
-	rt.notifyProactiveUpdated()
+	h.syncProactiveObserver()
+	h.notifyProactiveUpdated()
 	return eff, nil
 }
 
-func (rt *Runtime) SetProactiveUpdatedHook(fn func()) {
-	if rt == nil {
+func (h *proactiveHost) SetProactiveUpdatedHook(fn func()) {
+	if h == nil {
 		return
 	}
-	rt.proactiveMu.Lock()
-	rt.onProactiveUpdated = fn
-	rt.proactiveMu.Unlock()
+	h.proactiveMu.Lock()
+	h.onProactiveUpdated = fn
+	h.proactiveMu.Unlock()
 }
 
-func (rt *Runtime) notifyProactiveUpdated() {
-	if rt == nil {
+func (h *proactiveHost) notifyProactiveUpdated() {
+	if h == nil {
 		return
 	}
-	rt.proactiveMu.RLock()
-	fn := rt.onProactiveUpdated
-	rt.proactiveMu.RUnlock()
+	h.proactiveMu.RLock()
+	fn := h.onProactiveUpdated
+	h.proactiveMu.RUnlock()
 	if fn != nil {
 		fn()
 	}

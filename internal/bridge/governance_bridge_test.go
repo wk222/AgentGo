@@ -16,10 +16,10 @@ func TestBridgeGovernancePendingResolve(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = queue.Close() })
 
-	rt := &Runtime{
+	rt := (&Runtime{
 		approvals: queue,
 		pending:   core.NewPendingStore(),
-	}
+	}).bindProactive()
 	ctx := context.Background()
 
 	req := governance.NewApprovalRequest(
@@ -68,10 +68,10 @@ func TestBridgeGovernancePendingResolveWithArguments(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = queue.Close() })
 
-	rt := &Runtime{
+	rt := (&Runtime{
 		approvals: queue,
 		pending:   core.NewPendingStore(),
-	}
+	}).bindProactive()
 	ctx := context.Background()
 
 	req := governance.NewApprovalRequest(

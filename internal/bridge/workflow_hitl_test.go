@@ -75,13 +75,13 @@ func TestWorkflowToolApprovalResolveResumesRun(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rt := &Runtime{
+	rt := (&Runtime{
 		wfStore:   wfStore,
 		cpStore:   cpStore,
 		approvals: queue,
 		toolReg:   reg,
 		pending:   core.NewPendingStore(),
-	}
+	}).bindProactive()
 	rt.wfExec = rt.executeWorkflow
 	rt.wfResume = rt.resumeWorkflow
 

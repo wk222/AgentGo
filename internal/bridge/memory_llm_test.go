@@ -10,7 +10,7 @@ import (
 )
 
 func TestMemoryLLMCallerIsNilWithoutAModel(t *testing.T) {
-	s := &AppService{rt: &Runtime{}}
+	s := &AppService{rt: (&Runtime{}).bindProactive()}
 	if s.memoryLLMCaller() != nil {
 		t.Fatal("with no model configured the pipeline must keep its heuristic path")
 	}
@@ -40,7 +40,7 @@ func TestMemoryLLMCallerUsesTheFastChannel(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	s := &AppService{rt: &Runtime{llm: LLMConfig{APIBase: srv.URL, APIKey: "k", Model: "m"}}}
+	s := &AppService{rt: (&Runtime{llm: LLMConfig{APIBase: srv.URL, APIKey: "k", Model: "m"}}).bindProactive()}
 	caller := s.memoryLLMCaller()
 	if caller == nil {
 		t.Fatal("a configured model must give the pipeline a caller")
@@ -69,7 +69,7 @@ func TestMemoryLLMCallerReportsAFailure(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	s := &AppService{rt: &Runtime{llm: LLMConfig{APIBase: srv.URL, APIKey: "k", Model: "m"}}}
+	s := &AppService{rt: (&Runtime{llm: LLMConfig{APIBase: srv.URL, APIKey: "k", Model: "m"}}).bindProactive()}
 	out, err := s.memoryLLMCaller()(context.Background(), "sys", "user")
 	if err == nil {
 		t.Fatal("a failed call must reach the pipeline as an error")

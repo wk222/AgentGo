@@ -14,7 +14,7 @@ func TestListGovernanceAuditAcrossSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = queue.Close() })
-	svc := &AppService{rt: &Runtime{approvals: queue}}
+	svc := &AppService{rt: (&Runtime{approvals: queue}).bindProactive()}
 	ctx := context.Background()
 	for i, ts := range []int64{100, 200, 300} {
 		err := queue.RecordAudit(ctx, governance.AuditEntry{

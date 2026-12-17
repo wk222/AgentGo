@@ -48,7 +48,7 @@ const (
 // proactiveLoop holds the collector, store and judge for one process.
 type proactiveLoop struct {
 	mu        sync.Mutex
-	rt        *Runtime
+	host      *proactiveHost
 	obs       []proactive.Observation
 	seen      map[string]bool
 	store     *proactive.Store
@@ -68,24 +68,24 @@ type proactiveLoop struct {
 // proactiveFor returns the loop, building it on first use. Nil when the feature
 // is off, and off is the default: an always-on observer is a decision a person
 // makes, not one a default makes for them.
-func (rt *Runtime) proactiveFor() *proactiveLoop {
-	if !rt.proactiveEnabled() {
+func (h *proactiveHost) proactiveFor() *proactiveLoop {
+	if !h.proactiveEnabled() {
 		return nil
 	}
-	rt.proactiveOnce.Do(func() {
+	h.proactiveOnce.Do(func() {
 		p := &proactiveLoop{
-			rt:        rt,
+			host:      h,
 			seen:      map[string]bool{},
-			store:     proactive.NewStore(rt.dataDir),
-			obsLog:    proactive.NewLog(rt.dataDir),
-			mute:      proactive.NewMuteStore(rt.dataDir),
+			store:     proactive.NewStore(h.dep().DataDir()),
+			obsLog:    proactive.NewLog(h.dep().DataDir()),
+			mute:      proactive.NewMuteStore(h.dep().DataDir()),
 			cfg:       proactive.DefaultJudgeConfig(),
 			scanEvery: proactiveScanEvery,
 		}
 		p.refresh()
-		rt.proactive = p
+		h.proactive = p
 	})
-	return rt.proactive
+	return h.proactive
 }
 
 // observe records one thing that happened. It never returns an error: an
@@ -182,8 +182,8 @@ func (p *proactiveLoop) snapshot() []proactive.Observation {
 // ObserveSteer records a mid-run instruction. The agent was going one way and
 // the person redirected it: the strongest correction signal the runtime has.
 // Two identical steers are two corrections; nothing here dedupes by content.
-func (rt *Runtime) ObserveSteer(sessionID, instruction string) {
-	p := rt.proactiveFor()
+func (h *proactiveHost) ObserveSteer(sessionID, instruction string) {
+	p := h.proactiveFor()
 	if p == nil {
 		return
 	}
@@ -199,8 +199,8 @@ func (rt *Runtime) ObserveSteer(sessionID, instruction string) {
 // The call's arguments are deliberately not taken. Nothing here reads them, and
 // they are where a command line carries a token; the log is plaintext on disk.
 // What was refused is the tool, and the reason is the person's own words.
-func (rt *Runtime) ObserveApprovalRejected(sessionID, approvalID, toolName, reason string) {
-	p := rt.proactiveFor()
+func (h *proactiveHost) ObserveApprovalRejected(sessionID, approvalID, toolName, reason string) {
+	p := h.proactiveFor()
 	if p == nil {
 		return
 	}
@@ -215,8 +215,8 @@ func (rt *Runtime) ObserveApprovalRejected(sessionID, approvalID, toolName, reas
 }
 
 // ObserveRollback records work that was undone.
-func (rt *Runtime) ObserveRollback(sessionID, scope string) {
-	p := rt.proactiveFor()
+func (h *proactiveHost) ObserveRollback(sessionID, scope string) {
+	p := h.proactiveFor()
 	if p == nil {
 		return
 	}
@@ -227,8 +227,8 @@ func (rt *Runtime) ObserveRollback(sessionID, scope string) {
 // kind of gate is the subject; the phrase that tripped it is the model's own
 // text, so it goes in Detail and never in Text, which holds only the person's
 // words.
-func (rt *Runtime) ObserveGateHit(sessionID, kind, evidence string) {
-	p := rt.proactiveFor()
+func (h *proactiveHost) ObserveGateHit(sessionID, kind, evidence string) {
+	p := h.proactiveFor()
 	if p == nil {
 		return
 	}
@@ -241,8 +241,8 @@ func (rt *Runtime) ObserveGateHit(sessionID, kind, evidence string) {
 // ObserveTurnEnded records an ordinary finished turn: the denominator of every
 // per-turn rate. The run id names the event; without one (a source that has no
 // run) each call is its own turn.
-func (rt *Runtime) ObserveTurnEnded(sessionID, runID string) {
-	p := rt.proactiveFor()
+func (h *proactiveHost) ObserveTurnEnded(sessionID, runID string) {
+	p := h.proactiveFor()
 	if p == nil {
 		return
 	}
@@ -257,8 +257,8 @@ func (rt *Runtime) ObserveTurnEnded(sessionID, runID string) {
 // person pressing stop. The error text is not taken: nothing reads it, an
 // upstream error can echo a URL or a header, and the run log already holds it
 // for anyone who needs to know why. The turn id points there.
-func (rt *Runtime) ObserveTaskFailed(sessionID, runID string) {
-	p := rt.proactiveFor()
+func (h *proactiveHost) ObserveTaskFailed(sessionID, runID string) {
+	p := h.proactiveFor()
 	if p == nil {
 		return
 	}
@@ -271,8 +271,8 @@ func (rt *Runtime) ObserveTaskFailed(sessionID, runID string) {
 
 // ObserveUserAsked records the person's explicit request: the ground truth a
 // replay matches candidates against.
-func (rt *Runtime) ObserveUserAsked(sessionID, runID, text string) {
-	p := rt.proactiveFor()
+func (h *proactiveHost) ObserveUserAsked(sessionID, runID, text string) {
+	p := h.proactiveFor()
 	if p == nil {
 		return
 	}
@@ -287,8 +287,8 @@ func (rt *Runtime) ObserveUserAsked(sessionID, runID, text string) {
 }
 
 // ObserveOpenLoop records an extracted unresolved follow-up from conversation.
-func (rt *Runtime) ObserveOpenLoop(sessionID, runID string, loop proactive.OpenLoop) {
-	p := rt.proactiveFor()
+func (h *proactiveHost) ObserveOpenLoop(sessionID, runID string, loop proactive.OpenLoop) {
+	p := h.proactiveFor()
 	if p == nil || strings.TrimSpace(loop.Summary) == "" {
 		return
 	}
@@ -309,8 +309,8 @@ func (rt *Runtime) ObserveOpenLoop(sessionID, runID string, loop proactive.OpenL
 }
 
 // ObserveWorkspaceSignal records a background task, cron, trigger or workspace change signal.
-func (rt *Runtime) ObserveWorkspaceSignal(sessionID, id, subject, text string, detail map[string]string) {
-	p := rt.proactiveFor()
+func (h *proactiveHost) ObserveWorkspaceSignal(sessionID, id, subject, text string, detail map[string]string) {
+	p := h.proactiveFor()
 	if p == nil {
 		return
 	}
@@ -328,8 +328,8 @@ func (rt *Runtime) ObserveWorkspaceSignal(sessionID, id, subject, text string, d
 }
 
 // proactiveFriction reports the correction rate over a window.
-func (rt *Runtime) proactiveFriction(since time.Time) proactive.Friction {
-	p := rt.proactiveFor()
+func (h *proactiveHost) proactiveFriction(since time.Time) proactive.Friction {
+	p := h.proactiveFor()
 	if p == nil {
 		return proactive.Friction{}
 	}
@@ -346,8 +346,8 @@ func (rt *Runtime) proactiveFriction(since time.Time) proactive.Friction {
 
 // proactivePatterns finds corrections that happened more than once, across
 // sessions. These are the seeds a candidate is built from.
-func (rt *Runtime) proactivePatterns(minCount, minSessions int) []proactive.Pattern {
-	p := rt.proactiveFor()
+func (h *proactiveHost) proactivePatterns(minCount, minSessions int) []proactive.Pattern {
+	p := h.proactiveFor()
 	if p == nil {
 		return nil
 	}
@@ -431,7 +431,7 @@ func (p *proactiveLoop) recordWithMeta(cands []proactive.Candidate, now time.Tim
 	p.mu.Lock()
 	cal := p.cal
 	mute := p.mute
-	rt := p.rt
+	rt := p.host
 	p.mu.Unlock()
 
 	maxStage := proactive.StageRecord
@@ -517,8 +517,8 @@ func (p *proactiveLoop) recalibrate(now time.Time) proactive.Calibrations {
 // proactiveShadowPass runs one analysis: find patterns, judge them, and record
 // the candidates at the configured stage ceiling. It is idempotent — a pattern
 // already on file is not written again.
-func (rt *Runtime) proactiveShadowPass() []proactive.Delivery {
-	p := rt.proactiveFor()
+func (h *proactiveHost) proactiveShadowPass() []proactive.Delivery {
+	p := h.proactiveFor()
 	if p == nil {
 		return nil
 	}
@@ -531,7 +531,7 @@ func (rt *Runtime) proactiveShadowPass() []proactive.Delivery {
 	for _, pat := range patterns {
 		if c := CandidateFromPattern(pat); c.Task != "" {
 			cands = append(cands, c)
-			metas[c.ID()] = patternCandidateMeta(pat, rt.rulesTargetPath())
+			metas[c.ID()] = patternCandidateMeta(pat, h.rulesTargetPath())
 		}
 	}
 	return p.recordWithMeta(cands, now, metas)
@@ -572,8 +572,8 @@ func patternCandidateMeta(pat proactive.Pattern, rulesPath string) candidateMeta
 // it, and a failure in it cannot reach that turn. The returned channel closes
 // when the scan ends (nil when none started); production ignores it, tests wait
 // on it.
-func (rt *Runtime) proactiveMaybeScan() <-chan struct{} {
-	p := rt.proactiveFor()
+func (h *proactiveHost) proactiveMaybeScan() <-chan struct{} {
+	p := h.proactiveFor()
 	if p == nil || !p.claimScan(time.Now()) {
 		return nil
 	}
@@ -586,7 +586,7 @@ func (rt *Runtime) proactiveMaybeScan() <-chan struct{} {
 				log.Printf("[proactive] scan panicked: %v", r)
 			}
 		}()
-		rt.proactiveScan(nil)
+		h.proactiveScan(nil)
 	}()
 	return done
 }
@@ -610,8 +610,8 @@ func (p *proactiveLoop) releaseScan() {
 
 // proactiveReplay pairs the shadow candidates with what the person later asked
 // for and reports how many would have been right.
-func (rt *Runtime) proactiveReplay() []proactive.Replay {
-	p := rt.proactiveFor()
+func (h *proactiveHost) proactiveReplay() []proactive.Replay {
+	p := h.proactiveFor()
 	if p == nil {
 		return nil
 	}
@@ -623,8 +623,8 @@ func (rt *Runtime) proactiveReplay() []proactive.Replay {
 }
 
 // proactiveMetrics summarises the delivery ledger.
-func (rt *Runtime) proactiveMetrics() proactive.Metrics {
-	p := rt.proactiveFor()
+func (h *proactiveHost) proactiveMetrics() proactive.Metrics {
+	p := h.proactiveFor()
 	if p == nil {
 		return proactive.Metrics{}
 	}
@@ -654,11 +654,11 @@ type ProactiveReport struct {
 }
 
 // ProactiveReportFor builds the report for the last N days.
-func (rt *Runtime) ProactiveReportFor(days int) ProactiveReport {
+func (h *proactiveHost) ProactiveReportFor(days int) ProactiveReport {
 	if days <= 0 {
 		days = 7
 	}
-	p := rt.proactiveFor()
+	p := h.proactiveFor()
 	if p == nil {
 		return ProactiveReport{Enabled: false,
 			Note: "proactive is off; set AGENTGO_PROACTIVE=1 to collect observations (shadow only, nothing is shown)"}
@@ -677,10 +677,10 @@ func (rt *Runtime) ProactiveReportFor(days int) ProactiveReport {
 	}
 	return ProactiveReport{
 		Enabled:     true,
-		Friction:    rt.proactiveFriction(since),
-		Patterns:    rt.proactivePatterns(2, 2),
-		Metrics:     rt.proactiveMetrics(),
-		Replay:      rt.proactiveReplay(),
+		Friction:    h.proactiveFriction(since),
+		Patterns:    h.proactivePatterns(2, 2),
+		Metrics:     h.proactiveMetrics(),
+		Replay:      h.proactiveReplay(),
 		Actions:     actions,
 		Calibration: p.recalibrate(time.Now()),
 		Log:         p.obsLog.Path(),

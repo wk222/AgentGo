@@ -25,7 +25,7 @@ func memoryTreeService(t *testing.T) *AppService {
 			t.Fatal(err)
 		}
 	}
-	return &AppService{rt: &Runtime{mem: memory.NewPipeline(store)}}
+	return &AppService{rt: (&Runtime{mem: memory.NewPipeline(store)}).bindProactive()}
 }
 
 func TestMemoryTreeIPCOverviewRefreshAndNodeWalk(t *testing.T) {
@@ -96,7 +96,7 @@ func TestMemoryTreeIPCRefusesOtherScopesAndEmptyQueries(t *testing.T) {
 	if r := svc.PreviewMemoryContext("sess1", "   ", 0); r["success"] == true {
 		t.Fatalf("an empty task must not produce a preview: %+v", r)
 	}
-	if r := (&AppService{rt: &Runtime{}}).GetMemoryTree("sess1", ""); r["success"] == true {
+	if r := (&AppService{rt: (&Runtime{}).bindProactive()}).GetMemoryTree("sess1", ""); r["success"] == true {
 		t.Fatalf("no memory service must be reported: %+v", r)
 	}
 }

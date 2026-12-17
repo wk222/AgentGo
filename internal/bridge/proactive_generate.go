@@ -52,16 +52,16 @@ type proactiveState struct {
 	AutonomousCount int    `json:"autonomous_count,omitempty"`
 }
 
-func (rt *Runtime) proactiveStatePath() string {
-	if rt.dataDir == "" {
+func (h *proactiveHost) proactiveStatePath() string {
+	if h.dep().DataDir() == "" {
 		return ""
 	}
-	return filepath.Join(rt.dataDir, "proactive", "state.json")
+	return filepath.Join(h.dep().DataDir(), "proactive", "state.json")
 }
 
-func (rt *Runtime) loadProactiveState() proactiveState {
+func (h *proactiveHost) loadProactiveState() proactiveState {
 	var st proactiveState
-	if path := rt.proactiveStatePath(); path != "" {
+	if path := h.proactiveStatePath(); path != "" {
 		if b, err := os.ReadFile(path); err == nil {
 			_ = json.Unmarshal(b, &st)
 		}
@@ -71,8 +71,8 @@ func (rt *Runtime) loadProactiveState() proactiveState {
 
 // saveProactiveState writes atomically: a half-written budget file would read
 // as "never called" and spend the budget again.
-func (rt *Runtime) saveProactiveState(st proactiveState) {
-	path := rt.proactiveStatePath()
+func (h *proactiveHost) saveProactiveState(st proactiveState) {
+	path := h.proactiveStatePath()
 	if path == "" {
 		return
 	}
@@ -108,18 +108,18 @@ type ScanResult struct {
 // proactiveScan runs the deterministic pass and, when allowed, the model pass.
 // complete is the model call; nil means this process's configured model (and
 // no model pass at all when the switch is off or no key is set).
-func (rt *Runtime) proactiveScan(complete proactive.Completer) ScanResult {
+func (h *proactiveHost) proactiveScan(complete proactive.Completer) ScanResult {
 	var res ScanResult
-	if rt.proactiveFor() == nil {
+	if h.proactiveFor() == nil {
 		return res
 	}
-	res.Patterns = rt.proactiveShadowPass()
+	res.Patterns = h.proactiveShadowPass()
 	if complete == nil {
-		if !config.ProactiveLLM.On() && !rt.ProactiveSettings().LLMEnabled {
+		if !config.ProactiveLLM.On() && !h.ProactiveSettings().LLMEnabled {
 			res.Skipped = "model pass is off (AGENTGO_PROACTIVE_LLM=0)"
 			return res
 		}
-		cfg := rt.LLMConfig()
+		cfg := h.dep().LLMConfig()
 		if strings.TrimSpace(cfg.APIKey) == "" {
 			res.Skipped = "no model API key configured"
 			return res
@@ -130,7 +130,7 @@ func (rt *Runtime) proactiveScan(complete proactive.Completer) ScanResult {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), proactiveLLMTimeout)
 	defer cancel()
-	return rt.proactiveGenerate(ctx, complete, time.Now(), res)
+	return h.proactiveGenerate(ctx, complete, time.Now(), res)
 }
 
 // correctionKinds are the observations that count as new signal for the model
@@ -146,12 +146,12 @@ func isModelSignal(k proactive.Kind) bool {
 
 // proactiveGenerate runs one model pass if the budget allows, and records what
 // the validator kept. res carries the deterministic pass's result through.
-func (rt *Runtime) proactiveGenerate(ctx context.Context, complete proactive.Completer, now time.Time, res ScanResult) ScanResult {
-	p := rt.proactiveFor()
+func (h *proactiveHost) proactiveGenerate(ctx context.Context, complete proactive.Completer, now time.Time, res ScanResult) ScanResult {
+	p := h.proactiveFor()
 	if p == nil {
 		return res
 	}
-	st := rt.loadProactiveState()
+	st := h.loadProactiveState()
 	if gap := now.Sub(time.Unix(st.LLMLastAt, 0)); st.LLMLastAt > 0 && gap < proactiveLLMEvery {
 		res.Skipped = "model was asked " + gap.Round(time.Minute).String() + " ago; at most one pass per hour"
 		return res
@@ -187,11 +187,11 @@ func (rt *Runtime) proactiveGenerate(ctx context.Context, complete proactive.Com
 	if err != nil {
 		log.Printf("[proactive] model pass failed: %v", err)
 		res.Error = err.Error()
-		rt.saveProactiveState(st)
+		h.saveProactiveState(st)
 		return res
 	}
 	st.LLMCursorAt = newest
-	rt.saveProactiveState(st)
+	h.saveProactiveState(st)
 	metas := make(map[string]candidateMeta, len(cands))
 	for _, c := range cands {
 		metas[c.ID()] = candidateMeta{Source: "model", Category: "digest"}

@@ -19,7 +19,7 @@ import (
 func withTestKernel(t *testing.T, maxDepth int) (*Runtime, *matrixcore.Kernel) {
 	t.Helper()
 	k := matrixcore.NewKernel(t.TempDir(), matrixcore.KernelConfig{MaxDepth: maxDepth, DedupWindow: time.Minute})
-	rt := &Runtime{dataDir: t.TempDir(), matrixKernel: k}
+	rt := (&Runtime{dataDir: t.TempDir(), matrixKernel: k}).bindProactive()
 	rt.matrixKernelOnce.Do(func() {}) // mark the kernel as already wired
 	return rt, k
 }
@@ -127,7 +127,7 @@ func TestOrchestratedSummaryIsPublishedNotRequeued(t *testing.T) {
 	var got []capability.Event
 	bus.Subscribe(func(ev capability.Event) { got = append(got, ev) })
 
-	rt := &Runtime{capBus: bus}
+	rt := (&Runtime{capBus: bus}).bindProactive()
 	rt.publishMatrixOrchestrated(capability.Event{Type: "workflow.done", Source: "wf"}, "summary text", "")
 
 	if len(got) != 1 {
@@ -139,7 +139,7 @@ func TestOrchestratedSummaryIsPublishedNotRequeued(t *testing.T) {
 }
 
 func TestKernelIsBuiltOnDemandAndWritesUnderTheDataDir(t *testing.T) {
-	rt := &Runtime{dataDir: t.TempDir()}
+	rt := (&Runtime{dataDir: t.TempDir()}).bindProactive()
 	path := rt.MatrixLedgerPath()
 	if path == "" {
 		t.Fatal("a runtime with a data dir should have a ledger path")
