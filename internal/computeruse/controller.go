@@ -193,20 +193,48 @@ func (c *Controller) Do(ctx context.Context, req Request) (*Result, error) {
 	return c.afterInput(ctx, text, before)
 }
 
-// grab is the display as it is now, or nil when it cannot be captured: the
-// "before" picture an input action is measured against.
-func (c *Controller) grab() *image.RGBA {
+// grab is the display as it is now: the "before" picture an input action is
+// measured against. Its image is nil when the display cannot be captured.
+func (c *Controller) grab() beforeShot {
 	img, err := c.sub.Capture()
 	if err != nil {
-		return nil
+		return beforeShot{}
 	}
-	return img
+	return beforeShot{img: img}
+}
+
+// grabFor is grab for an action that addresses a window: that window's own
+// picture, so a window other windows cover is still measured on what it shows.
+// Without a window, or where windows cannot be captured, it is the display.
+func (c *Controller) grabFor(window string) beforeShot {
+	if window = strings.TrimSpace(window); window != "" {
+		if wc, ok := c.sub.(WindowCapturer); ok {
+			if shot, err := wc.CaptureWindow(window); err == nil {
+				return beforeShot{img: shot.Img, window: window}
+			}
+		}
+	}
+	return c.grab()
+}
+
+// effectAfter measures what the action changed, in the same scope as before.
+func (c *Controller) effectAfter(before beforeShot, display *image.RGBA) *Effect {
+	if before.window == "" {
+		return measureEffect(before.img, display, *c.frame)
+	}
+	var after *image.RGBA
+	if wc, ok := c.sub.(WindowCapturer); ok {
+		if shot, err := wc.CaptureWindow(before.window); err == nil {
+			after = shot.Img
+		}
+	}
+	return measureWindowEffect(before.img, after, before.window)
 }
 
 // afterInput lets the UI settle, then returns the screen as the result, with
-// what the action changed measured against before (the display captured just
-// ahead of the input).
-func (c *Controller) afterInput(ctx context.Context, text string, before *image.RGBA) (*Result, error) {
+// what the action changed measured against before (captured just ahead of the
+// input).
+func (c *Controller) afterInput(ctx context.Context, text string, before beforeShot) (*Result, error) {
 	if c.settle > 0 {
 		select {
 		case <-time.After(c.settle):
@@ -219,7 +247,7 @@ func (c *Controller) afterInput(ctx context.Context, text string, before *image.
 		e := AsError(err)
 		return &Result{Text: text + " (the screenshot afterwards failed: " + e.Message + " - take one before acting again)"}, nil
 	}
-	res.Effect = measureEffect(before, full, *c.frame)
+	res.Effect = c.effectAfter(before, full)
 	res.Text = text + "\n" + res.Effect.line() + "\n" + res.Text
 	return res, nil
 }

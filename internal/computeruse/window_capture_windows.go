@@ -158,4 +158,16 @@ func rootWindowAt(x, y int) uintptr {
 	return hwnd
 }
 
-var _ WindowCapturer = winSubstrate{}
+// PointInWindow reports whether the topmost window at (x,y) is the named one.
+func (winSubstrate) PointInWindow(title string, x, y float64) (bool, error) {
+	hwnd, _, err := resolveWindow(title)
+	if err != nil {
+		return false, err
+	}
+	return rootWindowAt(int(x), int(y)) == hwnd, nil
+}
+
+var (
+	_ WindowCapturer   = winSubstrate{}
+	_ WindowPointProbe = winSubstrate{}
+)
