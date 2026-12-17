@@ -16,6 +16,11 @@ type fakeBackend struct {
 	err   error
 	calls int
 	total int
+
+	// pdf is what ExportPDF writes; pdfErr, when set, is what it fails with.
+	pdf      string
+	pdfErr   error
+	pdfCalls int
 }
 
 func (f *fakeBackend) Name() string    { return f.name }
@@ -29,6 +34,17 @@ func (f *fakeBackend) Render(_ context.Context, _, outDir string, slides []int, 
 		if err := os.WriteFile(pagePath(outDir, n), []byte{1}, 0o644); err != nil {
 			return Output{}, err
 		}
+	}
+	return Output{Slides: f.total, Program: "fake 1"}, nil
+}
+
+func (f *fakeBackend) ExportPDF(_ context.Context, _, dst string) (Output, error) {
+	f.pdfCalls++
+	if f.pdfErr != nil {
+		return Output{}, f.pdfErr
+	}
+	if err := os.WriteFile(dst, []byte(f.pdf), 0o644); err != nil {
+		return Output{}, err
 	}
 	return Output{Slides: f.total, Program: "fake 1"}, nil
 }

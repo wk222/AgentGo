@@ -35,22 +35,23 @@ type createPptxInput struct {
 }
 
 type pptxSlideIn struct {
-	Layout   string        `json:"layout" jsonschema:"required,description=bullets | two_column | table | chart | stats | timeline | image | section | svg. Which of the other fields apply depends on it."`
-	Title    string        `json:"title" jsonschema:"required,description=Slide title: say the conclusion\\, not the topic (one line)."`
-	Body     string        `json:"body,omitempty" jsonschema:"description=section: a one-line subtitle."`
-	Bullets  []string      `json:"bullets,omitempty" jsonschema:"description=bullets: the points\\, at most about 7\\, one idea each. A point starting with \"- \" is a sub-point. **text** is bold."`
-	Left     *pptxColumnIn `json:"left,omitempty" jsonschema:"description=two_column: left column."`
-	Right    *pptxColumnIn `json:"right,omitempty" jsonschema:"description=two_column: right column."`
-	Columns  []string      `json:"columns,omitempty" jsonschema:"description=table: header cells (1-8)."`
-	Rows     [][]any       `json:"rows,omitempty" jsonschema:"description=table: rows of cells\\, each as long as columns. A long table is split over several slides automatically."`
-	Chart    *pptxChartIn  `json:"chart,omitempty" jsonschema:"description=chart: the chart (native and editable in PowerPoint/WPS)."`
-	Takeaway []string      `json:"takeaway,omitempty" jsonschema:"description=chart: key points shown beside the chart (optional\\, at most 4)."`
-	Stats    []pptxStatIn  `json:"stats,omitempty" jsonschema:"description=stats: 2-6 key numbers."`
-	Steps    []pptxStepIn  `json:"steps,omitempty" jsonschema:"description=timeline: 2-6 steps."`
-	Image    string        `json:"image,omitempty" jsonschema:"description=image: workspace-relative path of a .png or .jpg."`
-	Caption  string        `json:"caption,omitempty" jsonschema:"description=table or image: a small note under it\\, e.g. the data source."`
-	Svg      string        `json:"svg,omitempty" jsonschema:"description=svg: the whole slide as ONE constrained SVG document\\, viewBox=\"0 0 1280 720\"\\, converted to native editable PowerPoint shapes. Allowed: rect circle ellipse line polyline polygon path text/tspan image g\\, linear/radialGradient\\, feDropShadow. No CSS\\, use\\, clipPath\\, mask\\, pattern. Give the main heading id=\"title\". Wrong SVG is rejected with a list of problems. Read skill:office-pptx-svg first."`
-	Notes    string        `json:"notes,omitempty" jsonschema:"description=Speaker notes for the slide."`
+	Layout     string        `json:"layout" jsonschema:"required,description=bullets | two_column | table | chart | stats | timeline | image | section | svg. Which of the other fields apply depends on it."`
+	Title      string        `json:"title" jsonschema:"required,description=Slide title: say the conclusion\\, not the topic (one line)."`
+	Body       string        `json:"body,omitempty" jsonschema:"description=section: a one-line subtitle."`
+	Bullets    []string      `json:"bullets,omitempty" jsonschema:"description=bullets: the points\\, at most about 7\\, one idea each. A point starting with \"- \" is a sub-point. **text** is bold."`
+	Left       *pptxColumnIn `json:"left,omitempty" jsonschema:"description=two_column: left column."`
+	Right      *pptxColumnIn `json:"right,omitempty" jsonschema:"description=two_column: right column."`
+	Columns    []string      `json:"columns,omitempty" jsonschema:"description=table: header cells (1-8)."`
+	Rows       [][]any       `json:"rows,omitempty" jsonschema:"description=table: rows of cells\\, each as long as columns. A long table is split over several slides automatically."`
+	Chart      *pptxChartIn  `json:"chart,omitempty" jsonschema:"description=chart: the chart (native and editable in PowerPoint/WPS)."`
+	Takeaway   []string      `json:"takeaway,omitempty" jsonschema:"description=chart: key points shown beside the chart (optional\\, at most 4)."`
+	Stats      []pptxStatIn  `json:"stats,omitempty" jsonschema:"description=stats: 2-6 key numbers."`
+	Steps      []pptxStepIn  `json:"steps,omitempty" jsonschema:"description=timeline: 2-6 steps."`
+	Image      string        `json:"image,omitempty" jsonschema:"description=image: workspace-relative path of a .png or .jpg."`
+	Caption    string        `json:"caption,omitempty" jsonschema:"description=table or image: a small note under it\\, e.g. the data source."`
+	Svg        string        `json:"svg,omitempty" jsonschema:"description=svg: the whole slide as ONE constrained SVG document\\, viewBox=\"0 0 1280 720\"\\, converted to native editable PowerPoint shapes. Allowed: rect circle ellipse line polyline polygon path text/tspan image g\\, linear/radialGradient\\, feDropShadow. No CSS\\, use\\, clipPath\\, mask\\, pattern. Give the main heading id=\"title\". Wrong SVG is rejected with a list of problems. Read skill:office-pptx-svg first."`
+	Transition string        `json:"transition,omitempty" jsonschema:"description=How this slide appears when presenting: fade | push | wipe | none (default none). Use at most one kind in a deck."`
+	Notes      string        `json:"notes,omitempty" jsonschema:"description=Speaker notes for the slide."`
 
 	TemplateLayout string `json:"template_layout,omitempty" jsonschema:"description=Template mode only: the template layout (number or name from inspect_pptx layouts) this slide sits on. Default: content_layout."`
 }
@@ -216,7 +217,25 @@ func nonEmpty(items ...string) []string {
 	return out
 }
 
+// buildSlide builds the slide (a long table makes several) and gives each the transition the input asks for.
 func (d *deck) buildSlide(in pptxSlideIn) ([]*slide, error) {
+	transition, err := transitionXML(in.Transition)
+	if err != nil {
+		return nil, err
+	}
+	built, err := d.buildSlideBody(in)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range built {
+		if err := s.attach(transition); err != nil {
+			return nil, err
+		}
+	}
+	return built, nil
+}
+
+func (d *deck) buildSlideBody(in pptxSlideIn) ([]*slide, error) {
 	if strings.TrimSpace(in.Title) == "" {
 		return nil, errors.New("title is required")
 	}

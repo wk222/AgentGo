@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -24,6 +25,10 @@ const scriptVersion = "1"
 // refused to start). Manager then tries the next backend.
 var ErrUnavailable = errors.New("render: backend unavailable")
 
+// ErrPDFUnsupported is returned by a backend whose program cannot save a deck as PDF. Manager then tries the next backend,
+// and reports it when none can.
+var ErrPDFUnsupported = errors.New("此后端不支持 PDF 导出")
+
 // Backend draws slides with one presentation program.
 type Backend interface {
 	// Name identifies the backend in results and in the cache key.
@@ -33,6 +38,9 @@ type Backend interface {
 	// Render writes slide-NNN.png for each of slides (1-based) into outDir, width pixels wide.
 	// It reports how many slides the deck has and which program drew them.
 	Render(ctx context.Context, src, outDir string, slides []int, width int) (Output, error)
+	// ExportPDF writes the whole deck as a PDF to dst, which the caller picked and which the backend may overwrite.
+	// A backend whose program has no PDF export returns ErrPDFUnsupported.
+	ExportPDF(ctx context.Context, src, dst string) (Output, error)
 }
 
 // Output is what a backend reports after drawing.
@@ -155,6 +163,86 @@ func (m *Manager) renderWith(ctx context.Context, b Backend, data []byte, src st
 	}
 	prune(m.Dir(), dir)
 	return result(dir, b, mf, slides, false, time.Since(start)), nil
+}
+
+// PDF is the outcome of one ExportPDF call.
+type PDF struct {
+	Backend string        `json:"backend"`
+	Program string        `json:"program,omitempty"`
+	Slides  int           `json:"slides"`
+	Bytes   int64         `json:"bytes"`
+	Elapsed time.Duration `json:"-"`
+}
+
+// ExportPDF saves the deck src as a PDF at dst, replacing a file already there. The first backend that can do it
+// wins; a backend that cannot start or has no PDF export is skipped, and the error says which. The file appears at dst
+// only when it is a complete PDF: it is written beside dst and renamed.
+func (m *Manager) ExportPDF(ctx context.Context, src, dst string) (*PDF, error) {
+	if m == nil {
+		return nil, errors.New("rendering is not configured")
+	}
+	if _, err := os.Stat(src); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return nil, err
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	var skipped []error
+	for _, b := range m.Backends {
+		if !b.Available() {
+			continue
+		}
+		part, err := os.CreateTemp(filepath.Dir(dst), ".officedoc-*.pdf")
+		if err != nil {
+			return nil, err
+		}
+		part.Close()
+		start := time.Now()
+		out, err := b.ExportPDF(ctx, src, part.Name())
+		if err == nil {
+			err = checkPDF(part.Name())
+		}
+		if err != nil {
+			os.Remove(part.Name())
+			if errors.Is(err, ErrUnavailable) || errors.Is(err, ErrPDFUnsupported) {
+				skipped = append(skipped, fmt.Errorf("%s: %w", b.Name(), err))
+				continue
+			}
+			return nil, err
+		}
+		if err := os.Rename(part.Name(), dst); err != nil {
+			os.Remove(part.Name())
+			return nil, err
+		}
+		st, err := os.Stat(dst)
+		if err != nil {
+			return nil, err
+		}
+		return &PDF{Backend: b.Name(), Program: out.Program, Slides: out.Slides, Bytes: st.Size(), Elapsed: time.Since(start)}, nil
+	}
+	if len(skipped) > 0 {
+		return nil, errors.Join(skipped...)
+	}
+	return nil, errors.New("no presentation program found: install WPS Office or PowerPoint to export a PDF")
+}
+
+// checkPDF refuses a file that is empty or does not start like a PDF: a program that reports success and leaves a
+// stub would otherwise hand the user a document that does not open.
+func checkPDF(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	head := make([]byte, 5)
+	if n, _ := io.ReadFull(f, head); n < len(head) || string(head) != "%PDF-" {
+		return errors.New("the presentation program reported success but did not write a PDF")
+	}
+	return nil
 }
 
 // maxCachedDecks bounds the cache: the oldest rendered decks go first, never the one just drawn.

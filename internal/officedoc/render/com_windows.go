@@ -62,36 +62,71 @@ type scriptEvent struct {
 	Slides  int    `json:"slides"`
 }
 
-func (comBackend) Render(ctx context.Context, src, outDir string, slides []int, width int) (Output, error) {
-	script, err := os.CreateTemp("", "officedoc-render-*.ps1")
-	if err != nil {
-		return Output{}, err
-	}
-	defer os.Remove(script.Name())
-	if _, err := script.WriteString(exportScript); err != nil {
-		script.Close()
-		return Output{}, err
-	}
-	script.Close()
-
+func (b comBackend) Render(ctx context.Context, src, outDir string, slides []int, width int) (Output, error) {
 	nums := make([]string, len(slides))
 	for i, n := range slides {
 		nums[i] = strconv.Itoa(n)
 	}
-	cmd := exec.CommandContext(ctx, shell(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script.Name())
-	cmd.Env = append(os.Environ(),
-		"OFFICEDOC_SRC="+src, "OFFICEDOC_OUT="+outDir, "OFFICEDOC_WIDTH="+strconv.Itoa(width),
-		"OFFICEDOC_SLIDES="+strings.Join(nums, ","), "OFFICEDOC_PROGIDS="+strings.Join(progIDs, ","))
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	stdout, err := cmd.StdoutPipe()
+	out, failed, err := runScript(ctx, "OFFICEDOC_MODE=png", "OFFICEDOC_SRC="+src, "OFFICEDOC_OUT="+outDir,
+		"OFFICEDOC_WIDTH="+strconv.Itoa(width), "OFFICEDOC_SLIDES="+strings.Join(nums, ","))
 	if err != nil {
 		return Output{}, err
 	}
-	if err := cmd.Start(); err != nil {
+	if failed != nil {
+		return Output{}, scriptFailure(failed)
+	}
+	return out, nil
+}
+
+// ExportPDF saves a copy of the deck as PDF with the presentation program's own exporter. The script tries
+// SaveCopyAs and then SaveAs with the PDF format code; a program that refuses both has no PDF export.
+func (b comBackend) ExportPDF(ctx context.Context, src, dst string) (Output, error) {
+	out, failed, err := runScript(ctx, "OFFICEDOC_MODE=pdf", "OFFICEDOC_SRC="+src, "OFFICEDOC_PDF="+dst)
+	if err != nil {
 		return Output{}, err
 	}
+	if failed != nil && failed.Kind == "unsupported" {
+		return Output{}, fmt.Errorf("%w: %s", ErrPDFUnsupported, oneLine(failed.Message))
+	}
+	if failed != nil {
+		return Output{}, scriptFailure(failed)
+	}
+	return out, nil
+}
 
-	var started, done, failed *scriptEvent
+func scriptFailure(failed *scriptEvent) error {
+	if failed.Kind == "unavailable" {
+		return fmt.Errorf("%w: %s", ErrUnavailable, oneLine(failed.Message))
+	}
+	return fmt.Errorf("the presentation program failed: %s", oneLine(failed.Message))
+}
+
+// runScript runs export.ps1 with the given environment. failed is the script's own error report (nil when it
+// finished); err is everything else: the process did not start, was cancelled, or ended without saying anything.
+func runScript(ctx context.Context, env ...string) (out Output, failed *scriptEvent, err error) {
+	script, err := os.CreateTemp("", "officedoc-render-*.ps1")
+	if err != nil {
+		return Output{}, nil, err
+	}
+	defer os.Remove(script.Name())
+	if _, err := script.WriteString(exportScript); err != nil {
+		script.Close()
+		return Output{}, nil, err
+	}
+	script.Close()
+
+	cmd := exec.CommandContext(ctx, shell(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script.Name())
+	cmd.Env = append(append(os.Environ(), env...), "OFFICEDOC_PROGIDS="+strings.Join(progIDs, ","))
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return Output{}, nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return Output{}, nil, err
+	}
+
+	var started, done *scriptEvent
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 64<<10), 1<<20)
 	for sc.Scan() {
@@ -117,21 +152,18 @@ func (comBackend) Render(ctx context.Context, src, outDir string, slides []int, 
 	}
 	switch {
 	case ctx.Err() != nil:
-		return Output{}, fmt.Errorf("rendering stopped: %w", ctx.Err())
-	case failed != nil && failed.Kind == "unavailable":
-		return Output{}, fmt.Errorf("%w: %s", ErrUnavailable, oneLine(failed.Message))
+		return Output{}, nil, fmt.Errorf("rendering stopped: %w", ctx.Err())
 	case failed != nil:
-		return Output{}, fmt.Errorf("the presentation program failed: %s", oneLine(failed.Message))
+		return Output{}, failed, nil
 	case done == nil:
-		return Output{}, errors.Join(errors.New("the export script ended without a result"), waitErr)
+		return Output{}, nil, errors.Join(errors.New("the export script ended without a result"), waitErr)
 	}
-	out := Output{Slides: done.Slides}
+	out = Output{Slides: done.Slides}
 	if started != nil {
 		out.Program = started.Program
 	}
-	return out, nil
+	return out, nil, nil
 }
-
 func killPids(list string) {
 	for _, s := range strings.Split(list, ",") {
 		if pid, err := strconv.Atoi(strings.TrimSpace(s)); err == nil && pid > 0 {

@@ -113,7 +113,7 @@ func TestOfficeSkillsMatchTheTools(t *testing.T) {
 	add("office-xlsx", ToolAnalyzeXlsx)
 	add("office-xlsx", keys(chartKinds)...)
 
-	for _, typ := range []any{createPptxInput{}, pptxSlideIn{}, inspectPptxInput{}, renderPptxInput{}, renderPptxOutput{}, tplInfo{},
+	for _, typ := range []any{createPptxInput{}, pptxSlideIn{}, inspectPptxInput{}, renderPptxInput{}, renderPptxOutput{}, exportPptxPdfInput{}, exportPptxPdfOutput{}, tplInfo{},
 		editPptxInput{}, pptxOp{}, editPptxOutput{},
 		generateImageInput{}, generateImageOutput{},
 		pptxSlideInfo{}, pptxShapeStyle{}, pptxParaStyle{}, pptxRunStyle{}} {
@@ -191,7 +191,8 @@ func TestOfficeSkillsMatchTheTools(t *testing.T) {
 			t.Errorf("office-xlsx does not describe the op %s", op)
 		}
 	}
-	mustMention("office-pptx", ToolCreatePptx, ToolInspectPptx, ToolRenderPptx)
+	mustMention("office-pptx", ToolCreatePptx, ToolInspectPptx, ToolRenderPptx, ToolExportPptxPdf)
+	mustMention("office-pptx", "transition", "fade", "push", "wipe", "none")
 	mustMention("office-pptx", layouts...)
 	mustMention("office-pptx", keys(pptxChartKinds)...)
 	mustMention("office-pptx", keys(palettes)...)

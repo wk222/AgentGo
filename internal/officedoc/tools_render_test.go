@@ -17,6 +17,11 @@ type pageWriter struct {
 	slides []int
 	width  int
 	total  int
+
+	// pdf is what ExportPDF writes (a PDF stub when empty); pdfErr makes it fail.
+	pdf     string
+	pdfErr  error
+	pdfRuns int
 }
 
 func (p *pageWriter) Name() string    { return "fake" }
@@ -28,6 +33,21 @@ func (p *pageWriter) Render(_ context.Context, _, outDir string, slides []int, w
 		if err := os.WriteFile(name, []byte{1}, 0o644); err != nil {
 			return render.Output{}, err
 		}
+	}
+	return render.Output{Slides: p.total, Program: "fake 1"}, nil
+}
+
+func (p *pageWriter) ExportPDF(_ context.Context, _, dst string) (render.Output, error) {
+	p.pdfRuns++
+	if p.pdfErr != nil {
+		return render.Output{}, p.pdfErr
+	}
+	body := p.pdf
+	if body == "" {
+		body = "%PDF-1.7 fake"
+	}
+	if err := os.WriteFile(dst, []byte(body), 0o644); err != nil {
+		return render.Output{}, err
 	}
 	return render.Output{Slides: p.total, Program: "fake 1"}, nil
 }

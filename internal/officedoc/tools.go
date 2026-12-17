@@ -26,7 +26,7 @@ const (
 	ToolEditXlsx    = "edit_xlsx"
 	ToolCreatePptx  = "create_pptx"
 	ToolInspectPptx = "inspect_pptx"
-	// ToolRenderPptx is declared in tools_render.go.
+	// ToolRenderPptx is declared in tools_render.go, ToolExportPptxPdf in tools_pdf.go.
 )
 
 // ReadOnly reports whether the named tool never changes a file; the others
@@ -191,6 +191,16 @@ func Tools(env Env) ([]tool.BaseTool, error) {
 	if err != nil {
 		return nil, err
 	}
+	pdfTool, err := utils.InferTool(ToolExportPptxPdf,
+		"Save an existing PowerPoint (.pptx) deck as a PDF in the workspace, made by the installed WPS or PowerPoint so the pages look like the slides "+
+			"do there. The deck itself is not changed. Use it when the user wants a file to print, mail or hand out. Returns the PDF's path, page count and size. "+
+			"Fails if the PDF exists unless overwrite is true. A presentation program without PDF export says so and writes nothing.",
+		func(ctx context.Context, in exportPptxPdfInput) (exportPptxPdfOutput, error) {
+			return exportPptxPdf(ctx, env, in)
+		})
+	if err != nil {
+		return nil, err
+	}
 	editP, err := utils.InferTool(ToolEditPptx,
 		"Edit an existing PowerPoint (.pptx) deck in place without rebuilding it: replace text everywhere (a phrase split over differently formatted runs still matches), "+
 			"set the text of a title or text box, set speaker notes, delete / move / duplicate slides, swap a picture, and replace the data of a chart (its Edit Data workbook too). "+
@@ -216,7 +226,7 @@ func Tools(env Env) ([]tool.BaseTool, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []tool.BaseTool{docx, xlsx, readX, analyzeX, editX, pptx, inspect, renderTool, editP, imageTool}, nil
+	return []tool.BaseTool{docx, xlsx, readX, analyzeX, editX, pptx, inspect, renderTool, pdfTool, editP, imageTool}, nil
 }
 
 func createDocx(ctx context.Context, env Env, in createDocxInput) (createOutput, error) {

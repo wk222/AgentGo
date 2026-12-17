@@ -27,7 +27,7 @@
     "labels": [
       { "id": "office-docx", "name": "Word 文档", "summary": "把内容写成真正的 Word 文档：工作报告、周报月报、会议纪要、方案、通知" },
       { "id": "office-xlsx", "name": "Excel 表格", "summary": "新建、读取、修改 Excel：台账、预算、统计表，带公式和图表的报表" },
-      { "id": "office-pptx", "name": "PPT 演示稿", "summary": "生成、检查并修改 PowerPoint：工作汇报、复盘、方案、培训；开启生图后可配图" },
+      { "id": "office-pptx", "name": "PPT 演示稿", "summary": "生成、检查并修改 PowerPoint：工作汇报、复盘、方案、培训；可加页面转场、导出 PDF，开启生图后可配图" },
       { "id": "office-report", "name": "数据分析与通报", "summary": "分析一张表，写通报、月报、分析报告：排名、对比上月、找出没达标的" },
       { "id": "office-dashboard", "name": "看板与仪表盘", "summary": "做 KPI 总览和经营驾驶舱：一个 Excel，数据一改看板自己更新" },
       { "id": "office-financial-model", "name": "财务测算", "summary": "预算、投资回报、盈亏平衡、人力成本、报价测算：改一个假设，整张表跟着变" },

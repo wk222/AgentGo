@@ -139,7 +139,7 @@ func officedocPlugin(env officedocEnv) (plugin.Plugin, bool) {
 					return err
 				}
 				name := info.Name
-				if name == officedoc.ToolRenderPptx && oenv.Render == nil {
+				if (name == officedoc.ToolRenderPptx || name == officedoc.ToolExportPptxPdf) && oenv.Render == nil {
 					continue // no WPS or PowerPoint here: do not offer a tool that can only fail
 				}
 				if name == officedoc.ToolGenerateImage && oenv.Images == nil {
