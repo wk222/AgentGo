@@ -29,9 +29,15 @@ func charEm(r rune) float64 {
 		return 0.32
 	case r == '\t':
 		return 1.3
+	case r == 0x200D || r == 0xFE0F || r == 0x20E3 || unicode.Is(unicode.Mn, r): // joiners and combining marks take no room
+		return 0
+	case r >= 0xFF61 && r <= 0xFFDC: // half-width kana and Hangul
+		return 0.55
 	case unicode.Is(unicode.Han, r) || unicode.Is(unicode.Hiragana, r) || unicode.Is(unicode.Katakana, r) ||
 		unicode.Is(unicode.Hangul, r) || r >= 0xFF00 || (r >= 0x3000 && r <= 0x303F) || (r >= 0x2010 && r <= 0x2027):
 		return 1.0
+	case isEmoji(r):
+		return 1.15
 	case r < 0x80:
 		switch {
 		case strings.ContainsRune("il.,:;!|'`", r):
@@ -46,6 +52,13 @@ func charEm(r rune) float64 {
 			return 0.38
 		}
 		return 0.56
+	case unicode.Is(unicode.Latin, r) || unicode.Is(unicode.Cyrillic, r) || unicode.Is(unicode.Greek, r):
+		if unicode.IsUpper(r) {
+			return 0.72
+		}
+		return 0.58
+	case unicode.Is(unicode.Arabic, r) || unicode.Is(unicode.Hebrew, r):
+		return 0.55
 	}
 	return 0.9
 }
@@ -182,6 +195,10 @@ func (d *deck) paraXML(p para, accent string) string {
 	if algn == "" {
 		algn = "l"
 	}
+	rtl := isRTL(p.text)
+	if rtl && algn == "l" { // a right-to-left paragraph starts at the right edge
+		algn = "r"
+	}
 	b.WriteString(`<a:p><a:pPr`)
 	if p.bullet {
 		fmt.Fprintf(&b, ` marL="%d" indent="%d"`, emu(marginFor(p.level)), -emu(0.26))
@@ -190,6 +207,9 @@ func (d *deck) paraXML(p para, accent string) string {
 		}
 	} else {
 		b.WriteString(` marL="0" indent="0"`)
+	}
+	if rtl {
+		b.WriteString(` rtl="1"`)
 	}
 	b.WriteString(` algn="` + algn + `">`)
 	if p.spacing > 0 {
@@ -211,26 +231,37 @@ func (d *deck) paraXML(p para, accent string) string {
 	if color == "" {
 		color = d.pal.Text
 	}
-	rpr := func(bold bool) string {
-		attrs := fmt.Sprintf(`lang="zh-CN" altLang="en-US" sz="%d"`, int(p.size*100+0.5))
+	lang := paraLang(p.text)
+	rpr := func(bold, emoji bool) string {
+		attrs := fmt.Sprintf(`lang="%s" altLang="en-US" sz="%d"`, lang, int(p.size*100+0.5))
 		if bold {
 			attrs += ` b="1"`
 		}
-		return `<a:rPr ` + attrs + ` dirty="0"><a:solidFill><a:srgbClr val="` + color + `"/></a:solidFill>` + d.fontXML() + `</a:rPr>`
+		fonts := d.fontXML()
+		if emoji {
+			fonts = faceXML(emojiFont) + `<a:sym typeface="` + emojiFont + `"/>`
+		}
+		return `<a:rPr ` + attrs + ` dirty="0"><a:solidFill><a:srgbClr val="` + color + `"/></a:solidFill>` + fonts + `</a:rPr>`
 	}
 	if p.field == "slidenum" {
-		b.WriteString(`<a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum">` + rpr(p.bold) + `<a:t>‹#›</a:t></a:fld>`)
+		b.WriteString(`<a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum">` + rpr(p.bold, false) + `<a:t>‹#›</a:t></a:fld>`)
 	} else {
 		for _, sp := range spans(p.text, p.bold) {
-			b.WriteString(`<a:r>` + rpr(sp.bold) + `<a:t>` + escapeXML(sp.text) + `</a:t></a:r>`)
+			for _, run := range splitEmoji(sp.text) {
+				b.WriteString(`<a:r>` + rpr(sp.bold, run.emoji) + `<a:t>` + escapeXML(run.text) + `</a:t></a:r>`)
+			}
 		}
 	}
-	fmt.Fprintf(&b, `<a:endParaRPr lang="zh-CN" altLang="en-US" sz="%d" dirty="0"/></a:p>`, int(p.size*100+0.5))
+	fmt.Fprintf(&b, `<a:endParaRPr lang="%s" altLang="en-US" sz="%d" dirty="0"/></a:p>`, lang, int(p.size*100+0.5))
 	return b.String()
 }
 
-func (d *deck) fontXML() string {
-	return `<a:latin typeface="` + escapeXML(d.font) + `"/><a:ea typeface="` + escapeXML(d.font) + `"/><a:cs typeface="` + escapeXML(d.font) + `"/>`
+func (d *deck) fontXML() string { return faceXML(d.font) }
+
+// faceXML sets one typeface for Latin, East Asian and complex-script text.
+func faceXML(face string) string {
+	f := escapeXML(face)
+	return `<a:latin typeface="` + f + `"/><a:ea typeface="` + f + `"/><a:cs typeface="` + f + `"/>`
 }
 
 // fitParas returns the largest size from sizes (descending) at which build(size)

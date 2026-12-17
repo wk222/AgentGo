@@ -50,28 +50,63 @@ func hueFamily(hex string) int {
 	return int(h/hueBin) % int(360/hueBin)
 }
 
-// backdrop is the colour a text box sits on: its own fill, else the smallest filled shape around its centre, else the page.
-func (s qSlide) backdrop(i int) string {
+// behind lists the colours the text of shape i sits on: its own fill, else the smallest bigger shape around its centre,
+// else the page. A gradient gives the colours at the corners and centre of the text box, a translucent fill the colour
+// it makes over what lies under it. It is not known (false) when a picture or an unreadable page is behind the text.
+func (s qSlide) behind(i int) ([]string, bool) {
 	sh := s.shapes[i]
-	if isColor(sh.Fill) {
-		return sh.Fill
+	if isColor(sh.Fill) || sh.grad != nil {
+		return s.shows(sh, i, sh.box)
 	}
-	cx, cy := sh.box.centre()
-	best, bestArea := "", math.MaxFloat64
-	for j, o := range s.shapes {
-		if j == i || !o.hasBox || !isColor(o.Fill) || !o.box.contains(cx, cy) || o.box.area() <= sh.box.area() {
-			continue
-		}
-		if o.box.area() < bestArea {
-			best, bestArea = o.Fill, o.box.area()
-		}
-	}
-	if best != "" {
-		return best
-	}
-	return s.bg
+	return s.under(i, sh.box.area(), sh.box)
 }
 
+// under is what shows through at over, below the shape self of the given area.
+func (s qSlide) under(self int, area float64, over qBox) ([]string, bool) {
+	cx, cy := over.centre()
+	best, bestArea, picArea := -1, math.MaxFloat64, math.MaxFloat64
+	for j, o := range s.shapes {
+		if j == self || !o.hasBox || !(isColor(o.Fill) || o.grad != nil) || !o.box.contains(cx, cy) || o.box.area() <= area {
+			continue
+		}
+		if a := o.box.area(); a <= bestArea { // equal areas: the later shape is on top
+			best, bestArea = j, a
+		}
+	}
+	for _, p := range s.pics {
+		if p.hasBox && p.box.contains(cx, cy) && p.box.area() > area {
+			picArea = math.Min(picArea, p.box.area())
+		}
+	}
+	switch {
+	case picArea < bestArea:
+		return nil, false
+	case best >= 0:
+		return s.shows(s.shapes[best], best, over)
+	case isColor(s.bg):
+		return []string{s.bg}, true
+	}
+	return nil, false
+}
+
+// shows is the colours shape o (index j) puts over the box over.
+func (s qSlide) shows(o qShape, j int, over qBox) ([]string, bool) {
+	switch {
+	case o.grad != nil:
+		return gradientBehind(o.grad.stops, o.grad.radial, o.grad.deg, o.box, over), true
+	case o.fillAlpha > 0:
+		below, ok := s.under(j, o.box.area(), over)
+		if !ok {
+			return nil, false
+		}
+		out := make([]string, len(below))
+		for k, b := range below {
+			out[k] = lerpHex(b, o.Fill, o.fillAlpha)
+		}
+		return out, true
+	}
+	return []string{o.Fill}, true
+}
 func isColor(c string) bool { return len(c) == 7 && c[0] == '#' }
 
 // colorProblems finds text that is hard to read against what is behind it, and decks that use too many colours.
@@ -91,14 +126,14 @@ func colorProblems(d *qDeck) []qFinding {
 				d.unmeasured++
 				continue
 			}
-			bg := s.backdrop(i)
+			bgs, known := s.behind(i)
 			for _, p := range sh.Paras {
 				for _, run := range p.Runs {
 					if !isColor(run.Color) {
 						continue
 					}
 					note(run.Color)
-					if !isColor(bg) {
+					if !known {
 						d.unmeasured++
 						continue
 					}
@@ -106,8 +141,9 @@ func colorProblems(d *qDeck) []qFinding {
 					if run.SizePt >= 18 || (run.Bold && run.SizePt >= 14) {
 						need = minLargeTextContrast
 					}
+					got, bg := worstContrast(run.Color, bgs)
 					key := run.Color + bg
-					if got := contrastRatio(run.Color, bg); got < need && !seen[key] {
+					if got < need && !seen[key] {
 						seen[key] = true
 						out = append(out, qFinding{s.n, fmt.Sprintf("text %q (%s, %.0f pt) on %s has contrast %.1f:1, needs %.1f:1",
 							clipText(run.Text, 14), run.Color, run.SizePt, bg, got, need)})

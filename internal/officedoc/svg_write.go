@@ -33,6 +33,19 @@ func svgFillXML(p svgPaint, w, h float64) string {
 	return `<a:solidFill>` + colorXML(p.rgb, p.alpha) + `</a:solidFill>`
 }
 
+// angle is the direction of a linear gradient in degrees clockwise from the x axis, in a box w by h.
+func (g *svgGrad) angle(w, h float64) float64 {
+	dx, dy := g.x2-g.x1, g.y2-g.y1
+	if !g.userSpace {
+		dx, dy = dx*w, dy*h
+	}
+	deg := math.Atan2(dy, dx) * 180 / math.Pi
+	if deg < 0 {
+		deg += 360
+	}
+	return deg
+}
+
 func gradFillXML(g *svgGrad, w, h float64) string {
 	var b strings.Builder
 	b.WriteString(`<a:gradFill rotWithShape="1"><a:gsLst>`)
@@ -44,15 +57,7 @@ func gradFillXML(g *svgGrad, w, h float64) string {
 		l, t := int(math.Round(g.cx*100000)), int(math.Round(g.cy*100000))
 		fmt.Fprintf(&b, `<a:path path="circle"><a:fillToRect l="%d" t="%d" r="%d" b="%d"/></a:path>`, l, t, 100000-l, 100000-t)
 	} else {
-		dx, dy := g.x2-g.x1, g.y2-g.y1
-		if !g.userSpace {
-			dx, dy = dx*w, dy*h
-		}
-		deg := math.Atan2(dy, dx) * 180 / math.Pi
-		if deg < 0 {
-			deg += 360
-		}
-		fmt.Fprintf(&b, `<a:lin ang="%d" scaled="0"/>`, int(math.Round(deg*60000))%21600000)
+		fmt.Fprintf(&b, `<a:lin ang="%d" scaled="0"/>`, int(math.Round(g.angle(w, h)*60000))%21600000)
 	}
 	b.WriteString(`</a:gradFill>`)
 	return b.String()
@@ -240,14 +245,24 @@ func (s *sb) writeText(nd *scNode, top bool) {
 		id, escapeXML(firstNonEmpty(nd.name, fmt.Sprintf("%s %d", label, id))), descrAttr(nd), cnv, nvpr, xfrmFor(nd))
 	s.shapes.WriteString(`<p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" rtlCol="0" anchor="t"><a:noAutofit/></a:bodyPr><a:lstStyle/>`)
 	for _, l := range nd.lines {
-		fmt.Fprintf(&s.shapes, `<a:p><a:pPr marL="0" indent="0" algn="%s"><a:lnSpc><a:spcPts val="%d"/></a:lnSpc><a:spcBef><a:spcPts val="0"/></a:spcBef><a:buNone/></a:pPr>`,
-			algn, max(100, int(math.Round(l.pitch*100))))
+		var text strings.Builder
+		for _, r := range l.runs {
+			text.WriteString(r.text)
+		}
+		lang, rtl := paraLang(text.String()), ""
+		if isRTL(text.String()) {
+			rtl = ` rtl="1"`
+		}
+		fmt.Fprintf(&s.shapes, `<a:p><a:pPr marL="0" indent="0"%s algn="%s"><a:lnSpc><a:spcPts val="%d"/></a:lnSpc><a:spcBef><a:spcPts val="0"/></a:spcBef><a:buNone/></a:pPr>`,
+			rtl, algn, max(100, int(math.Round(l.pitch*100))))
 		last := 12.0
 		for _, r := range l.runs {
 			last = r.size
-			s.shapes.WriteString(`<a:r>` + s.runPr(r, title) + `<a:t>` + escapeXML(r.text) + `</a:t></a:r>`)
+			for _, part := range splitEmoji(r.text) {
+				s.shapes.WriteString(`<a:r>` + s.runPr(r, title, lang, part.emoji) + `<a:t>` + escapeXML(part.text) + `</a:t></a:r>`)
+			}
 		}
-		fmt.Fprintf(&s.shapes, `<a:endParaRPr lang="zh-CN" altLang="en-US" sz="%d" dirty="0"/></a:p>`, fontSz(last))
+		fmt.Fprintf(&s.shapes, `<a:endParaRPr lang="%s" altLang="en-US" sz="%d" dirty="0"/></a:p>`, lang, fontSz(last))
 	}
 	s.shapes.WriteString(`</p:txBody></p:sp>`)
 }
@@ -255,8 +270,8 @@ func (s *sb) writeText(nd *scNode, top bool) {
 // fontSz converts points to DrawingML hundredths of a point (1..4000 pt).
 func fontSz(pt float64) int { return max(100, min(400000, int(math.Round(pt*100)))) }
 
-func (s *sb) runPr(r scRun, explicitBold bool) string {
-	attrs := fmt.Sprintf(`lang="zh-CN" altLang="en-US" sz="%d"`, fontSz(r.size))
+func (s *sb) runPr(r scRun, explicitBold bool, lang string, emoji bool) string {
+	attrs := fmt.Sprintf(`lang="%s" altLang="en-US" sz="%d"`, lang, fontSz(r.size))
 	switch {
 	case r.bold:
 		attrs += ` b="1"`
@@ -279,6 +294,9 @@ func (s *sb) runPr(r scRun, explicitBold bool) string {
 	if r.rgb != "" && r.alpha > 0 {
 		fill = `<a:solidFill>` + colorXML(r.rgb, r.alpha) + `</a:solidFill>`
 	}
-	font := escapeXML(firstNonEmpty(r.font, s.d.font))
-	return `<a:rPr ` + attrs + ` dirty="0">` + fill + `<a:latin typeface="` + font + `"/><a:ea typeface="` + font + `"/><a:cs typeface="` + font + `"/></a:rPr>`
+	fonts := faceXML(firstNonEmpty(r.font, s.d.font))
+	if emoji {
+		fonts = faceXML(emojiFont) + `<a:sym typeface="` + emojiFont + `"/>`
+	}
+	return `<a:rPr ` + attrs + ` dirty="0">` + fill + fonts + `</a:rPr>`
 }

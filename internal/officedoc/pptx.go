@@ -150,6 +150,12 @@ func createPptx(env Env, in createPptxInput) (createPptxOutput, error) {
 	default:
 		d.footer = f
 	}
+	if ps, cut := clampParas(footerBlock, []para{{text: d.footer, size: footerSize}}); cut != "" { // one line only; the footer repeats the title, so nothing is lost
+		d.footer = ps[0].text
+		if strings.TrimSpace(in.Footer) != "" {
+			d.warnings = append(d.warnings, fmt.Sprintf("the footer is too long for one line and was cut to %q", d.footer))
+		}
+	}
 	if tpl != nil {
 		if strings.EqualFold(strings.TrimPrefix(filepath.ToSlash(filepath.Clean(rel)), "./"), strings.TrimPrefix(filepath.ToSlash(filepath.Clean(tpl.rel)), "./")) {
 			return createPptxOutput{}, errors.New("relative_path must not be the template itself")

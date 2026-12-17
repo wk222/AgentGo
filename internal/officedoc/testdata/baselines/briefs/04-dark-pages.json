@@ -1,0 +1,29 @@
+{
+  "relative_path": "decks/04-dark-pages.pptx",
+  "title": "暗色页面：深色底下的可读性",
+  "subtitle": "纯黑、深蓝与渐变暗底",
+  "author": "网络运维部",
+  "date": "2026年12月",
+  "theme": "mobile",
+  "closing": "谢谢",
+  "slides": [
+    {
+      "layout": "svg",
+      "title": "纯黑底：白字标题与灰字说明",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1280 720\"><rect width=\"1280\" height=\"720\" fill=\"#000000\"/><text id=\"title\" x=\"64\" y=\"100\" font-size=\"40\" font-weight=\"bold\" fill=\"#FFFFFF\">纯黑底：白字标题与灰字说明</text><text id=\"sub\" x=\"64\" y=\"160\" font-size=\"24\" fill=\"#9AA4B2\">灰字 #9AA4B2 在纯黑底上的对比度约 8:1</text><g id=\"c1\"><rect x=\"64\" y=\"260\" width=\"340\" height=\"220\" rx=\"16\" fill=\"#111827\" stroke=\"#374151\" stroke-width=\"2\"/><text x=\"94\" y=\"360\" font-size=\"56\" font-weight=\"bold\" fill=\"#FFFFFF\">38%</text><text x=\"94\" y=\"420\" font-size=\"22\" fill=\"#C7D2FE\">无效出行下降</text></g><g id=\"c2\"><rect x=\"470\" y=\"260\" width=\"340\" height=\"220\" rx=\"16\" fill=\"#1F2937\"/><text x=\"500\" y=\"360\" font-size=\"56\" font-weight=\"bold\" fill=\"#FBBF24\">62%</text><text x=\"500\" y=\"420\" font-size=\"22\" fill=\"#E5E7EB\">缓存命中率</text></g><g id=\"c3\"><rect x=\"876\" y=\"260\" width=\"340\" height=\"220\" rx=\"16\" fill=\"#FFFFFF\"/><text x=\"906\" y=\"360\" font-size=\"56\" font-weight=\"bold\" fill=\"#111827\">4.8</text><text x=\"906\" y=\"420\" font-size=\"22\" fill=\"#374151\">满意度（浅卡深字）</text></g></svg>",
+      "notes": "纯黑底上白字最稳，灰字也要保持足够对比。"
+    },
+    {
+      "layout": "svg",
+      "title": "深蓝底：填充分层、描边与橙色强调卡",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1280 720\"><rect width=\"1280\" height=\"720\" fill=\"#0B1F3A\"/><text id=\"title\" x=\"64\" y=\"100\" font-size=\"40\" font-weight=\"bold\" fill=\"#FFFFFF\">深蓝底：填充分层、描边与橙色强调卡</text><text id=\"sub\" x=\"64\" y=\"160\" font-size=\"24\" fill=\"#93A4BC\">次要文字 #93A4BC 在深蓝底上的对比度约 6:1</text><g id=\"c1\"><rect x=\"64\" y=\"260\" width=\"340\" height=\"220\" rx=\"16\" fill=\"#142B4D\" stroke=\"#2B4A7A\" stroke-width=\"2\"/><text x=\"94\" y=\"360\" font-size=\"56\" font-weight=\"bold\" fill=\"#FFFFFF\">2400</text><text x=\"94\" y=\"420\" font-size=\"22\" fill=\"#BFD2EA\">每月巡检次数</text></g><g id=\"c2\"><rect x=\"470\" y=\"260\" width=\"340\" height=\"220\" rx=\"16\" fill=\"#FF8F1F\"/><text x=\"500\" y=\"360\" font-size=\"56\" font-weight=\"bold\" fill=\"#1F2937\">15 天</text><text x=\"500\" y=\"420\" font-size=\"22\" fill=\"#1F2937\">人工巡检周期（橙卡深字）</text></g><g id=\"c3\"><rect x=\"876\" y=\"260\" width=\"340\" height=\"220\" rx=\"16\" fill=\"#0E3A5F\"/><text x=\"906\" y=\"360\" font-size=\"56\" font-weight=\"bold\" fill=\"#7DD3FC\">1800</text><text x=\"906\" y=\"420\" font-size=\"22\" fill=\"#E0F2FE\">全省基站数</text></g></svg>",
+      "notes": "深蓝底上的卡片靠填充色与描边分层，橙色卡片改用深色字。"
+    },
+    {
+      "layout": "svg",
+      "title": "渐变暗底：半透明玻璃卡片",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1280 720\"><defs><linearGradient id=\"g\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#0A0A1A\"/><stop offset=\"1\" stop-color=\"#1A1A40\"/></linearGradient></defs><rect width=\"1280\" height=\"720\" fill=\"url(#g)\"/><text id=\"title\" x=\"64\" y=\"100\" font-size=\"40\" font-weight=\"bold\" fill=\"#FFFFFF\">渐变暗底：半透明玻璃卡片</text><text id=\"sub\" x=\"64\" y=\"160\" font-size=\"24\" fill=\"#AAB4C8\">浅灰蓝字压在深蓝紫渐变上</text><g id=\"c1\"><rect x=\"64\" y=\"260\" width=\"340\" height=\"220\" rx=\"16\" fill=\"#FFFFFF\" fill-opacity=\"0.1\" stroke=\"#FFFFFF\" stroke-opacity=\"0.3\" stroke-width=\"2\"/><text x=\"94\" y=\"360\" font-size=\"56\" font-weight=\"bold\" fill=\"#FFFFFF\">12 ms</text><text x=\"94\" y=\"420\" font-size=\"22\" fill=\"#DDE3F0\">首屏延迟</text></g><g id=\"c2\"><rect x=\"470\" y=\"260\" width=\"340\" height=\"220\" rx=\"16\" fill=\"#FFFFFF\" fill-opacity=\"0.1\" stroke=\"#FFFFFF\" stroke-opacity=\"0.3\" stroke-width=\"2\"/><text x=\"500\" y=\"360\" font-size=\"56\" font-weight=\"bold\" fill=\"#FFFFFF\">99.95%</text><text x=\"500\" y=\"420\" font-size=\"22\" fill=\"#DDE3F0\">可用性</text></g><g id=\"c3\"><rect x=\"876\" y=\"260\" width=\"340\" height=\"220\" rx=\"16\" fill=\"#FFFFFF\" fill-opacity=\"0.1\" stroke=\"#FFFFFF\" stroke-opacity=\"0.3\" stroke-width=\"2\"/><text x=\"906\" y=\"360\" font-size=\"56\" font-weight=\"bold\" fill=\"#FFFFFF\">3 倍</text><text x=\"906\" y=\"420\" font-size=\"22\" fill=\"#DDE3F0\">吞吐提升</text></g></svg>",
+      "notes": "半透明卡片的字色按底下的渐变判断，而不是按卡片自己的白色。"
+    }
+  ]
+}

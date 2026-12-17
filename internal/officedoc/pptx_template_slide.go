@@ -19,11 +19,11 @@ type phStyle struct {
 	font  string
 }
 
-func (st *phStyle) rPr() string {
+func (st *phStyle) rPr(lang string) string {
 	if st == nil {
-		return `<a:rPr lang="zh-CN" altLang="en-US" dirty="0"/>`
+		return `<a:rPr lang="` + lang + `" altLang="en-US" dirty="0"/>`
 	}
-	attrs := fmt.Sprintf(`lang="zh-CN" altLang="en-US" sz="%d"`, int(st.size*100+0.5))
+	attrs := fmt.Sprintf(`lang="%s" altLang="en-US" sz="%d"`, lang, int(st.size*100+0.5))
 	if st.bold {
 		attrs += ` b="1"`
 	}
@@ -44,7 +44,11 @@ func (s *sb) phText(ph tplPH, name string, lines []string, style *phStyle) {
 	}
 	var ps strings.Builder
 	for _, ln := range lines {
-		ps.WriteString(`<a:p><a:r>` + style.rPr() + `<a:t>` + escapeXML(ln) + `</a:t></a:r></a:p>`)
+		pPr := ""
+		if isRTL(ln) { // the template's own alignment stays; only the direction is set
+			pPr = `<a:pPr rtl="1"/>`
+		}
+		ps.WriteString(`<a:p>` + pPr + `<a:r>` + style.rPr(paraLang(ln)) + `<a:t>` + escapeXML(ln) + `</a:t></a:r></a:p>`)
 	}
 	id := s.id()
 	fmt.Fprintf(&s.shapes, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="%s %d"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph%s/></p:nvPr></p:nvSpPr>`+
