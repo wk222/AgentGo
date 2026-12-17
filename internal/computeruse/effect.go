@@ -42,6 +42,37 @@ type Effect struct {
 	// Clusters is how many separate areas changed; more than one means something besides the action (a clock, an
 	// animation) changed too.
 	Clusters int `json:"clusters,omitempty"`
+	// Window is set when the comparison was of one window's own picture (a ui_ action that names a window), so a
+	// window covered by others is still judged on what it shows. Region is then in that picture's pixels.
+	Window string `json:"window,omitempty"`
+}
+
+// beforeShot is the picture an input action is measured against: the display,
+// or one window's own picture when the action addresses a window.
+type beforeShot struct {
+	img    *image.RGBA // nil when it could not be captured
+	window string      // the title fragment the action named; empty for the display
+}
+
+// windowFrame is the scaling renderZoom applies to a window picture, as a frame
+// so a region found in the raw picture can be given in the pixels the model saw.
+func windowFrame(w, h int) frame {
+	f := frame{screenW: w, screenH: h, imgW: w, imgH: h}
+	if long := max(w, h); long > MaxZoomEdge {
+		s := float64(MaxZoomEdge) / float64(long)
+		f.imgW, f.imgH = max(1, int(math.Round(float64(w)*s))), max(1, int(math.Round(float64(h)*s)))
+	}
+	return f
+}
+
+// measureWindowEffect is measureEffect over two pictures of the same window.
+func measureWindowEffect(before, after *image.RGBA, title string) *Effect {
+	if after == nil {
+		return &Effect{Verdict: EffectUnverifiable, Window: title}
+	}
+	e := measureEffect(before, after, windowFrame(after.Bounds().Dx(), after.Bounds().Dy()))
+	e.Window = title
+	return e
 }
 
 // measureEffect compares two captures of the display. before may be nil.
@@ -181,17 +212,21 @@ func (f frame) rectToImage(r image.Rectangle) *Rect {
 
 // line is the sentence the model reads.
 func (e *Effect) line() string {
+	what, where := "the screen", "the screenshot below"
+	if e.Window != "" {
+		what, where = fmt.Sprintf("the window %q", e.Window), fmt.Sprintf("a screenshot with window=%q", e.Window)
+	}
 	switch e.Verdict {
 	case EffectChanged:
 		more := ""
 		if e.Clusters > 1 {
 			more = fmt.Sprintf("; %d separate areas changed and this is the largest", e.Clusters)
 		}
-		return fmt.Sprintf("Effect: the screen changed (%.2f%% of pixels, region (%d,%d)-(%d,%d) in the screenshot below%s).", e.Percent, e.Region.X1, e.Region.Y1, e.Region.X2, e.Region.Y2, more)
+		return fmt.Sprintf("Effect: %s changed (%.2f%% of pixels, region (%d,%d)-(%d,%d) in %s%s).", what, e.Percent, e.Region.X1, e.Region.Y1, e.Region.X2, e.Region.Y2, where, more)
 	case EffectSmallChange:
-		return fmt.Sprintf("Effect: only a small area changed (region (%d,%d)-(%d,%d)); that may be a caret, clock or hover rather than the result of the action, so check the screenshot.", e.Region.X1, e.Region.Y1, e.Region.X2, e.Region.Y2)
+		return fmt.Sprintf("Effect: only a small area of %s changed (region (%d,%d)-(%d,%d) in %s); that may be a caret, clock or hover rather than the result of the action, so check the screenshot.", what, e.Region.X1, e.Region.Y1, e.Region.X2, e.Region.Y2, where)
 	case EffectNoVisibleDif:
-		return "Effect: the screen is identical to before the action. It may have had no effect or may need more time; look at a fresh screenshot before repeating it, and do not repeat blindly (a repeated click can submit twice)."
+		return fmt.Sprintf("Effect: %s is identical to before the action. It may have had no effect or may need more time; look at a fresh screenshot before repeating it, and do not repeat blindly (a repeated click can submit twice).", what)
 	}
-	return "Effect: could not be measured (no picture of the screen from before the action)."
+	return fmt.Sprintf("Effect: could not be measured (no picture of %s from before or after the action).", what)
 }

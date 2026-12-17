@@ -26,6 +26,14 @@ type WindowCapturer interface {
 	CaptureWindow(title string) (*WindowShot, error)
 }
 
+// WindowPointProbe is the optional substrate ability to tell whether the point
+// on the display belongs to a window, that is, whether a click there reaches it.
+type WindowPointProbe interface {
+	// PointInWindow reports whether the topmost window at (x,y) is the one whose
+	// title contains title (the foreground window when title is empty).
+	PointInWindow(title string, x, y float64) (bool, error)
+}
+
 // windowShot answers screenshot with a window title: the window's picture,
 // plus a zoom_id to act through when the window is entirely in view.
 func (c *Controller) windowShot(title string) (*Result, error) {

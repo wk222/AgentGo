@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"image"
 )
 
 // uiAction runs the accessibility actions. They share the Controller's Stop,
@@ -58,13 +57,13 @@ func (c *Controller) uiAction(ctx context.Context, act string, req Request) (*Re
 	if req.ElementID != nil {
 		expect = c.expectedNode(req.Window, depth, *req.ElementID)
 	}
-	var before *image.RGBA
+	var before beforeShot
 	if kind != UIRead {
-		before = c.grab()
+		before = c.grabFor(req.Window)
 	}
 	node, note, err := c.ui.Act(target, depth, sel, kind, req.Value, expect)
 	if err != nil && kind == UIPress && errors.Is(err, ErrNoPattern) {
-		return c.pressByPixel(ctx, node, before)
+		return c.pressByPixel(ctx, node, before, req.Window)
 	}
 	if err != nil {
 		return nil, AsError(err)
@@ -82,7 +81,7 @@ func (c *Controller) uiAction(ctx context.Context, act string, req Request) (*Re
 
 // pressByPixel is ui_press's fallback for an element with no actionable
 // pattern (common in Qt and custom-drawn controls): click its center.
-func (c *Controller) pressByPixel(ctx context.Context, n UINode, before *image.RGBA) (*Result, error) {
+func (c *Controller) pressByPixel(ctx context.Context, n UINode, before beforeShot, window string) (*Result, error) {
 	if n.Rect.Empty() {
 		return nil, NewError(CodeInvalidArguments, "element %d (%q) has no actionable pattern and no on-screen area to click", n.ID, oneLine(n.Name, 60))
 	}
@@ -96,6 +95,15 @@ func (c *Controller) pressByPixel(ctx context.Context, n UINode, before *image.R
 	}
 	if e := c.sub.Preflight(true, x, y); e != nil {
 		return nil, e
+	}
+	// A pixel click lands on whatever is on top at that point. When another
+	// window covers the element it would press that window's control instead.
+	if p, ok := c.sub.(WindowPointProbe); ok {
+		if in, err := p.PointInWindow(window, x, y); err == nil && !in {
+			return nil, NewError(CodeInvalidArguments,
+				"element %d (%q) has no accessibility action, and another window covers it at (%.0f,%.0f), so a pixel click would press that window instead. Bring the window to the front (ui_focus or alt+tab), then ui_press again; nothing was clicked",
+				n.ID, oneLine(n.Name, 60), x, y)
+		}
 	}
 	if err := c.sub.Click("left", x, y, 1); err != nil {
 		return nil, AsError(err)
