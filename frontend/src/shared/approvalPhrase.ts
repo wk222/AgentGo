@@ -41,6 +41,16 @@ function lines(code: string): number {
   return code ? code.split(/\r?\n/).filter(l => l.trim()).length : 0
 }
 
+// The files an apply_patch text names, in order, each once.
+function patchFiles(patch: string): string[] {
+  const out: string[] = []
+  for (const line of patch.split(/\r?\n/)) {
+    const m = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/.exec(line)
+    if (m && !out.includes(m[1].trim())) out.push(m[1].trim())
+  }
+  return out
+}
+
 function langName(v: unknown): string {
   const k = str(v).toLowerCase()
   return LANGUAGE[k] || (k ? k : 'Python')
@@ -105,17 +115,22 @@ export function approvalPhrase(tool: string | undefined, rawArgs?: string): stri
     // The code-tool layer's editors: same meaning as the workspace pair above, under the names the
     // desktop app's toolbox actually registers.
     case 'code_write': {
-      const p = str(a.path)
+      const p = str(a.path) || str(a.file_path)
       return p ? `要新建或覆盖文件：${clip(p)}` : ''
     }
     case 'code_edit': {
-      const p = str(a.path)
+      const p = str(a.path) || str(a.file_path)
       const n = lines(str(a.new_string))
       if (!p) return ''
       return n > 1 ? `要修改文件：${clip(p)}（替换 ${n} 行）` : `要修改文件：${clip(p)}`
     }
+    case 'code_apply_patch': {
+      const files = patchFiles(str(a.patch))
+      if (!files.length) return ''
+      return files.length === 1 ? `要按补丁修改文件：${clip(files[0])}` : `要按补丁修改 ${files.length} 个文件：${clip(files.slice(0, 3).join('、'), 80)}`
+    }
     case 'code_multiedit': {
-      const p = str(a.path)
+      const p = str(a.path) || str(a.file_path)
       const edits = Array.isArray(a.edits) ? a.edits.length : 0
       if (!p) return ''
       return edits > 1 ? `要修改文件：${clip(p)}（${edits} 处改动）` : `要修改文件：${clip(p)}`

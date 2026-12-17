@@ -68,6 +68,15 @@ test('代码编辑工具说的是哪个文件，多行和多处改动带数量',
   )
   // 没有路径就没有句子，卡片回退到自己的措辞，而不是编一句。
   assert.equal(approvalPhrase('code_edit', j({ old_string: 'a', new_string: 'b' })), '')
+  // the Go tools name the argument file_path
+  assert.equal(approvalPhrase('code_edit', j({ file_path: 'src/a.go', old_string: 'a', new_string: 'b' })), '要修改文件：src/a.go')
+  const patch = (...ls) => ['*** Begin Patch', ...ls, '*** End Patch'].join('\n')
+  assert.equal(approvalPhrase('code_apply_patch', j({ patch: patch('*** Update File: src/a.go', '-a', '+b') })), '要按补丁修改文件：src/a.go')
+  assert.equal(
+    approvalPhrase('code_apply_patch', j({ patch: patch('*** Add File: n.txt', '+x', '*** Update File: o.txt', '*** Move to: p.txt', '-a', '+b') })),
+    '要按补丁修改 3 个文件：n.txt、o.txt、p.txt',
+  )
+  assert.equal(approvalPhrase('code_apply_patch', j({ patch: 'nonsense' })), '')
 })
 
 test('改名和撤销说清后果', () => {

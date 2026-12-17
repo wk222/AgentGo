@@ -47,12 +47,15 @@ func normalizePatchToolName(name string) string {
 // hash would be a hash of the request rather than of the patch.
 func filePatchIntent(toolName, arguments string) *FilePatchIntent {
 	tool := normalizePatchToolName(toolName)
-	if tool != "write" && tool != "edit" && tool != "multiedit" && tool != "multi_file_edit" {
+	if tool != "write" && tool != "edit" && tool != "multiedit" && tool != "multi_file_edit" && tool != "apply_patch" {
 		return nil
 	}
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(arguments), &raw); err != nil {
 		return nil
+	}
+	if tool == "apply_patch" {
+		return applyPatchIntent(raw)
 	}
 	var files []patchFile
 	switch tool {

@@ -31,7 +31,7 @@ func ToolName(name string) string {
 // IsMutating reports whether a toolbox tool changes files.
 func IsMutating(name string) bool {
 	switch name {
-	case "edit", "multiedit", "multi_file_edit", "write", "lsp_rename", "lsp_replace_symbol", "revert_file_changes":
+	case "edit", "multiedit", "multi_file_edit", "apply_patch", "write", "lsp_rename", "lsp_replace_symbol", "revert_file_changes":
 		return true
 	}
 	return false
@@ -71,7 +71,7 @@ func RegisterTraits(reg *governance.TraitRegistry, tools []coderuntime.Tool) (di
 // symbols, definition, call hierarchy, ls) stay discoverable on demand.
 func AlwaysVisible(name string) bool {
 	switch name {
-	case "view", "grep", "glob", "semantic_search", "lsp_diagnostics", "edit", "multiedit", "multi_file_edit", "write":
+	case "view", "grep", "glob", "semantic_search", "lsp_diagnostics", "edit", "multiedit", "multi_file_edit", "apply_patch", "write":
 		return true
 	}
 	return false
