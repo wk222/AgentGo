@@ -168,6 +168,9 @@ func (c *Controller) Do(ctx context.Context, req Request) (*Result, error) {
 	act := strings.ToLower(strings.TrimSpace(req.Action))
 	switch act {
 	case "screenshot":
+		if strings.TrimSpace(req.Window) != "" {
+			return c.windowShot(req.Window)
+		}
 		return c.screenshot("")
 	case "zoom":
 		return c.zoomAction(req)
