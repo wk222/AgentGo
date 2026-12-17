@@ -10,6 +10,7 @@ import (
 
 	"agentgo/internal/browsercontrol"
 	"agentgo/internal/config"
+	"agentgo/internal/officedoc"
 	"agentgo/internal/skills"
 )
 
@@ -129,6 +130,7 @@ func runtimeVocabulary(t *testing.T) map[string]bool {
 		browsercontrol.ToolOpen, browsercontrol.ToolSnapshot, browsercontrol.ToolClick, browsercontrol.ToolFill,
 		browsercontrol.ToolPress, browsercontrol.ToolScroll, browsercontrol.ToolBack, browsercontrol.ToolScreenshot,
 		browsercontrol.ToolNetwork, browsercontrol.ToolInspect, browsercontrol.ToolClose,
+		officedoc.ToolRenderPptx, // only registered when WPS or PowerPoint is installed
 	} {
 		words[w] = true
 	}

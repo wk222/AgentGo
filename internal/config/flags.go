@@ -218,6 +218,8 @@ var (
 		"most matches one code_grep page, or paths one code_glob call, returns (20-500); raise it for models with a long context")
 	ViewLines      = newInt("AGENTGO_VIEW_LINES", 200, GroupPlugins, "lines code_view shows when the model gives no limit (20-2000)")
 	OfficeDoc      = newBool("AGENTGO_OFFICEDOC", true, GroupPlugins, "Word/Excel generation plugin")
+	PptxRender     = newBool("AGENTGO_PPTX_RENDER", true, GroupPlugins, "render_pptx: draw the slides of a deck with the installed WPS or PowerPoint, so the model can look at the real result (offered only when one is installed)")
+	PptxRenderSec  = newInt("AGENTGO_PPTX_RENDER_SEC", 120, GroupPlugins, "time limit of one render_pptx call, in seconds (10-600)")
 	DocIndex       = newBool("AGENTGO_DOC_INDEX", true, GroupPlugins, "searchable document index: index_documents / search_documents over chosen PDF, DOCX, XLSX and text files, with page and row citations")
 	ProcessApps    = newBool("AGENTGO_PROCESS_APPS", true, GroupPlugins, "process apps: scaffold_process_app / start_process_app / verify_process_app let the agent build, run and check a local program that exposes an HTTP interface and describes itself in agentgo-app.json")
 	AppDirs        = newStr("AGENTGO_APP_DIRS", "", GroupPlugins, "extra folders scanned for agentgo-app.json, separated by the operating system's path list separator (the data folder and the workspace are always scanned)")

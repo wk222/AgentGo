@@ -61,6 +61,7 @@ var PackageLayer = map[string]Layer{
 	"codeindex":                       LayerAssets,     // optional incremental semantic source index behind code_semantic_search
 	"browsercontrol":                  LayerAssets,     // drives a local Chrome/Edge over the DevTools protocol (pure Go) for the browser_* tools
 	"officedoc":                       LayerAssets,     // native Word/Excel/PowerPoint tools (docx and pptx writers, excelize) for Eino
+	"officedoc/render":                LayerAssets,     // draws a .pptx as one PNG per slide through the installed WPS or PowerPoint; stdlib and x/sys only
 	"docchunk":                        LayerSystems,    // adaptive document chunking ported from WeKnora; only the bridge "chunker" plugin imports it
 	"visionocr":                       LayerAssets,     // read text out of images: vision model on the gateway, or a local engine behind -tags ocr
 	"rekit":                           LayerAssets,     // native reverse-engineering toolkit (triage/apk/har/xor/strings/ledger/toolrun)

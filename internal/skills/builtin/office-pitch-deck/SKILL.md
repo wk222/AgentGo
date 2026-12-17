@@ -46,7 +46,7 @@
 ## 生成之后
 
 1. 看返回的 `outline` 和 `warnings`，按提示精简文字、拆页，用 `overwrite: true` 重新生成。
-2. `inspect_pptx` 读回检查，修到没有 `warn`。
+2. `inspect_pptx` 读回检查，修到没有 `warn`；有 `render_pptx` 就再画出封面和最复杂的几页看一眼（做法见 `office-pptx`）。
 3. 汇报：页数和每页的主张；哪些数字来自用户、哪些标了"待补充"；你替他做了哪些假设；演讲备注里写了什么。
 
 ## 不要这样做
