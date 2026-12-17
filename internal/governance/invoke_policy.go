@@ -121,6 +121,19 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 		return out, err
 	}
 
+	aid, hasAid := approvalAidOf(toolName)
+	if hasAid && aid.Waive != nil && !wasInterrupted {
+		if waive, why := aid.Waive(ctx, argumentsInJSON); waive {
+			out, err := m.execute(ctx, toolName, argumentsInJSON, risk, endpoint, "", payloadHash, false)
+			resStr := "success"
+			if err != nil {
+				resStr = "error: " + err.Error()
+			}
+			m.recordAudit(ctx, "approval_waived", toolName, argumentsInJSON, resStr, string(risk), "Executed without asking: "+why, out)
+			return out, err
+		}
+	}
+
 	if m.queue == nil {
 		return "", fmt.Errorf("governance: approval queue unavailable")
 	}
@@ -207,6 +220,12 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 	if pipeDecision.Reason != "" {
 		promptMsg += "\n" + pipeDecision.Reason
 	}
+	approvalNote := ""
+	if hasAid && aid.Note != nil {
+		if approvalNote = aid.Note(argumentsInJSON); approvalNote != "" {
+			promptMsg += "\n" + approvalNote
+		}
+	}
 	approvalReq := NewApprovalRequest(string(KindToolApproval), "agent_runtime", fmt.Sprintf("Approve %s execution", toolName), promptMsg)
 	approvalReq.Fingerprint = payloadHash
 	approvalReq.Metadata = map[string]interface{}{
@@ -231,6 +250,9 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 		}
 		promptMsg += "\nPatch: " + intent.Summary + " (sha256 " + intent.Hash[:12] + "…)"
 		approvalReq.Prompt = promptMsg
+	}
+	if approvalNote != "" {
+		approvalReq.Metadata["approval_note"] = approvalNote
 	}
 	if len(pipeDecision.ControlTags) > 0 {
 		approvalReq.PolicyTags = append(approvalReq.PolicyTags, pipeDecision.ControlTags...)

@@ -13,6 +13,7 @@ import (
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/components/tool/utils"
 
+	"agentgo/internal/officedoc/imagegen"
 	"agentgo/internal/officedoc/render"
 )
 
@@ -56,6 +57,12 @@ type Env struct {
 	Render *render.Manager
 	// RenderTimeout bounds one render_pptx call; zero means two minutes.
 	RenderTimeout time.Duration
+	// Images makes pictures with an images API. Nil: generate_image reports that image generation is off.
+	Images *imagegen.Client
+	// ImageSize is the size generate_image asks for when the model names none; nil or empty means 1792x1024.
+	ImageSize func() string
+	// ImageTimeout bounds one generate_image call; zero means two minutes.
+	ImageTimeout time.Duration
 }
 
 type createDocxInput struct {
@@ -197,7 +204,19 @@ func Tools(env Env) ([]tool.BaseTool, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []tool.BaseTool{docx, xlsx, readX, analyzeX, editX, pptx, inspect, renderTool, editP}, nil
+	imageTool, err := utils.InferTool(ToolGenerateImage,
+		"Make a picture for a slide or document with an image-generation model and save it in the workspace's assets folder "+
+			"(a note file with the model and prompt sits beside it). Every new picture is paid for and waits for the user's approval; "+
+			"asking again with the same prompt, model and size returns the picture already made, free. "+
+			"Returns the picture's path: use it as the image of a create_pptx image slide. Only worth it when the user has no picture of their own. "+
+			"Playbook: activate_skill skill:office-pptx.",
+		func(ctx context.Context, in generateImageInput) (generateImageOutput, error) {
+			return generateImage(ctx, env, in)
+		})
+	if err != nil {
+		return nil, err
+	}
+	return []tool.BaseTool{docx, xlsx, readX, analyzeX, editX, pptx, inspect, renderTool, editP, imageTool}, nil
 }
 
 func createDocx(ctx context.Context, env Env, in createDocxInput) (createOutput, error) {

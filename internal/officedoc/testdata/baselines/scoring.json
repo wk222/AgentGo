@@ -23,15 +23,15 @@
   ],
   "checks": [
     {
-      "id": "package_valid", "name": "包结构合法", "weight": 10, "automation": "auto",
+      "id": "package_valid", "name": "包结构合法", "weight": 5, "automation": "auto",
       "pass": "每个 XML 部件格式良好；每个部件有内容类型；所有关系目标存在；同一页形状 id 不重复"
     },
     {
-      "id": "generator_clean", "name": "生成器无警告", "weight": 10, "automation": "auto",
+      "id": "generator_clean", "name": "生成器无警告", "weight": 5, "automation": "auto",
       "pass": "create_pptx 返回的 warnings 为空（文字放得下、svg 无被拒元素）"
     },
     {
-      "id": "inspect_no_warn", "name": "检查无 warn", "weight": 10, "automation": "auto",
+      "id": "inspect_no_warn", "name": "检查无 warn", "weight": 5, "automation": "auto",
       "pass": "inspect_pptx 的 issues 里 level=warn 的数量为 0"
     },
     {
@@ -81,6 +81,18 @@
     {
       "id": "narrative_arc", "name": "叙事结构", "weight": 5, "automation": "semi",
       "pass": "先结论、再证据、最后行动；页与页之间人名、数字、口径一致；由模型按清单判断或人工复核"
+    },
+    {
+      "id": "image_text_relevance", "name": "图文相关度", "weight": 5, "automation": "semi",
+      "pass": "每张图对应的页：图与页标题说的是同一件事，并且支撑它的结论，不是纯装饰。出图后由 vision_advisor 按固定问句（这张图和标题“…”有关吗？它支撑结论吗？）逐张回答，或由人逐张打 1 到 5 分，每张都不低于 4 分才算通过；题目里没有图片时不适用（n/a）"
+    },
+    {
+      "id": "image_crop_distortion", "name": "图片裁切与变形", "weight": 5, "automation": "semi",
+      "pass": "图片在页面上的显示宽高比与源图宽高比相差不超过 2%（没被拉伸或压扁），主体没被裁掉、没被文字或形状压住。外框比例可由 inspect_pptx styles 里图片形状的 box_px 与源图像素算出，目前没有实现，先由出图后看图或人判断；题目里没有图片时不适用（n/a）"
+    },
+    {
+      "id": "color_harmony", "name": "配色协调", "weight": 5, "automation": "semi",
+      "pass": "全稿主色不超过 4 种，强调色只用于强调；图表、图片与主题色不冲突；文字与底色对比清晰。出图后由 vision_advisor 按固定问句判断，或由人打 1 到 5 分，4 分及以上通过"
     }
   ]
 }
