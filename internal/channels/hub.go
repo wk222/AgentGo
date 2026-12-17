@@ -150,26 +150,6 @@ func (h *Hub) List() []ChannelSpec {
 	return h.listLocked()
 }
 
-// Statuses returns the combined view of default and dynamically registered channels.
-func (h *Hub) Statuses() []ChannelStatus {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	out := DefaultStatuses()
-	for _, s := range h.listLocked() {
-		label := s.Label
-		if label == "" {
-			label = s.Name + " (" + s.Kind + ")"
-		}
-		out = append(out, ChannelStatus{
-			Kind:    s.Kind,
-			Enabled: s.Enabled,
-			Label:   label,
-			Note:    s.Note,
-		})
-	}
-	return out
-}
-
 // Upsert validates, registers and persists a channel adapter.
 func (h *Hub) Upsert(s ChannelSpec) (ChannelSpec, error) {
 	s.Name = strings.TrimSpace(s.Name)

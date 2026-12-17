@@ -4893,35 +4893,6 @@
    }
   },
   {
-   "name": "ListChannels",
-   "params": [],
-   "returns": {
-    "elem": {
-     "fields": [
-      {
-       "name": "enabled",
-       "shape": "bool"
-      },
-      {
-       "name": "kind",
-       "shape": "string"
-      },
-      {
-       "name": "label",
-       "shape": "string"
-      },
-      {
-       "name": "note",
-       "shape": "string"
-      }
-     ],
-     "kind": "object",
-     "name": "ChannelStatus"
-    },
-    "kind": "array"
-   }
-  },
-  {
    "name": "ListEngines",
    "params": [],
    "returns": {
