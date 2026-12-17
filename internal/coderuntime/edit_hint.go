@@ -13,8 +13,16 @@ const (
 	hintMargin = 1  // context lines shown around the closest region
 )
 
-func ambiguousTolerantError(n int, label string) error {
-	return fmt.Errorf("old_string matches %d places once differences in %s are ignored. Add neighbouring lines so only one place matches, or set replace_all to true", n, label)
+func ambiguousTolerantError(starts []int, label string) error {
+	shown := make([]int, 0, maxListedMatches)
+	for _, s := range starts[:min(len(starts), maxListedMatches)] {
+		shown = append(shown, s+1)
+	}
+	return &matchError{
+		msg: fmt.Sprintf("old_string matches %d places (%s) once differences in %s are ignored. Add neighbouring lines so only one place matches, or set replace_all to true",
+			len(starts), describeLines(shown, len(starts)), label),
+		kind: errAmbiguousLiteral,
+	}
 }
 
 // notFoundError explains a failed match and, where possible, shows the
@@ -33,10 +41,13 @@ func notFoundError(content, oldStr, newStr string, fuzzy bool) error {
 	} else if hint := firstLineHint(lines, pat); hint != "" {
 		b.WriteString("\n\n" + hint)
 	}
+	if _, ok := stripLineNumbers(oldStr); ok {
+		b.WriteString("\n\nold_string starts every line with a line number, as view prints them. Those numbers are not part of the file; leave them out.")
+	}
 	if t := strings.TrimSpace(newStr); len(t) >= minHintLen && strings.Contains(content, t) {
 		b.WriteString("\n\nnew_string already appears in the file, so this edit may have been applied earlier.")
 	}
-	return fmt.Errorf("%s", b.String())
+	return &matchError{msg: b.String(), kind: errNotFound}
 }
 
 // toleranceNote tells the model its old_string needed a looser comparison.
@@ -50,6 +61,15 @@ func toleranceNote(rung int) string {
 func withToleranceNote(msg string, rung int) string {
 	if note := toleranceNote(rung); note != "" {
 		return msg + "\n" + note
+	}
+	return msg
+}
+
+// withEditNotes adds what the model should know about how its old_string was read.
+func withEditNotes(msg string, rung int, stripped bool) string {
+	msg = withToleranceNote(msg, rung)
+	if stripped {
+		msg += "\nNote: old_string began each line with a line number from view; they were dropped before matching. Leave them out next time."
 	}
 	return msg
 }
