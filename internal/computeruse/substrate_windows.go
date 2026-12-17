@@ -77,6 +77,13 @@ const (
 	dragStepDelay       = 8 * time.Millisecond
 )
 
+// typeUnitDelay is the pause after each typed UTF-16 unit. An app that falls
+// behind the injected input resolves the queued units to the latest one
+// (Windows 11 Notepad turned "from agentgo" into "oooooooooooo"). On this
+// machine 12ms still garbled, 16ms and up came out exact over repeated
+// 400-character runs, so 25ms leaves headroom; real virtual keys were flakier.
+const typeUnitDelay = 25 * time.Millisecond
+
 const (
 	vkBack    = 0x08
 	vkTab     = 0x09
@@ -454,22 +461,16 @@ func (s winSubstrate) TypeText(text string) error {
 }
 
 func typeUnits(s string) error {
-	units := utf16.Encode([]rune(s))
-	const batch = 64 // small batches so one lost batch does not drop a paragraph
-	for start := 0; start < len(units); start += batch {
-		end := min(start+batch, len(units))
-		ins := make([]input, 0, (end-start)*2)
-		for _, u := range units[start:end] {
-			var d, up input
-			d.typ, up.typ = inputKeyboard, inputKeyboard
-			kd, ku := d.keyboard(), up.keyboard()
-			kd.wScan, kd.dwFlags = u, keyeventfUnicode
-			ku.wScan, ku.dwFlags = u, keyeventfUnicode|keyeventfKeyUp
-			ins = append(ins, d, up)
-		}
-		if err := sendInput(ins); err != nil {
+	for _, u := range utf16.Encode([]rune(s)) {
+		var d, up input
+		d.typ, up.typ = inputKeyboard, inputKeyboard
+		kd, ku := d.keyboard(), up.keyboard()
+		kd.wScan, kd.dwFlags = u, keyeventfUnicode
+		ku.wScan, ku.dwFlags = u, keyeventfUnicode|keyeventfKeyUp
+		if err := sendInput([]input{d, up}); err != nil {
 			return err
 		}
+		time.Sleep(typeUnitDelay)
 	}
 	return nil
 }
