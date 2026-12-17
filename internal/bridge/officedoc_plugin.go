@@ -31,6 +31,23 @@ func (s *AppService) officedocEnv() officedocEnv {
 	return officedocEnv{WorkspaceRoot: s.rt.WorkspaceRoot, Endpoint: s.rt.LLMConfig}
 }
 
+// officedocSpec is what the policy is told about an Office tool. The writers change a file in the workspace and are
+// MEDIUM; the readers change nothing and are LOW. render_pptx leaves the deck alone but starts another program, so it
+// stays MEDIUM; generate_image bills every new picture, so it is HIGH: it asks in every control mode, "open" included.
+func officedocSpec(name string) tools.Spec {
+	spec := tools.Spec{Name: name, Source: officedoc.Source, Deferred: true, Mutating: true, Risk: governance.RiskMedium}
+	if officedoc.ReadOnly(name) {
+		spec.Mutating, spec.Risk = false, governance.RiskLow
+	}
+	if name == officedoc.ToolRenderPptx {
+		spec.Risk = governance.RiskMedium
+	}
+	if name == officedoc.ToolGenerateImage {
+		spec.Risk = governance.RiskHigh
+	}
+	return spec
+}
+
 // officedocPlugin contributes native Office tools: create_docx, create_xlsx,
 // read_xlsx, edit_xlsx, create_pptx and inspect_pptx. Everything runs in-process
 // in Go: no Office install, no Python or Node and no sidecar, so it works on an
@@ -128,14 +145,7 @@ func officedocPlugin(env officedocEnv) (plugin.Plugin, bool) {
 				if name == officedoc.ToolGenerateImage && oenv.Images == nil {
 					continue // switched off: a paid tool is only offered when the user turned it on
 				}
-				spec := tools.Spec{Name: name, Source: officedoc.Source, Deferred: true, Mutating: true, Risk: governance.RiskMedium}
-				if officedoc.ReadOnly(name) {
-					spec.Mutating, spec.Risk = false, governance.RiskLow
-				}
-				if name == officedoc.ToolRenderPptx {
-					spec.Risk = governance.RiskMedium // leaves the deck alone but starts another program
-				}
-				c.Effect("declare:"+name, reg.Declare(spec))
+				c.Effect("declare:"+name, reg.Declare(officedocSpec(name)))
 				reg.AddTool(t)
 				c.Contribute("tool", name, func() { reg.RemoveTool(name) })
 			}

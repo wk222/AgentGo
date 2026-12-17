@@ -73,8 +73,8 @@ func TestGenerateImageLive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The declaration the app makes for the tool (bridge/officedoc_plugin.go): file-writing, medium risk.
-	defer governance.RegisterToolTraits(ToolGenerateImage, governance.ToolTraits{Source: Source, Mutating: true, Risk: governance.RiskMedium})()
+	// The declaration the app makes for the tool (bridge/officedoc_plugin.go): file-writing, high risk (billed).
+	defer governance.RegisterToolTraits(ToolGenerateImage, governance.ToolTraits{Source: Source, Mutating: true, Risk: governance.RiskHigh})()
 	defer governance.RegisterApprovalAid(ToolGenerateImage, governance.ApprovalAid{
 		Note:  env.ImageApprovalNote,
 		Waive: func(_ context.Context, a string) (bool, string) { return env.ImageAlreadyMade(a) },
@@ -84,7 +84,7 @@ func TestGenerateImageLive(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer q.Close()
-	mw := governance.NewGovernanceMiddleware(q, governance.Policy{WorkspaceRoot: root, Control: governance.ControlPolicyFromMode("balanced")})
+	mw := governance.NewGovernanceMiddleware(q, governance.Policy{WorkspaceRoot: root, Control: governance.ControlPolicyFromMode("open")})
 	ctx := governance.WithCallID(governance.WithSessionID(context.Background(), "s-live"), "c-live")
 	var inner tool.InvokableTool
 	for _, bt := range ts {
