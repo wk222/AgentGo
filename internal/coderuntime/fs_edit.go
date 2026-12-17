@@ -225,7 +225,7 @@ func (t *fsTools) replaceText(ctx context.Context, sessionID, callID, path strin
 	if preview != nil {
 		return okResult(preview.Message), nil
 	}
-	return okResult(withToleranceNote(msg, got.Rung) + note), nil
+	return okResult(withEditNotes(msg, got.Rung, got.Stripped) + note), nil
 }
 
 // --- multiedit -------------------------------------------------------------------
@@ -267,7 +267,7 @@ type editFailure struct {
 // runEdits applies ops in order to text. A failing op is recorded and skipped.
 // first is the position number of ops[0]; rung is the loosest comparison any op
 // needed (0 when every op matched literally).
-func runEdits(text string, ops []multiEditOp, first int, continueOnError bool) (out string, failed []editFailure, rung int) {
+func runEdits(text string, ops []multiEditOp, first int, continueOnError bool) (out string, failed []editFailure, rung int, stripped bool) {
 	out = text
 	for i, op := range ops {
 		if op.OldString == "" && op.NewString == "" {
@@ -277,14 +277,15 @@ func runEdits(text string, ops []multiEditOp, first int, continueOnError bool) (
 		if err != nil {
 			failed = append(failed, editFailure{n: first + i, why: err.Error()})
 			if !continueOnError {
-				return text, failed, rung
+				return text, failed, rung, stripped
 			}
 			continue
 		}
 		rung = max(rung, got.Rung)
+		stripped = stripped || got.Stripped
 		out = got.Content
 	}
-	return out, failed, rung
+	return out, failed, rung, stripped
 }
 
 func appendFailures(r ToolResult, failed []editFailure) ToolResult {
@@ -299,7 +300,7 @@ func appendFailures(r ToolResult, failed []editFailure) ToolResult {
 
 func (t *fsTools) multiCreate(ctx context.Context, sessionID, callID, path string, ops []multiEditOp, continueOnError, dryRun bool) (ToolResult, error) {
 	// The first op's new_string is the seed; the rest edit it.
-	text, failed, rung := runEdits(ops[0].NewString, ops[1:], 2, continueOnError)
+	text, failed, rung, stripped := runEdits(ops[0].NewString, ops[1:], 2, continueOnError)
 	if len(failed) > 0 && !continueOnError {
 		return appendFailures(errResult(fmt.Sprintf("edit %d failed; %s was not created.", failed[0].n, path)), failed), nil
 	}
@@ -317,7 +318,7 @@ func (t *fsTools) multiCreate(ctx context.Context, sessionID, callID, path strin
 	if len(failed) > 0 {
 		msg = fmt.Sprintf("Created %s: %d of %d edits applied.", path, len(ops)-len(failed), len(ops))
 	}
-	return appendFailures(okResult(withToleranceNote(msg, rung)), failed), nil
+	return appendFailures(okResult(withEditNotes(msg, rung, stripped)), failed), nil
 }
 
 func (t *fsTools) multiModify(ctx context.Context, sessionID, callID, path string, ops []multiEditOp, continueOnError, dryRun bool) (ToolResult, error) {
@@ -328,7 +329,7 @@ func (t *fsTools) multiModify(ctx context.Context, sessionID, callID, path strin
 		}
 		return ToolResult{}, err
 	}
-	text, failed, rung := runEdits(f.text, ops, 1, continueOnError)
+	text, failed, rung, stripped := runEdits(f.text, ops, 1, continueOnError)
 	if len(failed) > 0 && !continueOnError {
 		return appendFailures(errResult(fmt.Sprintf("edit %d failed; %s is unchanged.", failed[0].n, path)), failed), nil
 	}
@@ -356,5 +357,5 @@ func (t *fsTools) multiModify(ctx context.Context, sessionID, callID, path strin
 	if preview != nil {
 		return appendFailures(okResult(preview.Message), failed), nil
 	}
-	return appendFailures(okResult(withToleranceNote(msg, rung)+note), failed), nil
+	return appendFailures(okResult(withEditNotes(msg, rung, stripped)+note), failed), nil
 }

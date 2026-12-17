@@ -1,6 +1,7 @@
 package coderuntime
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -41,7 +42,7 @@ func TestApplyEditLadder(t *testing.T) {
 func TestApplyEditRefusals(t *testing.T) {
 	t.Run("literal ambiguity", func(t *testing.T) {
 		_, err := applyEdit("dup\ndup\n", "dup", "x", false, true)
-		if err != errAmbiguousLiteral {
+		if !errors.Is(err, errAmbiguousLiteral) || !strings.Contains(err.Error(), "lines 1, 2") {
 			t.Fatalf("got %v", err)
 		}
 	})

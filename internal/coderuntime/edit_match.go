@@ -16,7 +16,10 @@ package coderuntime
 
 import (
 	"errors"
+	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -48,14 +51,93 @@ func collapseSpace(s string) string { return strings.Join(strings.Fields(s), " "
 
 // editApplied is the outcome of a successful applyEdit.
 type editApplied struct {
-	Content string
-	Rung    int // 0 = literal match; n > 0 = ladder[n-1]
-	Count   int // replaced locations
+	Content  string
+	Rung     int  // 0 = literal match; n > 0 = ladder[n-1]
+	Count    int  // replaced locations
+	Stripped bool // old_string carried view's line-number prefixes, which were dropped
 }
 
 var errEmptyOld = errors.New("old_string is empty")
 
-var errAmbiguousLiteral = errors.New("old_string occurs in more than one place. Add neighbouring lines so only one place matches, or set replace_all to true")
+var (
+	errAmbiguousLiteral = errors.New("old_string occurs in more than one place")
+	errNotFound         = errors.New("old_string was not found")
+)
+
+// matchError is a refusal whose text is for the model and whose kind is for callers.
+type matchError struct {
+	msg  string
+	kind error
+}
+
+func (e *matchError) Error() string { return e.msg }
+func (e *matchError) Unwrap() error { return e.kind }
+
+// maxListedMatches bounds how many match positions an ambiguity error spells out.
+const maxListedMatches = 6
+
+// ambiguousLiteralError says where the duplicates are, so the next attempt can pick one.
+func ambiguousLiteralError(content, oldStr string) error {
+	var lines []int
+	line, at := 1, 0
+	for from := 0; len(lines) < maxListedMatches; {
+		i := strings.Index(content[from:], oldStr)
+		if i < 0 {
+			break
+		}
+		pos := from + i
+		line += strings.Count(content[at:pos], "\n")
+		at = pos
+		lines = append(lines, line)
+		from = pos + len(oldStr)
+	}
+	return &matchError{
+		msg:  fmt.Sprintf("old_string occurs in more than one place (%d times; %s). Add neighbouring lines so only one place matches, or set replace_all to true", strings.Count(content, oldStr), describeLines(lines, strings.Count(content, oldStr))),
+		kind: errAmbiguousLiteral,
+	}
+}
+
+// describeLines renders "lines 3, 9, 15" and says how many more there are.
+func describeLines(lines []int, total int) string {
+	parts := make([]string, len(lines))
+	for i, l := range lines {
+		parts[i] = strconv.Itoa(l)
+	}
+	s := "lines " + strings.Join(parts, ", ")
+	if total > len(lines) {
+		s += fmt.Sprintf(" and %d more", total-len(lines))
+	}
+	return s
+}
+
+// numberedLine is one line of view output: right-aligned number, a tab (or the | used in
+// hints), then the text.
+var numberedLine = regexp.MustCompile(`^ *(\d+)[\t|](.*)$`)
+
+// stripLineNumbers undoes a copy of view output. It succeeds only when every line carries a
+// number and the numbers run consecutively, so ordinary code is not mistaken for it.
+func stripLineNumbers(s string) (string, bool) {
+	trailingNL := strings.HasSuffix(s, "\n")
+	lines := strings.Split(strings.TrimSuffix(strings.ReplaceAll(s, "\r\n", "\n"), "\n"), "\n")
+	out := make([]string, len(lines))
+	prev := -1
+	for i, l := range lines {
+		m := numberedLine.FindStringSubmatch(l)
+		if m == nil {
+			return s, false
+		}
+		n, err := strconv.Atoi(m[1])
+		if err != nil || (prev >= 0 && n != prev+1) {
+			return s, false
+		}
+		prev, out[i] = n, m[2]
+	}
+	res := strings.Join(out, "\n")
+	if trailingNL {
+		res += "\n"
+	}
+	return res, true
+}
 
 // applyEdit replaces oldStr with newStr in content (LF line endings).
 func applyEdit(content, oldStr, newStr string, replaceAll, allowFuzzy bool) (editApplied, error) {
@@ -64,12 +146,26 @@ func applyEdit(content, oldStr, newStr string, replaceAll, allowFuzzy bool) (edi
 	}
 	if first := strings.Index(content, oldStr); first >= 0 {
 		if !replaceAll && first != strings.LastIndex(content, oldStr) {
-			return editApplied{}, errAmbiguousLiteral
+			return editApplied{}, ambiguousLiteralError(content, oldStr)
 		}
 		return editApplied{
 			Content: strings.ReplaceAll(content, oldStr, newStr),
 			Count:   strings.Count(content, oldStr),
 		}, nil
+	}
+
+	if plain, ok := stripLineNumbers(oldStr); ok && strings.TrimSpace(plain) != "" {
+		if newPlain, nok := stripLineNumbers(newStr); nok {
+			newStr = newPlain
+		}
+		got, err := applyEdit(content, plain, newStr, replaceAll, allowFuzzy)
+		if err == nil {
+			got.Stripped = true
+			return got, nil
+		}
+		if !errors.Is(err, errNotFound) {
+			return editApplied{}, err
+		}
 	}
 
 	pat, endsWithNL := patternLines(oldStr)
@@ -88,7 +184,7 @@ func applyEdit(content, oldStr, newStr string, replaceAll, allowFuzzy bool) (edi
 			continue
 		}
 		if len(starts) > 1 && !replaceAll {
-			return editApplied{}, ambiguousTolerantError(len(starts), rung.label)
+			return editApplied{}, ambiguousTolerantError(starts, rung.label)
 		}
 		return editApplied{
 			Content: strings.Join(spliceBlocks(lines, starts, pat, repl), "\n"),

@@ -205,7 +205,7 @@ func (t *fsTools) prepareFileEdit(sessionID string, f multiFileEditFile) (*pendi
 		case !os.IsNotExist(err):
 			return nil, nil, fmt.Errorf("cannot stat %s: %w", path, err)
 		}
-		text, failed, rung := runEdits(f.Edits[0].NewString, f.Edits[1:], 2, false)
+		text, failed, rung, _ := runEdits(f.Edits[0].NewString, f.Edits[1:], 2, false)
 		if len(failed) > 0 {
 			r := appendFailures(errResult(fmt.Sprintf("%s edit %d failed; the transaction was not applied.", path, failed[0].n)), failed)
 			return nil, &r, nil
@@ -217,7 +217,7 @@ func (t *fsTools) prepareFileEdit(sessionID string, f multiFileEditFile) (*pendi
 	if refusal != nil || err != nil {
 		return nil, refusal, err
 	}
-	text, failed, rung := runEdits(e.text, f.Edits, 1, false)
+	text, failed, rung, _ := runEdits(e.text, f.Edits, 1, false)
 	if len(failed) > 0 {
 		r := appendFailures(errResult(fmt.Sprintf("%s edit %d failed; the transaction was not applied.", path, failed[0].n)), failed)
 		return nil, &r, nil
