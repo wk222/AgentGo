@@ -115,6 +115,7 @@ func TestOfficeSkillsMatchTheTools(t *testing.T) {
 
 	for _, typ := range []any{createPptxInput{}, pptxSlideIn{}, inspectPptxInput{}, renderPptxInput{}, renderPptxOutput{}, tplInfo{},
 		editPptxInput{}, pptxOp{}, editPptxOutput{},
+		generateImageInput{}, generateImageOutput{},
 		pptxSlideInfo{}, pptxShapeStyle{}, pptxParaStyle{}, pptxRunStyle{}} {
 		names := map[string]bool{}
 		jsonNames(reflect.TypeOf(typ), names)
@@ -199,6 +200,7 @@ func TestOfficeSkillsMatchTheTools(t *testing.T) {
 	mustMention("office-pptx", ToolEditPptx, "operations", "save_as", "overwrite", "no_backup",
 		"slide", "to", "find", "replace", "shape", "text", "image", "categories", "series")
 	mustMention("office-pptx", pptxOps...)
+	mustMention("office-pptx", ToolGenerateImage, "prompt", "size", "path")
 	mustMention("office-pptx-svg", ToolCreatePptx, ToolInspectPptx)
 	mustMention("office-docx", ToolCreateDocx)
 	// The scenario skills say which tools to call.

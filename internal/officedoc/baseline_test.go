@@ -553,6 +553,40 @@ func TestPptxBaselineChecksCanFail(t *testing.T) {
 	}
 }
 
+// The checks that need a picture of the slides or a person are in the sheet with their weight and have no result yet:
+// null, not a made-up pass.
+func TestPptxBaselineKeepsTheVisualChecksUnmeasured(t *testing.T) {
+	sheet := loadSheet(t)
+	var accepted map[string]deckResult
+	if err := json.Unmarshal(mustRead(t, filepath.Join(baselineDir, "baseline.json")), &accepted); err != nil {
+		t.Fatal(err)
+	}
+	autoWeight := 0
+	for _, c := range sheet.Checks {
+		switch c.Automation {
+		case "auto":
+			autoWeight += c.Weight
+		case "semi", "manual":
+			for id, res := range accepted {
+				if got, ok := res.Checks[c.ID]; !ok || got.Pass != nil {
+					t.Errorf("%s: check %s should be listed and unmeasured, got %+v", id, c.ID, got)
+				}
+				if v, ok := res.Manual[c.ID]; !ok || v != nil {
+					t.Errorf("%s: manual score of %s should be null, got %v", id, c.ID, v)
+				}
+			}
+		}
+	}
+	if autoWeight != 60 {
+		t.Errorf("the automatic checks weigh %d, the sheet says 60", autoWeight)
+	}
+	for _, id := range []string{"image_text_relevance", "image_crop_distortion", "color_harmony"} {
+		if sheetAutomation(sheet, id) != "semi" {
+			t.Errorf("%s should be a semi check", id)
+		}
+	}
+}
+
 // The deck files kept next to the briefs are what the baseline was measured on.
 func TestPptxBaselineSamplesMatchTheMeasurement(t *testing.T) {
 	sheet := loadSheet(t)

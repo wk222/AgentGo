@@ -6,6 +6,10 @@
     "inspect_info": 0,
     "auto_score": 100,
     "checks": {
+      "color_harmony": {
+        "pass": null,
+        "detail": "not measured: semi"
+      },
       "content_present": {
         "pass": true,
         "detail": "0 pictures (need 0), 0 charts (need 0)"
@@ -16,6 +20,14 @@
       },
       "generator_clean": {
         "pass": true
+      },
+      "image_crop_distortion": {
+        "pass": null,
+        "detail": "not measured: semi"
+      },
+      "image_text_relevance": {
+        "pass": null,
+        "detail": "not measured: semi"
       },
       "inspect_info_budget": {
         "pass": true,
@@ -62,6 +74,9 @@
       }
     },
     "manual": {
+      "color_harmony": null,
+      "image_crop_distortion": null,
+      "image_text_relevance": null,
       "narrative_arc": null,
       "visual_hierarchy": null,
       "visual_overlap_blank": null
@@ -74,6 +89,10 @@
     "inspect_info": 0,
     "auto_score": 100,
     "checks": {
+      "color_harmony": {
+        "pass": null,
+        "detail": "not measured: semi"
+      },
       "content_present": {
         "pass": true,
         "detail": "2 pictures (need 2), 0 charts (need 0)"
@@ -84,6 +103,14 @@
       },
       "generator_clean": {
         "pass": true
+      },
+      "image_crop_distortion": {
+        "pass": null,
+        "detail": "not measured: semi"
+      },
+      "image_text_relevance": {
+        "pass": null,
+        "detail": "not measured: semi"
       },
       "inspect_info_budget": {
         "pass": true,
@@ -130,6 +157,9 @@
       }
     },
     "manual": {
+      "color_harmony": null,
+      "image_crop_distortion": null,
+      "image_text_relevance": null,
       "narrative_arc": null,
       "visual_hierarchy": null,
       "visual_overlap_blank": null
@@ -142,6 +172,10 @@
     "inspect_info": 0,
     "auto_score": 100,
     "checks": {
+      "color_harmony": {
+        "pass": null,
+        "detail": "not measured: semi"
+      },
       "content_present": {
         "pass": true,
         "detail": "0 pictures (need 0), 4 charts (need 4)"
@@ -152,6 +186,14 @@
       },
       "generator_clean": {
         "pass": true
+      },
+      "image_crop_distortion": {
+        "pass": null,
+        "detail": "not measured: semi"
+      },
+      "image_text_relevance": {
+        "pass": null,
+        "detail": "not measured: semi"
       },
       "inspect_info_budget": {
         "pass": true,
@@ -198,6 +240,9 @@
       }
     },
     "manual": {
+      "color_harmony": null,
+      "image_crop_distortion": null,
+      "image_text_relevance": null,
       "narrative_arc": null,
       "visual_hierarchy": null,
       "visual_overlap_blank": null

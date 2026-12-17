@@ -12,6 +12,7 @@ import (
 	"agentgo/internal/config"
 	"agentgo/internal/governance"
 	"agentgo/internal/officedoc"
+	"agentgo/internal/officedoc/imagegen"
 	"agentgo/internal/officedoc/render"
 	"agentgo/internal/plugin"
 	"agentgo/internal/tools"
@@ -19,14 +20,15 @@ import (
 
 // officedocEnv is what the plugin needs from the app.
 type officedocEnv struct {
-	WorkspaceRoot func() string // current workspace, read on every call
+	WorkspaceRoot func() string    // current workspace, read on every call
+	Endpoint      func() LLMConfig // model endpoint and key generate_image reuses, read on every call
 }
 
 func (s *AppService) officedocEnv() officedocEnv {
 	if s.rt == nil {
 		return officedocEnv{}
 	}
-	return officedocEnv{WorkspaceRoot: s.rt.WorkspaceRoot}
+	return officedocEnv{WorkspaceRoot: s.rt.WorkspaceRoot, Endpoint: s.rt.LLMConfig}
 }
 
 // officedocPlugin contributes native Office tools: create_docx, create_xlsx,
@@ -90,6 +92,26 @@ func officedocPlugin(env officedocEnv) (plugin.Plugin, bool) {
 					oenv.RenderTimeout = time.Duration(max(10, min(600, config.PptxRenderSec.Get()))) * time.Second
 				}
 			}
+			if config.ImageGen.On() && env.Endpoint != nil {
+				// The endpoint and key are the chat model's, read on every call: a key set later needs no restart.
+				oenv.Images = &imagegen.Client{
+					Endpoint: func() (string, string) {
+						cfg := env.Endpoint()
+						return cfg.APIBase, cfg.APIKey
+					},
+					Model: config.ImageModel.Get,
+				}
+				oenv.ImageSize = config.ImageSize.Get
+				oenv.ImageTimeout = time.Duration(max(10, min(600, config.ImageTimeoutSec.Get()))) * time.Second
+				// Each new picture is billed: the approval says to whom and what, and a picture that already exists is not asked about again.
+				c.Contribute("approval-aid", officedoc.ToolGenerateImage, governance.RegisterApprovalAid(officedoc.ToolGenerateImage,
+					governance.ApprovalAid{
+						Note: oenv.ImageApprovalNote,
+						Waive: func(_ context.Context, args string) (bool, string) {
+							return oenv.ImageAlreadyMade(args)
+						},
+					}))
+			}
 			ts, err := officedoc.Tools(oenv)
 			if err != nil {
 				return err
@@ -102,6 +124,9 @@ func officedocPlugin(env officedocEnv) (plugin.Plugin, bool) {
 				name := info.Name
 				if name == officedoc.ToolRenderPptx && oenv.Render == nil {
 					continue // no WPS or PowerPoint here: do not offer a tool that can only fail
+				}
+				if name == officedoc.ToolGenerateImage && oenv.Images == nil {
+					continue // switched off: a paid tool is only offered when the user turned it on
 				}
 				spec := tools.Spec{Name: name, Source: officedoc.Source, Deferred: true, Mutating: true, Risk: governance.RiskMedium}
 				if officedoc.ReadOnly(name) {
