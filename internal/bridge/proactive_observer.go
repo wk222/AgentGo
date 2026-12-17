@@ -26,24 +26,24 @@ const (
 	observerOCRMinGap  = 60 * time.Second
 )
 
-func (rt *Runtime) world() *proactive.WorldEngine {
-	if rt == nil {
+func (h *proactiveHost) world() *proactive.WorldEngine {
+	if h == nil {
 		return nil
 	}
-	rt.worldOnce.Do(func() {
-		rt.worldEngine = proactive.NewWorldEngine(rt.dataDir)
+	h.worldOnce.Do(func() {
+		h.worldEngine = proactive.NewWorldEngine(h.dep().DataDir())
 	})
-	return rt.worldEngine
+	return h.worldEngine
 }
 
-func (rt *Runtime) userModelStore() *proactive.UserModelStore {
-	if rt == nil {
+func (h *proactiveHost) userModelStore() *proactive.UserModelStore {
+	if h == nil {
 		return nil
 	}
-	rt.userModelOnce.Do(func() {
-		rt.userModel = proactive.NewUserModelStore(rt.dataDir)
+	h.userModelOnce.Do(func() {
+		h.userModel = proactive.NewUserModelStore(h.dep().DataDir())
 	})
-	return rt.userModel
+	return h.userModel
 }
 
 // IsPrivacyBlocked checks whether appName or windowTitle is AgentGo's own window
@@ -73,60 +73,60 @@ func IsPrivacyBlocked(appName, windowTitle string, custom []string) bool {
 }
 
 // ObserverRunning reports whether the continuous observer loop is active.
-func (rt *Runtime) ObserverRunning() bool {
-	if rt == nil {
+func (h *proactiveHost) ObserverRunning() bool {
+	if h == nil {
 		return false
 	}
-	return rt.observerRunning.Load()
+	return h.observerRunning.Load()
 }
 
-func (rt *Runtime) syncProactiveObserver() {
-	if rt == nil {
+func (h *proactiveHost) syncProactiveObserver() {
+	if h == nil {
 		return
 	}
-	s := rt.ProactiveSettings()
+	s := h.ProactiveSettings()
 	want := s.Enabled && !s.Paused && s.StateDiscoveryEnabled && (s.ScreenObserverEnabled || s.WorkspaceSignals)
 	if want {
-		rt.StartProactiveObserver()
+		h.StartProactiveObserver()
 	} else {
-		rt.StopProactiveObserver()
+		h.StopProactiveObserver()
 	}
 }
 
 // StartProactiveObserver starts the background multi-source observer loop idempotently.
-func (rt *Runtime) StartProactiveObserver() {
-	if rt == nil {
+func (h *proactiveHost) StartProactiveObserver() {
+	if h == nil {
 		return
 	}
-	rt.observerMu.Lock()
-	defer rt.observerMu.Unlock()
-	if rt.observerStop != nil {
+	h.observerMu.Lock()
+	defer h.observerMu.Unlock()
+	if h.observerStop != nil {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	rt.observerStop = cancel
-	rt.observerRunning.Store(true)
-	go rt.runObserverLoop(ctx)
+	h.observerStop = cancel
+	h.observerRunning.Store(true)
+	go h.runObserverLoop(ctx)
 }
 
 // StopProactiveObserver stops the continuous observer daemon cleanly.
-func (rt *Runtime) StopProactiveObserver() {
-	if rt == nil {
+func (h *proactiveHost) StopProactiveObserver() {
+	if h == nil {
 		return
 	}
-	rt.observerMu.Lock()
-	stop := rt.observerStop
-	rt.observerStop = nil
-	rt.observerMu.Unlock()
-	rt.observerRunning.Store(false)
+	h.observerMu.Lock()
+	stop := h.observerStop
+	h.observerStop = nil
+	h.observerMu.Unlock()
+	h.observerRunning.Store(false)
 	if stop != nil {
 		stop()
 	}
 }
 
-func (rt *Runtime) runObserverLoop(ctx context.Context) {
+func (h *proactiveHost) runObserverLoop(ctx context.Context) {
 	defer func() {
-		rt.observerRunning.Store(false)
+		h.observerRunning.Store(false)
 		if r := recover(); r != nil {
 			log.Printf("[proactive-observer] recovered from panic: %v", r)
 		}
@@ -145,41 +145,41 @@ func (rt *Runtime) runObserverLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-fgTicker.C:
-			settings := rt.ProactiveSettings()
+			settings := h.ProactiveSettings()
 			now := time.Now()
 			if settings.PausedUntil > 0 && now.Unix() >= settings.PausedUntil {
 				settings.PausedUntil = 0
-				if saved, err := rt.SaveProactiveSettings(settings); err == nil {
+				if saved, err := h.SaveProactiveSettings(settings); err == nil {
 					settings = saved
 				}
 			}
 			if !settings.Enabled || settings.IsPaused(now) || !settings.StateDiscoveryEnabled || !settings.ScreenObserverEnabled {
 				continue
 			}
-			rt.sampleForegroundStep(ctx, settings, &lastOCRAt, &lastScreenHash)
+			h.sampleForegroundStep(ctx, settings, &lastOCRAt, &lastScreenHash)
 		case <-wsTicker.C:
-			settings := rt.ProactiveSettings()
+			settings := h.ProactiveSettings()
 			now := time.Now()
 			if settings.PausedUntil > 0 && now.Unix() >= settings.PausedUntil {
 				settings.PausedUntil = 0
-				if saved, err := rt.SaveProactiveSettings(settings); err == nil {
+				if saved, err := h.SaveProactiveSettings(settings); err == nil {
 					settings = saved
 				}
 			}
 			if !settings.Enabled || settings.IsPaused(now) || !settings.StateDiscoveryEnabled || !settings.WorkspaceSignals {
 				continue
 			}
-			if branch, dirty, ok := rt.readWorkspaceGitSnapshot(); ok {
-				diff := rt.world().ApplyWorkspace(branch, dirty, now)
+			if branch, dirty, ok := h.readWorkspaceGitSnapshot(); ok {
+				diff := h.world().ApplyWorkspace(branch, dirty, now)
 				if diff.Significant {
-					rt.runStateDiscoveryPass(diff)
+					h.runStateDiscoveryPass(diff)
 				}
 			}
 		}
 	}
 }
 
-func (rt *Runtime) sampleForegroundStep(ctx context.Context, settings ProactiveSettings, lastOCRAt *time.Time, lastScreenHash *string) {
+func (h *proactiveHost) sampleForegroundStep(ctx context.Context, settings ProactiveSettings, lastOCRAt *time.Time, lastScreenHash *string) {
 	fg, err := computeruse.SnapshotForeground()
 	if err != nil {
 		return
@@ -189,7 +189,7 @@ func (rt *Runtime) sampleForegroundStep(ctx context.Context, settings ProactiveS
 		return
 	}
 
-	diff := rt.world().ApplyForeground(proactive.ForegroundSample{
+	diff := h.world().ApplyForeground(proactive.ForegroundSample{
 		AppName:      fg.AppName,
 		WindowTitle:  fg.WindowTitle,
 		IdleSecs:     fg.IdleSecs,
@@ -198,21 +198,21 @@ func (rt *Runtime) sampleForegroundStep(ctx context.Context, settings ProactiveS
 
 	if diff.AppChanged || diff.DwellMilestone {
 		if uiaText := captureUIADigest(); uiaText != "" {
-			d2 := rt.world().ApplyScreenDigest(uiaText, "", now)
+			d2 := h.world().ApplyScreenDigest(uiaText, "", now)
 			diff = mergeStateDiff(diff, d2)
 		}
 	}
 
 	if settings.ScreenOCREnabled && (lastOCRAt.IsZero() || now.Sub(*lastOCRAt) >= observerOCRMinGap) && (diff.AppChanged || diff.DwellMilestone) {
 		*lastOCRAt = now
-		if ocrText, frameHash := rt.captureChangedScreenOCR(ctx, lastScreenHash); ocrText != "" {
-			d3 := rt.world().ApplyScreenDigest(ocrText, frameHash, now)
+		if ocrText, frameHash := h.captureChangedScreenOCR(ctx, lastScreenHash); ocrText != "" {
+			d3 := h.world().ApplyScreenDigest(ocrText, frameHash, now)
 			diff = mergeStateDiff(diff, d3)
 		}
 	}
 
 	if diff.Significant {
-		rt.runStateDiscoveryPass(diff)
+		h.runStateDiscoveryPass(diff)
 	}
 }
 
@@ -244,7 +244,7 @@ func captureUIADigest() string {
 	return b.String()
 }
 
-func (rt *Runtime) captureChangedScreenOCR(ctx context.Context, lastHash *string) (string, string) {
+func (h *proactiveHost) captureChangedScreenOCR(ctx context.Context, lastHash *string) (string, string) {
 	if !computeruse.Supported() {
 		return "", ""
 	}
@@ -259,7 +259,7 @@ func (rt *Runtime) captureChangedScreenOCR(ctx context.Context, lastHash *string
 	}
 	*lastHash = hash
 
-	provider, err := rt.pickObserverOCRProvider(ctx)
+	provider, err := h.pickObserverOCRProvider(ctx)
 	if err != nil || provider == nil {
 		return "", hash
 	}
@@ -280,11 +280,11 @@ func (rt *Runtime) captureChangedScreenOCR(ctx context.Context, lastHash *string
 	return res.Text, hash
 }
 
-func (rt *Runtime) pickObserverOCRProvider(ctx context.Context) (visionocr.Provider, error) {
+func (h *proactiveHost) pickObserverOCRProvider(ctx context.Context) (visionocr.Provider, error) {
 	if p, err := visionocr.Pick(ctx, config.OCRProvider.Get()); err == nil {
 		return p, nil
 	}
-	cfg := rt.LLMConfig()
+	cfg := h.dep().LLMConfig()
 	if strings.TrimSpace(cfg.APIKey) == "" || strings.TrimSpace(cfg.APIBase) == "" {
 		return nil, fmt.Errorf("no vision API key")
 	}
@@ -297,7 +297,7 @@ func (rt *Runtime) pickObserverOCRProvider(ctx context.Context) (visionocr.Provi
 	}
 	return visionocr.NewVLM(visionocr.VLMConfig{
 		Endpoint: func() (string, string) {
-			c := rt.LLMConfig()
+			c := h.dep().LLMConfig()
 			return c.APIBase, c.APIKey
 		},
 		Model: func() string { return model },
@@ -322,8 +322,8 @@ func fastImageSampleHash(img *image.RGBA) string {
 	return hex.EncodeToString(hsh.Sum(nil))[:16]
 }
 
-func (rt *Runtime) readWorkspaceGitSnapshot() (branch string, dirty []string, ok bool) {
-	ws := strings.TrimSpace(rt.WorkspaceRoot())
+func (h *proactiveHost) readWorkspaceGitSnapshot() (branch string, dirty []string, ok bool) {
+	ws := strings.TrimSpace(h.dep().WorkspaceRoot())
 	if ws == "" {
 		return "", nil, false
 	}

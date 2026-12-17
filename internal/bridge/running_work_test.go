@@ -502,7 +502,7 @@ func TestMergePendingKeepsEitherReadAndPrefersTheLater(t *testing.T) {
 }
 
 func TestGetRunningWorkWithoutAnySourceIsEmpty(t *testing.T) {
-	svc := &AppService{rt: &Runtime{}}
+	svc := &AppService{rt: (&Runtime{}).bindProactive()}
 	if w := svc.GetRunningWork(); w.Items == nil || len(w.Items) != 0 {
 		t.Fatalf("bare service: %+v", w)
 	}

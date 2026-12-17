@@ -116,7 +116,7 @@ func TestAnApprovedHostIsSavedAndKeepsTheSavedPath(t *testing.T) {
 }
 
 func TestSetBrowserSettingsRefusesBadInputWithoutSaving(t *testing.T) {
-	s := &AppService{rt: &Runtime{dataDir: t.TempDir()}}
+	s := &AppService{rt: (&Runtime{dataDir: t.TempDir()}).bindProactive()}
 	r := s.SetBrowserSettings("", "*.corp")
 	if r["success"] != false || r["field"] != "private_hosts" {
 		t.Fatalf("wildcard accepted: %v", r)
@@ -134,7 +134,7 @@ func TestSetBrowserSettingsRefusesBadInputWithoutSaving(t *testing.T) {
 // back after a restart; the default is the task page's tab.
 func TestWhereThePageIsShownIsSavedAndKeptWhenOtherSettingsChange(t *testing.T) {
 	dir := t.TempDir()
-	s := &AppService{rt: &Runtime{dataDir: dir}}
+	s := &AppService{rt: (&Runtime{dataDir: dir}).bindProactive()}
 	defer hostgrant.Default.Replace(nil)
 	defer hostgrant.Default.OnChange(nil)
 	defer setBrowserWindow("")

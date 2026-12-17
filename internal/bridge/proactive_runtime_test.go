@@ -18,7 +18,7 @@ func withProactive(t *testing.T) *Runtime {
 	t.Helper()
 	t.Setenv("AGENTGO_PROACTIVE", "1")
 	dir := t.TempDir()
-	rt := &Runtime{dataDir: dir}
+	rt := (&Runtime{dataDir: dir}).bindProactive()
 	t.Cleanup(func() {
 		// leave no state behind for the next test
 		_ = os.RemoveAll(filepath.Join(dir, "proactive"))
@@ -191,7 +191,7 @@ func TestReportLeadsWithFrictionAndSaysHowToTurnItOn(t *testing.T) {
 
 func TestReportSaysOffWithoutTheSwitch(t *testing.T) {
 	t.Setenv("AGENTGO_PROACTIVE", "0")
-	rt := &Runtime{dataDir: t.TempDir()}
+	rt := (&Runtime{dataDir: t.TempDir()}).bindProactive()
 	doc, err := rt.ProactiveReportText(7)
 	if err != nil {
 		t.Fatal(err)

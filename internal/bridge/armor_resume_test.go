@@ -19,7 +19,7 @@ import (
 // resume", and the second would make a restarted process drop the pending question.
 
 func TestArmorBreakIsRegisteredAsAResumableKind(t *testing.T) {
-	rt := &Runtime{}
+	rt := (&Runtime{}).bindProactive()
 	registerContributedResumers(rt)
 	t.Cleanup(func() { core.UnregisterResumer(agent.ArmorBreakKind) })
 
@@ -54,7 +54,7 @@ func TestResumeAgentDispatchesAContributedKind(t *testing.T) {
 	}
 	t.Cleanup(func() { core.UnregisterResumer(kind) })
 
-	rt := &Runtime{} // no resumeFn, no runner: the contributed kind is what must answer
+	rt := (&Runtime{}).bindProactive() // no resumeFn, no runner: the contributed kind is what must answer
 	pr := core.PendingRun{SessionID: "s1", ResumeKind: kind, ToolName: "whatever", Arguments: `{"a":1}`}
 
 	res, err := rt.resumeAgent(context.Background(), pr, &governance.ResumePayload{Approved: true})
@@ -78,7 +78,7 @@ func TestResumeAgentDispatchesAContributedKind(t *testing.T) {
 // runner this runtime cannot resume anything, and the refusal has to be an error rather
 // than a nil result that reads like success.
 func TestResumeAgentStillRefusesAnOrdinaryPauseWithoutCheckpoint(t *testing.T) {
-	rt := &Runtime{}
+	rt := (&Runtime{}).bindProactive()
 	res, err := rt.resumeAgent(context.Background(), core.PendingRun{SessionID: "s1", ToolName: "code_edit"}, nil)
 	if err == nil {
 		t.Fatalf("a pause with no kind and no runner must be refused, got %+v", res)

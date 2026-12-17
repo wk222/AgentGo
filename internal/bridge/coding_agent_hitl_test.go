@@ -90,10 +90,10 @@ func newCodingHITL(t *testing.T) *codingHITL {
 	if err := os.WriteFile(filepath.Join(h.ws, "a.txt"), []byte("v0"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	h.rt = &Runtime{
+	h.rt = (&Runtime{
 		wfStore: wfStore, cpStore: cpStore, approvals: queue,
 		toolReg: tools.NewRegistry(), pending: core.NewPendingStore(), workspace: h.ws,
-	}
+	}).bindProactive()
 	h.rt.wfExec = h.rt.executeWorkflow
 	h.rt.wfResume = h.rt.resumeWorkflow
 

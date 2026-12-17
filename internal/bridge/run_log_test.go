@@ -57,7 +57,7 @@ func newLoggedService(t *testing.T, eng engine.AgentEngine) (*AppService, string
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	s := &AppService{rt: &Runtime{sessions: st, engineRouter: engine.NewRouter()}}
+	s := &AppService{rt: (&Runtime{sessions: st, engineRouter: engine.NewRouter()}).bindProactive()}
 	s.rt.engineRouter.Register(eng)
 	sess, err := st.Create(context.Background(), "t")
 	if err != nil {

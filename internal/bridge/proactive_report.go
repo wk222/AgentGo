@@ -13,8 +13,8 @@ import (
 // correction rate and the classes, because the question a person asks is "is
 // this thing going to start bothering me", and a list of candidates does not
 // answer it.
-func (rt *Runtime) ProactiveReportText(days int) (string, error) {
-	b, err := rt.ProactiveReportJSON(days)
+func (h *proactiveHost) ProactiveReportText(days int) (string, error) {
+	b, err := h.ProactiveReportJSON(days)
 	if err != nil {
 		return "", err
 	}
@@ -153,6 +153,6 @@ func writeCalibration(s *strings.Builder, c proactive.Calibrations) {
 }
 
 // ProactiveReportJSON is the machine-readable form.
-func (rt *Runtime) ProactiveReportJSON(days int) ([]byte, error) {
-	return json.MarshalIndent(rt.ProactiveReportFor(days), "", "  ")
+func (h *proactiveHost) ProactiveReportJSON(days int) ([]byte, error) {
+	return json.MarshalIndent(h.ProactiveReportFor(days), "", "  ")
 }

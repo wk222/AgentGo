@@ -25,40 +25,40 @@ const (
 	proactiveRulesEnd   = "<!-- agentgo:proactive-rules:end -->"
 )
 
-func (rt *Runtime) rulesTargetPath() string {
-	if rt == nil {
+func (h *proactiveHost) rulesTargetPath() string {
+	if h == nil {
 		return ""
 	}
-	if ws := strings.TrimSpace(rt.WorkspaceRoot()); ws != "" {
+	if ws := strings.TrimSpace(h.dep().WorkspaceRoot()); ws != "" {
 		return filepath.Join(ws, "RULES.md")
 	}
-	if strings.TrimSpace(rt.dataDir) != "" {
-		return filepath.Join(rt.dataDir, "RULES.md")
+	if strings.TrimSpace(h.dep().DataDir()) != "" {
+		return filepath.Join(h.dep().DataDir(), "RULES.md")
 	}
 	return ""
 }
 
-func (rt *Runtime) proactiveForkRegistry() *workspace.ForkRegistry {
-	if rt == nil || strings.TrimSpace(rt.dataDir) == "" {
+func (h *proactiveHost) proactiveForkRegistry() *workspace.ForkRegistry {
+	if h == nil || strings.TrimSpace(h.dep().DataDir()) == "" {
 		return nil
 	}
-	ws := strings.TrimSpace(rt.WorkspaceRoot())
+	ws := strings.TrimSpace(h.dep().WorkspaceRoot())
 	if ws == "" {
 		return nil
 	}
-	rt.proactiveForksOnce.Do(func() {
-		rt.proactiveForks = workspace.NewForkRegistry(ws, filepath.Join(rt.dataDir, "proactive-forks"))
+	h.proactiveForksOnce.Do(func() {
+		h.proactiveForks = workspace.NewForkRegistry(ws, filepath.Join(h.dep().DataDir(), "proactive-forks"))
 	})
-	return rt.proactiveForks
+	return h.proactiveForks
 }
 
 // prepareDelivery executes safe, reversible sandbox preparation for StagePrepare items
 // without mutating the user's active workspace until explicitly accepted.
-func (rt *Runtime) prepareDelivery(d proactive.Delivery) {
-	if rt == nil {
+func (h *proactiveHost) prepareDelivery(d proactive.Delivery) {
+	if h == nil {
 		return
 	}
-	p := rt.proactiveFor()
+	p := h.proactiveFor()
 	if p == nil || p.store == nil {
 		return
 	}
@@ -74,7 +74,7 @@ func (rt *Runtime) prepareDelivery(d proactive.Delivery) {
 	case d.Category == "rule_patch":
 		target := strings.TrimSpace(d.Payload["target_path"])
 		if target == "" {
-			target = rt.rulesTargetPath()
+			target = h.rulesTargetPath()
 			d.Payload["target_path"] = target
 		}
 		ruleLine := strings.TrimSpace(d.Payload["rule_line"])
@@ -89,13 +89,13 @@ func (rt *Runtime) prepareDelivery(d proactive.Delivery) {
 		}
 
 	case isForkPrep:
-		if reg := rt.proactiveForkRegistry(); reg != nil {
+		if reg := h.proactiveForkRegistry(); reg != nil {
 			forkID := "proactive-" + d.ID
 			fork, err := reg.ForkFor(forkID)
 			if err == nil && fork != nil {
 				d.Payload["fork_session_id"] = forkID
 				d.Payload["fork_dir"] = fork.Dir
-				rt.runSpeculativeForkWork(fork.Dir, &d)
+				h.runSpeculativeForkWork(fork.Dir, &d)
 				if diff, err := fork.Diff(); err == nil {
 					var lines []string
 					for _, c := range diff {
@@ -119,18 +119,18 @@ func (rt *Runtime) prepareDelivery(d proactive.Delivery) {
 
 	if changed {
 		_ = p.store.Update(d)
-		rt.notifyProactiveUpdated()
+		h.notifyProactiveUpdated()
 	}
 }
 
 // applyProactiveItem executes the user's decision on an Inbox item and records the verdict.
-func (rt *Runtime) applyProactiveItem(ctx context.Context, id, action, note string) (proactive.Delivery, map[string]any, error) {
-	if rt == nil {
+func (h *proactiveHost) applyProactiveItem(ctx context.Context, id, action, note string) (proactive.Delivery, map[string]any, error) {
+	if h == nil {
 		return proactive.Delivery{}, nil, fmt.Errorf("runtime unavailable")
 	}
-	store := proactive.NewStore(rt.dataDir)
-	mute := proactive.NewMuteStore(rt.dataDir)
-	if p := rt.proactiveFor(); p != nil {
+	store := proactive.NewStore(h.dep().DataDir())
+	mute := proactive.NewMuteStore(h.dep().DataDir())
+	if p := h.proactiveFor(); p != nil {
 		store = p.store
 		mute = p.mute
 	}
@@ -152,7 +152,7 @@ func (rt *Runtime) applyProactiveItem(ctx context.Context, id, action, note stri
 			ruleLine := strings.TrimSpace(d.Payload["rule_line"])
 			target := strings.TrimSpace(d.Payload["target_path"])
 			if target == "" {
-				target = rt.rulesTargetPath()
+				target = h.rulesTargetPath()
 			}
 			if ruleLine != "" && target != "" {
 				if err := appendRulePatchFile(target, ruleLine); err != nil {
@@ -162,7 +162,7 @@ func (rt *Runtime) applyProactiveItem(ctx context.Context, id, action, note stri
 			}
 		case "prepare_fork":
 			if forkID := strings.TrimSpace(d.Payload["fork_session_id"]); forkID != "" {
-				if reg := rt.proactiveForkRegistry(); reg != nil {
+				if reg := h.proactiveForkRegistry(); reg != nil {
 					if fork := reg.Peek(forkID); fork != nil {
 						res, err := fork.Merge()
 						if err != nil {
@@ -178,8 +178,8 @@ func (rt *Runtime) applyProactiveItem(ctx context.Context, id, action, note stri
 				}
 			}
 		case "open_loop":
-			if rt.kanban != nil {
-				if taskID, err := rt.createKanbanFollowup(ctx, d.Task); err == nil && taskID != "" {
+			if h.dep().Kanban() != nil {
+				if taskID, err := h.dep().createKanbanFollowup(ctx, d.Task); err == nil && taskID != "" {
 					if d.Payload == nil {
 						d.Payload = map[string]string{}
 					}
@@ -194,7 +194,7 @@ func (rt *Runtime) applyProactiveItem(ctx context.Context, id, action, note stri
 		// Merge speculative fork edits whenever apply_prepare is invoked (for prepare_fork, error_help, workspace_check, etc.).
 		if (act == "apply_prepare" || d.Category == "prepare_fork") && d.Category != "prepare_fork" {
 			if forkID := strings.TrimSpace(d.Payload["fork_session_id"]); forkID != "" {
-				if reg := rt.proactiveForkRegistry(); reg != nil {
+				if reg := h.proactiveForkRegistry(); reg != nil {
 					if fork := reg.Peek(forkID); fork != nil {
 						res, err := fork.Merge()
 						if err != nil {
@@ -218,7 +218,7 @@ func (rt *Runtime) applyProactiveItem(ctx context.Context, id, action, note stri
 
 		switch {
 		case act == "promote_cron":
-			def, job, err := rt.promoteHabitCron(d.Task, actionInput, target, d.SessionID)
+			def, job, err := h.promoteHabitCron(d.Task, actionInput, target, d.SessionID)
 			if err != nil {
 				return d, nil, err
 			}
@@ -229,7 +229,7 @@ func (rt *Runtime) applyProactiveItem(ctx context.Context, id, action, note stri
 			handledBinding = true
 
 		case act == "promote_app":
-			def, appName, err := rt.promoteHabitApp(ctx, d.Task, actionInput, target, d.SessionID)
+			def, appName, err := h.promoteHabitApp(ctx, d.Task, actionInput, target, d.SessionID)
 			if err != nil {
 				return d, nil, err
 			}
@@ -240,7 +240,7 @@ func (rt *Runtime) applyProactiveItem(ctx context.Context, id, action, note stri
 			handledBinding = true
 
 		case act == "promote_workflow" || ((act == "accept" || act == "run_task") && d.Category == "habit_promote"):
-			def, err := rt.promoteHabitWorkflow(d.Task, actionInput, target, d.SessionID)
+			def, err := h.promoteHabitWorkflow(d.Task, actionInput, target, d.SessionID)
 			if err != nil {
 				return d, nil, err
 			}
@@ -249,7 +249,7 @@ func (rt *Runtime) applyProactiveItem(ctx context.Context, id, action, note stri
 			handledBinding = true
 
 		case act == "start_durable_task" || (act == "run_task" && binding == "start_durable_task"):
-			dt, err := rt.CreateAdminDurableTask(ctx, nonEmptyStr(actionInput, d.Task))
+			dt, err := h.dep().CreateAdminDurableTask(ctx, nonEmptyStr(actionInput, d.Task))
 			if err != nil {
 				return d, nil, err
 			}
@@ -258,11 +258,11 @@ func (rt *Runtime) applyProactiveItem(ctx context.Context, id, action, note stri
 			handledBinding = true
 
 		case act == "run_workflow" || (act == "run_task" && binding == "run_workflow"):
-			if target == "" || rt.wfExec == nil {
+			if target == "" || h.dep().WorkflowExec() == nil {
 				return d, nil, fmt.Errorf("未配置可执行的工作流 %q", target)
 			}
 			wctx, wcancel := context.WithTimeout(ctx, 45*time.Second)
-			out, err := rt.wfExec(wctx, target, actionInput)
+			out, err := h.dep().WorkflowExec()(wctx, target, actionInput)
 			wcancel()
 			if err != nil {
 				return d, nil, err
@@ -272,11 +272,11 @@ func (rt *Runtime) applyProactiveItem(ctx context.Context, id, action, note stri
 			handledBinding = true
 
 		case act == "spawn_expert" || (act == "run_task" && binding == "spawn_expert"):
-			ex, err := rt.expertLibrary().Find(target)
+			ex, err := h.dep().expertLibrary().Find(target)
 			if err != nil {
 				return d, nil, err
 			}
-			st, err := rt.sessionStore()
+			st, err := h.dep().sessionStore()
 			if err != nil {
 				return d, nil, err
 			}
@@ -301,8 +301,8 @@ func (rt *Runtime) applyProactiveItem(ctx context.Context, id, action, note stri
 			if forkDir != "" && promptToRun != "" {
 				promptToRun += "\n\n[隔离沙盒目录] " + forkDir
 			}
-			if promptToRun != "" && rt.taskHub != nil && strings.TrimSpace(rt.LLMConfig().APIKey) != "" {
-				if t, err := rt.taskHub.Start("wake", sess.ID, promptToRun); err == nil {
+			if promptToRun != "" && h.dep().TaskHub() != nil && strings.TrimSpace(h.dep().LLMConfig().APIKey) != "" {
+				if t, err := h.dep().TaskHub().Start("wake", sess.ID, promptToRun); err == nil {
 					extra["task_id"] = t.ID
 				}
 			}
@@ -322,8 +322,8 @@ func (rt *Runtime) applyProactiveItem(ctx context.Context, id, action, note stri
 				prompt = d.Task
 			}
 			extra["execution_prompt"] = prompt
-			if rt.taskHub != nil && strings.TrimSpace(rt.LLMConfig().APIKey) != "" {
-				if t, err := rt.taskHub.Start("wake", d.SessionID, prompt); err == nil {
+			if h.dep().TaskHub() != nil && strings.TrimSpace(h.dep().LLMConfig().APIKey) != "" {
+				if t, err := h.dep().TaskHub().Start("wake", d.SessionID, prompt); err == nil {
 					extra["task_id"] = t.ID
 				}
 			}
@@ -333,13 +333,13 @@ func (rt *Runtime) applyProactiveItem(ctx context.Context, id, action, note stri
 			return d, nil, err
 		}
 		d = updated
-		rt.applyUserModelVerdictFeedback(d, true)
+		h.applyUserModelVerdictFeedback(d, true)
 		if d.Category != "habit_promote" {
-			rt.checkHabitPromotions(storeNow())
+			h.checkHabitPromotions(storeNow())
 		}
 
 	case "ignore", "discard_prepare":
-		rt.cleanupPreparedFork(d)
+		h.cleanupPreparedFork(d)
 		updated, found, err := store.SetVerdict(id, "ignored", note)
 		if err != nil || !found {
 			return d, nil, err
@@ -347,11 +347,11 @@ func (rt *Runtime) applyProactiveItem(ctx context.Context, id, action, note stri
 		d = updated
 
 	case "reject", "mute", "undo_autonomous":
-		rt.cleanupPreparedFork(d)
+		h.cleanupPreparedFork(d)
 		if act == "undo_autonomous" && d.Category == "rule_patch" {
 			target := strings.TrimSpace(d.Payload["target_path"])
 			if target == "" {
-				target = rt.rulesTargetPath()
+				target = h.rulesTargetPath()
 			}
 			if ruleLine := strings.TrimSpace(d.Payload["rule_line"]); ruleLine != "" && target != "" {
 				_ = removeRulePatchFile(target, ruleLine)
@@ -363,7 +363,7 @@ func (rt *Runtime) applyProactiveItem(ctx context.Context, id, action, note stri
 			return d, nil, err
 		}
 		d = updated
-		rt.applyUserModelVerdictFeedback(d, false)
+		h.applyUserModelVerdictFeedback(d, false)
 		if act == "mute" && mute != nil {
 			key := strings.TrimSpace(d.Key)
 			if key == "" {
@@ -373,32 +373,32 @@ func (rt *Runtime) applyProactiveItem(ctx context.Context, id, action, note stri
 			extra["muted_key"] = key
 		}
 		if note = strings.TrimSpace(note); note != "" {
-			prefs := rt.notifyPrefsStore().Get()
+			prefs := h.dep().notifyPrefsStore().Get()
 			if prefs.Note == "" {
 				prefs.Note = note
 			} else if !strings.Contains(prefs.Note, note) {
 				prefs.Note = prefs.Note + "；" + note
 			}
-			_, _ = rt.notifyPrefsStore().Set(prefs)
+			_, _ = h.dep().notifyPrefsStore().Set(prefs)
 		}
 
 	default:
 		return d, nil, fmt.Errorf("不支持的操作 %q", action)
 	}
 
-	if p := rt.proactiveFor(); p != nil {
+	if p := h.proactiveFor(); p != nil {
 		p.recalibrate(storeNow())
 	}
-	rt.notifyProactiveUpdated()
+	h.notifyProactiveUpdated()
 	return d, extra, nil
 }
 
-func (rt *Runtime) cleanupPreparedFork(d proactive.Delivery) {
+func (h *proactiveHost) cleanupPreparedFork(d proactive.Delivery) {
 	forkID := strings.TrimSpace(d.Payload["fork_session_id"])
 	if forkID == "" {
 		return
 	}
-	if reg := rt.proactiveForkRegistry(); reg != nil {
+	if reg := h.proactiveForkRegistry(); reg != nil {
 		if fork := reg.Peek(forkID); fork != nil {
 			_ = fork.Remove()
 			reg.Forget(forkID)
@@ -497,8 +497,8 @@ func removeRulePatchFile(path, ruleLine string) error {
 	return os.WriteFile(path, []byte(strings.Join(kept, "\n")), 0o644)
 }
 
-func (rt *Runtime) applyUserModelVerdictFeedback(d proactive.Delivery, positive bool) {
-	if rt == nil || rt.dataDir == "" || d.Payload == nil {
+func (h *proactiveHost) applyUserModelVerdictFeedback(d proactive.Delivery, positive bool) {
+	if h == nil || h.dep().DataDir() == "" || d.Payload == nil {
 		return
 	}
 	raw := strings.TrimSpace(d.Payload["prop_ids"])
@@ -512,20 +512,20 @@ func (rt *Runtime) applyUserModelVerdictFeedback(d proactive.Delivery, positive 
 		}
 	}
 	if len(ids) > 0 {
-		_, _ = rt.userModelStore().ApplyFeedback(ids, positive, storeNow())
+		_, _ = h.userModelStore().ApplyFeedback(ids, positive, storeNow())
 	}
 }
 
 // checkHabitPromotions surfaces workflow promotion proposals when repeated suggestions are accepted.
-func (rt *Runtime) checkHabitPromotions(now time.Time) int {
-	if rt == nil || strings.TrimSpace(rt.dataDir) == "" {
+func (h *proactiveHost) checkHabitPromotions(now time.Time) int {
+	if h == nil || strings.TrimSpace(h.dep().DataDir()) == "" {
 		return 0
 	}
-	st := rt.ProactiveSettings()
+	st := h.ProactiveSettings()
 	if !st.Enabled || st.IsPaused(now) {
 		return 0
 	}
-	store := rt.proactiveStore()
+	store := h.proactiveStore()
 	if store == nil {
 		return 0
 	}
@@ -534,8 +534,8 @@ func (rt *Runtime) checkHabitPromotions(now time.Time) int {
 		return 0
 	}
 	var wfNames []string
-	if rt.wfStore != nil {
-		if wfs, err := rt.wfStore.List(); err == nil {
+	if h.dep().WorkflowStore() != nil {
+		if wfs, err := h.dep().WorkflowStore().List(); err == nil {
 			for _, wf := range wfs {
 				wfNames = append(wfNames, wf.Name)
 			}
@@ -545,7 +545,7 @@ func (rt *Runtime) checkHabitPromotions(now time.Time) int {
 	if len(cands) == 0 {
 		return 0
 	}
-	mute := rt.proactiveMuteStore()
+	mute := h.proactiveMuteStore()
 	added := 0
 	for _, c := range cands {
 		id := discoveredTaskID(c)
@@ -579,12 +579,12 @@ func (rt *Runtime) checkHabitPromotions(now time.Time) int {
 		}
 	}
 	if added > 0 {
-		rt.notifyProactiveUpdated()
+		h.notifyProactiveUpdated()
 	}
 	return added
 }
 
-func (rt *Runtime) runSpeculativeForkWork(forkDir string, d *proactive.Delivery) {
+func (h *proactiveHost) runSpeculativeForkWork(forkDir string, d *proactive.Delivery) {
 	if d.Payload == nil {
 		d.Payload = map[string]string{}
 	}
@@ -610,8 +610,8 @@ func (rt *Runtime) runSpeculativeForkWork(forkDir string, d *proactive.Delivery)
 
 	patched := 0
 	llmSummary := ""
-	cfg := rt.LLMConfig()
-	if rt.ProactiveSettings().LLMEnabled && strings.TrimSpace(cfg.APIKey) != "" {
+	cfg := h.dep().LLMConfig()
+	if h.ProactiveSettings().LLMEnabled && strings.TrimSpace(cfg.APIKey) != "" {
 		sys := "你是后台隔离沙盒的预演工程师。请针对目标给出简明分析，并在确有必要且安全时提出最多3个相对路径文本补丁（严禁修改.git目录）。只输出 JSON：{\"summary\":\"...\",\"patches\":[{\"path\":\"relative/path\",\"content\":\"...\"}]}"
 		user := fmt.Sprintf("目标：%s\n执行线索：%s\n工作区现状：\n%s\n%s",
 			d.Task, d.Payload["execution_prompt"], gitStatus, gitStat)
@@ -679,7 +679,7 @@ func (rt *Runtime) runSpeculativeForkWork(forkDir string, d *proactive.Delivery)
 	d.Payload["draft_text"] = msg.String()
 }
 
-func (rt *Runtime) collectObservedCalls(sessionID string) []proactive.ObservedToolCall {
+func (h *proactiveHost) collectObservedCalls(sessionID string) []proactive.ObservedToolCall {
 	sid := strings.TrimSpace(sessionID)
 	if sid == "" {
 		if sids := agent.CallTraceSessions(); len(sids) > 0 {
@@ -716,8 +716,8 @@ func (rt *Runtime) collectObservedCalls(sessionID string) []proactive.ObservedTo
 	return out
 }
 
-func (rt *Runtime) promoteHabitWorkflow(taskTitle, prompt, targetKey, sessionID string) (workflow.Definition, error) {
-	if rt == nil || rt.wfStore == nil {
+func (h *proactiveHost) promoteHabitWorkflow(taskTitle, prompt, targetKey, sessionID string) (workflow.Definition, error) {
+	if h == nil || h.dep().WorkflowStore() == nil {
 		return workflow.Definition{}, fmt.Errorf("workflow store unavailable")
 	}
 	name := strings.TrimSpace(targetKey)
@@ -732,7 +732,7 @@ func (rt *Runtime) promoteHabitWorkflow(taskTitle, prompt, targetKey, sessionID 
 		name = "习惯自动化工作流"
 	}
 	execPrompt := nonEmptyStr(strings.TrimSpace(prompt), strings.TrimSpace(taskTitle))
-	steps := proactive.DistillWorkflowSteps(taskTitle, execPrompt, rt.collectObservedCalls(sessionID))
+	steps := proactive.DistillWorkflowSteps(taskTitle, execPrompt, h.collectObservedCalls(sessionID))
 
 	nodes := []workflow.Node{{ID: "start", Type: "start", Title: "开始"}}
 	edges := make([]workflow.Edge, 0, len(steps)+1)
@@ -765,10 +765,10 @@ func (rt *Runtime) promoteHabitWorkflow(taskTitle, prompt, targetKey, sessionID 
 		Nodes: nodes,
 		Edges: edges,
 	}
-	if err := rt.wfStore.Save(def); err != nil {
+	if err := h.dep().WorkflowStore().Save(def); err != nil {
 		return workflow.Definition{}, err
 	}
-	_ = rt.SyncWorkflowTools()
+	_ = h.dep().SyncWorkflowTools()
 	return def, nil
 }
 
@@ -830,29 +830,29 @@ func slugifyHabitAppName(targetKey, fallback string) string {
 	return slug
 }
 
-func (rt *Runtime) promoteHabitCron(taskTitle, prompt, targetKey, sessionID string) (workflow.Definition, scheduler.Job, error) {
-	def, err := rt.promoteHabitWorkflow(taskTitle, prompt, targetKey, sessionID)
+func (h *proactiveHost) promoteHabitCron(taskTitle, prompt, targetKey, sessionID string) (workflow.Definition, scheduler.Job, error) {
+	def, err := h.promoteHabitWorkflow(taskTitle, prompt, targetKey, sessionID)
 	if err != nil {
 		return workflow.Definition{}, scheduler.Job{}, err
 	}
-	if rt.sched == nil {
+	if h.dep().Scheduler() == nil {
 		return def, scheduler.Job{}, fmt.Errorf("scheduler unavailable")
 	}
 	spec := inferHabitCronSpec(taskTitle, prompt)
 	jobPrompt := fmt.Sprintf("请执行已固化的工作流「%s」(ID: %s)。\n\n目标要求：\n%s", def.Name, def.ID, nonEmptyStr(strings.TrimSpace(prompt), def.Name))
-	job, err := rt.sched.Create(def.Name, spec, jobPrompt, "")
+	job, err := h.dep().Scheduler().Create(def.Name, spec, jobPrompt, "")
 	if err != nil {
 		return def, scheduler.Job{}, err
 	}
 	return def, job, nil
 }
 
-func (rt *Runtime) promoteHabitApp(ctx context.Context, taskTitle, prompt, targetKey, sessionID string) (workflow.Definition, string, error) {
-	def, err := rt.promoteHabitWorkflow(taskTitle, prompt, targetKey, sessionID)
+func (h *proactiveHost) promoteHabitApp(ctx context.Context, taskTitle, prompt, targetKey, sessionID string) (workflow.Definition, string, error) {
+	def, err := h.promoteHabitWorkflow(taskTitle, prompt, targetKey, sessionID)
 	if err != nil {
 		return workflow.Definition{}, "", err
 	}
-	d := rt.desktopApps()
+	d := h.dep().desktopApps()
 	if d == nil {
 		return def, "", fmt.Errorf("apps not configured")
 	}

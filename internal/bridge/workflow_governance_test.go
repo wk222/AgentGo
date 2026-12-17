@@ -43,7 +43,7 @@ func TestWorkflowToolInvokeUsesRegistry(t *testing.T) {
 
 	reg := tools.NewRegistry()
 	reg.AddTool(stubWfTool{})
-	rt := &Runtime{toolReg: reg, approvals: queue, cpStore: cpStore}
+	rt := (&Runtime{toolReg: reg, approvals: queue, cpStore: cpStore}).bindProactive()
 	bridge, err := rt.buildWorkflowToolsBridge(context.Background(), nil)
 	if err != nil || bridge == nil {
 		t.Fatalf("bridge: %v", err)

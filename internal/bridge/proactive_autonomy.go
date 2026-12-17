@@ -24,35 +24,35 @@ const (
 // runStateDiscoveryPass implements the state-driven proactive core loop:
 // WorldState + StateDiff -> Dynamic UserModel -> Task Discovery -> Value Model (Timing & Expiry)
 // -> 3-way branch: Silence / Recommend / Autonomous Execution.
-func (rt *Runtime) runStateDiscoveryPass(diff proactive.StateDiff) []proactive.Delivery {
-	if rt == nil || strings.TrimSpace(rt.dataDir) == "" {
+func (h *proactiveHost) runStateDiscoveryPass(diff proactive.StateDiff) []proactive.Delivery {
+	if h == nil || strings.TrimSpace(h.dep().DataDir()) == "" {
 		return nil
 	}
-	settings := rt.ProactiveSettings()
+	settings := h.ProactiveSettings()
 	if !settings.Enabled || settings.IsPaused(time.Now()) || !settings.StateDiscoveryEnabled {
 		return nil
 	}
 
 	now := time.Now()
-	we := rt.world()
-	um := rt.userModelStore()
+	we := h.world()
+	um := h.userModelStore()
 	world := we.State()
 	userModel, _ := um.InferFromWorld(world, diff, now)
-	catalog := rt.buildCapabilityCatalog()
+	catalog := h.buildCapabilityCatalog()
 
 	tasks := proactive.AttachCatalogBindings(
 		proactive.DiscoverDeterministic(world, diff, userModel, now),
 		catalog,
 	)
-	if extTasks := proactive.MatchExtensionRules(world, diff, rt.ExtensionProactiveRules(), now); len(extTasks) > 0 {
+	if extTasks := proactive.MatchExtensionRules(world, diff, h.dep().ExtensionProactiveRules(), now); len(extTasks) > 0 {
 		tasks = append(tasks, proactive.AttachCatalogBindings(extTasks, catalog)...)
 	}
 
 	// Optional LLM-based state discovery when enabled, key configured, and outside cooldown.
 	if settings.LLMEnabled && (diff.Significant || diff.ErrorAppeared != "") {
-		cfg := rt.LLMConfig()
+		cfg := h.dep().LLMConfig()
 		if strings.TrimSpace(cfg.APIKey) != "" {
-			st := rt.loadProactiveState()
+			st := h.loadProactiveState()
 			gap := now.Sub(time.Unix(st.DiscoveryLLMLastAt, 0))
 			cooldown := discoveryLLMNormalCooldown
 			if diff.ErrorAppeared != "" {
@@ -60,18 +60,18 @@ func (rt *Runtime) runStateDiscoveryPass(diff proactive.StateDiff) []proactive.D
 			}
 			if st.DiscoveryLLMLastAt == 0 || gap >= cooldown {
 				var existing []string
-				store := rt.proactiveStore()
+				store := h.proactiveStore()
 				if ds, err := store.All(); err == nil {
 					for i := len(ds) - 1; i >= 0 && len(existing) < 12; i-- {
 						existing = append(existing, ds[i].Task)
 					}
 				}
 				var memSnippets []string
-				if rt.mem != nil {
+				if h.dep().Memory() != nil {
 					q := strings.TrimSpace(world.ActiveApp + " " + world.ActiveWindow + " " + world.WorkspaceBranch)
 					if q != "" {
 						mctx, mcancel := context.WithTimeout(context.Background(), 4*time.Second)
-						if recs, err := rt.mem.Recall(mctx, q, memory.RecallOptions{Limit: 6}); err == nil {
+						if recs, err := h.dep().Memory().Recall(mctx, q, memory.RecallOptions{Limit: 6}); err == nil {
 							for _, r := range recs {
 								if safe := externalcontent.Sanitize(r.Content, 1200); safe != "" {
 									memSnippets = append(memSnippets, safe)
@@ -97,7 +97,7 @@ func (rt *Runtime) runStateDiscoveryPass(diff proactive.StateDiff) []proactive.D
 				)
 				lcancel()
 				st.DiscoveryLLMLastAt = now.Unix()
-				rt.saveProactiveState(st)
+				h.saveProactiveState(st)
 				if err == nil {
 					if len(propUpdates) > 0 {
 						userModel, _ = um.Upsert(propUpdates, now)
@@ -111,40 +111,40 @@ func (rt *Runtime) runStateDiscoveryPass(diff proactive.StateDiff) []proactive.D
 	}
 
 	if diff.ReturnedFromIdle {
-		rt.synthesizeAndRecordDailyBrief("", now)
+		h.synthesizeAndRecordDailyBrief("", now)
 	}
 
 	if len(tasks) == 0 {
 		return nil
 	}
 
-	return rt.evaluateAndDispatchDiscovered(tasks, world, diff, settings, now)
+	return h.evaluateAndDispatchDiscovered(tasks, world, diff, settings, now)
 }
 
-func (rt *Runtime) proactiveStore() *proactive.Store {
-	if p := rt.proactiveFor(); p != nil && p.store != nil {
+func (h *proactiveHost) proactiveStore() *proactive.Store {
+	if p := h.proactiveFor(); p != nil && p.store != nil {
 		return p.store
 	}
-	return proactive.NewStore(rt.dataDir)
+	return proactive.NewStore(h.dep().DataDir())
 }
 
-func (rt *Runtime) proactiveMuteStore() *proactive.MuteStore {
-	if p := rt.proactiveFor(); p != nil && p.mute != nil {
+func (h *proactiveHost) proactiveMuteStore() *proactive.MuteStore {
+	if p := h.proactiveFor(); p != nil && p.mute != nil {
 		return p.mute
 	}
-	return proactive.NewMuteStore(rt.dataDir)
+	return proactive.NewMuteStore(h.dep().DataDir())
 }
 
-func (rt *Runtime) evaluateAndDispatchDiscovered(
+func (h *proactiveHost) evaluateAndDispatchDiscovered(
 	tasks []proactive.DiscoveredTask,
 	world proactive.WorldState,
 	diff proactive.StateDiff,
 	settings ProactiveSettings,
 	now time.Time,
 ) []proactive.Delivery {
-	store := rt.proactiveStore()
-	mute := rt.proactiveMuteStore()
-	_, inQuiet := rt.notifyPrefsStore().Get().QuietUntil(now)
+	store := h.proactiveStore()
+	mute := h.proactiveMuteStore()
+	_, inQuiet := h.dep().notifyPrefsStore().Get().QuietUntil(now)
 	timing := proactive.TimingContext{
 		OSIdleSecs:      world.OSIdleSecs,
 		InFullscreen:    world.IsFullscreen,
@@ -154,7 +154,7 @@ func (rt *Runtime) evaluateAndDispatchDiscovered(
 
 	var cfg proactive.JudgeConfig
 	var cal proactive.Calibrations
-	if p := rt.proactiveFor(); p != nil {
+	if p := h.proactiveFor(); p != nil {
 		cfg = p.cfg
 		p.mu.Lock()
 		cal = p.cal
@@ -231,11 +231,11 @@ func (rt *Runtime) evaluateAndDispatchDiscovered(
 			}
 
 		case proactive.BranchAutonomous:
-			if !rt.reserveAutonomousSlot(settings.MaxAutonomousPerDay, now) {
+			if !h.reserveAutonomousSlot(settings.MaxAutonomousPerDay, now) {
 				// Over daily cap: downgrade gracefully to Inbox recommendation instead of executing.
 				dec.Branch = proactive.BranchRecommend
 			} else {
-				resSummary, didRun := rt.executeAutonomousTask(task)
+				resSummary, didRun := h.executeAutonomousTask(task)
 				if didRun {
 					payload["undo_supported"] = "true"
 					payload["result_summary"] = resSummary
@@ -261,7 +261,7 @@ func (rt *Runtime) evaluateAndDispatchDiscovered(
 					}
 					if wrote, err := store.RecordOnce(rec); err == nil && wrote {
 						written = append(written, rec)
-						rt.notifyProactiveUpdated()
+						h.notifyProactiveUpdated()
 					}
 					continue
 				}
@@ -295,12 +295,12 @@ func (rt *Runtime) evaluateAndDispatchDiscovered(
 			if wrote, err := store.RecordOnce(rec); err == nil && wrote {
 				if stage == proactive.StagePrepare && settings.PrepareEnabled {
 					copied := rec
-					go rt.prepareDelivery(copied)
+					go h.prepareDelivery(copied)
 				} else if stage == proactive.StageNotify {
-					rt.maybeShowAmbientToast(rec.ID, world, inQuiet)
-					rt.notifyProactiveUpdated()
+					h.dep().maybeShowAmbientToast(rec.ID, world, inQuiet)
+					h.notifyProactiveUpdated()
 				} else if stage != proactive.StageRecord {
-					rt.notifyProactiveUpdated()
+					h.notifyProactiveUpdated()
 				}
 				written = append(written, rec)
 			}
@@ -318,12 +318,12 @@ func discoveredTaskID(t proactive.DiscoveredTask) string {
 	return "disc-" + hex.EncodeToString(sum[:])[:12]
 }
 
-func (rt *Runtime) reserveAutonomousSlot(limit int, now time.Time) bool {
+func (h *proactiveHost) reserveAutonomousSlot(limit int, now time.Time) bool {
 	if limit <= 0 {
 		limit = 5
 	}
 	today := now.Format("2006-01-02")
-	st := rt.loadProactiveState()
+	st := h.loadProactiveState()
 	if st.AutonomousDate != today {
 		st.AutonomousDate = today
 		st.AutonomousCount = 0
@@ -332,12 +332,12 @@ func (rt *Runtime) reserveAutonomousSlot(limit int, now time.Time) bool {
 		return false
 	}
 	st.AutonomousCount++
-	rt.saveProactiveState(st)
+	h.saveProactiveState(st)
 	return true
 }
 
-func (rt *Runtime) autonomousUsageToday(now time.Time) int {
-	st := rt.loadProactiveState()
+func (h *proactiveHost) autonomousUsageToday(now time.Time) int {
+	st := h.loadProactiveState()
 	if st.AutonomousDate != now.Format("2006-01-02") {
 		return 0
 	}
@@ -345,9 +345,9 @@ func (rt *Runtime) autonomousUsageToday(now time.Time) int {
 }
 
 // executeAutonomousTask executes verified reversible low-risk background tasks safely.
-func (rt *Runtime) executeAutonomousTask(task proactive.DiscoveredTask) (string, bool) {
+func (h *proactiveHost) executeAutonomousTask(task proactive.DiscoveredTask) (string, bool) {
 	if task.Category == "workspace_check" {
-		ws := strings.TrimSpace(rt.WorkspaceRoot())
+		ws := strings.TrimSpace(h.dep().WorkspaceRoot())
 		if ws == "" {
 			return "", false
 		}
@@ -365,9 +365,9 @@ func (rt *Runtime) executeAutonomousTask(task proactive.DiscoveredTask) (string,
 	}
 
 	// For LLM-proposed autonomous tasks bound to an existing workflow, run it directly with bounded timeout.
-	if task.ActionBinding == "run_workflow" && strings.TrimSpace(task.ActionTarget) != "" && rt.wfExec != nil {
+	if task.ActionBinding == "run_workflow" && strings.TrimSpace(task.ActionTarget) != "" && h.dep().WorkflowExec() != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-		out, err := rt.wfExec(ctx, strings.TrimSpace(task.ActionTarget), nonEmptyStr(task.ActionInput, task.ExecutionPrompt))
+		out, err := h.dep().WorkflowExec()(ctx, strings.TrimSpace(task.ActionTarget), nonEmptyStr(task.ActionInput, task.ExecutionPrompt))
 		cancel()
 		if err == nil {
 			summary := fmt.Sprintf("已自动运行工作流 %s：", strings.TrimSpace(task.ActionTarget))
@@ -379,8 +379,8 @@ func (rt *Runtime) executeAutonomousTask(task proactive.DiscoveredTask) (string,
 	}
 
 	// For other LLM-proposed autonomous tasks with explicit prompt, delegate bounded read-only turn to taskHub.
-	if strings.TrimSpace(task.ExecutionPrompt) != "" && rt.taskHub != nil && strings.TrimSpace(rt.LLMConfig().APIKey) != "" {
-		t, err := rt.taskHub.Start("wake", task.SessionID, "[自主发现只读任务] "+task.ExecutionPrompt)
+	if strings.TrimSpace(task.ExecutionPrompt) != "" && h.dep().TaskHub() != nil && strings.TrimSpace(h.dep().LLMConfig().APIKey) != "" {
+		t, err := h.dep().TaskHub().Start("wake", task.SessionID, "[自主发现只读任务] "+task.ExecutionPrompt)
 		if err == nil {
 			return fmt.Sprintf("已自动派发后台任务 %s 执行只读调研与整理，完成后将自动归档结果。", t.ID), true
 		}
@@ -389,13 +389,13 @@ func (rt *Runtime) executeAutonomousTask(task proactive.DiscoveredTask) (string,
 }
 
 // buildCapabilityCatalog summarizes registered Workflows, Experts, and enabled Micro-Apps for discovery.
-func (rt *Runtime) buildCapabilityCatalog() proactive.CapabilityCatalog {
+func (h *proactiveHost) buildCapabilityCatalog() proactive.CapabilityCatalog {
 	var cat proactive.CapabilityCatalog
-	if rt == nil {
+	if h == nil {
 		return cat
 	}
-	if rt.wfStore != nil {
-		if wfs, err := rt.wfStore.List(); err == nil {
+	if h.dep().WorkflowStore() != nil {
+		if wfs, err := h.dep().WorkflowStore().List(); err == nil {
 			for i, wf := range wfs {
 				if i >= 12 {
 					break
@@ -408,7 +408,7 @@ func (rt *Runtime) buildCapabilityCatalog() proactive.CapabilityCatalog {
 			}
 		}
 	}
-	exLib := rt.expertLibrary()
+	exLib := h.dep().expertLibrary()
 	for i, ex := range exLib.Experts {
 		if i >= 12 {
 			break
@@ -419,8 +419,8 @@ func (rt *Runtime) buildCapabilityCatalog() proactive.CapabilityCatalog {
 			Description: ex.Summary,
 		})
 	}
-	if rt.appStore != nil {
-		if list, err := rt.appStore.List(context.Background(), 20); err == nil {
+	if h.dep().AppStore() != nil {
+		if list, err := h.dep().AppStore().List(context.Background(), 20); err == nil {
 			for _, a := range list {
 				if !a.Enabled {
 					continue
@@ -440,8 +440,8 @@ func (rt *Runtime) buildCapabilityCatalog() proactive.CapabilityCatalog {
 			}
 		}
 	}
-	if rt.DataDir() != "" {
-		if packs, err := extpack.NewStore(rt.DataDir()).List(); err == nil {
+	if h.dep().DataDir() != "" {
+		if packs, err := extpack.NewStore(h.dep().DataDir()).List(); err == nil {
 			for _, p := range packs {
 				if !p.Enabled {
 					continue
@@ -461,11 +461,11 @@ func (rt *Runtime) buildCapabilityCatalog() proactive.CapabilityCatalog {
 }
 
 // syncMemoryToUserModel mirrors newly distilled semantic/reflection memories into UserModelStore.
-func (rt *Runtime) syncMemoryToUserModel(ctx context.Context, scope string) int {
-	if rt == nil || rt.mem == nil || strings.TrimSpace(rt.dataDir) == "" {
+func (h *proactiveHost) syncMemoryToUserModel(ctx context.Context, scope string) int {
+	if h == nil || h.dep().Memory() == nil || strings.TrimSpace(h.dep().DataDir()) == "" {
 		return 0
 	}
-	st := rt.ProactiveSettings()
+	st := h.ProactiveSettings()
 	if !st.Enabled || st.IsPaused(storeNow()) {
 		return 0
 	}
@@ -474,7 +474,7 @@ func (rt *Runtime) syncMemoryToUserModel(ctx context.Context, scope string) int 
 	}
 	rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	recs, err := rt.mem.Recall(rctx, "偏好 习惯 目标 项目 进展", memory.RecallOptions{
+	recs, err := h.dep().Memory().Recall(rctx, "偏好 习惯 目标 项目 进展", memory.RecallOptions{
 		Scope: scope,
 		Limit: 8,
 	})
@@ -507,28 +507,28 @@ func (rt *Runtime) syncMemoryToUserModel(ctx context.Context, scope string) int 
 	if len(props) == 0 {
 		return 0
 	}
-	_, _ = rt.userModelStore().Upsert(props, storeNow())
+	_, _ = h.userModelStore().Upsert(props, storeNow())
 	return len(props)
 }
 
-func (rt *Runtime) synthesizeAndRecordDailyBrief(kind string, now time.Time) (proactive.Delivery, bool) {
-	if rt == nil || strings.TrimSpace(rt.dataDir) == "" {
+func (h *proactiveHost) synthesizeAndRecordDailyBrief(kind string, now time.Time) (proactive.Delivery, bool) {
+	if h == nil || strings.TrimSpace(h.dep().DataDir()) == "" {
 		return proactive.Delivery{}, false
 	}
-	world := rt.world().State()
-	um := rt.userModelStore().Load(now)
+	world := h.world().State()
+	um := h.userModelStore().Load(now)
 
 	var openLoops []string
-	if r := rt.AgentRunner(); r != nil && r.Heartbeat() != nil {
+	if r := h.dep().AgentRunner(); r != nil && r.Heartbeat() != nil {
 		openLoops = proactive.ParseGoalBullets(r.Heartbeat().ReadGoal())
 	}
 
 	var kanbanTodo []string
-	if rt.kanban != nil {
+	if h.dep().Kanban() != nil {
 		ctx := context.Background()
-		if boards, err := rt.kanban.ListBoards(ctx); err == nil {
+		if boards, err := h.dep().Kanban().ListBoards(ctx); err == nil {
 			for _, b := range boards {
-				if tasks, err := rt.kanban.ListTasks(ctx, b.ID); err == nil {
+				if tasks, err := h.dep().Kanban().ListTasks(ctx, b.ID); err == nil {
 					for _, t := range tasks {
 						if !strings.EqualFold(t.Status, "done") {
 							kanbanTodo = append(kanbanTodo, t.Title)
@@ -540,7 +540,7 @@ func (rt *Runtime) synthesizeAndRecordDailyBrief(kind string, now time.Time) (pr
 	}
 
 	var recentCrons []string
-	store := rt.proactiveStore()
+	store := h.proactiveStore()
 	if store != nil {
 		if list, err := store.ListInbox(20, true); err == nil {
 			for _, it := range list {
@@ -560,7 +560,7 @@ func (rt *Runtime) synthesizeAndRecordDailyBrief(kind string, now time.Time) (pr
 	}
 
 	id := discoveredTaskID(task)
-	if mute := rt.proactiveMuteStore(); mute != nil && (mute.IsMuted(id) || mute.IsMuted(task.Key)) {
+	if mute := h.proactiveMuteStore(); mute != nil && (mute.IsMuted(id) || mute.IsMuted(task.Key)) {
 		return proactive.Delivery{}, false
 	}
 	rec := proactive.Delivery{
@@ -585,7 +585,7 @@ func (rt *Runtime) synthesizeAndRecordDailyBrief(kind string, now time.Time) (pr
 	}
 	if store != nil {
 		if wrote, err := store.RecordOnce(rec); err == nil && wrote {
-			rt.notifyProactiveUpdated()
+			h.notifyProactiveUpdated()
 			return rec, true
 		}
 	}
