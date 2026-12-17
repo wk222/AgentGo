@@ -3,6 +3,7 @@ package computeruse
 import (
 	"context"
 	"fmt"
+	"image"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -181,42 +182,62 @@ func (c *Controller) Do(ctx context.Context, req Request) (*Result, error) {
 	if act == "batch" {
 		return c.batch(ctx, req)
 	}
+	before := c.grab()
 	text, e := c.step(ctx, act, req)
 	if e != nil {
 		return nil, e
 	}
-	return c.afterInput(ctx, text)
+	return c.afterInput(ctx, text, before)
 }
 
-// afterInput lets the UI settle, then returns the screen as the result.
-func (c *Controller) afterInput(ctx context.Context, text string) (*Result, error) {
+// grab is the display as it is now, or nil when it cannot be captured: the
+// "before" picture an input action is measured against.
+func (c *Controller) grab() *image.RGBA {
+	img, err := c.sub.Capture()
+	if err != nil {
+		return nil
+	}
+	return img
+}
+
+// afterInput lets the UI settle, then returns the screen as the result, with
+// what the action changed measured against before (the display captured just
+// ahead of the input).
+func (c *Controller) afterInput(ctx context.Context, text string, before *image.RGBA) (*Result, error) {
 	if c.settle > 0 {
 		select {
 		case <-time.After(c.settle):
 		case <-ctx.Done():
 		}
 	}
-	res, err := c.screenshot("")
+	res, full, err := c.capture("")
 	if err != nil {
 		// The action landed; only the follow-up capture failed.
 		e := AsError(err)
 		return &Result{Text: text + " (the screenshot afterwards failed: " + e.Message + " - take one before acting again)"}, nil
 	}
-	res.Text = text + "\n" + res.Text
+	res.Effect = measureEffect(before, full, *c.frame)
+	res.Text = text + "\n" + res.Effect.line() + "\n" + res.Text
 	return res, nil
 }
 
 // screenshot captures the screen, rebuilds the frame and drops stale zooms.
 // note is appended to the result text.
 func (c *Controller) screenshot(note string) (*Result, error) {
+	res, _, err := c.capture(note)
+	return res, err
+}
+
+// capture is screenshot that also returns the full-resolution capture.
+func (c *Controller) capture(note string) (*Result, *image.RGBA, error) {
 	full, err := c.sub.Capture()
 	if err != nil {
-		return nil, NewError(CodeCaptureFailed, "failed to capture a display screenshot: %v", err)
+		return nil, nil, NewError(CodeCaptureFailed, "failed to capture a display screenshot: %v", err)
 	}
 	f := newFrame(full.Bounds().Dx(), full.Bounds().Dy())
 	data, err := renderFrame(full, f)
 	if err != nil {
-		return nil, NewError(CodeCaptureFailed, "%v", err)
+		return nil, nil, NewError(CodeCaptureFailed, "%v", err)
 	}
 	c.frame = &f
 	c.zooms = map[string]zoom{}
@@ -224,7 +245,7 @@ func (c *Controller) screenshot(note string) (*Result, error) {
 	if note != "" {
 		text = note + "\n" + text
 	}
-	return &Result{Text: text, PNG: data}, nil
+	return &Result{Text: text, PNG: data}, full, nil
 }
 
 func (c *Controller) needFrame() (*frame, *Error) {
@@ -468,6 +489,7 @@ func (c *Controller) batch(ctx context.Context, req Request) (*Result, error) {
 				"steps[%d] presses %q, which deletes, cuts, closes or locks; a batch runs it without a look in between, so pass allow_destructive: true to confirm, or press it as a lone key action", i, s.Keys)
 		}
 	}
+	before := c.grab()
 	var done []string
 	for i, st := range req.Steps {
 		s := st.request()
@@ -486,7 +508,7 @@ func (c *Controller) batch(ctx context.Context, req Request) (*Result, error) {
 			time.Sleep(c.settle / 5)
 		}
 	}
-	return c.afterInput(ctx, "Batch ran "+fmt.Sprint(len(req.Steps))+" steps:\n"+strings.Join(done, "\n"))
+	return c.afterInput(ctx, "Batch ran "+fmt.Sprint(len(req.Steps))+" steps:\n"+strings.Join(done, "\n"), before)
 }
 
 // partial annotates an error with how far a batch got, since earlier steps landed.

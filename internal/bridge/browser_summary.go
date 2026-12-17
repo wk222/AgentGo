@@ -44,6 +44,18 @@ func (t *summarizingBrowserTool) InvokableRun(ctx context.Context, args string, 
 // browserToolSummary is the one line for a finished browser call, or "" when the answer does not say anything
 // worth a line (an unknown tool, an answer that does not decode, a summary that would be empty).
 func browserToolSummary(name, args, out string) string {
+	s := browserActionSummary(name, args, out)
+	if s == "" || !browsercontrol.Acting(name) && name != browsercontrol.ToolScroll {
+		return s
+	}
+	var r browsercontrol.PageResult
+	if json.Unmarshal([]byte(out), &r) == nil && r.Effect == browsercontrol.EffectNoVisibleDiff {
+		return s + "（页面没有变化）"
+	}
+	return s
+}
+
+func browserActionSummary(name, args, out string) string {
 	if out == "" {
 		return ""
 	}

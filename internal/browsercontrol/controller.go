@@ -56,6 +56,10 @@ type Outcome struct {
 	Message  string
 	Notes    []string
 	Snapshot string
+	// Effect says what an acting call did to the page (see judge); empty for calls that do not act.
+	Effect string
+
+	target, digest string // the tab observed and a digest of its rendered snapshot
 }
 
 func New(cfg Config) *Controller {
@@ -740,7 +744,8 @@ func (c *Controller) observe(ctx context.Context, t *tab, textLimit int, message
 	t.mu.Lock()
 	status := t.status
 	t.mu.Unlock()
-	return &Outcome{URL: snap.URL, Title: snap.Title, Status: status, Message: message, Notes: append(earlier, t.takeNotes()...), Snapshot: snap.render()}, nil
+	rendered := snap.render()
+	return &Outcome{URL: snap.URL, Title: snap.Title, Status: status, Message: message, Notes: append(earlier, t.takeNotes()...), Snapshot: rendered, target: t.target, digest: digestOf(rendered)}, nil
 }
 
 // ---- operations ----
@@ -866,6 +871,7 @@ func (c *Controller) Click(ctx context.Context, ref int, name string) (*Outcome,
 		if !ri.OK {
 			return nil, fmt.Errorf("[%d] %q is covered by %s; close or scroll away what covers it first", ref, ri.Name, ri.CoveredBy)
 		}
+		before := c.stateOf(ctx, t)
 		conn := c.connOrNil()
 		t.touch()
 		for _, ev := range []map[string]any{
@@ -878,7 +884,7 @@ func (c *Controller) Click(ctx context.Context, ref int, name string) (*Outcome,
 			}
 		}
 		c.settle(ctx, t, 10*time.Second)
-		return c.observe(ctx, t, defaultText, fmt.Sprintf("clicked [%d] %s %q", ref, ri.Role, ri.Name))
+		return c.observeActed(ctx, t, before, fmt.Sprintf("clicked [%d] %s %q", ref, ri.Role, ri.Name))
 	})
 }
 
@@ -888,6 +894,7 @@ func (c *Controller) Fill(ctx context.Context, ref int, name, text string, submi
 		if _, err := c.confirmTarget(ctx, t, ref, name); err != nil {
 			return nil, err
 		}
+		before := c.stateOf(ctx, t)
 		ri, err := c.evalRef(ctx, t, refFocusScript(ref, text))
 		if err != nil {
 			return nil, err
@@ -918,7 +925,7 @@ func (c *Controller) Fill(ctx context.Context, ref int, name, text string, submi
 			msg += "; pressed Enter"
 		}
 		c.settle(ctx, t, 10*time.Second)
-		return c.observe(ctx, t, defaultText, msg)
+		return c.observeActed(ctx, t, before, msg)
 	})
 }
 
@@ -928,12 +935,13 @@ func (c *Controller) Press(ctx context.Context, key string) (*Outcome, error) {
 		return nil, err
 	}
 	return c.run(ctx, false, func(ctx context.Context, t *tab) (*Outcome, error) {
+		before := c.stateOf(ctx, t)
 		t.touch()
 		if err := c.sendKey(ctx, t, key); err != nil {
 			return nil, err
 		}
 		c.settle(ctx, t, 10*time.Second)
-		return c.observe(ctx, t, defaultText, "pressed "+key)
+		return c.observeActed(ctx, t, before, "pressed "+key)
 	})
 }
 
@@ -946,6 +954,7 @@ func (c *Controller) Scroll(ctx context.Context, direction string) (*Outcome, er
 		return nil, errors.New(`direction must be "down", "up", "top" or "bottom"`)
 	}
 	return c.run(ctx, false, func(ctx context.Context, t *tab) (*Outcome, error) {
+		before := c.stateOf(ctx, t)
 		conn := c.connOrNil()
 		t.touch()
 		switch direction {
@@ -973,7 +982,7 @@ func (c *Controller) Scroll(ctx context.Context, direction string) (*Outcome, er
 		}
 		sleepCtx(ctx, 250*time.Millisecond)
 		c.settle(ctx, t, 8*time.Second)
-		return c.observe(ctx, t, defaultText, "scrolled "+direction)
+		return c.observeActed(ctx, t, before, "scrolled "+direction)
 	})
 }
 

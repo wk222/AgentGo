@@ -87,6 +87,8 @@ type Result struct {
 	Text   string `json:"text"`
 	PNG    []byte `json:"png,omitempty"`
 	ZoomID string `json:"zoomId,omitempty"`
+	// Effect is what an input action did to the screen; nil for actions that only look.
+	Effect *Effect `json:"effect,omitempty"`
 }
 
 // Doer is anything that can execute a Request: the in-process Controller or a

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 )
 
 // uiAction runs the accessibility actions. They share the Controller's Stop,
@@ -57,9 +58,13 @@ func (c *Controller) uiAction(ctx context.Context, act string, req Request) (*Re
 	if req.ElementID != nil {
 		expect = c.expectedNode(req.Window, depth, *req.ElementID)
 	}
+	var before *image.RGBA
+	if kind != UIRead {
+		before = c.grab()
+	}
 	node, note, err := c.ui.Act(target, depth, sel, kind, req.Value, expect)
 	if err != nil && kind == UIPress && errors.Is(err, ErrNoPattern) {
-		return c.pressByPixel(ctx, node)
+		return c.pressByPixel(ctx, node, before)
 	}
 	if err != nil {
 		return nil, AsError(err)
@@ -70,14 +75,14 @@ func (c *Controller) uiAction(ctx context.Context, act string, req Request) (*Re
 	case UIRead:
 		return &Result{Text: fmt.Sprintf("%s value: %q", what, note)}, nil
 	case UISetValue:
-		return c.afterInput(ctx, fmt.Sprintf("%s: %s to %q.", what, note, oneLine(req.Value, 80)))
+		return c.afterInput(ctx, fmt.Sprintf("%s: %s to %q.", what, note, oneLine(req.Value, 80)), before)
 	}
-	return c.afterInput(ctx, fmt.Sprintf("%s: %s.", what, note))
+	return c.afterInput(ctx, fmt.Sprintf("%s: %s.", what, note), before)
 }
 
 // pressByPixel is ui_press's fallback for an element with no actionable
 // pattern (common in Qt and custom-drawn controls): click its center.
-func (c *Controller) pressByPixel(ctx context.Context, n UINode) (*Result, error) {
+func (c *Controller) pressByPixel(ctx context.Context, n UINode, before *image.RGBA) (*Result, error) {
 	if n.Rect.Empty() {
 		return nil, NewError(CodeInvalidArguments, "element %d (%q) has no actionable pattern and no on-screen area to click", n.ID, oneLine(n.Name, 60))
 	}
@@ -96,5 +101,5 @@ func (c *Controller) pressByPixel(ctx context.Context, n UINode) (*Result, error
 		return nil, AsError(err)
 	}
 	return c.afterInput(ctx, fmt.Sprintf("ui_press [%s] %q (id %d): no accessibility pattern, so clicked its center at screen (%.0f, %.0f).",
-		n.Role, oneLine(n.Name, 60), n.ID, x, y))
+		n.Role, oneLine(n.Name, 60), n.ID, x, y), before)
 }
