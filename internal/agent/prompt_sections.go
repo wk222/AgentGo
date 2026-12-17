@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // PromptSection contributes a dynamic ordered block to the system prompt of a run.
@@ -20,6 +21,49 @@ type PromptSection struct {
 type registeredPromptSection struct {
 	seq int64
 	sec PromptSection
+}
+
+// promptSectionSet is a Runner's registered sections; its zero value is empty and ready.
+type promptSectionSet struct {
+	mu    sync.RWMutex
+	seq   int64
+	items []registeredPromptSection
+}
+
+// add registers sec (replacing an earlier section with the same non-empty ID) and returns the
+// dispose function that removes exactly this registration.
+func (p *promptSectionSet) add(sec PromptSection) func() {
+	p.mu.Lock()
+	p.seq++
+	seq := p.seq
+	if sec.ID != "" {
+		filtered := p.items[:0]
+		for _, item := range p.items {
+			if item.sec.ID != sec.ID {
+				filtered = append(filtered, item)
+			}
+		}
+		p.items = filtered
+	}
+	p.items = append(p.items, registeredPromptSection{seq: seq, sec: sec})
+	p.mu.Unlock()
+
+	return func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		for i, item := range p.items {
+			if item.seq == seq {
+				p.items = append(p.items[:i], p.items[i+1:]...)
+				break
+			}
+		}
+	}
+}
+
+func (p *promptSectionSet) snapshot() []registeredPromptSection {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return append([]registeredPromptSection(nil), p.items...)
 }
 
 type promptSectionsCtxKey struct{}
@@ -52,31 +96,7 @@ func (r *Runner) RegisterPromptSection(sec PromptSection) func() {
 	sec.ID = strings.TrimSpace(sec.ID)
 	sec.Title = strings.TrimSpace(sec.Title)
 
-	r.promptSecMu.Lock()
-	r.promptSecSeq++
-	seq := r.promptSecSeq
-	if sec.ID != "" {
-		filtered := r.promptSections[:0]
-		for _, item := range r.promptSections {
-			if item.sec.ID != sec.ID {
-				filtered = append(filtered, item)
-			}
-		}
-		r.promptSections = filtered
-	}
-	r.promptSections = append(r.promptSections, registeredPromptSection{seq: seq, sec: sec})
-	r.promptSecMu.Unlock()
-
-	return func() {
-		r.promptSecMu.Lock()
-		defer r.promptSecMu.Unlock()
-		for i, item := range r.promptSections {
-			if item.seq == seq {
-				r.promptSections = append(r.promptSections[:i], r.promptSections[i+1:]...)
-				break
-			}
-		}
-	}
+	return r.promptSecs.add(sec)
 }
 
 // PromptSectionsBlock renders all active registered prompt sections ordered by Priority.
@@ -84,9 +104,7 @@ func (r *Runner) PromptSectionsBlock(sessionID string) string {
 	if r == nil {
 		return ""
 	}
-	r.promptSecMu.RLock()
-	items := append([]registeredPromptSection(nil), r.promptSections...)
-	r.promptSecMu.RUnlock()
+	items := r.promptSecs.snapshot()
 	if len(items) == 0 {
 		return ""
 	}

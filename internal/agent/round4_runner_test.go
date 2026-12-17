@@ -267,15 +267,14 @@ func newRound4Runner(sb *sandbox, metaDir string) (*Runner, *governance.Approval
 		return fail(err)
 	}
 	r := &Runner{
-		queue:              queue,
-		policy:             governance.BuildPolicy("balanced", metaDir),
-		toolReg:            reg,
-		cpStore:            cp,
-		dataDir:            metaDir,
-		workspaceRoot:      metaDir,
-		runControl:         NewRunControl(),
-		sessionModes:       make(map[string]SessionMode),
-		defaultSessionMode: SessionMode{Profile: ModeRedTeam, Canvas: CanvasBalanced},
+		queue:         queue,
+		policy:        governance.BuildPolicy("balanced", metaDir),
+		toolReg:       reg,
+		cpStore:       cp,
+		dataDir:       metaDir,
+		workspaceRoot: metaDir,
+		runControl:    NewRunControl(),
+		modes:         newSessionModeBook(SessionMode{Profile: ModeRedTeam, Canvas: CanvasBalanced}),
 	}
 	r.SetSessionsStore(store)
 	return r, queue, closeAll, nil

@@ -74,14 +74,9 @@ type Runner struct {
 	// armorGrants remembers which conversations approved armor-break (see armor_grant.go). A
 	// zero value works, so a rig-built Runner does not need construction.
 	armorGrants        armorbreak.SessionGrants
-	modeMu             sync.RWMutex
-	defaultSessionMode SessionMode
-	sessionModes       map[string]SessionMode
-	expertMu           sync.RWMutex
-	expertResolver     ExpertResolver
-	promptSecMu        sync.RWMutex
-	promptSecSeq       int64
-	promptSections     []registeredPromptSection
+	modes              sessionModeBook
+	experts            expertSlot
+	promptSecs         promptSectionSet
 	queue              *governance.ApprovalQueue
 	policy             governance.Policy
 	toolReg            *tools.Registry
@@ -143,24 +138,23 @@ func NewRunner(mem memory.Engine, ws *workspace.ContextMiddleware, queue *govern
 	}
 
 	r := &Runner{
-		memMW:              NewMemoryMiddleware(mem),
-		wsMW:               ws,
-		defaultSessionMode: sm,
-		sessionModes:       make(map[string]SessionMode),
-		queue:              queue,
-		policy:             policy,
-		toolReg:            toolReg,
-		cpStore:            cpStore,
-		dataDir:            dataDir,
-		workspaceRoot:      workspaceRoot,
-		sessionKernel:      kernel,
-		forkReg:            forkReg,
-		runControl:         NewRunControl(),
-		capBus:             capBus,
-		bgCoord:            bgCoord,
-		heartbeat:          hb,
-		usageTracer:        tracer,
-		keyMgr:             DefaultKeyManager(),
+		memMW:         NewMemoryMiddleware(mem),
+		wsMW:          ws,
+		modes:         newSessionModeBook(sm),
+		queue:         queue,
+		policy:        policy,
+		toolReg:       toolReg,
+		cpStore:       cpStore,
+		dataDir:       dataDir,
+		workspaceRoot: workspaceRoot,
+		sessionKernel: kernel,
+		forkReg:       forkReg,
+		runControl:    NewRunControl(),
+		capBus:        capBus,
+		bgCoord:       bgCoord,
+		heartbeat:     hb,
+		usageTracer:   tracer,
+		keyMgr:        DefaultKeyManager(),
 	}
 
 	r.bgWake = newBGWake(func(id string) bool { return !r.runControl.IsRunning(id) })
@@ -385,9 +379,7 @@ func (r *Runner) SetDefaultSessionMode(m SessionMode) {
 		return
 	}
 	m = m.Normalized()
-	r.modeMu.Lock()
-	r.defaultSessionMode = m
-	r.modeMu.Unlock()
+	r.modes.setDefault(m)
 	r.persistMode("", m)
 }
 
@@ -401,12 +393,7 @@ func (r *Runner) SetSessionModeForSession(sessionID string, m SessionMode) {
 		return
 	}
 	m = m.Normalized()
-	r.modeMu.Lock()
-	if r.sessionModes == nil {
-		r.sessionModes = make(map[string]SessionMode)
-	}
-	r.sessionModes[sessionID] = m
-	r.modeMu.Unlock()
+	r.modes.set(sessionID, m)
 	r.persistMode(sessionID, m)
 }
 
@@ -418,9 +405,7 @@ func (r *Runner) ClearSessionModeForSession(sessionID string) {
 	if sessionID == "" {
 		return
 	}
-	r.modeMu.Lock()
-	delete(r.sessionModes, sessionID)
-	r.modeMu.Unlock()
+	r.modes.clear(sessionID)
 	if r.sessStore != nil {
 		_ = r.sessStore.DeleteMode(context.Background(), sessionID)
 	}
@@ -447,17 +432,11 @@ func (r *Runner) loadPersistedSessionModes() {
 	if err != nil {
 		return
 	}
-	r.modeMu.Lock()
-	defer r.modeMu.Unlock()
-	if ok {
-		r.defaultSessionMode = ParseSessionMode(def.Profile, def.Canvas)
-	}
-	if r.sessionModes == nil {
-		r.sessionModes = make(map[string]SessionMode)
-	}
+	parsed := make(map[string]SessionMode, len(perSession))
 	for id, m := range perSession {
-		r.sessionModes[id] = ParseSessionMode(m.Profile, m.Canvas)
+		parsed[id] = ParseSessionMode(m.Profile, m.Canvas)
 	}
+	r.modes.restore(ParseSessionMode(def.Profile, def.Canvas), ok, parsed)
 }
 
 func (r *Runner) importLegacySessionModesFile() {
@@ -510,9 +489,7 @@ func (r *Runner) SessionMode() SessionMode {
 	if r == nil {
 		return EnvSessionMode()
 	}
-	r.modeMu.RLock()
-	sm := r.defaultSessionMode
-	r.modeMu.RUnlock()
+	sm := r.modes.getDefault()
 	if sm.Profile == "" && sm.Canvas == "" {
 		return EnvSessionMode()
 	}
@@ -525,9 +502,7 @@ func (r *Runner) SessionModeForSession(sessionID string) SessionMode {
 	}
 	sessionID = strings.TrimSpace(sessionID)
 	if sessionID != "" {
-		r.modeMu.RLock()
-		sm, ok := r.sessionModes[sessionID]
-		r.modeMu.RUnlock()
+		sm, ok := r.modes.get(sessionID)
 		if ok {
 			return sm.Normalized()
 		}
