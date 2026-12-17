@@ -167,7 +167,13 @@ func (winSubstrate) PointInWindow(title string, x, y float64) (bool, error) {
 	return rootWindowAt(int(x), int(y)) == hwnd, nil
 }
 
+// ForegroundTitle is the title of the window keyboard input goes to.
+func (winSubstrate) ForegroundTitle() string {
+	return windowTitle(uintptr(windows.GetForegroundWindow()))
+}
+
 var (
 	_ WindowCapturer   = winSubstrate{}
 	_ WindowPointProbe = winSubstrate{}
+	_ ForegroundNamer  = winSubstrate{}
 )
