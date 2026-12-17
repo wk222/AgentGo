@@ -329,7 +329,7 @@ func TestSVGThemeColourTokens(t *testing.T) {
 
 // The example in the skill is what models copy, so it has to convert cleanly.
 func TestPptxSkillExampleConverts(t *testing.T) {
-	text := skillText(t, "office-pptx")
+	text := skillText(t, "office-pptx-svg")
 	start := strings.Index(text, "<svg ")
 	end := strings.Index(text[start:], "</svg>")
 	if start < 0 || end < 0 {

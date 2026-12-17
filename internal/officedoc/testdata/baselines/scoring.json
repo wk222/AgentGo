@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "about": "M0 baseline for the PPT toolchain. Three fixed briefs are generated with create_pptx and scored with the checks below. 'auto' checks are computed by TestPptxBaselines (go test ./internal/officedoc) from create_pptx, inspect_pptx and the package itself; 'auto_when_render_available' needs the machine's WPS or PowerPoint; 'semi' needs render_pptx plus a vision model or a person; 'manual' is a person. auto_score = weight of passed auto checks / weight of all auto checks * 100. baseline.json holds the last accepted measurement; the test fails when a check that passed there fails now or auto_score drops. Regenerate with OFFICEDOC_UPDATE_BASELINES=1.",
+  "decks": [
+    {
+      "id": "01-text-plan",
+      "scene": "纯文字：技术方案评审",
+      "brief": "briefs/01-text-plan.json",
+      "expect": {"slides_min": 10, "slides_max": 12, "pictures_min": 0, "charts_min": 0, "notes_min_ratio": 0.8}
+    },
+    {
+      "id": "02-mixed-product",
+      "scene": "图文混排：产品介绍（图片页、自由版式页、要点页）",
+      "brief": "briefs/02-mixed-product.json",
+      "expect": {"slides_min": 8, "slides_max": 10, "pictures_min": 2, "charts_min": 0, "notes_min_ratio": 0.8}
+    },
+    {
+      "id": "03-charts-report",
+      "scene": "含图表：季度复盘（折线、柱状、饼图、堆叠、表格）",
+      "brief": "briefs/03-charts-report.json",
+      "expect": {"slides_min": 8, "slides_max": 10, "pictures_min": 0, "charts_min": 4, "notes_min_ratio": 0.8}
+    }
+  ],
+  "checks": [
+    {
+      "id": "package_valid", "name": "包结构合法", "weight": 10, "automation": "auto",
+      "pass": "每个 XML 部件格式良好；每个部件有内容类型；所有关系目标存在；同一页形状 id 不重复"
+    },
+    {
+      "id": "generator_clean", "name": "生成器无警告", "weight": 10, "automation": "auto",
+      "pass": "create_pptx 返回的 warnings 为空（文字放得下、svg 无被拒元素）"
+    },
+    {
+      "id": "inspect_no_warn", "name": "检查无 warn", "weight": 10, "automation": "auto",
+      "pass": "inspect_pptx 的 issues 里 level=warn 的数量为 0"
+    },
+    {
+      "id": "inspect_info_budget", "name": "info 提示在预算内", "weight": 5, "automation": "auto",
+      "pass": "inspect_pptx 的 level=info 提示不超过 2 条（图片或图表缺替代文字、单页文字过多都算）"
+    },
+    {
+      "id": "slide_count", "name": "页数在预期范围", "weight": 5, "automation": "auto",
+      "pass": "总页数（含封面和结束页）落在 expect.slides_min 到 slides_max 之间"
+    },
+    {
+      "id": "title_quality", "name": "标题写结论", "weight": 5, "automation": "auto",
+      "pass": "每个内容页标题 10 到 40 个字（章节页不查）；不是“概述/总结/其他/目录/背景”这类无信息词；标题互不重复"
+    },
+    {
+      "id": "points_per_slide", "name": "单页项目符号段落不超过 8 个", "weight": 5, "automation": "auto",
+      "pass": "inspect_pptx styles 读回的每页带项目符号的段落（含下级要点）不超过 8 个"
+    },
+    {
+      "id": "min_font", "name": "字号不低于 12 pt", "weight": 5, "automation": "auto",
+      "pass": "inspect_pptx styles 读回的所有文字（页脚和页码除外）字号不小于 12 pt"
+    },
+    {
+      "id": "notes_coverage", "name": "备注覆盖", "weight": 5, "automation": "auto",
+      "pass": "有备注的内容页占比不低于 expect.notes_min_ratio"
+    },
+    {
+      "id": "content_present", "name": "图文内容齐备", "weight": 5, "automation": "auto",
+      "pass": "图片数不少于 expect.pictures_min，图表数不少于 expect.charts_min"
+    },
+    {
+      "id": "data_fidelity", "name": "图表和表格数据与题目一致", "weight": 10, "automation": "auto",
+      "pass": "题目里每个图表的类别和每个系列的数值，读回后逐项相等；表格表头相等；没有图表或表格的题目记为通过（n/a）"
+    },
+    {
+      "id": "render_all_pages", "name": "真实渲染全部页", "weight": 5, "automation": "auto_when_render_available",
+      "pass": "render_pptx 成功，返回的页数等于总页数；没有 WPS 或 PowerPoint 的机器记为未测，不计入 auto_score"
+    },
+    {
+      "id": "visual_overlap_blank", "name": "无重叠、溢出、大块空白、对比度不足", "weight": 10, "automation": "semi",
+      "pass": "用 render_pptx 出图后，由 vision_advisor 按固定问句逐页判断（元素重叠、文字出框、一大块空白、对比度、logo 被遮），或由人看图；每页 0 处问题才算通过"
+    },
+    {
+      "id": "visual_hierarchy", "name": "版面层次与统一", "weight": 5, "automation": "manual",
+      "pass": "人工 1 到 5 分，4 分及以上通过：标题、正文、强调的层次清楚；相邻页版式有变化；配色和字体统一；封面有视觉锚点"
+    },
+    {
+      "id": "narrative_arc", "name": "叙事结构", "weight": 5, "automation": "semi",
+      "pass": "先结论、再证据、最后行动；页与页之间人名、数字、口径一致；由模型按清单判断或人工复核"
+    }
+  ]
+}

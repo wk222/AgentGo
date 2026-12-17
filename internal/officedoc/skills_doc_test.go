@@ -138,6 +138,11 @@ func TestOfficeSkillsMatchTheTools(t *testing.T) {
 	jsonNames(reflect.TypeOf(createDocxInput{}), docxNames)
 	add("office-docx", keys(docxNames)...)
 
+	// The SVG page skill is the layout part of office-pptx and may name what it names.
+	for w := range vocab["office-pptx"] {
+		add("office-pptx-svg", w)
+	}
+
 	// The scenario skills build on the four detailed ones: they may name whatever
 	// those name, plus the few tools of other plugins they send the model to. The
 	// internal/bridge test checks that those exist.
@@ -194,6 +199,7 @@ func TestOfficeSkillsMatchTheTools(t *testing.T) {
 	mustMention("office-pptx", ToolEditPptx, "operations", "save_as", "overwrite", "no_backup",
 		"slide", "to", "find", "replace", "shape", "text", "image", "categories", "series")
 	mustMention("office-pptx", pptxOps...)
+	mustMention("office-pptx-svg", ToolCreatePptx, ToolInspectPptx)
 	mustMention("office-docx", ToolCreateDocx)
 	// The scenario skills say which tools to call.
 	mustMention("office-dashboard", ToolCreateXlsx, ToolReadXlsx, ToolEditXlsx, ToolAnalyzeXlsx)

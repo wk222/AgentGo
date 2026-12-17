@@ -70,7 +70,7 @@ func schemaWords(node any, into map[string]bool) {
 // stricterElsewhere are the skills internal/officedoc checks against the office
 // tools in both directions, output fields included.
 var stricterElsewhere = map[string]bool{
-	"office": true, "office-xlsx": true, "office-pptx": true, "office-docx": true, "office-report": true,
+	"office": true, "office-xlsx": true, "office-pptx": true, "office-pptx-svg": true, "office-docx": true, "office-report": true,
 }
 
 // runtimeVocabulary is every snake_case word that names something the program has:
