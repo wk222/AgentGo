@@ -277,8 +277,8 @@ func TestFillingAndClickingRunTheRealPage(t *testing.T) {
 		t.Fatalf("%v %+v", err, out)
 	}
 	out, err = c.Click(ctx, refOf(t, out.Snapshot, `button "Greet"`), "Greet")
-	if err != nil || !strings.Contains(out.Snapshot, "Hello Alice") {
-		t.Fatalf("the page script did not run: %v\n%+v", err, out)
+	if err != nil || !strings.Contains(out.Snapshot, "Hello Alice") || out.Effect != EffectPageChanged {
+		t.Fatalf("the page script did not run (or the change was not reported): %v\n%+v", err, out)
 	}
 
 	// A list is set by option text, a checkbox by clicking.
@@ -302,7 +302,7 @@ func TestFillingAndClickingRunTheRealPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Title != "Submitted" || !strings.Contains(out.Snapshot, `user=Bob country=jp agree=on pw=""`) {
+	if out.Title != "Submitted" || out.Effect != EffectNavigated || !strings.Contains(out.Snapshot, `user=Bob country=jp agree=on pw=""`) {
 		t.Fatalf("form was not submitted as filled:\n%+v", out)
 	}
 	back, err := c.Back(ctx)
@@ -401,7 +401,7 @@ func TestDialogsPopupsAndStatusAreReported(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Title != "Popup" || !strings.Contains(strings.Join(out.Notes, "|"), "new tab") || !strings.Contains(out.Snapshot, "Popup button") {
+	if out.Title != "Popup" || out.Effect != EffectOpenedTab || !strings.Contains(strings.Join(out.Notes, "|"), "new tab") || !strings.Contains(out.Snapshot, "Popup button") {
 		t.Fatalf("the popup did not become the active page: %+v", out)
 	}
 	if out, err = c.Open(ctx, srv.URL+"/gone"); err != nil || out.Status != 404 {
@@ -440,6 +440,10 @@ func TestScrollingKeysAndScreenshots(t *testing.T) {
 	}
 	if _, err = c.Scroll(ctx, "top"); err != nil {
 		t.Fatal(err)
+	}
+	// Already at the top: the page cannot show a difference, and the agent is told so.
+	if out, err = c.Scroll(ctx, "top"); err != nil || out.Effect != EffectNoVisibleDiff || !strings.Contains(strings.Join(out.Notes, "|"), "browser_snapshot") {
+		t.Fatalf("a scroll that moved nothing was not reported: %v %+v", err, out)
 	}
 
 	// Tab moves the focus to the next control; Control+A selects what is typed.
