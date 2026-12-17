@@ -38,7 +38,10 @@ type Rect struct {
 type Effect struct {
 	Verdict string  `json:"verdict"`
 	Percent float64 `json:"changed_percent,omitempty"` // share of display pixels that differ
-	Region  *Rect   `json:"region,omitempty"`          // bounding box of the difference, in screenshot pixels
+	Region  *Rect   `json:"region,omitempty"`          // bounding box of the largest changed area, in screenshot pixels
+	// Clusters is how many separate areas changed; more than one means something besides the action (a clock, an
+	// animation) changed too.
+	Clusters int `json:"clusters,omitempty"`
 }
 
 // measureEffect compares two captures of the display. before may be nil.
@@ -46,25 +49,50 @@ func measureEffect(before, after *image.RGBA, f frame) *Effect {
 	if before == nil || after == nil || before.Bounds() != after.Bounds() {
 		return &Effect{Verdict: EffectUnverifiable}
 	}
-	n, box := diffRGBA(before, after)
+	n, grid := diffRGBA(before, after)
 	if n == 0 {
 		return &Effect{Verdict: EffectNoVisibleDif}
 	}
 	total := before.Bounds().Dx() * before.Bounds().Dy()
 	share := float64(n) / float64(total)
-	e := &Effect{Verdict: EffectChanged, Percent: math.Round(share*10000) / 100, Region: f.rectToImage(box)}
+	box, clusters := mainCluster(grid)
+	e := &Effect{Verdict: EffectChanged, Percent: math.Round(share*10000) / 100, Region: f.rectToImage(box), Clusters: clusters}
 	if share < smallChangeShare {
 		e.Verdict = EffectSmallChange
 	}
 	return e
 }
 
+// tileSize is the side, in display pixels, of the cells changed pixels are
+// grouped into before areas are told apart.
+const tileSize = 16
+
+// clusterGap is how many empty tiles still join two changed tiles into one
+// area, so the words of a line of text count as one change.
+const clusterGap = 2
+
+// minClusterPixels is the weight below which an area is not counted as a
+// separate change (a stray pixel).
+const minClusterPixels = 8
+
+// tile is the changed pixels inside one cell: how many and their bounding box.
+type tile struct {
+	n   int
+	box image.Rectangle
+}
+
+type tileGrid struct {
+	w, h  int // in tiles
+	cells []tile
+}
+
 // diffRGBA counts the pixels whose colour differs by more than diffTolerance
-// and returns their bounding box. Identical rows are skipped with one compare.
-func diffRGBA(a, b *image.RGBA) (int, image.Rectangle) {
+// and groups them by cell. Identical rows are skipped with one compare.
+func diffRGBA(a, b *image.RGBA) (int, tileGrid) {
 	w, h := a.Bounds().Dx(), a.Bounds().Dy()
+	g := tileGrid{w: (w + tileSize - 1) / tileSize, h: (h + tileSize - 1) / tileSize}
+	g.cells = make([]tile, g.w*g.h)
 	var count int
-	box := image.Rectangle{Min: image.Pt(w, h)}
 	for y := 0; y < h; y++ {
 		ra := a.Pix[y*a.Stride : y*a.Stride+4*w]
 		rb := b.Pix[y*b.Stride : y*b.Stride+4*w]
@@ -73,16 +101,67 @@ func diffRGBA(a, b *image.RGBA) (int, image.Rectangle) {
 		}
 		for x := 0; x < w; x++ {
 			i := 4 * x
-			if absDiff(ra[i], rb[i]) > diffTolerance || absDiff(ra[i+1], rb[i+1]) > diffTolerance || absDiff(ra[i+2], rb[i+2]) > diffTolerance {
-				count++
-				box.Min.X, box.Min.Y = min(box.Min.X, x), min(box.Min.Y, y)
-				box.Max.X, box.Max.Y = max(box.Max.X, x+1), max(box.Max.Y, y+1)
+			if absDiff(ra[i], rb[i]) <= diffTolerance && absDiff(ra[i+1], rb[i+1]) <= diffTolerance && absDiff(ra[i+2], rb[i+2]) <= diffTolerance {
+				continue
 			}
+			count++
+			c := &g.cells[(y/tileSize)*g.w+x/tileSize]
+			px := image.Rect(x, y, x+1, y+1)
+			if c.n == 0 {
+				c.box = px
+			} else {
+				c.box = c.box.Union(px)
+			}
+			c.n++
 		}
 	}
-	return count, box
+	return count, g
 }
 
+// mainCluster joins nearby changed cells into areas and returns the bounding
+// box of the heaviest one (the change the action most likely caused; a clock
+// or a spinner elsewhere does not stretch it) and how many areas changed.
+func mainCluster(g tileGrid) (image.Rectangle, int) {
+	seen := make([]bool, len(g.cells))
+	var best image.Rectangle
+	bestN, areas := 0, 0
+	for start := range g.cells {
+		if g.cells[start].n == 0 || seen[start] {
+			continue
+		}
+		var box image.Rectangle
+		n := 0
+		stack := []int{start}
+		seen[start] = true
+		for len(stack) > 0 {
+			i := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			c := g.cells[i]
+			if n == 0 {
+				box = c.box
+			} else {
+				box = box.Union(c.box)
+			}
+			n += c.n
+			cx, cy := i%g.w, i/g.w
+			for y := max(0, cy-clusterGap-1); y <= min(g.h-1, cy+clusterGap+1); y++ {
+				for x := max(0, cx-clusterGap-1); x <= min(g.w-1, cx+clusterGap+1); x++ {
+					if j := y*g.w + x; g.cells[j].n > 0 && !seen[j] {
+						seen[j] = true
+						stack = append(stack, j)
+					}
+				}
+			}
+		}
+		if n >= minClusterPixels {
+			areas++
+		}
+		if n > bestN {
+			best, bestN = box, n
+		}
+	}
+	return best, max(areas, 1)
+}
 func absDiff(a, b uint8) uint8 {
 	if a > b {
 		return a - b
@@ -104,7 +183,11 @@ func (f frame) rectToImage(r image.Rectangle) *Rect {
 func (e *Effect) line() string {
 	switch e.Verdict {
 	case EffectChanged:
-		return fmt.Sprintf("Effect: the screen changed (%.2f%% of pixels, region (%d,%d)-(%d,%d) in the screenshot below).", e.Percent, e.Region.X1, e.Region.Y1, e.Region.X2, e.Region.Y2)
+		more := ""
+		if e.Clusters > 1 {
+			more = fmt.Sprintf("; %d separate areas changed and this is the largest", e.Clusters)
+		}
+		return fmt.Sprintf("Effect: the screen changed (%.2f%% of pixels, region (%d,%d)-(%d,%d) in the screenshot below%s).", e.Percent, e.Region.X1, e.Region.Y1, e.Region.X2, e.Region.Y2, more)
 	case EffectSmallChange:
 		return fmt.Sprintf("Effect: only a small area changed (region (%d,%d)-(%d,%d)); that may be a caret, clock or hover rather than the result of the action, so check the screenshot.", e.Region.X1, e.Region.Y1, e.Region.X2, e.Region.Y2)
 	case EffectNoVisibleDif:
