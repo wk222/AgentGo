@@ -51,6 +51,7 @@ type pptxSlideIn struct {
 	Caption    string        `json:"caption,omitempty" jsonschema:"description=table or image: a small note under it\\, e.g. the data source."`
 	Svg        string        `json:"svg,omitempty" jsonschema:"description=svg: the whole slide as ONE constrained SVG document\\, viewBox=\"0 0 1280 720\"\\, converted to native editable PowerPoint shapes. Allowed: rect circle ellipse line polyline polygon path text/tspan image g\\, linear/radialGradient\\, feDropShadow. No CSS\\, use\\, clipPath\\, mask\\, pattern. Give the main heading id=\"title\". Wrong SVG is rejected with a list of problems. Read skill:office-pptx-svg first."`
 	Transition string        `json:"transition,omitempty" jsonschema:"description=How this slide appears when presenting: fade | push | wipe | none (default none). Use at most one kind in a deck."`
+	Reveal     string        `json:"reveal,omitempty" jsonschema:"description=bullets: by_click shows one point per click when presenting (lists without sub-points only); none (default) shows them all at once."`
 	Notes      string        `json:"notes,omitempty" jsonschema:"description=Speaker notes for the slide."`
 
 	TemplateLayout string `json:"template_layout,omitempty" jsonschema:"description=Template mode only: the template layout (number or name from inspect_pptx layouts) this slide sits on. Default: content_layout."`
@@ -223,12 +224,18 @@ func (d *deck) buildSlide(in pptxSlideIn) ([]*slide, error) {
 	if err != nil {
 		return nil, err
 	}
+	if _, err := revealMode(in.Reveal, strings.ToLower(strings.TrimSpace(in.Layout))); err != nil {
+		return nil, err
+	}
 	built, err := d.buildSlideBody(in)
 	if err != nil {
 		return nil, err
 	}
 	for _, s := range built {
 		if err := s.attach(transition); err != nil {
+			return nil, err
+		}
+		if err := s.attach(s.timing); err != nil {
 			return nil, err
 		}
 	}

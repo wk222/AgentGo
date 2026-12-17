@@ -1,0 +1,30 @@
+what played it: wpp.exe from WPS Office (12,8,2,18913), registered as the COM server PowerPoint.Application; the name 'Microsoft PowerPoint 12.0' below is what WPS reports for that compatibility name. PowerPoint itself is not installed on this machine.
+what this proves: WPS read the animation of the reveal page back as one Appear effect per point, started on click, one per paragraph (paragraph 1, 2, 3), on the shape 'Content' and no other page has one; in the slide show the page stays on screen for exactly as many clicks as it has points and the next click leaves it, with no COM error. The timing XML itself is the same bytes WPS writes when it animates a flat three-point list (testdata/wps-reveal-flat-timing.xml, checked by TestRevealTimingIsTheSameBytesWPSWritesForAFlatList).
+what it does not prove: that each point is hidden until its click and shown after it (the show position is all a script can read; screen captures of the show window were not reliable), and how PowerPoint plays it. Not checked in PowerPoint. Lists with sub-points are not supported.
+
+program: Microsoft PowerPoint 12.0
+deck: 01-text-plan.pptx
+date: 2026-12-17 22:38
+slides: 13
+slide 11: 3 animation effects
+  effect 1: shape='Content' type=1 (1 = Appear) exit=0 trigger=1 (1 = on click) paragraph=1
+  effect 2: shape='Content' type=1 (1 = Appear) exit=0 trigger=1 (1 = on click) paragraph=2
+  effect 3: shape='Content' type=1 (1 = Appear) exit=0 trigger=1 (1 = on click) paragraph=3
+read back from the program: slides with animation effects = 11
+slide show started: state=1 position=1
+slide 1: next click leaves it, position 2 (expected 2)
+slide 2: next click leaves it, position 3 (expected 3)
+slide 3: next click leaves it, position 4 (expected 4)
+slide 4: next click leaves it, position 5 (expected 5)
+slide 5: next click leaves it, position 6 (expected 6)
+slide 6: next click leaves it, position 7 (expected 7)
+slide 7: next click leaves it, position 8 (expected 8)
+slide 8: next click leaves it, position 9 (expected 9)
+slide 9: next click leaves it, position 10 (expected 10)
+slide 10: next click leaves it, position 11 (expected 11)
+slide 11: click 1 of 3 reveals a point, position 11 (expected 11)
+slide 11: click 2 of 3 reveals a point, position 11 (expected 11)
+slide 11: click 3 of 3 reveals a point, position 11 (expected 11)
+slide 11: next click leaves it, position 12 (expected 12)
+slide 12: next click leaves it, position 13 (expected 13)
+stepped through 12 slides, 0 unexpected positions, no COM error

@@ -52,6 +52,10 @@
 
 每个内容页可写 `transition`：`fade`（淡入，最稳）、`push`（推进）、`wipe`（擦除）；不写或写 `none` 就是没有转场。只在用户要现场播放时加，一份稿子只用一种，别每页换花样；封面和结束页不用写。`edit_pptx` 不能新增或修改转场，但改文字时原有的转场会保留。
 
+## 逐条出现：`reveal`
+
+`bullets` 页的 `reveal` 写 `by_click`：放映时每点一下出现一条要点，适合边讲边展开；不写或写 `none` 就是整页一起出现。只支持没有子要点的列表：要点里有 `- ` 开头的子要点时会被拒绝，要么改成平铺的列表，要么不用 `reveal`。别的版式写 `reveal` 也会被拒绝。`edit_pptx` 不能新增或修改动画；用 `edit_pptx` 改一页带逐条出现的文字时，要点条数不要变，否则动画对不上。
+
 ## 导出 PDF：`export_pptx_pdf`
 
 用户要打印、邮件发送的文件版时，用 `export_pptx_pdf`（只在装了 WPS 或 PowerPoint 的电脑上提供）。`relative_path` 是稿子，`save_as` 不写就在稿子旁边生成同名 .pdf，已存在要加 `overwrite`。PDF 由 WPS 或 PowerPoint 自己导出，版面和 `render_pptx` 看到的一致，原稿不变。返回的页数应等于稿子页数。回答"此后端不支持 PDF 导出"时如实告诉用户，不要用截图拼 PDF 冒充。

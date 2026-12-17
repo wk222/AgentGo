@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +38,9 @@ func transitionIssues(parts map[string]string) []string {
 		for _, m := range shapeIDRe.FindAllStringSubmatch(body, -1) {
 			ids[m[1]] = true
 		}
+		paras := paragraphsPerShape(body)
+		cTnIDs := map[string]bool{}
+		spid := ""
 		dec := xml.NewDecoder(strings.NewReader(body))
 		depth, last := 0, 0
 		for {
@@ -62,9 +66,30 @@ func transitionIssues(parts map[string]string) []string {
 					}
 				case el.Name.Local == "spTgt":
 					for _, a := range el.Attr {
-						if a.Name.Local == "spid" && !ids[a.Value] {
-							issues = append(issues, fmt.Sprintf("%s: timing points at shape %s, which the slide does not have", name, a.Value))
+						if a.Name.Local == "spid" {
+							spid = a.Value
+							if !ids[a.Value] {
+								issues = append(issues, fmt.Sprintf("%s: timing points at shape %s, which the slide does not have", name, a.Value))
+							}
 						}
+					}
+				case el.Name.Local == "cTn":
+					for _, a := range el.Attr {
+						if a.Name.Local == "id" {
+							if cTnIDs[a.Value] {
+								issues = append(issues, fmt.Sprintf("%s: timing node id %s is used twice", name, a.Value))
+							}
+							cTnIDs[a.Value] = true
+						}
+					}
+				case el.Name.Local == "pRg":
+					st, end := attrInt(el, "st"), attrInt(el, "end")
+					if n, ok := paras[spid]; ok && (st < 0 || end < st || end >= n) {
+						issues = append(issues, fmt.Sprintf("%s: timing shows paragraphs %d-%d of shape %s, which has %d", name, st, end, spid, n))
+					}
+				case el.Name.Local == "bldP":
+					if id := attrStr(el, "spid"); !ids[id] {
+						issues = append(issues, fmt.Sprintf("%s: build list names shape %s, which the slide does not have", name, id))
 					}
 				}
 			case xml.EndElement:
@@ -75,6 +100,34 @@ func transitionIssues(parts map[string]string) []string {
 	return issues
 }
 
+func attrStr(el xml.StartElement, name string) string {
+	for _, a := range el.Attr {
+		if a.Name.Local == name {
+			return a.Value
+		}
+	}
+	return ""
+}
+
+func attrInt(el xml.StartElement, name string) int {
+	n, err := strconv.Atoi(attrStr(el, name))
+	if err != nil {
+		return -1
+	}
+	return n
+}
+
+// paragraphsPerShape counts the <a:p> of every shape of a slide, by shape id.
+func paragraphsPerShape(body string) map[string]int {
+	out := map[string]int{}
+	for _, sp := range regexp.MustCompile(`(?s)<p:sp>.*?</p:sp>`).FindAllString(body, -1) {
+		m := shapeIDRe.FindStringSubmatch(sp)
+		if m != nil {
+			out[m[1]] = len(regexp.MustCompile(`<a:p[ >/]`).FindAllString(sp, -1))
+		}
+	}
+	return out
+}
 func TestTransitionIssuesCatchWhatIsWrong(t *testing.T) {
 	ok := `<p:sld><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="a"/></p:nvSpPr></p:sp></p:spTree></p:cSld><p:clrMapOvr/>%s</p:sld>`
 	cases := []struct {
@@ -240,25 +293,7 @@ func TestTransitionValidCheckCanFail(t *testing.T) {
 		t.Fatalf("the good deck fails: %s", detail)
 	}
 
-	rewrite := func(edit func(name, body string) string) []byte {
-		parts, _ := packageIssues(data)
-		names := make([]string, 0, len(parts))
-		for n := range parts {
-			names = append(names, n)
-		}
-		sort.Slice(names, func(i, j int) bool { // [Content_Types].xml first, as the package wants
-			return names[i] == "[Content_Types].xml" || (names[j] != "[Content_Types].xml" && names[i] < names[j])
-		})
-		var files []pkgFile
-		for _, n := range names {
-			files = append(files, pkgFile{n, []byte(edit(n, parts[n]))})
-		}
-		out, err := zipFiles(files, time.Now())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return out
-	}
+	rewrite := func(edit func(name, body string) string) []byte { return rewriteParts(t, data, edit) }
 	stripped := rewrite(func(name, body string) string {
 		return regexp.MustCompile(`<p:transition.*</p:transition>`).ReplaceAllString(body, "")
 	})
@@ -270,5 +305,52 @@ func TestTransitionValidCheckCanFail(t *testing.T) {
 	})
 	if ok, detail := transitionValid(asRun(dangling)); ok || !strings.Contains(detail, "shape 999") {
 		t.Errorf("a timing that points at a missing shape passed: %v %s", ok, detail)
+	}
+}
+
+// rewriteParts writes the package again with every part passed through edit.
+func rewriteParts(t *testing.T, data []byte, edit func(name, body string) string) []byte {
+	t.Helper()
+	parts, _ := packageIssues(data)
+	names := make([]string, 0, len(parts))
+	for n := range parts {
+		names = append(names, n)
+	}
+	sort.Slice(names, func(i, j int) bool { // [Content_Types].xml first, as the package wants
+		return names[i] == "[Content_Types].xml" || (names[j] != "[Content_Types].xml" && names[i] < names[j])
+	})
+	var files []pkgFile
+	for _, n := range names {
+		files = append(files, pkgFile{n, []byte(edit(n, parts[n]))})
+	}
+	out, err := zipFiles(files, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestRevealStepsCheckCanFail(t *testing.T) {
+	root, ts := newXlsxTools(t)
+	brief := map[string]any{"relative_path": "t.pptx", "title": "T", "slides": []map[string]any{
+		{"layout": "bullets", "title": "逐条出现的要点页", "bullets": []string{"甲", "乙", "丙"}, "reveal": "by_click"}}}
+	if _, err := run(t, ToolCreatePptx, ts, brief); err != nil {
+		t.Fatal(err)
+	}
+	data := mustRead(t, root+"/t.pptx")
+	asRun := func(data []byte) *deckRun {
+		var b map[string]any
+		raw, _ := json.Marshal(brief)
+		_ = json.Unmarshal(raw, &b)
+		return &deckRun{brief: b, data: data}
+	}
+	if ok, detail := transitionValid(asRun(data)); !ok || !strings.Contains(detail, "3 reveal steps asked, 3 found") {
+		t.Fatalf("the good deck: %v %s", ok, detail)
+	}
+	stripped := rewriteParts(t, data, func(name, body string) string {
+		return regexp.MustCompile(`<p:timing>.*</p:timing>`).ReplaceAllString(body, "")
+	})
+	if ok, detail := transitionValid(asRun(stripped)); ok || !strings.Contains(detail, "3 reveal steps asked, 0 found") {
+		t.Errorf("a deck without its animations passed: %v %s", ok, detail)
 	}
 }

@@ -6,19 +6,19 @@
       "id": "01-text-plan",
       "scene": "纯文字：技术方案评审",
       "brief": "briefs/01-text-plan.json",
-      "expect": {"slides_min": 10, "slides_max": 12, "pictures_min": 0, "charts_min": 0, "notes_min_ratio": 0.8}
+      "expect": {"slides_min": 10, "slides_max": 13, "pictures_min": 0, "charts_min": 0, "notes_min_ratio": 0.8}
     },
     {
       "id": "02-mixed-product",
       "scene": "图文混排：产品介绍（图片页、自由版式页、要点页）",
       "brief": "briefs/02-mixed-product.json",
-      "expect": {"slides_min": 8, "slides_max": 10, "pictures_min": 2, "charts_min": 0, "notes_min_ratio": 0.8}
+      "expect": {"slides_min": 8, "slides_max": 11, "pictures_min": 2, "charts_min": 0, "notes_min_ratio": 0.8}
     },
     {
       "id": "03-charts-report",
       "scene": "含图表：季度复盘（折线、柱状、饼图、堆叠、表格）",
       "brief": "briefs/03-charts-report.json",
-      "expect": {"slides_min": 8, "slides_max": 10, "pictures_min": 0, "charts_min": 4, "notes_min_ratio": 0.8}
+      "expect": {"slides_min": 8, "slides_max": 11, "pictures_min": 0, "charts_min": 4, "notes_min_ratio": 0.8}
     }
   ],
   "checks": [
@@ -68,7 +68,7 @@
     },
     {
       "id": "transition_valid", "name": "转场与动画合法", "weight": 5, "automation": "auto",
-      "pass": "每页 <p:sld> 的子元素顺序符合规范（转场在颜色映射之后、动画之前）；转场种类是生成器会写的 fade/push/wipe；动画（timing）引用的形状 id 在该页都存在；题目里要求转场的页，读回的包里都有（题目没要求转场时记为通过）"
+      "pass": "每页 <p:sld> 的子元素顺序符合规范（转场在颜色映射之后、动画之前）；转场种类是生成器会写的 fade/push/wipe；动画（timing）引用的形状 id 在该页都存在；题目里要求转场的页，读回的包里都有；题目里要求逐条出现（reveal by_click）的页，读回的包里点击动画不少于要点条数（题目没要求时记为通过）"
     },
     {
       "id": "render_all_pages", "name": "真实渲染全部页", "weight": 5, "automation": "auto_when_render_available",

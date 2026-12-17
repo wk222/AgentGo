@@ -12,6 +12,7 @@ type slide struct {
 	rels   []slideRel // rId1 is always the layout; these start at rId2
 	notes  string
 	title  string
+	timing string // the <p:timing> element for the slide's animations, or ""
 }
 
 type slideRel struct{ id, typ, target string }
