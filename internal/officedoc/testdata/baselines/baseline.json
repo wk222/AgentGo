@@ -95,11 +95,11 @@
     "create_warnings": 0,
     "inspect_warn": 0,
     "inspect_info": 0,
-    "auto_score": 93.8,
+    "auto_score": 100,
     "checks": {
       "color_harmony": {
-        "pass": false,
-        "detail": "3 findings: slide 4: text \"判断是否必须到场\" (#BFE0F5, 14 pt) on #0085CE has contrast 2.9:1, needs 4.5:1; slide 4: text \"3 派单\" (#FFFFFF, 21 pt) on #FF8F1F has contrast 2.3:1, needs 3.0:1; slide 4: text \"现场反馈并复核\" (#FFFFFF, 14 pt) on #00A3A1 has contrast 3.1:1, needs 4.5:1"
+        "pass": true,
+        "detail": "ok, 0 things not measurable"
       },
       "content_present": {
         "pass": true,

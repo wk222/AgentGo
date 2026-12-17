@@ -71,6 +71,7 @@ type svgScene struct {
 	nodes    []*scNode
 	bg       string // XML of the slide background, "" when the SVG has none
 	warnings []string
+	adjusted []string // text colours changed to stay readable, one line each
 }
 
 const (
@@ -161,7 +162,7 @@ func (d *deck) convertSVG(src string) (*svgScene, error) {
 	if len(nodes) == 0 {
 		return nil, errors.New("the SVG draws nothing")
 	}
-	sc := &svgScene{nodes: nodes, warnings: c.warns}
+	sc := &svgScene{nodes: nodes, warnings: c.warns, adjusted: d.guardContrast(nodes)}
 	if bg, ok := backgroundOf(nodes[0]); ok {
 		sc.bg = bg
 		sc.nodes = nodes[1:]

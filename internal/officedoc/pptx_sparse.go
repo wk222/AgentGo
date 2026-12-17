@@ -35,35 +35,42 @@ func bulletGroups(items []string) [][]string {
 }
 
 // wantsCards reports whether a bullets page is sparse: two or more points whose text takes less than sparseShare of
-// the body area. A page that reveals by click keeps one text box, which is what its animation steps through.
+// the body area. A template's layouts have their own body placeholder, so cards are for the built-in layouts only.
 func (d *deck) wantsCards(in pptxSlideIn, bodyNeed, bodyHeight float64) bool {
-	if d.tpl != nil {
-		return false
-	}
-	if by, _ := revealMode(in.Reveal, "bullets"); by {
-		return false
-	}
-	return len(bulletGroups(in.Bullets)) >= 2 && bodyNeed < sparseShare*bodyHeight
+	return d.tpl == nil && len(bulletGroups(in.Bullets)) >= 2 && bodyNeed < sparseShare*bodyHeight
 }
 
 func cardParas(group []string, size float64, pal palette) []para {
 	ps := bulletParas(group, size, pal)
 	for i := range ps {
-		if ps[i].level == 0 { // the bar at the card's edge marks the point; only sub points keep a bullet
+		if ps[i].level == 0 { // the bar or the number marks the point; only sub points keep a bullet
 			ps[i].bullet = false
 		}
 	}
 	return ps
 }
 
+// cardStyle is how a card marks its point. Sparse pages that follow each other alternate the two, so a run of them is
+// not one construction repeated.
+type cardStyle struct {
+	numbered bool
+	insetX   float64 // the card's text starts this far from its left edge
+}
+
+var cardStyles = [2]cardStyle{{insetX: 0.4}, {numbered: true, insetX: 1.25}}
+
+const chipSize = 0.62
+
 // cardBulletsSlide lays each point of a sparse bullets page on a card, spread over the body area.
 func (d *deck) cardBulletsSlide(in pptxSlideIn) *slide {
 	groups := bulletGroups(in.Bullets)
 	n := float64(len(groups))
+	style := cardStyles[d.cardPages%2]
+	d.cardPages++
 	s := d.contentSlide(layoutTitleOnly, in.Title, in.Notes)
 	bodyH := d.fr.h - 0.1
 	cardH := min((bodyH-cardGap*(n-1))/n, maxCardH)
-	tb := textBlock{widthIn: d.fr.w, heightIn: cardH, insetX: 0.4, insetY: 0.12}
+	tb := textBlock{widthIn: d.fr.w, heightIn: cardH, insetX: style.insetX, insetY: 0.12}
 
 	// One size for every card: the largest at which the fullest card fits.
 	size := 22.0
@@ -75,10 +82,24 @@ func (d *deck) cardBulletsSlide(in pptxSlideIn) *slide {
 		}
 	}
 	top := d.fr.y + (bodyH-(n*cardH+cardGap*(n-1)))*cardTopBias
+	var steps []revealStep
 	for i, g := range groups {
 		y := top + float64(i)*(cardH+cardGap)
-		s.box(d.fr.x, y, d.fr.w, cardH, cardParas(g, size, d.pal), boxOpts{name: fmt.Sprintf("Point %d", i+1), fill: d.pal.Surface, anchor: "ctr", insetX: 0.4, insetY: 0.12})
-		s.deco("Deco point bar", d.fr.x, y, cardBarW, cardH, d.pal.Secondary, 0, "rect")
+		s.box(d.fr.x, y, d.fr.w, cardH, cardParas(g, size, d.pal), boxOpts{name: fmt.Sprintf("Point %d", i+1), fill: d.pal.Surface, anchor: "ctr", insetX: style.insetX, insetY: 0.12})
+		step := revealStep{{id: s.next, text: true}} // the box just took the last id
+		if style.numbered {
+			s.box(d.fr.x+0.3, y+(cardH-chipSize)/2, chipSize, chipSize, []para{{text: fmt.Sprint(i + 1), size: 20, bold: true, color: "FFFFFF", align: "ctr"}},
+				boxOpts{name: fmt.Sprintf("Number %d", i+1), fill: d.pal.Primary, prst: "ellipse", anchor: "ctr", insetX: 0.02, insetY: 0.02})
+			step = append(step, revealPart{id: s.next, text: true})
+		} else {
+			s.deco("Deco point bar", d.fr.x, y, cardBarW, cardH, d.pal.Secondary, 0, "rect")
+			step = append(step, revealPart{id: s.next})
+		}
+		steps = append(steps, step)
 	}
-	return s.finish()
+	built := s.finish()
+	if by, _ := revealMode(in.Reveal, "bullets"); by { // one card, with its bar or number, per click; sub points travel with their point
+		built.timing = revealShapesTimingXML(steps)
+	}
+	return built
 }

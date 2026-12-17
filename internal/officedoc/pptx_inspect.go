@@ -140,10 +140,14 @@ type xNV struct {
 type xShape struct {
 	NV   xNV `xml:"nvSpPr"`
 	SpPr struct {
-		Xfrm *xXfrm `xml:"xfrm"`
+		Xfrm *xXfrm   `xml:"xfrm"`
+		Fill *xStruct `xml:"solidFill"` // set when the shape has a solid fill
 	} `xml:"spPr"`
 	Body *xBody `xml:"txBody"`
 }
+
+// xStruct matches an element only to say it is there.
+type xStruct struct{}
 
 type xPic struct {
 	NV   xNV `xml:"nvPicPr"`
@@ -478,6 +482,7 @@ type box struct {
 	name       string
 	x, y, w, h float64 // inches
 	text       bool
+	filled     bool // a solid fill: shapes inside it sit on a panel
 }
 
 func inches(v int64) float64 { return float64(v) / emuPerInch }
@@ -553,7 +558,7 @@ func (p *pptxPackage) describeSlide(n int, part string, doc xSlide, slideWIn, sl
 			}
 		}
 		if hasGeom {
-			boxes = append(boxes, box{name: sh.NV.C.Name, x: x, y: y, w: w, h: h, text: true})
+			boxes = append(boxes, box{name: sh.NV.C.Name, x: x, y: y, w: w, h: h, text: true, filled: sh.SpPr.Fill != nil})
 		}
 	}
 	if minSize > 0 && minSize < 10 {
@@ -623,6 +628,16 @@ func (p *pptxPackage) describeSlide(n int, part string, doc xSlide, slideWIn, sl
 	return info, issues
 }
 
+// onPanel reports a shape lying (at least 90%) inside a filled one, a number on a card or a label on a band, which is
+// layering and not a collision.
+func onPanel(a, b box, inter float64) bool {
+	inner, outer := a, b
+	if a.w*a.h > b.w*b.h {
+		inner, outer = b, a
+	}
+	return outer.filled && inter >= 0.9*inner.w*inner.h
+}
+
 // overlaps reports pairs of content shapes that cover each other substantially.
 func overlaps(n int, boxes []box) []pptxIssue {
 	var out []pptxIssue
@@ -634,7 +649,7 @@ func overlaps(n int, boxes []box) []pptxIssue {
 			if ix <= 0 || iy <= 0 {
 				continue
 			}
-			if inter := ix * iy; inter > 0.2*min(a.w*a.h, b.w*b.h) {
+			if inter := ix * iy; inter > 0.2*min(a.w*a.h, b.w*b.h) && !onPanel(a, b, inter) {
 				out = append(out, pptxIssue{Slide: n, Level: "warn", Message: fmt.Sprintf("%q and %q overlap", a.name, b.name)})
 			}
 		}

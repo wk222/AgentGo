@@ -64,21 +64,26 @@ type createPptxOutput struct {
 	Warnings []string `json:"warnings,omitempty"`
 	// Review lists design problems found in the written deck (built-in layouts only), one per line.
 	Review []string `json:"review,omitempty"`
+	// Adjusted lists colours the writer changed so text stays readable (svg slides), one per line. Nothing to fix:
+	// it says what the file holds, in case the author meant the first colour.
+	Adjusted []string `json:"adjusted,omitempty"`
 }
 
 // deck is the state of one presentation being built.
 type deck struct {
-	env      Env
-	pal      palette
-	font     string
-	title    string
-	footer   string
-	numbers  bool
-	slides   []*slide
-	charts   []chartPart
-	images   []imagePart
-	warnings []string
-	cur      int // number of the slide being built, for warnings
+	env       Env
+	pal       palette
+	font      string
+	title     string
+	footer    string
+	numbers   bool
+	slides    []*slide
+	charts    []chartPart
+	images    []imagePart
+	warnings  []string
+	adjusted  []string // text colours changed for contrast, see createPptxOutput.Adjusted
+	cardPages int      // sparse bullets pages laid out as cards so far; they alternate between two styles
+	cur       int      // number of the slide being built, for warnings
 
 	// fr is the area content slides are laid out in: the built-in grid, or the
 	// content area of the template layout the current slide sits on.
@@ -203,6 +208,7 @@ func createPptx(env Env, in createPptxInput) (createPptxOutput, error) {
 		createOutput: createOutput{Path: filepath.ToSlash(rel), Bytes: len(data), Detail: fmt.Sprintf("%d slides, %d charts", len(d.slides), len(d.charts))},
 		Slides:       len(d.slides),
 		Warnings:     d.warnings,
+		Adjusted:     d.adjusted,
 	}
 	if tpl == nil {
 		out.Review = designReview(data)
