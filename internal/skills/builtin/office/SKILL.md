@@ -15,6 +15,7 @@
 | 新建 PPT | `create_pptx` | 按大纲生成，含封面、图表、表格、数字卡片、时间线、备注 |
 | 改 PPT | `edit_pptx` | 原位替换文字、改文本框、备注，删、移、复制页，换图，换图表数据；没动的部分原样保留，全成功才保存，自动备份 |
 | 看 PPT 成品 | `render_pptx` | 用电脑上的 WPS 或 PowerPoint 把每页画成图片，再用 `vision_advisor` 看；只在装了其中之一的电脑上提供 |
+| PPT 导出 PDF | `export_pptx_pdf` | 用 WPS 或 PowerPoint 自己的导出功能存成 PDF，原稿不变；和 `render_pptx` 一样只在装了其中之一的电脑上提供 |
 | 生成配图 | `generate_image` | 联网调用图像模型，会收费，每张新图要用户批准；只在用户打开生图时提供，细则见 `skill:office-pptx` |
 | 检查 PPT | `inspect_pptx` | 读回每页内容，并检查溢出、越界、字号过小、重叠、空页；加 `styles` 还能读出每个形状的字体、颜色和位置 |
 | 新建 Word | `create_docx` | 用 Markdown 写正文，生成真正的 .docx |

@@ -72,6 +72,9 @@ type deckResult struct {
 	AutoScore      float64                `json:"auto_score"`
 	Checks         map[string]checkResult `json:"checks"`
 	Manual         map[string]*float64    `json:"manual"`
+	// Playback says whether a real presentation program was seen playing the transitions and the reveal steps of the deck:
+	// null until somebody did, and true only with an evidence file in testdata/baselines/evidence.
+	Playback map[string]*bool `json:"playback"`
 }
 
 type deckRun struct {
@@ -213,7 +216,8 @@ var autoChecks = map[string]func(r *deckRun) (bool, string){
 		ok := pics >= r.spec.Expect.PicturesMin && charts >= r.spec.Expect.ChartsMin
 		return ok, fmt.Sprintf("%d pictures (need %d), %d charts (need %d)", pics, r.spec.Expect.PicturesMin, charts, r.spec.Expect.ChartsMin)
 	},
-	"data_fidelity": dataFidelity,
+	"data_fidelity":    dataFidelity,
+	"transition_valid": transitionValid,
 	"render_all_pages": func(r *deckRun) (bool, string) {
 		return r.render != nil && len(r.render.Pages) == r.inspect.Slides, fmt.Sprintf("%d pages of %d", len(r.render.Pages), r.inspect.Slides)
 	},
@@ -236,6 +240,29 @@ func dedupe(s []string) []string {
 		}
 	}
 	return out
+}
+
+// transitionValid checks the transitions of the package and that every page the brief gave a transition has one.
+func transitionValid(r *deckRun) (bool, string) {
+	parts, _ := packageIssues(r.data)
+	if issues := transitionIssues(parts); len(issues) > 0 {
+		return false, strings.Join(firstN(issues, 3), "; ")
+	}
+	asked := 0
+	slides, _ := r.brief["slides"].([]any)
+	for _, raw := range slides {
+		sl, _ := raw.(map[string]any)
+		if name, _ := sl["transition"].(string); name != "" && name != "none" {
+			asked++
+		}
+	}
+	got := 0
+	for name, body := range parts {
+		if strings.HasPrefix(name, "ppt/slides/slide") && strings.Contains(body, "<p:transition") {
+			got++
+		}
+	}
+	return got >= asked, fmt.Sprintf("%d pages ask for a transition, %d have one", asked, got)
 }
 
 // dataFidelity reads the charts and table headers back and compares them with the brief.
@@ -403,7 +430,7 @@ func copyDir(from, to string) error {
 }
 
 func scoreRun(sheet baselineSheet, r *deckRun) deckResult {
-	res := deckResult{Slides: r.inspect.Slides, CreateWarnings: len(r.created.Warnings), Checks: map[string]checkResult{}, Manual: map[string]*float64{}}
+	res := deckResult{Slides: r.inspect.Slides, CreateWarnings: len(r.created.Warnings), Checks: map[string]checkResult{}, Manual: map[string]*float64{}, Playback: map[string]*bool{"transition": nil, "reveal": nil}}
 	for _, is := range r.inspect.Issues {
 		switch is.Level {
 		case "warn":
@@ -479,6 +506,7 @@ func TestPptxBaselines(t *testing.T) {
 		}
 	}
 	if update {
+		keepPlayback(t, results)
 		b, _ := json.MarshalIndent(results, "", "  ")
 		if err := os.WriteFile(filepath.Join(baselineDir, "baseline.json"), append(b, '\n'), 0o644); err != nil {
 			t.Fatal(err)
@@ -577,12 +605,55 @@ func TestPptxBaselineKeepsTheVisualChecksUnmeasured(t *testing.T) {
 			}
 		}
 	}
-	if autoWeight != 60 {
+	if autoWeight != 60 { // transition_valid's five points came out of five other automatic checks
 		t.Errorf("the automatic checks weigh %d, the sheet says 60", autoWeight)
 	}
 	for _, id := range []string{"image_text_relevance", "image_crop_distortion", "color_harmony"} {
 		if sheetAutomation(sheet, id) != "semi" {
 			t.Errorf("%s should be a semi check", id)
+		}
+	}
+}
+
+// keepPlayback carries the playback verdicts of the accepted baseline over to a regenerated one: regenerating the
+// numbers must not wipe out what a person watched.
+func keepPlayback(t *testing.T, results map[string]deckResult) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(baselineDir, "baseline.json"))
+	if err != nil {
+		return
+	}
+	var old map[string]deckResult
+	if json.Unmarshal(raw, &old) != nil {
+		return
+	}
+	for id, res := range results {
+		for kind, v := range old[id].Playback {
+			if _, known := res.Playback[kind]; known {
+				res.Playback[kind] = v
+			}
+		}
+	}
+}
+
+// A playback verdict is only true when the evidence of the run is kept next to the baseline.
+func TestPptxBaselinePlaybackNeedsEvidence(t *testing.T) {
+	var accepted map[string]deckResult
+	if err := json.Unmarshal(mustRead(t, filepath.Join(baselineDir, "baseline.json")), &accepted); err != nil {
+		t.Fatal(err)
+	}
+	for id, res := range accepted {
+		if len(res.Playback) == 0 {
+			t.Errorf("%s: no playback entry: the field is null until measured, not absent", id)
+		}
+		for kind, v := range res.Playback {
+			if v == nil {
+				continue
+			}
+			ev := filepath.Join(baselineDir, "evidence", id+"-"+kind+".txt")
+			if st, err := os.Stat(ev); err != nil || st.Size() == 0 {
+				t.Errorf("%s: playback %s is %v but %s is missing", id, kind, *v, ev)
+			}
 		}
 	}
 }

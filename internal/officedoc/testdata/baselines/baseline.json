@@ -1,6 +1,6 @@
 {
   "01-text-plan": {
-    "slides": 11,
+    "slides": 12,
     "create_warnings": 0,
     "inspect_warn": 0,
     "inspect_info": 0,
@@ -45,7 +45,7 @@
       },
       "notes_coverage": {
         "pass": true,
-        "detail": "8 of 9 content slides have notes"
+        "detail": "9 of 10 content slides have notes"
       },
       "package_valid": {
         "pass": true
@@ -54,15 +54,19 @@
         "pass": true
       },
       "render_all_pages": {
-        "pass": true,
-        "detail": "11 pages of 11"
+        "pass": null,
+        "detail": "not measured: no renderer asked for or available"
       },
       "slide_count": {
         "pass": true,
-        "detail": "11 slides"
+        "detail": "12 slides"
       },
       "title_quality": {
         "pass": true
+      },
+      "transition_valid": {
+        "pass": true,
+        "detail": "1 pages ask for a transition, 1 have one"
       },
       "visual_hierarchy": {
         "pass": null,
@@ -80,10 +84,14 @@
       "narrative_arc": null,
       "visual_hierarchy": null,
       "visual_overlap_blank": null
+    },
+    "playback": {
+      "reveal": null,
+      "transition": true
     }
   },
   "02-mixed-product": {
-    "slides": 9,
+    "slides": 10,
     "create_warnings": 0,
     "inspect_warn": 0,
     "inspect_info": 0,
@@ -128,7 +136,7 @@
       },
       "notes_coverage": {
         "pass": true,
-        "detail": "7 of 7 content slides have notes"
+        "detail": "8 of 8 content slides have notes"
       },
       "package_valid": {
         "pass": true
@@ -137,15 +145,19 @@
         "pass": true
       },
       "render_all_pages": {
-        "pass": true,
-        "detail": "9 pages of 9"
+        "pass": null,
+        "detail": "not measured: no renderer asked for or available"
       },
       "slide_count": {
         "pass": true,
-        "detail": "9 slides"
+        "detail": "10 slides"
       },
       "title_quality": {
         "pass": true
+      },
+      "transition_valid": {
+        "pass": true,
+        "detail": "1 pages ask for a transition, 1 have one"
       },
       "visual_hierarchy": {
         "pass": null,
@@ -163,10 +175,14 @@
       "narrative_arc": null,
       "visual_hierarchy": null,
       "visual_overlap_blank": null
+    },
+    "playback": {
+      "reveal": null,
+      "transition": true
     }
   },
   "03-charts-report": {
-    "slides": 9,
+    "slides": 10,
     "create_warnings": 0,
     "inspect_warn": 0,
     "inspect_info": 0,
@@ -211,7 +227,7 @@
       },
       "notes_coverage": {
         "pass": true,
-        "detail": "7 of 7 content slides have notes"
+        "detail": "8 of 8 content slides have notes"
       },
       "package_valid": {
         "pass": true
@@ -220,15 +236,19 @@
         "pass": true
       },
       "render_all_pages": {
-        "pass": true,
-        "detail": "9 pages of 9"
+        "pass": null,
+        "detail": "not measured: no renderer asked for or available"
       },
       "slide_count": {
         "pass": true,
-        "detail": "9 slides"
+        "detail": "10 slides"
       },
       "title_quality": {
         "pass": true
+      },
+      "transition_valid": {
+        "pass": true,
+        "detail": "1 pages ask for a transition, 1 have one"
       },
       "visual_hierarchy": {
         "pass": null,
@@ -246,6 +266,10 @@
       "narrative_arc": null,
       "visual_hierarchy": null,
       "visual_overlap_blank": null
+    },
+    "playback": {
+      "reveal": null,
+      "transition": true
     }
   }
 }

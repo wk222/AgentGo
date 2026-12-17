@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "M0 baseline for the PPT toolchain. Three fixed briefs are generated with create_pptx and scored with the checks below. 'auto' checks are computed by TestPptxBaselines (go test ./internal/officedoc) from create_pptx, inspect_pptx and the package itself; 'auto_when_render_available' needs the machine's WPS or PowerPoint; 'semi' needs render_pptx plus a vision model or a person; 'manual' is a person. auto_score = weight of passed auto checks / weight of all auto checks * 100. baseline.json holds the last accepted measurement; the test fails when a check that passed there fails now or auto_score drops. Regenerate with OFFICEDOC_UPDATE_BASELINES=1.",
+  "about": "M0 baseline for the PPT toolchain. Three fixed briefs are generated with create_pptx and scored with the checks below. 'auto' checks are computed by TestPptxBaselines (go test ./internal/officedoc) from create_pptx, inspect_pptx and the package itself; 'auto_when_render_available' needs the machine's WPS or PowerPoint; 'semi' needs render_pptx plus a vision model or a person; 'manual' is a person. auto_score = weight of passed auto checks / weight of all auto checks * 100 (the auto checks weigh 60 in total; transition_valid took one point each from slide_count, points_per_slide, min_font, notes_coverage and content_present, the five checks the briefs fix in advance). baseline.json holds the last accepted measurement; the test fails when a check that passed there fails now or auto_score drops. Regenerate with OFFICEDOC_UPDATE_BASELINES=1.",
   "decks": [
     {
       "id": "01-text-plan",
@@ -39,7 +39,7 @@
       "pass": "inspect_pptx 的 level=info 提示不超过 2 条（图片或图表缺替代文字、单页文字过多都算）"
     },
     {
-      "id": "slide_count", "name": "页数在预期范围", "weight": 5, "automation": "auto",
+      "id": "slide_count", "name": "页数在预期范围", "weight": 4, "automation": "auto",
       "pass": "总页数（含封面和结束页）落在 expect.slides_min 到 slides_max 之间"
     },
     {
@@ -47,24 +47,28 @@
       "pass": "每个内容页标题 10 到 40 个字（章节页不查）；不是“概述/总结/其他/目录/背景”这类无信息词；标题互不重复"
     },
     {
-      "id": "points_per_slide", "name": "单页项目符号段落不超过 8 个", "weight": 5, "automation": "auto",
+      "id": "points_per_slide", "name": "单页项目符号段落不超过 8 个", "weight": 4, "automation": "auto",
       "pass": "inspect_pptx styles 读回的每页带项目符号的段落（含下级要点）不超过 8 个"
     },
     {
-      "id": "min_font", "name": "字号不低于 12 pt", "weight": 5, "automation": "auto",
+      "id": "min_font", "name": "字号不低于 12 pt", "weight": 4, "automation": "auto",
       "pass": "inspect_pptx styles 读回的所有文字（页脚和页码除外）字号不小于 12 pt"
     },
     {
-      "id": "notes_coverage", "name": "备注覆盖", "weight": 5, "automation": "auto",
+      "id": "notes_coverage", "name": "备注覆盖", "weight": 4, "automation": "auto",
       "pass": "有备注的内容页占比不低于 expect.notes_min_ratio"
     },
     {
-      "id": "content_present", "name": "图文内容齐备", "weight": 5, "automation": "auto",
+      "id": "content_present", "name": "图文内容齐备", "weight": 4, "automation": "auto",
       "pass": "图片数不少于 expect.pictures_min，图表数不少于 expect.charts_min"
     },
     {
       "id": "data_fidelity", "name": "图表和表格数据与题目一致", "weight": 10, "automation": "auto",
       "pass": "题目里每个图表的类别和每个系列的数值，读回后逐项相等；表格表头相等；没有图表或表格的题目记为通过（n/a）"
+    },
+    {
+      "id": "transition_valid", "name": "转场与动画合法", "weight": 5, "automation": "auto",
+      "pass": "每页 <p:sld> 的子元素顺序符合规范（转场在颜色映射之后、动画之前）；转场种类是生成器会写的 fade/push/wipe；动画（timing）引用的形状 id 在该页都存在；题目里要求转场的页，读回的包里都有（题目没要求转场时记为通过）"
     },
     {
       "id": "render_all_pages", "name": "真实渲染全部页", "weight": 5, "automation": "auto_when_render_available",

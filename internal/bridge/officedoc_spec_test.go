@@ -17,6 +17,7 @@ func TestOfficeToolsAreDeclaredWithTheRiskOfTheirEffect(t *testing.T) {
 	want := map[string]governance.RiskLevel{
 		officedoc.ToolGenerateImage: governance.RiskHigh,
 		officedoc.ToolRenderPptx:    governance.RiskMedium,
+		officedoc.ToolExportPptxPdf: governance.RiskMedium,
 		officedoc.ToolReadXlsx:      governance.RiskLow,
 		officedoc.ToolInspectPptx:   governance.RiskLow,
 		officedoc.ToolCreatePptx:    governance.RiskMedium,
