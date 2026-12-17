@@ -31,7 +31,6 @@ type channelManagerOutput struct {
 	Action   string                   `json:"action"`
 	Channel  *channels.ChannelSpec    `json:"channel,omitempty"`
 	Channels []channels.ChannelSpec   `json:"channels,omitempty"`
-	Statuses []channels.ChannelStatus `json:"statuses,omitempty"`
 	Send     *channels.SendResult     `json:"send,omitempty"`
 	Inbound  *channels.InboundMessage `json:"inbound,omitempty"`
 	Message  string                   `json:"message,omitempty"`
@@ -58,7 +57,6 @@ func RegisterChannelManagerTool(r *Registry, workspaceRoot string) error {
 					Success:  true,
 					Action:   "list",
 					Channels: hub.List(),
-					Statuses: hub.Statuses(),
 				}, nil
 
 			case "upsert":

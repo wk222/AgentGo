@@ -843,14 +843,6 @@ export interface WorkflowLineageEntry {
   created_at: number
 }
 
-// 与 Go 的 channels.ChannelStatus 的 json 字段逐一对应（ipc-shapes 对拍保证）。
-export interface ChannelStatus {
-  kind: string
-  enabled: boolean
-  label: string
-  note: string
-}
-
 export interface TerminalInfo {
   id: string
   shell?: string

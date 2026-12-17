@@ -10,7 +10,6 @@ import (
 
 	"agentgo/internal/applog"
 	"agentgo/internal/capability"
-	"agentgo/internal/channels"
 	"agentgo/internal/memory"
 	"agentgo/internal/sessions"
 	"agentgo/internal/tools"
@@ -630,10 +629,6 @@ func (s *AppService) toolSchema(name string) json.RawMessage {
 		return nil
 	}
 	return b
-}
-
-func (s *AppService) ListChannels() []channels.ChannelStatus {
-	return channels.DefaultStatuses()
 }
 
 func (s *AppService) GetGatewayStatus() map[string]any {
