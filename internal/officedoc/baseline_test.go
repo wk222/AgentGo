@@ -84,6 +84,8 @@ type deckRun struct {
 	data    []byte
 	inspect inspectPptxOutput
 	render  *renderPptxOutput
+	root    string
+	quality *qDeck
 }
 
 func loadSheet(t *testing.T) baselineSheet {
@@ -381,6 +383,7 @@ func buildRun(t *testing.T, spec baselineDeck, live bool) *deckRun {
 func buildRunFrom(t *testing.T, r *deckRun, root string, ts []tool.BaseTool, env Env) *deckRun {
 	t.Helper()
 	spec := r.spec
+	r.root = root
 	raw, err := run(t, ToolCreatePptx, ts, r.brief)
 	if err != nil {
 		t.Fatalf("%s: %v", spec.ID, err)
@@ -612,10 +615,10 @@ func TestPptxBaselineKeepsTheVisualChecksUnmeasured(t *testing.T) {
 			}
 		}
 	}
-	if autoWeight != 60 { // transition_valid's five points came out of five other automatic checks
-		t.Errorf("the automatic checks weigh %d, the sheet says 60", autoWeight)
+	if autoWeight != 80 { // 60 of the first sheet (transition_valid's five points came out of five others) and 20 of M4's four visual checks
+		t.Errorf("the automatic checks weigh %d, the sheet says 80", autoWeight)
 	}
-	for _, id := range []string{"image_text_relevance", "image_crop_distortion", "color_harmony"} {
+	for _, id := range []string{"image_text_relevance", "narrative_arc"} {
 		if sheetAutomation(sheet, id) != "semi" {
 			t.Errorf("%s should be a semi check", id)
 		}

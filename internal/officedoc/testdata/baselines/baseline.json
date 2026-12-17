@@ -4,11 +4,11 @@
     "create_warnings": 0,
     "inspect_warn": 0,
     "inspect_info": 0,
-    "auto_score": 100,
+    "auto_score": 93.8,
     "checks": {
       "color_harmony": {
-        "pass": null,
-        "detail": "not measured: semi"
+        "pass": true,
+        "detail": "ok, 0 things not measurable"
       },
       "content_present": {
         "pass": true,
@@ -22,8 +22,8 @@
         "pass": true
       },
       "image_crop_distortion": {
-        "pass": null,
-        "detail": "not measured: semi"
+        "pass": true,
+        "detail": "n/a: no pictures"
       },
       "image_text_relevance": {
         "pass": null,
@@ -68,22 +68,22 @@
         "pass": true,
         "detail": "1 pages ask for a transition, 1 have one; 3 reveal steps asked, 3 found"
       },
-      "visual_hierarchy": {
-        "pass": null,
-        "detail": "not measured: manual"
+      "visual_blank": {
+        "pass": false,
+        "detail": "2 findings in 10 body slides: slide 12: only 23% of the page has anything on it, at least 25%; slide 12: one empty block takes 43% of the page, at most 40%"
       },
-      "visual_overlap_blank": {
-        "pass": null,
-        "detail": "not measured: semi"
+      "visual_hierarchy": {
+        "pass": false,
+        "detail": "1 findings: slide 11: slides 9 to 11 (and maybe more) are built the same way (bg:#FFFFFF,shape:1), at most 2 in a row"
+      },
+      "visual_overlap": {
+        "pass": true,
+        "detail": "ok, 0 things not measurable"
       }
     },
     "manual": {
-      "color_harmony": null,
-      "image_crop_distortion": null,
       "image_text_relevance": null,
-      "narrative_arc": null,
-      "visual_hierarchy": null,
-      "visual_overlap_blank": null
+      "narrative_arc": null
     },
     "playback": {
       "reveal": true,
@@ -95,11 +95,11 @@
     "create_warnings": 0,
     "inspect_warn": 0,
     "inspect_info": 0,
-    "auto_score": 100,
+    "auto_score": 87.5,
     "checks": {
       "color_harmony": {
-        "pass": null,
-        "detail": "not measured: semi"
+        "pass": false,
+        "detail": "3 findings: slide 4: text \"判断是否必须到场\" (#BFE0F5, 14 pt) on #0085CE has contrast 2.9:1, needs 4.5:1; slide 4: text \"3 派单\" (#FFFFFF, 21 pt) on #FF8F1F has contrast 2.3:1, needs 3.0:1; slide 4: text \"现场反馈并复核\" (#FFFFFF, 14 pt) on #00A3A1 has contrast 3.1:1, needs 4.5:1"
       },
       "content_present": {
         "pass": true,
@@ -113,8 +113,8 @@
         "pass": true
       },
       "image_crop_distortion": {
-        "pass": null,
-        "detail": "not measured: semi"
+        "pass": true,
+        "detail": "ok, 0 things not measurable"
       },
       "image_text_relevance": {
         "pass": null,
@@ -159,22 +159,22 @@
         "pass": true,
         "detail": "1 pages ask for a transition, 1 have one; 3 reveal steps asked, 3 found"
       },
-      "visual_hierarchy": {
-        "pass": null,
-        "detail": "not measured: manual"
+      "visual_blank": {
+        "pass": true,
+        "detail": "9 body slides judged, no findings"
       },
-      "visual_overlap_blank": {
-        "pass": null,
-        "detail": "not measured: semi"
+      "visual_hierarchy": {
+        "pass": false,
+        "detail": "1 findings: slide 10: slides 8 to 10 (and maybe more) are built the same way (bg:#FFFFFF,shape:1), at most 2 in a row"
+      },
+      "visual_overlap": {
+        "pass": true,
+        "detail": "ok, 0 things not measurable"
       }
     },
     "manual": {
-      "color_harmony": null,
-      "image_crop_distortion": null,
       "image_text_relevance": null,
-      "narrative_arc": null,
-      "visual_hierarchy": null,
-      "visual_overlap_blank": null
+      "narrative_arc": null
     },
     "playback": {
       "reveal": true,
@@ -186,11 +186,11 @@
     "create_warnings": 0,
     "inspect_warn": 0,
     "inspect_info": 0,
-    "auto_score": 100,
+    "auto_score": 93.8,
     "checks": {
       "color_harmony": {
-        "pass": null,
-        "detail": "not measured: semi"
+        "pass": true,
+        "detail": "ok, 0 things not measurable"
       },
       "content_present": {
         "pass": true,
@@ -204,8 +204,8 @@
         "pass": true
       },
       "image_crop_distortion": {
-        "pass": null,
-        "detail": "not measured: semi"
+        "pass": true,
+        "detail": "n/a: no pictures"
       },
       "image_text_relevance": {
         "pass": null,
@@ -250,22 +250,22 @@
         "pass": true,
         "detail": "1 pages ask for a transition, 1 have one; 3 reveal steps asked, 3 found"
       },
-      "visual_hierarchy": {
-        "pass": null,
-        "detail": "not measured: manual"
+      "visual_blank": {
+        "pass": true,
+        "detail": "9 body slides judged, no findings"
       },
-      "visual_overlap_blank": {
-        "pass": null,
-        "detail": "not measured: semi"
+      "visual_hierarchy": {
+        "pass": false,
+        "detail": "1 findings: slide 10: slides 8 to 10 (and maybe more) are built the same way (bg:#FFFFFF,shape:1), at most 2 in a row"
+      },
+      "visual_overlap": {
+        "pass": true,
+        "detail": "ok, 0 things not measurable"
       }
     },
     "manual": {
-      "color_harmony": null,
-      "image_crop_distortion": null,
       "image_text_relevance": null,
-      "narrative_arc": null,
-      "visual_hierarchy": null,
-      "visual_overlap_blank": null
+      "narrative_arc": null
     },
     "playback": {
       "reveal": true,

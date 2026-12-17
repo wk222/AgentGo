@@ -131,7 +131,7 @@ func TestInspectPptxStylesOfAGeneratedDeck(t *testing.T) {
 	}
 	title := styledShape(t, styles, "Title")
 	run := title.Paras[0].Runs[0]
-	if !run.Bold || run.SizePt != 30 || run.Color != "#0B4F8A" || run.EAFont != "Microsoft YaHei" {
+	if !run.Bold || run.SizePt != 36 || run.Color != "#0B4F8A" || run.EAFont != "Microsoft YaHei" {
 		t.Errorf("title run = %+v", run)
 	}
 	// A bullet that mixes a plain lead-in with a bold number keeps both runs.
