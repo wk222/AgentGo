@@ -60,9 +60,12 @@ func (d *deck) bulletsSlide(in pptxSlideIn) (*slide, error) {
 	if len(bulletParas(in.Bullets, 20, d.pal)) == 0 {
 		return nil, errors.New("bullets is required")
 	}
-	s := d.contentSlide(layoutContent, in.Title, in.Notes)
 	tb := textBlock{widthIn: d.fr.w, heightIn: d.fr.h, insetX: 0.1, insetY: 0.05}
 	ps, size, ok := fitParas(tb, []float64{22, 20, 18, 16, 14}, func(sz float64) []para { return bulletParas(in.Bullets, sz, d.pal) })
+	if ok && d.wantsCards(in, tb.need(ps), tb.heightIn) {
+		return d.cardBulletsSlide(in), nil
+	}
+	s := d.contentSlide(layoutContent, in.Title, in.Notes)
 	if !ok {
 		d.warn("these %d points do not fit even at %.0f pt; split the slide or shorten the text", len(ps), size)
 	}

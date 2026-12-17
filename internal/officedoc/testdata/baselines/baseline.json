@@ -4,7 +4,7 @@
     "create_warnings": 0,
     "inspect_warn": 0,
     "inspect_info": 0,
-    "auto_score": 93.8,
+    "auto_score": 100,
     "checks": {
       "color_harmony": {
         "pass": true,
@@ -69,12 +69,12 @@
         "detail": "1 pages ask for a transition, 1 have one; 3 reveal steps asked, 3 found"
       },
       "visual_blank": {
-        "pass": false,
-        "detail": "2 findings in 10 body slides: slide 12: only 23% of the page has anything on it, at least 25%; slide 12: one empty block takes 43% of the page, at most 40%"
+        "pass": true,
+        "detail": "10 body slides judged, no findings"
       },
       "visual_hierarchy": {
-        "pass": false,
-        "detail": "1 findings: slide 11: slides 9 to 11 (and maybe more) are built the same way (bg:#FFFFFF,shape:1), at most 2 in a row"
+        "pass": true,
+        "detail": "ok, 0 things not measurable"
       },
       "visual_overlap": {
         "pass": true,
@@ -95,7 +95,7 @@
     "create_warnings": 0,
     "inspect_warn": 0,
     "inspect_info": 0,
-    "auto_score": 87.5,
+    "auto_score": 93.8,
     "checks": {
       "color_harmony": {
         "pass": false,
@@ -164,8 +164,8 @@
         "detail": "9 body slides judged, no findings"
       },
       "visual_hierarchy": {
-        "pass": false,
-        "detail": "1 findings: slide 10: slides 8 to 10 (and maybe more) are built the same way (bg:#FFFFFF,shape:1), at most 2 in a row"
+        "pass": true,
+        "detail": "ok, 0 things not measurable"
       },
       "visual_overlap": {
         "pass": true,
@@ -186,7 +186,7 @@
     "create_warnings": 0,
     "inspect_warn": 0,
     "inspect_info": 0,
-    "auto_score": 93.8,
+    "auto_score": 100,
     "checks": {
       "color_harmony": {
         "pass": true,
@@ -255,8 +255,8 @@
         "detail": "9 body slides judged, no findings"
       },
       "visual_hierarchy": {
-        "pass": false,
-        "detail": "1 findings: slide 10: slides 8 to 10 (and maybe more) are built the same way (bg:#FFFFFF,shape:1), at most 2 in a row"
+        "pass": true,
+        "detail": "ok, 0 things not measurable"
       },
       "visual_overlap": {
         "pass": true,
