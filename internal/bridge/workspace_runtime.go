@@ -6,6 +6,7 @@ import (
 	"log"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"agentgo/internal/proactive"
 	"agentgo/internal/skills"
@@ -34,31 +35,45 @@ type workspaceBinderEntry struct {
 	fn workspaceBinder
 }
 
-// AddWorkspaceBinder registers fn to run after every effective workspace
-// change, in registration order. The returned func unregisters it.
-func (r *Runtime) AddWorkspaceBinder(fn workspaceBinder) (remove func()) {
-	r.bindMu.Lock()
-	defer r.bindMu.Unlock()
-	r.nextBinderID++
-	id := r.nextBinderID
-	r.wsBinders = append(r.wsBinders, workspaceBinderEntry{id: id, fn: fn})
+// binderRegistry holds the registered workspace binders in registration order.
+type binderRegistry struct {
+	mu      sync.Mutex
+	entries []workspaceBinderEntry
+	nextID  int
+}
+
+func (b *binderRegistry) add(fn workspaceBinder) (remove func()) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.nextID++
+	id := b.nextID
+	b.entries = append(b.entries, workspaceBinderEntry{id: id, fn: fn})
 	return func() {
-		r.bindMu.Lock()
-		defer r.bindMu.Unlock()
-		for i, e := range r.wsBinders {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		for i, e := range b.entries {
 			if e.id == id {
-				r.wsBinders = append(r.wsBinders[:i:i], r.wsBinders[i+1:]...)
+				b.entries = append(b.entries[:i:i], b.entries[i+1:]...)
 				return
 			}
 		}
 	}
 }
 
+func (b *binderRegistry) snapshot() []workspaceBinderEntry {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]workspaceBinderEntry(nil), b.entries...)
+}
+
+// AddWorkspaceBinder registers fn to run after every effective workspace
+// change, in registration order. The returned func unregisters it.
+func (r *Runtime) AddWorkspaceBinder(fn workspaceBinder) (remove func()) {
+	return r.binders.add(fn)
+}
+
 func (r *Runtime) runWorkspaceBinders(root string) error {
-	r.bindMu.Lock()
-	entries := append([]workspaceBinderEntry(nil), r.wsBinders...)
-	r.bindMu.Unlock()
-	for _, e := range entries {
+	for _, e := range r.binders.snapshot() {
 		if err := e.fn(root); err != nil {
 			return err
 		}
