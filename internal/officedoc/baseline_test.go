@@ -248,21 +248,28 @@ func transitionValid(r *deckRun) (bool, string) {
 	if issues := transitionIssues(parts); len(issues) > 0 {
 		return false, strings.Join(firstN(issues, 3), "; ")
 	}
-	asked := 0
+	asked, steps := 0, 0
 	slides, _ := r.brief["slides"].([]any)
 	for _, raw := range slides {
 		sl, _ := raw.(map[string]any)
 		if name, _ := sl["transition"].(string); name != "" && name != "none" {
 			asked++
 		}
-	}
-	got := 0
-	for name, body := range parts {
-		if strings.HasPrefix(name, "ppt/slides/slide") && strings.Contains(body, "<p:transition") {
-			got++
+		if by, _ := sl["reveal"].(string); by == "by_click" {
+			bullets, _ := sl["bullets"].([]any)
+			steps += len(bullets)
 		}
 	}
-	return got >= asked, fmt.Sprintf("%d pages ask for a transition, %d have one", asked, got)
+	got, found := 0, 0
+	for name, body := range parts {
+		if strings.HasPrefix(name, "ppt/slides/slide") {
+			if strings.Contains(body, "<p:transition") {
+				got++
+			}
+			found += strings.Count(body, `nodeType="clickEffect"`)
+		}
+	}
+	return got >= asked && found >= steps, fmt.Sprintf("%d pages ask for a transition, %d have one; %d reveal steps asked, %d found", asked, got, steps, found)
 }
 
 // dataFidelity reads the charts and table headers back and compares them with the brief.

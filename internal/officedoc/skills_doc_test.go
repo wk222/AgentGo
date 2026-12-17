@@ -133,6 +133,7 @@ func TestOfficeSkillsMatchTheTools(t *testing.T) {
 	add("office-report", "change_pct", "keep_total_rows", "save_as", "conditional_format", "to_number")
 	layouts := []string{"bullets", "two_column", "table", "chart", "stats", "timeline", "image", "section", "svg"}
 	add("office-pptx", layouts...)
+	add("office-pptx", revealByClick)
 	add("office-pptx", keys(pptxChartKinds)...)
 
 	docxNames := map[string]bool{}
@@ -192,7 +193,7 @@ func TestOfficeSkillsMatchTheTools(t *testing.T) {
 		}
 	}
 	mustMention("office-pptx", ToolCreatePptx, ToolInspectPptx, ToolRenderPptx, ToolExportPptxPdf)
-	mustMention("office-pptx", "transition", "fade", "push", "wipe", "none")
+	mustMention("office-pptx", "transition", "fade", "push", "wipe", "none", "reveal", "by_click")
 	mustMention("office-pptx", layouts...)
 	mustMention("office-pptx", keys(pptxChartKinds)...)
 	mustMention("office-pptx", keys(palettes)...)

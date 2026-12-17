@@ -71,7 +71,16 @@ func (d *deck) bulletsSlide(in pptxSlideIn) (*slide, error) {
 		opts.ph = ""
 	}
 	s.box(d.fr.x, d.fr.y, d.fr.w, d.fr.h, ps, opts)
-	return s.finish(), nil
+	spid := s.next // the box just took the last id
+	built := s.finish()
+	if by, _ := revealMode(in.Reveal, "bullets"); by {
+		groups, err := revealGroups(ps)
+		if err != nil {
+			return nil, err
+		}
+		built.timing = revealTimingXML(spid, groups)
+	}
+	return built, nil
 }
 
 func (d *deck) columnParas(c *pptxColumnIn, size float64) []para {
