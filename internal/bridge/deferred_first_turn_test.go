@@ -107,6 +107,35 @@ func TestTheFirstTurnListStaysWithinItsByteBudget(t *testing.T) {
 	}
 }
 
+// computer_use is opt-in (AGENTGO_COMPUTER_USE) and goes on the first turn when it is on, because a model that
+// does not know it exists never searches for it. The default budget cannot see that: with it on the list was
+// already 46 164 bytes before this bound existed. It has a bound of its own so a longer description is a red light.
+func TestTheFirstTurnStaysBoundedWithComputerUseOn(t *testing.T) {
+	t.Setenv("AGENTGO_EAGER_TOOLS", "")
+	t.Setenv("AGENTGO_COMPUTER_USE", "1")
+	rt := bootWithFirstPartyPlugins(t)
+	if !registeredToolNames(t, rt)["computer_use"] {
+		t.Skip("computer_use is not registered on this platform")
+	}
+	const budget = 49500 // measured 46 720 balanced and 48 618 deep, computer_use itself 6 848
+	for _, c := range []agent.ExecutionCanvas{agent.CanvasBalanced, agent.CanvasDeep} {
+		sm := agent.SessionMode{Profile: agent.ModeAssistant, Canvas: c}
+		infos := agent.FirstTurnToolInfos(rt.toolReg, sm)
+		onFirstTurn := false
+		for _, info := range infos {
+			onFirstTurn = onFirstTurn || info.Name == "computer_use"
+		}
+		if !onFirstTurn {
+			t.Fatalf("%s: computer_use is not on the first turn; the model would never find it", c)
+		}
+		got := toolWireBytes(t, infos)
+		t.Logf("%s: %d tools, %d bytes of tool definitions with computer_use on", c, len(infos), got)
+		if got > budget {
+			t.Errorf("%s: the first turn carries %d bytes with computer_use on (budget %d)", c, got, budget)
+		}
+	}
+}
+
 // AGENTGO_EAGER_TOOLS puts a plugin's tools back on every request, for a provider with a prompt cache and for an
 // A/B comparison that needs both settings from one binary.
 func TestEagerToolsPutAPluginBackOnTheFirstTurn(t *testing.T) {
