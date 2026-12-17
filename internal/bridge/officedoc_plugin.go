@@ -4,12 +4,15 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"agentgo/internal/artifact"
 	"agentgo/internal/config"
 	"agentgo/internal/governance"
 	"agentgo/internal/officedoc"
+	"agentgo/internal/officedoc/render"
 	"agentgo/internal/plugin"
 	"agentgo/internal/tools"
 )
@@ -68,7 +71,26 @@ func officedocPlugin(env officedocEnv) (plugin.Plugin, bool) {
 					log.Printf("[officedoc] %s was written but not recorded as a deliverable: %v", rel, err)
 				}
 			}
-			ts, err := officedoc.Tools(officedoc.Env{Resolve: resolve, Deliver: deliver})
+			oenv := officedoc.Env{Resolve: resolve, Deliver: deliver}
+			if config.PptxRender.On() {
+				// The pictures live in the workspace, not the data folder: the model reads them with vision_advisor, and
+				// governance keeps its tools out of anything beyond the workspace.
+				m := &render.Manager{
+					Dir: func() string {
+						root := strings.TrimSpace(env.WorkspaceRoot())
+						if root == "" {
+							return ""
+						}
+						return filepath.Join(root, ".agentgo", "render")
+					},
+					Backends: render.DefaultBackends(),
+				}
+				if m.Available() {
+					oenv.Render = m
+					oenv.RenderTimeout = time.Duration(max(10, min(600, config.PptxRenderSec.Get()))) * time.Second
+				}
+			}
+			ts, err := officedoc.Tools(oenv)
 			if err != nil {
 				return err
 			}
@@ -78,9 +100,15 @@ func officedocPlugin(env officedocEnv) (plugin.Plugin, bool) {
 					return err
 				}
 				name := info.Name
+				if name == officedoc.ToolRenderPptx && oenv.Render == nil {
+					continue // no WPS or PowerPoint here: do not offer a tool that can only fail
+				}
 				spec := tools.Spec{Name: name, Source: officedoc.Source, Deferred: true, Mutating: true, Risk: governance.RiskMedium}
 				if officedoc.ReadOnly(name) {
 					spec.Mutating, spec.Risk = false, governance.RiskLow
+				}
+				if name == officedoc.ToolRenderPptx {
+					spec.Risk = governance.RiskMedium // leaves the deck alone but starts another program
 				}
 				c.Effect("declare:"+name, reg.Declare(spec))
 				reg.AddTool(t)

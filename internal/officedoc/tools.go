@@ -8,9 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/components/tool/utils"
+
+	"agentgo/internal/officedoc/render"
 )
 
 // Tool names, as the model sees them.
@@ -22,12 +25,13 @@ const (
 	ToolEditXlsx    = "edit_xlsx"
 	ToolCreatePptx  = "create_pptx"
 	ToolInspectPptx = "inspect_pptx"
+	// ToolRenderPptx is declared in tools_render.go.
 )
 
 // ReadOnly reports whether the named tool never changes a file; the others
 // write inside the workspace and are governed like any file write.
 func ReadOnly(name string) bool {
-	return name == ToolReadXlsx || name == ToolAnalyzeXlsx || name == ToolInspectPptx
+	return name == ToolReadXlsx || name == ToolAnalyzeXlsx || name == ToolInspectPptx || name == ToolRenderPptx
 }
 
 // Source names this package's tools in governance audit records.
@@ -48,6 +52,10 @@ type Env struct {
 	// session, which only the application knows. A failure to deliver must not
 	// fail the tool: the file exists either way.
 	Deliver func(ctx context.Context, absPath, relPath string)
+	// Render draws slides with an installed presentation program. Nil: render_pptx reports that rendering is off.
+	Render *render.Manager
+	// RenderTimeout bounds one render_pptx call; zero means two minutes.
+	RenderTimeout time.Duration
 }
 
 type createDocxInput struct {
@@ -165,7 +173,18 @@ func Tools(env Env) ([]tool.BaseTool, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []tool.BaseTool{docx, xlsx, readX, analyzeX, editX, pptx, inspect}, nil
+	renderTool, err := utils.InferTool(ToolRenderPptx,
+		"Draw the slides of an existing PowerPoint (.pptx) file as pictures with the installed WPS or PowerPoint, so you can see the "+
+			"real result instead of inspect_pptx's estimate. Returns one png path per slide; open a picture with vision_advisor to check "+
+			"overlap, text outside its box, empty or lopsided areas, contrast and covered logos. Unchanged decks are served from a cache. "+
+			"Use it after create_pptx and after every fix; stop after two rounds of fixing. Read-only for the deck.",
+		func(ctx context.Context, in renderPptxInput) (renderPptxOutput, error) {
+			return renderPptx(ctx, env, in)
+		})
+	if err != nil {
+		return nil, err
+	}
+	return []tool.BaseTool{docx, xlsx, readX, analyzeX, editX, pptx, inspect, renderTool}, nil
 }
 
 func createDocx(ctx context.Context, env Env, in createDocxInput) (createOutput, error) {

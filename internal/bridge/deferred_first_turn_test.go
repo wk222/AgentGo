@@ -91,11 +91,12 @@ func TestTheBulkyPacksAreFetchedNotSent(t *testing.T) {
 // Office tool is 8 000 bytes of parameters. Today it is 35 200 bytes on the balanced canvas and 37 100 on the deep
 // one (before the packs were held back: 77 300 on the balanced one); the bound sits about 13% above that on purpose, a tripwire for a
 // pack coming back, not a target. The tools the run adds around the registry's (tool_search, task_output and the
-// like, about 8 000 bytes more) are not in this number.
+// like, about 8 000 bytes more) are not in this number. apply_patch is on the first turn on purpose (a model that does
+// not know it exists never searches for it) and costs 1 085 bytes: 40 957 balanced and 42 855 deep with it.
 func TestTheFirstTurnListStaysWithinItsByteBudget(t *testing.T) {
 	t.Setenv("AGENTGO_EAGER_TOOLS", "")
 	rt := bootWithFirstPartyPlugins(t)
-	const budget = 42000
+	const budget = 43500
 	for _, c := range []agent.ExecutionCanvas{agent.CanvasBalanced, agent.CanvasDeep} {
 		sm := agent.SessionMode{Profile: agent.ModeAssistant, Canvas: c}
 		infos := agent.FirstTurnToolInfos(rt.toolReg, sm)
@@ -117,7 +118,7 @@ func TestTheFirstTurnStaysBoundedWithComputerUseOn(t *testing.T) {
 	if !registeredToolNames(t, rt)["computer_use"] {
 		t.Skip("computer_use is not registered on this platform")
 	}
-	const budget = 49500 // measured 46 720 balanced and 48 618 deep, computer_use itself 6 848
+	const budget = 51000 // measured 47 805 balanced and 49 703 deep (apply_patch included), computer_use itself 6 848
 	for _, c := range []agent.ExecutionCanvas{agent.CanvasBalanced, agent.CanvasDeep} {
 		sm := agent.SessionMode{Profile: agent.ModeAssistant, Canvas: c}
 		infos := agent.FirstTurnToolInfos(rt.toolReg, sm)
