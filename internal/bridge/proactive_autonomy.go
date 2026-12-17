@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -14,7 +13,7 @@ import (
 	"agentgo/internal/extpack"
 	"agentgo/internal/memory"
 	"agentgo/internal/proactive"
-	"agentgo/internal/processutil"
+	"agentgo/internal/workspace"
 )
 
 const (
@@ -352,21 +351,15 @@ func (rt *Runtime) executeAutonomousTask(task proactive.DiscoveredTask) (string,
 		if ws == "" {
 			return "", false
 		}
-		cmd := exec.Command("git", "status", "--short")
-		cmd.Dir = ws
-		processutil.HideWindow(cmd)
-		out, err := cmd.Output()
+		out, err := workspace.RunGit(ws, "status", "--short")
 		if err != nil {
 			return "", false
 		}
-		statCmd := exec.Command("git", "diff", "--stat")
-		statCmd.Dir = ws
-		processutil.HideWindow(statCmd)
-		statOut, _ := statCmd.Output()
+		statOut, _ := workspace.RunGit(ws, "diff", "--stat")
 
-		summary := "已自动完成只读工作区变更核对：\n\n[git status --short]\n" + strings.TrimSpace(string(out))
-		if strings.TrimSpace(string(statOut)) != "" {
-			summary += "\n\n[git diff --stat]\n" + strings.TrimSpace(string(statOut))
+		summary := "已自动完成只读工作区变更核对：\n\n[git status --short]\n" + strings.TrimSpace(out)
+		if strings.TrimSpace(statOut) != "" {
+			summary += "\n\n[git diff --stat]\n" + strings.TrimSpace(statOut)
 		}
 		return summary, true
 	}

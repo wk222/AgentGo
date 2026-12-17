@@ -10,15 +10,14 @@ import (
 	"image"
 	"image/png"
 	"log"
-	"os/exec"
 	"strings"
 	"time"
 
 	"agentgo/internal/computeruse"
 	"agentgo/internal/config"
 	"agentgo/internal/proactive"
-	"agentgo/internal/processutil"
 	"agentgo/internal/visionocr"
+	"agentgo/internal/workspace"
 )
 
 const (
@@ -328,21 +327,14 @@ func (rt *Runtime) readWorkspaceGitSnapshot() (branch string, dirty []string, ok
 	if ws == "" {
 		return "", nil, false
 	}
-	bCmd := exec.Command("git", "branch", "--show-current")
-	bCmd.Dir = ws
-	processutil.HideWindow(bCmd)
-	if out, err := bCmd.Output(); err == nil {
-		branch = strings.TrimSpace(string(out))
+	if out, err := workspace.RunGit(ws, "branch", "--show-current"); err == nil {
+		branch = strings.TrimSpace(out)
 	}
-
-	sCmd := exec.Command("git", "status", "--porcelain")
-	sCmd.Dir = ws
-	processutil.HideWindow(sCmd)
-	out, err := sCmd.Output()
+	out, err := workspace.RunGit(ws, "status", "--porcelain")
 	if err != nil {
 		return branch, nil, false
 	}
-	for _, line := range strings.Split(strings.ReplaceAll(string(out), "\r\n", "\n"), "\n") {
+	for _, line := range strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
