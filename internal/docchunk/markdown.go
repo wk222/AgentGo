@@ -27,25 +27,6 @@ var (
 	markdownATXHeading     = regexp.MustCompile(`^#{1,6}(?:[ \t]|$)`)
 )
 
-// withoutMarkdownCodeLiterals masks fenced and inline code while preserving
-// byte offsets, so a caller that matches on the result can still rewrite the
-// original by offset.
-func withoutMarkdownCodeLiterals(markdown string) string {
-	ranges := markdownCodeLiteralRanges(markdown)
-	if len(ranges) == 0 {
-		return markdown
-	}
-	masked := []byte(markdown)
-	for _, r := range ranges {
-		for i := r.start; i < r.end; i++ {
-			if masked[i] != '\n' {
-				masked[i] = ' '
-			}
-		}
-	}
-	return string(masked)
-}
-
 // indentedCodeLiteralRanges identifies indented code and list content in one
 // forward scan. A list child may have four leading spaces and still contain a
 // normal image, while four more spaces beyond its content indent introduce code.

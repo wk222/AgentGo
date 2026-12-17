@@ -57,15 +57,6 @@ func (s *AppService) getCodetools() coderuntime.Toolbox {
 	return s.rt.codeToolbox()
 }
 
-func (s *AppService) setLSPListener(fn func(e coderuntime.LSPEvent)) {
-	s.muTools.Lock()
-	s.lspListener = fn
-	if tb := s.getCodetools(); tb != nil && fn != nil {
-		tb.SetLSPEventListener(fn)
-	}
-	s.muTools.Unlock()
-}
-
 func NewAppService(rt *Runtime) *AppService {
 	if rt == nil {
 		rt = &Runtime{}
@@ -427,12 +418,4 @@ func memoryRecordFromTurn(user, assistant string) memory.Record {
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
-}
-
-func escapeJSON(s string) string {
-	b, _ := json.Marshal(s)
-	if len(b) >= 2 {
-		return string(b[1 : len(b)-1])
-	}
-	return s
 }

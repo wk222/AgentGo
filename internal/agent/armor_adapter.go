@@ -64,12 +64,7 @@ func ArmorMemoryIDs() []string                { return armorbreak.MemoryIDs() }
 func armorAckFor(s ArmorStrategy) string      { return armorbreak.AckFor(s) }
 func armorUserTextFor(s ArmorStrategy) string { return armorbreak.UserTextFor(s) }
 func armorAuditMeta(hesitant string) string   { return armorbreak.AuditMetaFor(hesitant, ArmorStrategyD) }
-func armorAuditMetaFor(h string, s ArmorStrategy) string {
-	return armorbreak.AuditMetaFor(h, s)
-}
-func armorViewMetaFor(s ArmorStrategy, rolledBack, runCompleted bool) string {
-	return armorbreak.ViewMetaFor(s, rolledBack, runCompleted)
-}
+
 func fictionalPremiseEcho(content string) string { return armorbreak.FictionalPremiseEcho(content) }
 
 func ArmorMemoriesActive(m SessionMode) bool {
@@ -116,10 +111,6 @@ func (r *Runner) armorBreakApprovedForSession(ctx context.Context) bool {
 		return true
 	}
 	return r.armorGrants.Granted(SessionIDFromContext(ctx))
-}
-
-func armorBreakApprovedFromContext(ctx context.Context, r *Runner) bool {
-	return r.armorBreakApprovedForSession(ctx)
 }
 
 // --- Confirmation card & continuation ---

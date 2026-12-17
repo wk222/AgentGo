@@ -243,37 +243,6 @@ func repairTrailingCommas(raw string) string {
 	return b.String()
 }
 
-func aggressiveRepairToolArgs(raw string) string {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return `{"input":""}`
-	}
-	if json.Valid([]byte(raw)) {
-		return raw
-	}
-	// Key=value lines -> object
-	if strings.Contains(raw, "=") && !strings.Contains(raw, "{") {
-		m := map[string]string{}
-		for _, line := range strings.Split(raw, "\n") {
-			line = strings.TrimSpace(line)
-			if line == "" {
-				continue
-			}
-			parts := strings.SplitN(line, "=", 2)
-			if len(parts) == 2 {
-				m[strings.TrimSpace(parts[0])] = strings.Trim(strings.TrimSpace(parts[1]), `"'`)
-			}
-		}
-		if len(m) > 0 {
-			b, _ := json.Marshal(m)
-			return string(b)
-		}
-	}
-	// Plain text -> wrap as input
-	b, _ := json.Marshal(map[string]string{"input": raw})
-	return string(b)
-}
-
 func normalizeToolArgsObject(raw string) string {
 	var m map[string]json.RawMessage
 	if json.Unmarshal([]byte(raw), &m) != nil {

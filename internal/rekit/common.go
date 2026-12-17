@@ -11,7 +11,6 @@ package rekit
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -118,11 +117,6 @@ func caseDir(home, name string) (string, error) {
 	}
 	d := filepath.Join(home, "cases", name)
 	return d, os.MkdirAll(d, 0o755)
-}
-
-func shaHex(b []byte) string {
-	s := sha256.Sum256(b)
-	return hex.EncodeToString(s[:])
 }
 
 func hexPreview(b []byte, n int) string {

@@ -12,7 +12,7 @@ type RunResult struct {
 	UsedTools       bool
 }
 
-// PendingApproval mirrors governance.RunPause / tool.Interrupt for bridge DTO mapping.
+// PendingApproval mirrors tool.Interrupt for bridge DTO mapping.
 type PendingApproval struct {
 	ApprovalID  string // governance queue id when tool approval
 	InterruptID string // Eino checkpoint interrupt id for ResumeWithParams
