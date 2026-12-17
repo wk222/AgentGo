@@ -74,6 +74,33 @@ func TestMeasureEffectVerdicts(t *testing.T) {
 	})
 }
 
+func TestRegionIsTheLargestAreaNotEverythingThatMoved(t *testing.T) {
+	f := newFrame(1000, 500)
+	before := solid(1000, 500, grey)
+	after := solid(1000, 500, grey)
+	paint(after, image.Rect(100, 100, 300, 200), white) // what the action did
+	paint(after, image.Rect(940, 470, 980, 490), white) // a clock in the corner
+	e := measureEffect(before, after, f)
+	if e.Verdict != EffectChanged || *e.Region != (Rect{100, 100, 300, 200}) || e.Clusters != 2 {
+		t.Fatalf("got %+v region=%+v", e, e.Region)
+	}
+	if !strings.Contains(e.line(), "2 separate areas") {
+		t.Fatalf("the model is not told another area changed: %s", e.line())
+	}
+}
+
+func TestWordsOfOneLineAreOneArea(t *testing.T) {
+	f := newFrame(1000, 500)
+	before := solid(1000, 500, grey)
+	after := solid(1000, 500, grey)
+	paint(after, image.Rect(20, 20, 60, 34), white)
+	paint(after, image.Rect(80, 20, 120, 34), white) // a gap wider than one tile
+	e := measureEffect(before, after, f)
+	if e.Clusters != 1 || *e.Region != (Rect{20, 20, 120, 34}) {
+		t.Fatalf("got %+v region=%+v", e, e.Region)
+	}
+}
+
 func TestEffectRegionIsInScreenshotPixels(t *testing.T) {
 	f := newFrame(2912, 1680) // the canvas halves it: 1456x840
 	before := solid(2912, 1680, grey)
