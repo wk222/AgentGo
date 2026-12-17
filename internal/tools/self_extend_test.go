@@ -113,6 +113,16 @@ func TestSelfExtendChannelManagerTool(t *testing.T) {
 	if err != nil || !strings.Contains(sendOut, `"dry_run":true`) || !strings.Contains(sendOut, "gate-0001") {
 		t.Fatalf("send dry_run failed: %s err=%v", sendOut, err)
 	}
+
+	listOut, err := inv.InvokableRun(ctx, `{"action": "list"}`)
+	if err != nil || !strings.Contains(listOut, "re_alert") {
+		t.Fatalf("list failed: %s err=%v", listOut, err)
+	}
+	for name, out := range map[string]string{"upsert": upOut, "send": sendOut, "list": listOut} {
+		if strings.Contains(out, "sec_demo") {
+			t.Errorf("%s output leaked the signing secret: %s", name, out)
+		}
+	}
 }
 
 func TestSelfAdaptFileParserCLIAndLSP(t *testing.T) {
