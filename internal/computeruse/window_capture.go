@@ -3,6 +3,7 @@ package computeruse
 import (
 	"fmt"
 	"image"
+	"strings"
 )
 
 // WindowShot is one window's own picture, taken from the window rather than
@@ -34,6 +35,33 @@ type WindowPointProbe interface {
 	PointInWindow(title string, x, y float64) (bool, error)
 }
 
+// ForegroundNamer is the optional substrate ability to name the window that
+// keyboard input would reach.
+type ForegroundNamer interface {
+	ForegroundTitle() string
+}
+
+// typedInto guards and describes keyboard input. Keys and text go to whichever
+// window is in front, which is not the window a model last looked at when that
+// one is covered. When want is set and the front window's title does not contain
+// it, nothing may be sent. The returned suffix tells the model where input went.
+func (c *Controller) typedInto(want string) (suffix string, e *Error) {
+	fn, ok := c.sub.(ForegroundNamer)
+	if !ok {
+		return "", nil
+	}
+	title := fn.ForegroundTitle()
+	want = strings.TrimSpace(want)
+	if want != "" && !strings.Contains(strings.ToLower(title), strings.ToLower(want)) {
+		return "", NewError(CodeInvalidArguments,
+			"the window in front is %q, not one whose title contains %q, so the keys would go to the wrong window; nothing was sent. Bring %q to the front (a ui_ action cannot, alt+tab or a click on it can), take a screenshot, then try again", title, want, want)
+	}
+	if title == "" {
+		return " The window in front has no title.", nil
+	}
+	return fmt.Sprintf(" It went to the window in front: %q.", title), nil
+}
+
 // windowShot answers screenshot with a window title: the window's picture,
 // plus a zoom_id to act through when the window is entirely in view.
 func (c *Controller) windowShot(title string) (*Result, error) {
@@ -52,7 +80,7 @@ func (c *Controller) windowShot(title string) (*Result, error) {
 	res := &Result{PNG: data}
 	head := fmt.Sprintf("Window %q, %dx%d pixels, taken from the window itself (it is complete even where other windows cover it).", shot.Title, w, h)
 	if !shot.OnTop {
-		res.Text = head + " It is partly covered, off the display or under another window, so coordinates in this image cannot be clicked: read it, or use ui_* actions with window, or bring the window to the front (ui_focus) and screenshot again."
+		res.Text = head + " It is partly covered, off the display or under another window, so coordinates in this image cannot be clicked, and keys or text you send go to the window in front, not to this one (pass window on key or type to make them refuse when another window is in front). Read it, use ui_* actions with window (they work on a covered window), or bring the window to the front by alt+tab and screenshot again."
 		return res, nil
 	}
 	if c.frame == nil {

@@ -470,10 +470,14 @@ func (c *Controller) step(ctx context.Context, act string, req Request) (string,
 		if e := c.sub.Preflight(false, 0, 0); e != nil {
 			return "", e
 		}
+		where, e := c.typedInto(req.Window)
+		if e != nil {
+			return "", e
+		}
 		if err := c.sub.TypeText(req.Text); err != nil {
 			return "", AsError(err)
 		}
-		return fmt.Sprintf("Typed %d characters.", len([]rune(req.Text))), nil
+		return fmt.Sprintf("Typed %d characters.%s", len([]rune(req.Text)), where), nil
 
 	case "key":
 		if _, _, err := parseCombo(req.Keys); err != nil {
@@ -482,10 +486,14 @@ func (c *Controller) step(ctx context.Context, act string, req Request) (string,
 		if e := c.sub.Preflight(false, 0, 0); e != nil {
 			return "", e
 		}
+		where, e := c.typedInto(req.Window)
+		if e != nil {
+			return "", e
+		}
 		if err := c.sub.Press(req.Keys); err != nil {
 			return "", AsError(err)
 		}
-		return fmt.Sprintf("Pressed %s.", req.Keys), nil
+		return fmt.Sprintf("Pressed %s.%s", req.Keys, where), nil
 
 	case "wait":
 		if req.Ms <= 0 || req.Ms > maxWaitMs {
