@@ -35,6 +35,13 @@ type WindowPointProbe interface {
 	PointInWindow(title string, x, y float64) (bool, error)
 }
 
+// WindowRaiser is the optional substrate ability to bring a window to the front.
+type WindowRaiser interface {
+	// RaiseWindow makes the window whose title contains title the one keyboard
+	// input reaches, or returns why it could not.
+	RaiseWindow(title string) error
+}
+
 // ForegroundNamer is the optional substrate ability to name the window that
 // keyboard input would reach.
 type ForegroundNamer interface {
