@@ -187,6 +187,7 @@
    "agentsmd_mw",
    "alloc_mb",
    "answered",
+   "any_profile",
    "api.anthropic.com",
    "api.deepseek.com",
    "api.moonshot.cn",
@@ -243,6 +244,7 @@
    "board_id",
    "branch",
    "branches",
+   "brief",
    "browser_error",
    "browser_url",
    "browsercontrol",
@@ -563,6 +565,8 @@
    "maximized",
    "media",
    "median_wait_ms",
+   "member_ids",
+   "member_notes",
    "memories_by_status",
    "memory_enabled",
    "memory_generation",
@@ -833,6 +837,7 @@
    "store",
    "strategy",
    "stream",
+   "style_id",
    "subagent",
    "success",
    "suggestedCommand",
@@ -1270,6 +1275,51 @@
      "workspace_signals": {
       "kind": "scalar",
       "name": "bool"
+     }
+    }
+   }
+  },
+  {
+   "method": "SaveTeamProfile",
+   "param": "profileJSON",
+   "index": 1,
+   "schema": {
+    "kind": "object",
+    "name": "TeamProfile",
+    "fields": {
+     "brief": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "member_ids": {
+      "kind": "array",
+      "elem": {
+       "kind": "scalar",
+       "name": "string"
+      }
+     },
+     "member_notes": {
+      "kind": "map",
+      "elem": {
+       "kind": "scalar",
+       "name": "string"
+      }
+     },
+     "project_id": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "seeded": {
+      "kind": "scalar",
+      "name": "bool"
+     },
+     "style_id": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "updated_at": {
+      "kind": "scalar",
+      "name": "int64"
      }
     }
    }
@@ -4362,6 +4412,21 @@
     "status",
     "transcript_mirror_failures",
     "workspace"
+   ]
+  },
+  {
+   "name": "GetTeamProfile",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "any_profile",
+    "error",
+    "profile",
+    "project_id",
+    "success"
    ]
   },
   {
@@ -8628,6 +8693,22 @@
     "error",
     "id",
     "path",
+    "success"
+   ]
+  },
+  {
+   "name": "SaveTeamProfile",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "profile",
     "success"
    ]
   },

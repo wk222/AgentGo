@@ -156,3 +156,49 @@ test('the overview board sorts hand-offs into states, newest first', () => {
   assert.deepEqual(cols[1].items.map(r => r.id), ['6', '3', '1'])
   assert.deepEqual([...m.busyMembers([row('1', 'running', 1), row('2', 'done', 2)])], ['a'])
 })
+
+test('a project profile lays over the custom styles of the person and nothing else leaks across projects', () => {
+  const mine = saved({ custom: [{ id: 'mine', name: '我的', rules: '这是一条足够长的规则文字' }], memberIds: ['a'], brief: '旧项目', memberNotes: { a: '旧备注' } })
+  const next = m.withProfile(mine, { style_id: 'mine', member_ids: ['b', 'c'], seeded: true, brief: '新项目', member_notes: { b: '注意 B', zzz: '不在名册' } })
+  assert.deepEqual(next.memberIds, ['b', 'c'])
+  assert.equal(next.styleId, 'mine')
+  assert.equal(next.brief, '新项目')
+  assert.deepEqual(next.memberNotes, { b: '注意 B' })
+  assert.deepEqual(next.custom.map(c => c.id), ['mine'])
+  const blank = m.blankSaved(mine)
+  assert.deepEqual([blank.memberIds, blank.brief, blank.memberNotes, blank.seeded], [[], '', {}, false])
+  assert.deepEqual(blank.custom.map(c => c.id), ['mine'])
+  assert.deepEqual(m.toProfile(next), { style_id: 'mine', member_ids: ['b', 'c'], seeded: true, brief: '新项目', member_notes: { b: '注意 B' } })
+  assert.equal(m.withProfile(mine, null).memberIds.length, 0)
+  assert.equal(m.withProfile(mine, { style_id: 'gone' }).styleId, 'steady')
+})
+
+test('the project brief and a member note reach the agents and can never make the expert file too big', () => {
+  const style = m.BUILTIN_STYLES[0]
+  const roster = [{ name: '甲', role: '查数' }, { name: '乙', role: '写稿' }]
+  const md = m.managerMarkdown(style, roster, '经分通报项目：每天发群', [{ name: '甲', note: '只读，不许发送' }, { name: '乙', note: '' }])
+  assert.ok(md.includes('## 这个项目\n经分通报项目：每天发群'))
+  assert.ok(md.includes('- 甲：只读，不许发送'))
+  assert.ok(!md.split('## 成员在这个项目里')[1].includes('乙'), 'a member with no note has no line')
+  assert.ok(!m.managerMarkdown(style, roster).includes('## 这个项目'), 'no brief, no section')
+
+  const huge = '字'.repeat(4000)
+  const crowded = m.managerMarkdown(style, roster, huge, roster.map(r => ({ name: r.name, note: huge })))
+  assert.ok(bytes(crowded) <= 7600 + 200, `manager file ${bytes(crowded)}`)
+  assert.ok(crowded.includes('## 团队名册') && crowded.includes('- 乙：写稿'), 'the roster is cut last')
+
+  const member = { name: '甲', role: '查数', system_prompt: '你是甲。'.repeat(20) }
+  const mm = m.memberMarkdown(member, '项目背景一句', '这位成员要注意的一句')
+  assert.ok(mm.includes('## 你在这个项目里要注意的\n这位成员要注意的一句'))
+  assert.ok(mm.includes('## 这个项目\n项目背景一句'))
+  const big = m.memberMarkdown({ ...member, system_prompt: '长'.repeat(1900) }, huge, huge)
+  assert.ok(bytes(big) <= 7600, `member file ${bytes(big)}`)
+  assert.equal(m.memberMarkdown(member), m.memberMarkdown(member, '', ''), 'unchanged without a project text')
+})
+
+test('fitBytes cuts on a character and keeps within the budget with the ellipsis', () => {
+  assert.equal(m.fitBytes('短', 100), '短')
+  const cut = m.fitBytes('你好世界你好世界', 13)
+  assert.ok(bytes(cut) <= 13 && cut.endsWith('…') && cut.length < 8, cut)
+  assert.equal(m.fitBytes('任意', 0), '')
+})

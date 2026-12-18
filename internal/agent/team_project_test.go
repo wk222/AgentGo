@@ -1,0 +1,168 @@
+package agent
+
+import (
+	"context"
+	"database/sql"
+	"strings"
+	"testing"
+)
+
+func teamBindSession(t *testing.T, db *sql.DB, sessionID, projectID string) {
+	t.Helper()
+	if _, err := db.Exec(`INSERT INTO chat_session_projects(session_id, project_id, project_root, bound_at) VALUES(?,?,?,1)`,
+		sessionID, projectID, "/root/"+projectID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTeamThreadsAndHandoffsBelongToTheirProject(t *testing.T) {
+	db := teamTestDB(t)
+	store, err := NewTeamStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	teamTestSession(t, db, "a1", 100, "x")
+	teamTestSession(t, db, "b1", 200, "y")
+	teamBindSession(t, db, "a1", "pa")
+	teamBindSession(t, db, "b1", "pb")
+
+	if err := store.BindThread(ctx, "pa", "sub_x", "a1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.BindThread(ctx, "pb", "sub_x", "b1"); err != nil {
+		t.Fatal(err)
+	}
+	la, _ := store.Threads(ctx, "pa")
+	lb, _ := store.Threads(ctx, "pb")
+	if len(la) != 1 || la[0].SessionID != "a1" || len(lb) != 1 || lb[0].SessionID != "b1" {
+		t.Fatalf("the same member keeps a separate conversation per project: %+v / %+v", la, lb)
+	}
+	if err := store.ClearThread(ctx, "pa", "sub_x"); err != nil {
+		t.Fatal(err)
+	}
+	if lb, _ = store.Threads(ctx, "pb"); len(lb) != 1 {
+		t.Fatalf("clearing in one project leaves the other: %+v", lb)
+	}
+
+	if _, err := store.BeginHandoff(ctx, "a1", "sub_x", "甲", "", "A 项目的活"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.BeginHandoff(ctx, "b1", "sub_x", "甲", "", "B 项目的活"); err != nil {
+		t.Fatal(err)
+	}
+	ha, _ := store.ListHandoffs(ctx, "pa", 10)
+	hb, _ := store.ListHandoffs(ctx, "pb", 10)
+	if len(ha) != 1 || ha[0].Task != "A 项目的活" || len(hb) != 1 || hb[0].Task != "B 项目的活" {
+		t.Fatalf("a hand-off belongs to the project its conversation runs in: %+v / %+v", ha, hb)
+	}
+}
+
+func TestTeamManagerAdoptionSkipsAnotherProjectsConversation(t *testing.T) {
+	db := teamTestDB(t)
+	store, err := NewTeamStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	teamTestSession(t, db, "mine", 100, "a")
+	teamTestSession(t, db, "theirs", 300, "b")
+	teamBindSession(t, db, "mine", "pa")
+	teamBindSession(t, db, "theirs", "pb")
+	for _, id := range []string{"mine", "theirs"} {
+		if _, err := db.Exec(`INSERT INTO chat_session_experts(session_id, expert_id, bound_at) VALUES(?,?,1)`, id, managerExpertID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := store.Threads(ctx, "pa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].SessionID != "mine" {
+		t.Fatalf("a project's manager takes over a conversation of its own, not a newer one from another project: %+v", list)
+	}
+}
+
+func TestTeamStoreUpgradesAnOlderDatabaseAndTheFirstProjectAdoptsTheUnbound(t *testing.T) {
+	db := teamTestDB(t)
+	teamTestSession(t, db, "bound", 100, "x")
+	teamTestSession(t, db, "loose", 200, "y")
+	teamBindSession(t, db, "bound", "pa")
+	for _, q := range []string{
+		`CREATE TABLE team_threads (agent_key TEXT PRIMARY KEY, session_id TEXT NOT NULL, updated_at INTEGER NOT NULL)`,
+		`CREATE TABLE team_handoffs (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, agent_id TEXT NOT NULL DEFAULT '',
+			agent_name TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', task TEXT NOT NULL DEFAULT '',
+			status TEXT NOT NULL, result TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
+		`INSERT INTO team_threads VALUES('sub_a','bound',1),('sub_b','loose',2)`,
+		`INSERT INTO team_handoffs(id, session_id, task, status, created_at, updated_at) VALUES('h1','bound','做A','done',1,1),('h2','loose','做B','done',2,2)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store, err := NewTeamStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewTeamStore(db); err != nil { // upgrading again changes nothing
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	lb, _ := store.Threads(ctx, "pb")
+	if len(lb) != 1 || lb[0].AgentKey != "sub_b" {
+		t.Fatalf("the first project to ask adopts what no project owns, and nothing bound elsewhere: %+v", lb)
+	}
+	la, _ := store.Threads(ctx, "pa")
+	if len(la) != 1 || la[0].AgentKey != "sub_a" {
+		t.Fatalf("a bound thread stays with its project: %+v", la)
+	}
+	hb, _ := store.ListHandoffs(ctx, "pb", 10)
+	ha, _ := store.ListHandoffs(ctx, "pa", 10)
+	if len(hb) != 1 || hb[0].ID != "h2" || len(ha) != 1 || ha[0].ID != "h1" {
+		t.Fatalf("hand-offs follow the same rule: %+v / %+v", ha, hb)
+	}
+}
+
+func TestTeamProfileIsPerProjectAndValidated(t *testing.T) {
+	store, err := NewTeamStore(teamTestDB(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if p, err := store.Profile(ctx, "pa"); err != nil || p != nil {
+		t.Fatalf("no profile until one is saved: %v %v", p, err)
+	}
+	if any, _ := store.AnyProfile(ctx); any {
+		t.Fatal("nothing saved yet")
+	}
+	saved, err := store.SaveProfile(ctx, "pa", TeamProfile{
+		StyleID:     " lead ",
+		MemberIDs:   []string{"s1", "s2", "s1", " "},
+		Brief:       "  经分通报项目  ",
+		MemberNotes: map[string]string{"s1": " 查数 ", "ghost": "不在名册", "s2": " "},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.StyleID != "lead" || strings.Join(saved.MemberIDs, ",") != "s1,s2" || saved.Brief != "经分通报项目" ||
+		len(saved.MemberNotes) != 1 || saved.MemberNotes["s1"] != "查数" {
+		t.Fatalf("trimmed, de-duplicated, notes only for people on the roster: %+v", saved)
+	}
+	if _, err := store.SaveProfile(ctx, "pb", TeamProfile{MemberIDs: []string{"s9"}}); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := store.Profile(ctx, "pa")
+	b, _ := store.Profile(ctx, "pb")
+	if a.Brief != "经分通报项目" || strings.Join(b.MemberIDs, ",") != "s9" || b.Brief != "" {
+		t.Fatalf("each project keeps its own: %+v / %+v", a, b)
+	}
+	if any, _ := store.AnyProfile(ctx); !any {
+		t.Fatal("saved ones are counted")
+	}
+	if _, err := store.SaveProfile(ctx, "pa", TeamProfile{Brief: strings.Repeat("字", profileBriefRunes+1)}); err == nil {
+		t.Fatal("an over-long brief must be refused, not truncated silently")
+	}
+	if again, _ := store.Profile(ctx, "pa"); again.Brief != "经分通报项目" {
+		t.Fatalf("a refused save leaves the stored profile alone: %+v", again)
+	}
+}

@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -65,13 +66,20 @@ func (r *Runtime) teamStore() *agent.TeamStore {
 
 var errTeamStoreUnavailable = fmt.Errorf("团队记录尚未就绪")
 
-// GetTeamThreads lists every agent's permanent conversation with the line the sidebar shows under its name.
+// teamProject is the project the team page is showing: the active one. The team's conversations,
+// hand-offs and profile all follow it.
+func (s *AppService) teamProject() string {
+	id, _ := s.rt.ActiveProject()
+	return id
+}
+
+// GetTeamThreads lists every agent's permanent conversation in the active project, with the line the sidebar shows under its name.
 func (s *AppService) GetTeamThreads() map[string]any {
 	store := s.rt.teamStore()
 	if store == nil {
 		return map[string]any{"success": false, "error": errTeamStoreUnavailable.Error()}
 	}
-	list, err := store.Threads(context.Background())
+	list, err := store.Threads(context.Background(), s.teamProject())
 	if err != nil {
 		return map[string]any{"success": false, "error": err.Error()}
 	}
@@ -87,7 +95,7 @@ func (s *AppService) BindTeamThread(agentKey, sessionID string) map[string]any {
 	if store == nil {
 		return map[string]any{"success": false, "error": errTeamStoreUnavailable.Error()}
 	}
-	if err := store.BindThread(context.Background(), agentKey, sessionID); err != nil {
+	if err := store.BindThread(context.Background(), s.teamProject(), agentKey, sessionID); err != nil {
 		return map[string]any{"success": false, "error": err.Error()}
 	}
 	return map[string]any{"success": true}
@@ -99,7 +107,7 @@ func (s *AppService) ClearTeamThread(agentKey string) map[string]any {
 	if store == nil {
 		return map[string]any{"success": false, "error": errTeamStoreUnavailable.Error()}
 	}
-	if err := store.ClearThread(context.Background(), agentKey); err != nil {
+	if err := store.ClearThread(context.Background(), s.teamProject(), agentKey); err != nil {
 		return map[string]any{"success": false, "error": err.Error()}
 	}
 	return map[string]any{"success": true}
@@ -111,7 +119,7 @@ func (s *AppService) ListTeamHandoffs(limit int) map[string]any {
 	if store == nil {
 		return map[string]any{"success": false, "error": errTeamStoreUnavailable.Error()}
 	}
-	list, err := store.ListHandoffs(context.Background(), limit)
+	list, err := store.ListHandoffs(context.Background(), s.teamProject(), limit)
 	if err != nil {
 		return map[string]any{"success": false, "error": err.Error()}
 	}
@@ -119,4 +127,46 @@ func (s *AppService) ListTeamHandoffs(limit int) map[string]any {
 		list = []agent.TeamHandoff{}
 	}
 	return map[string]any{"success": true, "handoffs": list}
+}
+
+// GetTeamProfile returns the active project's team setup (roster, style, project brief, member notes).
+// profile is null until the project has saved one; any_profile tells whether any project has, which is
+// how the page knows a person's older, project-less roster may still be adopted.
+func (s *AppService) GetTeamProfile() map[string]any {
+	store := s.rt.teamStore()
+	if store == nil {
+		return map[string]any{"success": false, "error": errTeamStoreUnavailable.Error()}
+	}
+	project := s.teamProject()
+	profile, err := store.Profile(context.Background(), project)
+	if err != nil {
+		return map[string]any{"success": false, "error": err.Error()}
+	}
+	anyProfile, err := store.AnyProfile(context.Background())
+	if err != nil {
+		return map[string]any{"success": false, "error": err.Error()}
+	}
+	return map[string]any{"success": true, "project_id": project, "profile": profile, "any_profile": anyProfile}
+}
+
+// SaveTeamProfile stores the active project's team setup. projectID is the project the page read it for: a write
+// that a project switch overtook is refused rather than landing in the project that is open now. profileJSON is
+// a team profile object.
+func (s *AppService) SaveTeamProfile(projectID, profileJSON string) map[string]any {
+	store := s.rt.teamStore()
+	if store == nil {
+		return map[string]any{"success": false, "error": errTeamStoreUnavailable.Error()}
+	}
+	if active := s.teamProject(); projectID != active {
+		return map[string]any{"success": false, "error": "项目已经切换，这次团队设定没有保存"}
+	}
+	var p agent.TeamProfile
+	if err := json.Unmarshal([]byte(profileJSON), &p); err != nil {
+		return map[string]any{"success": false, "error": "团队设定格式不对：" + err.Error()}
+	}
+	saved, err := store.SaveProfile(context.Background(), s.teamProject(), p)
+	if err != nil {
+		return map[string]any{"success": false, "error": err.Error()}
+	}
+	return map[string]any{"success": true, "profile": saved}
 }

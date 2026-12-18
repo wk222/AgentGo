@@ -2,7 +2,7 @@
 // 参数与 Go 方法签名一一对应（internal/bridge）；新增后端方法时先在这里登记，
 // wailsCall 才会给出参数/返回类型检查。未登记的方法仍可用旧签名调用（返回 unknown）。
 import type {
-  APITestResult, AgentPackExportReply, AgentPackImportReply, AgentPackInspectReply, AgentPackManifestReply, AgentPackImportResultReply, AppInfo, ArtifactRecord, BrowserFrameReply, BrowserSettingsReply, CallTraceEvent, BackgroundTask, CapabilityGrant, CompletionReply, ConfigEntry, DiagnosticsExport, DiagnosticsSnapshot, ExpertInfo, ExpertListReply, ForkSessionReply, FrictionReply, GovernanceAuditReply, GovernancePolicyReply, HooksStatus, IMLoginState, IMSaveRequest, IMStatus, KanbanBoardReply, KanbanTaskReply, MCPConnectorList, MCPConnectorRequest, MCPTestResult, MemoryContradiction, MemoryRecord, NewSessionWithExpertReply, PackItemReply, PathGrantRevokeReply, PathGrantsReply, PatternRuleItem, SessionExpertReply, TeamHandoff, TeamThread,
+  APITestResult, AgentPackExportReply, AgentPackImportReply, AgentPackInspectReply, AgentPackManifestReply, AgentPackImportResultReply, AppInfo, ArtifactRecord, BrowserFrameReply, BrowserSettingsReply, CallTraceEvent, BackgroundTask, CapabilityGrant, CompletionReply, ConfigEntry, DiagnosticsExport, DiagnosticsSnapshot, ExpertInfo, ExpertListReply, ForkSessionReply, FrictionReply, GovernanceAuditReply, GovernancePolicyReply, HooksStatus, IMLoginState, IMSaveRequest, IMStatus, KanbanBoardReply, KanbanTaskReply, MCPConnectorList, MCPConnectorRequest, MCPTestResult, MemoryContradiction, MemoryRecord, NewSessionWithExpertReply, PackItemReply, PathGrantRevokeReply, PathGrantsReply, PatternRuleItem, SessionExpertReply, TeamHandoff, TeamProfile, TeamThread,
   MemoryTreeNode, MemoryTreeOverview, MemoryGraphData, ApplyTruthReply, ContextReport, FeatureFlagsReply, FlowgramReply, LLMConfigReply, ProjectInfo, ProjectListReply, Reply, ResolveApplyTruthReply, SessionExport, SessionMessagesPageReply, SessionPageReply, SessionSearchHit, SessionSummary, TerminalInfo,
   RunningWork, TruthResolution, UsageSummary, WorkflowDefinition, WorkflowLineageEntry, WorkspaceEntry, WorkspaceInfoReply,
   ProactiveSettings, ProactiveSettingsReply, ProactiveInboxReply, ActiveWatchesReply, ProactiveReportDTO, ProactiveDelivery, ProactiveMuteRule,
@@ -98,6 +98,11 @@ export interface IpcContract {
   GetTeamThreads: M<[], Reply<{ threads?: TeamThread[] }>>
   BindTeamThread: M<[agentKey: string, sessionID: string], Reply>
   ClearTeamThread: M<[agentKey: string], Reply>
+  // Work Team 属于项目（当前打开的工作文件夹）：名册、风格、项目设定、成员备注是该项目的团队设定；对话和派活也按项目分。
+  // profile 为 null = 该项目还没存过；any_profile = 是否有任何项目存过（决定能否沿用项目功能之前的旧名册）。
+  // SaveTeamProfile 的 projectID 是页面读设定时的项目，切换后迟到的写入会被拒绝。
+  GetTeamProfile: M<[], Reply<{ project_id?: string; profile?: TeamProfile | null; any_profile?: boolean }>>
+  SaveTeamProfile: M<[projectID: string, profileJSON: string], Reply<{ profile?: TeamProfile }>>
   // 管理智能体派给成员的活（对话记录里不留工具调用，这是唯一的底账），新的在前
   ListTeamHandoffs: M<[limit: number], Reply<{ handoffs?: TeamHandoff[] }>>
   // cancelled 是被发了停止信号的会话数；stopped 表示它们是不是都真的停了

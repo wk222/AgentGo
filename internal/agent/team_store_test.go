@@ -53,16 +53,16 @@ func TestTeamThreadsKeepOneConversationPerAgentAndSkipDeletedOnes(t *testing.T) 
 	teamTestSession(t, db, "s1", 100, "你好", "我是架构师\n有什么能帮你")
 	teamTestSession(t, db, "s2", 200, "写个函数")
 
-	if err := store.BindThread(ctx, "sub_a", "s1"); err != nil {
+	if err := store.BindThread(ctx, "", "sub_a", "s1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.BindThread(ctx, "sub_b", "s2"); err != nil {
+	if err := store.BindThread(ctx, "", "sub_b", "s2"); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.BindThread(ctx, "sub_c", "gone"); err != nil {
+	if err := store.BindThread(ctx, "", "sub_c", "gone"); err != nil {
 		t.Fatal(err)
 	}
-	list, err := store.Threads(ctx)
+	list, err := store.Threads(ctx, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,13 +76,13 @@ func TestTeamThreadsKeepOneConversationPerAgentAndSkipDeletedOnes(t *testing.T) 
 		t.Fatalf("preview is the last line said, on one line: %+v", list[1])
 	}
 
-	if err := store.BindThread(ctx, "sub_a", "s2"); err != nil {
+	if err := store.BindThread(ctx, "", "sub_a", "s2"); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.ClearThread(ctx, "sub_b"); err != nil {
+	if err := store.ClearThread(ctx, "", "sub_b"); err != nil {
 		t.Fatal(err)
 	}
-	list, _ = store.Threads(ctx)
+	list, _ = store.Threads(ctx, "")
 	if len(list) != 1 || list[0].AgentKey != "sub_a" || list[0].SessionID != "s2" {
 		t.Fatalf("binding replaces, clearing removes: %+v", list)
 	}
@@ -103,7 +103,7 @@ func TestTeamManagerAdoptsItsLatestEarlierConversation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	list, err := store.Threads(ctx)
+	list, err := store.Threads(ctx, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestHandoffsAreRecordedAndInterruptedOnesAreClosedAtStart(t *testing.T) {
 	if err := store.FinishHandoff(ctx, a, HandoffDone, "方案如下"); err != nil {
 		t.Fatal(err)
 	}
-	list, _ := store.ListHandoffs(ctx, 10)
+	list, _ := store.ListHandoffs(ctx, "", 10)
 	if len(list) != 2 || list[1].Title != "出一份方案" || list[1].Status != HandoffDone || list[1].Result != "方案如下" || list[0].Status != HandoffRunning {
 		t.Fatalf("a record per hand-off, title is the first line: %+v", list)
 	}
@@ -140,7 +140,7 @@ func TestHandoffsAreRecordedAndInterruptedOnesAreClosedAtStart(t *testing.T) {
 	if _, err := NewTeamStore(db); err != nil { // the next start of the app
 		t.Fatal(err)
 	}
-	list, _ = store.ListHandoffs(ctx, 10)
+	list, _ = store.ListHandoffs(ctx, "", 10)
 	if list[0].Status != HandoffFailed || !strings.Contains(list[0].Result, "中断") {
 		t.Fatalf("a hand-off still running belongs to a process that is gone: %+v", list[0])
 	}
@@ -166,7 +166,7 @@ func TestRecordHandoffClosesWithTheWayTheCallEnded(t *testing.T) {
 	finish(cancelled, cancelled.Err(), "")
 	r.recordHandoff(ctx, "s1", SubagentDef{}, invokeSubagentInput{}, "没有成员")(ctx, nil, "x")
 
-	list, _ := store.ListHandoffs(ctx, 10)
+	list, _ := store.ListHandoffs(ctx, "", 10)
 	if len(list) != 3 {
 		t.Fatalf("a call to nobody on the roster is not a hand-off: %+v", list)
 	}

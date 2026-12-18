@@ -1,10 +1,16 @@
 package bridge
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	_ "modernc.org/sqlite"
+
+	"agentgo/internal/agent"
+	"agentgo/internal/sessions"
 )
 
 const teamManagerText = "---\nname: 团队助理\nsummary: 拆任务、派给成员、汇总并核对\ncategory: team\n---\n" +
@@ -75,5 +81,44 @@ func TestSaveTeamExpertWritesAMemberAndRefusesOtherIds(t *testing.T) {
 		if out := s.SaveTeamExpert(id, teamManagerText); out["success"] != false {
 			t.Errorf("id %q is not the team's: must be refused: %v", id, out)
 		}
+	}
+}
+func TestTeamProfileIPCSavesForTheProjectThePageReadIt(t *testing.T) {
+	rt, _ := expertRuntime(t)
+	db, err := sql.Open("sqlite", "file:team_profile_ipc?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = db.Close() })
+	if err := sessions.NewStore(db); err != nil {
+		t.Fatal(err)
+	}
+	store, err := agent.NewTeamStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt.AgentRunner().SetTeamStore(store)
+	s := &AppService{rt: rt}
+
+	first := s.GetTeamProfile()
+	if first["success"] != true || first["profile"] != (*agent.TeamProfile)(nil) || first["any_profile"] != false {
+		t.Fatalf("a project that never saved has no profile: %v", first)
+	}
+	project := first["project_id"].(string)
+
+	if out := s.SaveTeamProfile(project+"-other", `{"member_ids":["a"]}`); out["success"] != false {
+		t.Fatalf("a write for a project that is no longer open must be refused: %v", out)
+	}
+	if out := s.SaveTeamProfile(project, `{not json`); out["success"] != false {
+		t.Fatalf("a malformed profile must be refused: %v", out)
+	}
+	if out := s.SaveTeamProfile(project, `{"style_id":"steady","member_ids":["a","b"],"brief":"经分通报","member_notes":{"a":"只读"}}`); out["success"] != true {
+		t.Fatalf("save: %v", out)
+	}
+	got := s.GetTeamProfile()
+	p, ok := got["profile"].(*agent.TeamProfile)
+	if !ok || p == nil || p.Brief != "经分通报" || len(p.MemberIDs) != 2 || p.MemberNotes["a"] != "只读" || got["any_profile"] != true {
+		t.Fatalf("what was saved comes back: %v", got)
 	}
 }

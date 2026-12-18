@@ -1,16 +1,22 @@
 // Work Team's state: the roster (sub-agents), the management agent's style, each agent's permanent conversation,
-// the record of hand-offs, and the expert files the agents run from. A module singleton like useMate; the choices
-// are kept in localStorage, the sub-agents, threads and hand-offs live in the engine.
+// the record of hand-offs, and the expert files the agents run from. A module singleton like useMate.
+//
+// The team belongs to a project (the workspace folder that is open): its roster, style, project brief and member
+// notes are the backend's team profile of that project, and its threads and hand-offs are that project's too, so
+// switching project reloads all of it. Only the person's custom styles are theirs across projects (localStorage).
+// The sub-agents themselves are global; a project picks which of them are on its team.
 //
 // Work Team has no "sessions" for the person: every agent has one conversation that is always the same underlying
 // one. Opening an agent that has none starts it on the first message (App.tsx binds it).
 import { computed, reactive, watch } from 'vue'
 import { wailsCall } from '@agentgo/shared/wails'
+import { useProjects } from '@agentgo/stores/useProjects'
 import type { TeamHandoff, TeamThread } from '@agentgo/shared/ipc/types'
 import { toPayload, type SubagentDef } from '@agentgo/features/extensions/subagentsModel'
 import {
-  DEFAULT_MEMBERS, DEFAULT_STYLE_ID, MANAGER_ID, MANAGER_KEY, MANAGER_NAME, agentExpertId, allStyles, emptyMemberDraft, emptyStyleDraft,
-  managerMarkdown, memberBlurb, memberMarkdown, normalizeSaved, styleFromDraft, styleOf, validateMember, validateStyle,
+  DEFAULT_MEMBERS, DEFAULT_STYLE_ID, MANAGER_ID, MANAGER_KEY, MANAGER_NAME, MAX_BRIEF_RUNES, MAX_NOTE_RUNES, agentExpertId, allStyles,
+  blankSaved, emptyMemberDraft, emptyStyleDraft, managerMarkdown, memberBlurb, memberMarkdown, normalizeSaved, styleFromDraft, styleOf,
+  toProfile, validateMember, validateStyle, withProfile,
   type MemberDraft, type StyleDraft, type TeamSaved, type TeamStyle,
 } from '../models/teamModel'
 
@@ -45,6 +51,8 @@ const state = reactive({
   /** What the management agent handed to members, newest first. */
   handoffs: [] as TeamHandoff[],
   loaded: false,
+  /** The project the roster, threads and hand-offs above belong to ('' before the first load, and for no project). */
+  projectId: '',
   /** Whose conversation is open: 'manager' or a member's sub-agent id. Not saved. */
   focus: MANAGER_KEY as string,
   /** A failed step the page can say (an expert file could not be written, the engine refused a member). */
@@ -74,10 +82,63 @@ const written = new Map<string, string>()
 /** The files the agents run from: the management agent's (style and roster) and one per member. */
 function expertFiles(): Array<[string, string]> {
   const roster = members.value.map(m => ({ name: m.name, role: memberBlurb(m.role, m.system_prompt) }))
+  const { brief, memberNotes } = state.saved
+  const notes = members.value.map(m => ({ name: m.name, note: memberNotes[m.id] ?? '' }))
   return [
-    [MANAGER_ID, managerMarkdown(style.value, roster)],
-    ...members.value.map((m): [string, string] => [agentExpertId(m.id), memberMarkdown(m)]),
+    [MANAGER_ID, managerMarkdown(style.value, roster, brief, notes)],
+    ...members.value.map((m): [string, string] => [agentExpertId(m.id), memberMarkdown(m, brief, memberNotes[m.id] ?? '')]),
   ]
+}
+
+// The profile is saved one write after another; each says which project it is for, so a write that is
+// overtaken by a project switch is refused by the backend instead of landing in the wrong project.
+let profileQueue: Promise<unknown> = Promise.resolve()
+
+function persistProfile(): Promise<string> {
+  const projectId = state.projectId
+  const body = JSON.stringify(toProfile(state.saved))
+  const run = async (): Promise<string> => {
+    try {
+      const err = failure(await wailsCall('SaveTeamProfile', projectId, body), '没能保存团队设定')
+      if (err) state.problem = err
+      return err
+    } catch (e) {
+      const err = (e as Error)?.message || '没能保存团队设定'
+      state.problem = err
+      return err
+    }
+  }
+  const next = profileQueue.then(run, run)
+  profileQueue = next
+  return next
+}
+
+/** Whether the person built a team here before projects existed: their roster is still in localStorage. */
+function legacyRoster(): boolean {
+  try {
+    return normalizeSaved(JSON.parse(localStorage.getItem(KEY) || '{}')).memberIds.length > 0
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Takes the active project's team profile. A project that has none yet inherits the person's older roster when no
+ * project has ever saved one (the first project to open after the upgrade), and starts blank otherwise.
+ */
+async function loadProfile(): Promise<void> {
+  const r = await wailsCall('GetTeamProfile')
+  const err = failure(r, '没能读取团队设定')
+  if (err) throw new Error(err)
+  state.projectId = String(r?.project_id || '')
+  if (r?.profile) {
+    state.saved = withProfile(state.saved, r.profile)
+  } else if (!r?.any_profile && legacyRoster()) {
+    await persistProfile()
+  } else {
+    state.saved = blankSaved(state.saved)
+    await persistProfile()
+  }
 }
 
 function syncExperts(): Promise<string> {
@@ -139,18 +200,22 @@ async function seedDefaults() {
   state.saved.memberIds = ids
   state.saved.seeded = true
   await refreshSubagents()
+  await persistProfile()
 }
 
 let loading: Promise<void> | null = null
-/** Reads the roster from the engine, makes the default members the first time, writes the expert files, and reads the threads. */
+/** Reads the project's team profile and the engine's sub-agents, makes the default members the first time, writes the expert files, and reads the threads. */
 function load(): Promise<void> {
   loading ??= (async () => {
     try {
-      await refreshSubagents()
+      await Promise.all([refreshSubagents(), loadProfile()])
       if (!state.saved.seeded) await seedDefaults()
       const alive = new Set(state.subagents.map(s => s.id))
       const kept = state.saved.memberIds.filter(id => alive.has(id))
-      if (kept.length !== state.saved.memberIds.length) state.saved.memberIds = kept
+      if (kept.length !== state.saved.memberIds.length) {
+        state.saved.memberIds = kept
+        await persistProfile()
+      }
       await Promise.all([syncExperts(), refresh()])
     } catch (e) {
       state.problem = (e as Error)?.message || '没能读取团队成员'
@@ -162,9 +227,24 @@ function load(): Promise<void> {
   return loading
 }
 
+/** The project changed under the team: everything that was read for the old one is dropped and read again for the new one. */
+async function reloadForProject(): Promise<void> {
+  await loading
+  if (state.projectId === useProjects().activeId.value) return
+  state.loaded = false
+  state.threads = []
+  state.handoffs = []
+  state.focus = MANAGER_KEY
+  state.problem = ''
+  await load()
+}
+
+watch(() => useProjects().activeId.value, id => { if (id && state.loaded) void reloadForProject() })
+
 async function setStyle(id: string) {
   if (!styles.value.some(s => s.id === id) || state.saved.styleId === id) return
   state.saved.styleId = id
+  await persistProfile()
   await syncExperts()
 }
 
@@ -177,6 +257,7 @@ async function saveStyle(draft: StyleDraft): Promise<string> {
   if (i >= 0) state.saved.custom.splice(i, 1, next)
   else state.saved.custom.push(next)
   state.saved.styleId = next.id
+  await persistProfile()
   return syncExperts()
 }
 
@@ -184,7 +265,10 @@ async function removeStyle(id: string) {
   const i = state.saved.custom.findIndex(s => s.id === id)
   if (i < 0) return
   state.saved.custom.splice(i, 1)
-  if (state.saved.styleId === id) state.saved.styleId = DEFAULT_STYLE_ID
+  if (state.saved.styleId === id) {
+    state.saved.styleId = DEFAULT_STYLE_ID
+    await persistProfile()
+  }
   await syncExperts()
 }
 
@@ -199,7 +283,10 @@ async function saveMember(draft: MemberDraft): Promise<string> {
   const err = failure(res, '没能保存成员')
   if (err) return err
   const id = String(res?.subagent?.id || draft.id)
-  if (id && !state.saved.memberIds.includes(id)) state.saved.memberIds.push(id)
+  if (id && !state.saved.memberIds.includes(id)) {
+    state.saved.memberIds.push(id)
+    await persistProfile()
+  }
   await refreshSubagents()
   return syncExperts()
 }
@@ -207,8 +294,28 @@ async function saveMember(draft: MemberDraft): Promise<string> {
 /** Takes a member off the team. The sub-agent itself stays in the engine, so the experts page still has it. */
 async function removeMember(id: string) {
   state.saved.memberIds = state.saved.memberIds.filter(x => x !== id)
+  delete state.saved.memberNotes[id]
   if (state.focus === id) state.focus = MANAGER_KEY
+  await persistProfile()
   await syncExperts()
+}
+
+/** Saves what this project is about (told to the management agent and the members). Returns an error line, '' when saved. */
+async function setBrief(text: string): Promise<string> {
+  const brief = text.trim()
+  if (Array.from(brief).length > MAX_BRIEF_RUNES) return `项目设定最多 ${MAX_BRIEF_RUNES} 个字`
+  state.saved.brief = brief
+  return (await persistProfile()) || syncExperts()
+}
+
+/** Saves what a member must know about this project; empty clears it. Returns an error line, '' when saved. */
+async function setMemberNote(id: string, text: string): Promise<string> {
+  const note = text.trim()
+  if (Array.from(note).length > MAX_NOTE_RUNES) return `成员备注最多 ${MAX_NOTE_RUNES} 个字`
+  if (!state.saved.memberIds.includes(id)) return '这位成员不在团队里'
+  if (note) state.saved.memberNotes[id] = note
+  else delete state.saved.memberNotes[id]
+  return (await persistProfile()) || syncExperts()
 }
 
 /** Who an agent key is: the management agent, or a member on the team ('' for one that is gone). */
@@ -260,7 +367,7 @@ const dialogs = reactive({
 export function useTeam() {
   return {
     state, members, style, styles, focused, dialogs,
-    load, refresh, refreshThreads, refreshHandoffs, setStyle, saveStyle, removeStyle, saveMember, removeMember,
+    load, refresh, refreshThreads, refreshHandoffs, setStyle, saveStyle, removeStyle, saveMember, removeMember, setBrief, setMemberNote,
     pickFor, nameOf, threadOf, bindThread, clearThread,
     focus: (key: string) => { state.focus = key },
     openMemberForm: (draft: MemberDraft = emptyMemberDraft()) => { dialogs.member = { ...draft } },
