@@ -103,10 +103,12 @@ config.local.json
 # the agent's own task list lives in the workspace it works in
 .tasks/
 
-# 内置 PPT 模板（公司 logo 和背景图）编进二进制（internal/officedoc/builtin_tpl，go:embed），但不入库；
-# 只有目录里的 README.txt 入库，保证全新克隆能编译（没有模板时 builtin:<名字> 会说“本构建没有”）。
+# 内置 PPT 模板（母版、背景图、logo）编进二进制（internal/officedoc/builtin_tpl，go:embed）。
+# 默认不入库；只有 README.txt 和 mobile.pptx（移动模板，仅含背景与版式，无文字、无人名，私有库）入库。
+# 没有某个模板时 builtin:<名字> 会说“本构建没有”，create_pptx 退回朴素页面。
 /internal/officedoc/builtin_tpl/*
 !/internal/officedoc/builtin_tpl/README.txt
+!/internal/officedoc/builtin_tpl/mobile.pptx
 
 # 私有扩展（不开源，仅本地注入）。具体目录名写在各机器的 .git/info/exclude，不入库。
 *.private.*

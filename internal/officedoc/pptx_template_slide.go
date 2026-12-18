@@ -120,8 +120,9 @@ func (d *deck) templateTitle(s *sb, title string, ph *tplPH) {
 	if ph.Geo {
 		limit = min(limit, ph.W)
 	}
-	shown := d.tplFit(s, "标题", title, limit, 24, 2)
-	if shown == title && !(textBlock{widthIn: limit, heightIn: 24 * lineFactor / ptPerInch}).fits([]para{{text: title, size: 24}}) {
+	size := sizeOr(ph.Size, 24)
+	shown := d.tplFit(s, "标题", title, limit, size, 2)
+	if shown == title && !(textBlock{widthIn: limit, heightIn: size * lineFactor / ptPerInch}).fits([]para{{text: title, size: size}}) {
 		d.warn("the title %q is long for this template's title area; shorten it so it does not run into the logo", truncateRunes(title, 24))
 	}
 	s.phText(*ph, "Title", []string{shown}, nil)
@@ -134,11 +135,11 @@ func (d *deck) tplHero(l *tplLayout, title string, lines []string, notes string)
 	s.notes, s.title = notes, title
 	if sp := l.subtitlePH(); sp != nil {
 		for i, ln := range lines { // the placeholder's own size is not known: its style's 20 pt is assumed
-			lines[i] = d.tplFit(s, "副标题", ln, d.heroWidth(sp), 20, 2)
+			lines[i] = d.tplFit(s, "副标题", ln, d.heroWidth(sp), heroSize(sp, 20), 2)
 		}
 	}
 	if tp := l.titlePH(); tp != nil {
-		shown := d.tplFit(s, "标题", title, d.heroWidth(tp), 32, 2) // the smallest size heroTitleStyle picks
+		shown := d.tplFit(s, "标题", title, d.heroWidth(tp), heroSize(tp, 32), 2) // 32 is the smallest size heroTitleStyle picks
 		s.phText(*tp, "Title", []string{shown}, d.heroTitleStyle(tp, shown))
 	} else {
 		d.warn("layout %q (number %d) has no title placeholder, so the title is drawn as plain text", l.Name, l.N)
@@ -157,6 +158,22 @@ func (d *deck) tplHero(l *tplLayout, title string, lines []string, notes string)
 		}
 	}
 	return s.finish()
+}
+
+// sizeOr is a placeholder size the layout states, or the size assumed when it does not.
+func sizeOr(size, assumed float64) float64 {
+	if size > 0 {
+		return size
+	}
+	return assumed
+}
+
+// heroSize is the size a cover line has: the layout's own where it formats the text itself, else the assumed one.
+func heroSize(ph *tplPH, assumed float64) float64 {
+	if ph.Styled {
+		return sizeOr(ph.Size, assumed)
+	}
+	return assumed
 }
 
 // heroWidth is the width a cover or section line has in its placeholder: the placeholder's own, less its margins, or

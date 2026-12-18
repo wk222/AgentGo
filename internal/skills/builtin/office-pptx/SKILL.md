@@ -31,6 +31,7 @@
 | 流程、计划、里程碑 | `timeline` | 2 到 6 步，每步 `title` 加一两句 `detail` |
 | 截图、示意图 | `image` | `image` 是工作区里的 png/jpg，`caption` 写图注 |
 | 章节分隔 | `section` | `title` 加一行 `body` |
+| 目录页 | `agenda` | `title` 写"目录"，`bullets` 2 到 6 条章节名，排成编号条；条目别太长 |
 | 流程图、架构图、关系图、带图标的信息卡片 | `svg` | 标准版式画不出来时才用，见下面"自由版式" |
 
 图表类型：`line` 看趋势；`column` 比较几个类别；`bar`（横向）用于类别多或名称长；`stacked_column` 看构成；`pie`、`doughnut` 看占比，类别不超过 6 个，只用第一个系列。`categories` 是横轴或扇区名称，每个系列的 `values` 个数必须等于类别数，`unit` 写单位（万元、%）。图表是原生的，用户在 PowerPoint 或 WPS 里可以直接改数据。
@@ -49,15 +50,15 @@
 
 ## 转场：`transition`
 
-每个内容页可写 `transition`：`fade`（淡入，最稳）、`push`（推进）、`wipe`（擦除）；不写或写 `none` 就是没有转场。只在用户要现场播放时加，一份稿子只用一种，别每页换花样；封面和结束页不用写。`edit_pptx` 不能新增或修改转场，但改文字时原有的转场会保留。
+每个内容页可写 `transition`：`fade`（淡入，最稳）、`push`（推进）、`wipe`（擦除）；不写或写 `none` 就是没有转场。只在用户要现场播放时加，一份稿子只用一种，别每页换花样。`edit_pptx` 不能新增或修改转场，改文字时原有的会保留。
 
 ## 逐条出现：`reveal`
 
-`bullets` 页的 `reveal` 写 `by_click`：放映时每点一下出现一条要点，适合边讲边展开；不写或写 `none` 就是整页一起出现。要点很少的页（两条以上短句）会自动排成卡片，一次点击出现一张卡片，这时可以带 `- ` 开头的子要点；要点多的页只支持平铺的列表，有子要点会被拒绝，改成平铺或不用 `reveal`。别的版式写 `reveal` 也会被拒绝。`edit_pptx` 不能新增或修改动画；用它改一页带逐条出现的文字时，要点条数不要变，否则动画对不上。
+`bullets` 页的 `reveal` 写 `by_click`：放映时每点一下出现一条要点，适合边讲边展开；不写或写 `none` 就是整页一起出现。要点很少的页（两条以上短句）会自动排成卡片，一次点击出现一张卡片，可带 `- ` 子要点；要点多的页只支持平铺，有子要点会被拒绝。别的版式写 `reveal` 也会被拒绝。`edit_pptx` 不能改动画；改带逐条出现的文字时要点条数不要变，否则动画对不上。
 
 ## 导出 PDF：`export_pptx_pdf`
 
-用户要打印、邮件发送的文件版时用它（只在装了 WPS 或 PowerPoint 的电脑上提供）。`relative_path` 是稿子，`save_as` 不写就在旁边生成同名 .pdf，已存在要加 `overwrite`。PDF 由 WPS 或 PowerPoint 自己导出，版面和 `render_pptx` 一致，页数应等于稿子页数。回答"此后端不支持 PDF 导出"时如实告诉用户，不要用截图拼 PDF 冒充。
+用户要打印、邮件发送的文件版时用它（只在装了 WPS 或 PowerPoint 的电脑上提供）。`relative_path` 是稿子，`save_as` 不写就在旁边生成同名 .pdf，已存在要加 `overwrite`。PDF 由 WPS 或 PowerPoint 导出，版面同 `render_pptx`。回答"此后端不支持 PDF 导出"时如实告诉用户，不要用截图拼 PDF 冒充。
 
 ## 自由版式：`svg`
 
@@ -67,7 +68,7 @@
 
 用户给了公司的 .pptx 或 .potx 模板（有 logo、标题栏、背景图）并要求"按这个模板做"时，用模板模式，不要自己画一套外观：母版、版式、logo、配色和字体原样沿用，内容页只替换标题和正文。
 
-模板来源：工作区里的 .pptx/.potx，或编进程序的内置模板 `builtin:名字`（公司标准模板是 `builtin:company`）。用户说"用公司模板"但没给文件时先试 `builtin:company`；返回"none in this build"或"no built-in template"就是这个版本没带，再向用户要文件。内置模板的页是空的，只用来读版式。
+模板来源：工作区里的 .pptx/.potx，或内置模板 `builtin:名字`。不写 `template` 时默认套内置的 `builtin:mobile`（移动模板，含 `agenda`），要朴素外观就写 `template: "none"` 或 `theme`。用户说"用公司模板"没给文件时先试 `builtin:company`；返回"none in this build"就是没带，再向用户要文件。内置模板的页是空的，只读版式。
 
 1. **看版式**：`inspect_pptx` 传模板路径，加 `layouts: true`。返回的 `template` 里：`layouts` 是各版式的编号 `id`、名称、占位符位置，`default_for` 标出默认的封面和内容页版式；`decor` 是版式上的 logo、图片、色块，标 `keep clear` 的区域不要画东西，标 `full-slide` 的背景图要避开主体；`content_box_px` 是内容页正文区域（1280×720 像素坐标），`svg` 页的图形画在这个框里，标题不画进 svg；`brand_color` 是品牌色，不写 `theme` 时配色取它。
 2. **选版式**：一般不用选（封面用样例首页的版式，内容页用样例里最常用的）。要换时写 `cover_layout`、`content_layout`、`closing_layout`，单页换用 `template_layout`。值是版式编号（如 `"67"`）或名称；名称重名会报错并列出编号，改用编号。

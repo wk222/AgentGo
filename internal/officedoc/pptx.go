@@ -27,7 +27,7 @@ type createPptxInput struct {
 	Closing       string        `json:"closing,omitempty" jsonschema:"description=Text of a closing slide\\, e.g. 谢谢. Empty: no closing slide."`
 	Footer        string        `json:"footer,omitempty" jsonschema:"description=Small footer on content slides (default: the deck title\\; - for none)."`
 	Slides        []pptxSlideIn `json:"slides" jsonschema:"required,description=The slides after the cover\\, in order."`
-	Template      string        `json:"template,omitempty" jsonschema:"description=Workspace-relative path of a .pptx/.potx company template to build on\\, or builtin:<name> for a template compiled into AgentGo (inspect_pptx builtin:<name> lists its layouts): its masters\\, layouts\\, logo and background art are kept and its own slides are not copied. Cover\\, title and page number come from its layouts; footer is ignored and the colours of generated shapes follow the template's brand colour unless theme is given. Learn it first with inspect_pptx layouts=true."`
+	Template      string        `json:"template,omitempty" jsonschema:"description=Workspace-relative path of a .pptx/.potx company template to build on\\, or builtin:<name> for a template compiled into AgentGo (inspect_pptx builtin:<name> lists its layouts): its masters\\, layouts\\, logo and background art are kept and its own slides are not copied. Cover\\, title and page number come from its layouts; footer is ignored and the colours of generated shapes follow the template's brand colour unless theme is given. Learn it first with inspect_pptx layouts=true. Left empty (and no theme given) the deck is built on the built-in company template builtin:mobile when this build has it; template=none or a theme gives plain generated slides."`
 	CoverLayout   string        `json:"cover_layout,omitempty" jsonschema:"description=Template mode: layout (number or name) for the cover. Default: what the template's first slide uses."`
 	ContentLayout string        `json:"content_layout,omitempty" jsonschema:"description=Template mode: layout for content slides. Default: the layout most of the template's slides use."`
 	ClosingLayout string        `json:"closing_layout,omitempty" jsonschema:"description=Template mode: layout for the closing slide. Default: the cover layout."`
@@ -35,10 +35,10 @@ type createPptxInput struct {
 }
 
 type pptxSlideIn struct {
-	Layout     string        `json:"layout" jsonschema:"required,description=bullets | two_column | table | chart | stats | timeline | image | section | svg. Which of the other fields apply depends on it."`
+	Layout     string        `json:"layout" jsonschema:"required,description=bullets | two_column | table | chart | stats | timeline | image | section | agenda | svg. Which of the other fields apply depends on it."`
 	Title      string        `json:"title" jsonschema:"required,description=Slide title: say the conclusion\\, not the topic (one line)."`
 	Body       string        `json:"body,omitempty" jsonschema:"description=section: a one-line subtitle."`
-	Bullets    []string      `json:"bullets,omitempty" jsonschema:"description=bullets: the points\\, at most about 7\\, one idea each. A point starting with \"- \" is a sub-point. **text** is bold."`
+	Bullets    []string      `json:"bullets,omitempty" jsonschema:"description=bullets: the points\\, at most about 7\\, one idea each; agenda: the 2-6 entries of the contents page (title is its heading\\, e.g. 目录). A point starting with \"- \" is a sub-point. **text** is bold."`
 	Left       *pptxColumnIn `json:"left,omitempty" jsonschema:"description=two_column: left column."`
 	Right      *pptxColumnIn `json:"right,omitempty" jsonschema:"description=two_column: right column."`
 	Columns    []string      `json:"columns,omitempty" jsonschema:"description=table: header cells (1-8)."`
@@ -60,6 +60,7 @@ type pptxSlideIn struct {
 type createPptxOutput struct {
 	createOutput
 	Slides   int      `json:"slides"`
+	Template string   `json:"template,omitempty"` // the template the deck was built on, when it was not named (the built-in default)
 	Outline  []string `json:"outline"`
 	Warnings []string `json:"warnings,omitempty"`
 	// Review lists design problems found in the written deck (built-in layouts only), one per line.
@@ -112,9 +113,14 @@ func createPptx(env Env, in createPptxInput) (createPptxOutput, error) {
 		return createPptxOutput{}, fmt.Errorf("too many slides: %d (max %d)", len(in.Slides), maxSlides)
 	}
 	var tpl *template
-	if strings.TrimSpace(in.Template) != "" {
+	tplRef := templateRef(in)
+	defaultUsed := ""
+	if tplRef != "" && strings.TrimSpace(in.Template) == "" {
+		defaultUsed = tplRef
+	}
+	if tplRef != "" {
 		var err error
-		if tpl, err = loadTemplate(env, in.Template); err != nil {
+		if tpl, err = loadTemplate(env, tplRef); err != nil {
 			return createPptxOutput{}, err
 		}
 	}
@@ -214,6 +220,7 @@ func createPptx(env Env, in createPptxInput) (createPptxOutput, error) {
 		createOutput: createOutput{Path: filepath.ToSlash(rel), Bytes: len(data), Detail: fmt.Sprintf("%d slides, %d charts", len(d.slides), len(d.charts))},
 		Slides:       len(d.slides),
 		Warnings:     d.warnings,
+		Template:     defaultUsed,
 		Adjusted:     d.adjusted,
 	}
 	if tpl == nil {
@@ -273,7 +280,7 @@ func (d *deck) buildSlideBody(in pptxSlideIn) ([]*slide, error) {
 	kind := strings.ToLower(strings.TrimSpace(in.Layout))
 	if d.tpl != nil {
 		switch kind {
-		case "bullets", "two_column", "table", "chart", "stats", "timeline", "image", "section", "svg":
+		case "bullets", "two_column", "table", "chart", "stats", "timeline", "image", "section", "agenda", "svg":
 			if err := d.useTemplateLayout(in, kind); err != nil {
 				return nil, err
 			}
@@ -296,10 +303,12 @@ func (d *deck) buildSlideBody(in pptxSlideIn) ([]*slide, error) {
 		return one(d.imageSlide(in))
 	case "section":
 		return one(d.sectionSlide(in))
+	case "agenda":
+		return one(d.agendaSlide(in))
 	case "svg":
 		return one(d.svgSlide(in))
 	}
-	return nil, fmt.Errorf("layout %q must be one of bullets, two_column, table, chart, stats, timeline, image, section, svg", in.Layout)
+	return nil, fmt.Errorf("layout %q must be one of bullets, two_column, table, chart, stats, timeline, image, section, agenda, svg", in.Layout)
 }
 
 const (
