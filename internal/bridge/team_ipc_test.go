@@ -11,6 +11,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"agentgo/internal/agent"
+	"agentgo/internal/governance"
 	"agentgo/internal/sessions"
 )
 
@@ -172,5 +173,42 @@ func TestTeamProfileToolChangesTheProjectOfTheConversation(t *testing.T) {
 	}
 	if got, _ = store.Profile(ctx, "pa"); len(got.MemberNotes) != 0 {
 		t.Fatalf("an empty note clears it: %+v", got.MemberNotes)
+	}
+}
+func TestExtensionHostProjectOfFollowsTheConversationThenTheOpenProject(t *testing.T) {
+	rt, _ := expertRuntime(t)
+	db, err := sql.Open("sqlite", "file:ext_project_of?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = db.Close() })
+	if err := sessions.NewStore(db); err != nil {
+		t.Fatal(err)
+	}
+	store, err := agent.NewTeamStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt.AgentRunner().SetTeamStore(store)
+	if _, err := db.Exec(`INSERT INTO chat_session_projects(session_id, project_id, project_root, bound_at) VALUES('s1','pa','/a',1)`); err != nil {
+		t.Fatal(err)
+	}
+	rt.mu.Lock()
+	rt.activeProjectID = "open"
+	rt.mu.Unlock()
+	host := &extensionHost{rt: rt}
+
+	if got := host.ProjectOf(governance.WithSessionID(context.Background(), "s1")); got != "pa" {
+		t.Fatalf("a bound conversation answers with its project, got %q", got)
+	}
+	if got := host.ProjectOf(governance.WithSessionID(context.Background(), "member-session")); got != "open" {
+		t.Fatalf("a conversation bound to none belongs to the open project, got %q", got)
+	}
+	if got := host.ProjectOf(context.Background()); got != "open" {
+		t.Fatalf("no conversation at all: the open project, got %q", got)
+	}
+	if got := (&extensionHost{}).ProjectOf(context.Background()); got != "" {
+		t.Fatalf("no runtime, no project, got %q", got)
 	}
 }
