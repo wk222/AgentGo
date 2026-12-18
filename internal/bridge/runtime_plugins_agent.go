@@ -80,6 +80,7 @@ func (rt *Runtime) agentPlugins() []plugin.Plugin {
 					tools.SetTeamProfileHandler(rt) // the management agent's team_profile tool changes a project's team setup through this
 					c.Effect("unset team profile handler", func() { tools.SetTeamProfileHandler(nil) })
 				}
+				runner.SetSubagentPauseHook(rt.onSubagentPause) // a member's stop for the person is resumable
 				rt.agentRunner = runner
 
 				// Durable background tasks.

@@ -20,10 +20,15 @@ type PendingRun struct {
 	Arguments    string
 	ApprovalID   string
 	InterruptID  string // Eino interrupt context id for ResumeWithData
-	ResumeKind   string // "matrix" | "workflow" | "" (desktop chat)
+	ResumeKind   string // "matrix" | "workflow" | "subagent" | "" (desktop chat)
 	MatrixEvent  string
 	WorkflowID   string
 	CheckPointID string
+	// A pause of a team member (ResumeKind "subagent"): SessionID is the member's own conversation,
+	// where the checkpoint lives; these say whose manager gets the outcome and which board record it closes.
+	ParentSession string `json:"ParentSession,omitempty"`
+	Member        string `json:"Member,omitempty"`
+	HandoffID     string `json:"HandoffID,omitempty"`
 	// CreatedAt is when the run stopped to wait, in unix seconds. PendingStore.Set
 	// fills it in; it is zero only for rows saved before the field existed.
 	CreatedAt int64

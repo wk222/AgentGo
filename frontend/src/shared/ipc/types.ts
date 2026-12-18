@@ -1360,7 +1360,7 @@ export interface TeamProfile {
   updated_at: number
 }
 
-export type TeamHandoffStatus = 'running' | 'done' | 'failed' | 'canceled'
+export type TeamHandoffStatus = 'running' | 'waiting' | 'done' | 'failed' | 'canceled'
 
 /** 管理智能体派给一位成员的一件活。 */
 export interface TeamHandoff {

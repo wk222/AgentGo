@@ -61,6 +61,7 @@ type Runner struct {
 	episodicCompressor *memory.EpisodicCompressor
 	subagentReg        *SubagentRegistry
 	teamStore          *TeamStore
+	subagentPause      SubagentPauseHook
 	sessStore          *sessions.Store
 	runtimeSessions    *runtimeSessionStore
 	sessionKernel      *sessions.SessionKernel

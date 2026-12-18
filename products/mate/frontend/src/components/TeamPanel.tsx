@@ -195,6 +195,7 @@ export default defineComponent({
               {team.members.value.map(x => {
                 const mine = team.state.handoffs.filter(h => h.agent_id === x.id)
                 const running = mine.filter(h => h.status === 'running').length
+                const waiting = mine.filter(h => h.status === 'waiting').length
                 const done = mine.filter(h => handoffState(h.status) === 'done').length
                 const failed = mine.filter(h => h.status === 'failed').length
                 return (
@@ -202,7 +203,7 @@ export default defineComponent({
                     <button type="button" class="mt-matrix-row" onClick={() => { void actions.openAgent(x.id) }}>
                       <AgentAvatar agentKey={x.id} name={x.name} size="sm" />
                       <span>{x.name}</span>
-                      <em>{running > 0 ? `进行中 ${running}` : mine.length === 0 ? '待命' : `已完成 ${done}${failed > 0 ? ` · 失败 ${failed}` : ''}`}</em>
+                      <em>{waiting > 0 ? `等你批准 ${waiting}` : running > 0 ? `进行中 ${running}` : mine.length === 0 ? '待命' : `已完成 ${done}${failed > 0 ? ` · 失败 ${failed}` : ''}`}</em>
                     </button>
                   </li>
                 )

@@ -190,6 +190,9 @@ func (s *AppService) AnswerQuestionTap(interruptID, answerJSON string, tap engin
 	if !ok {
 		p, ok = s.rt.pending.Get("interrupt:" + interruptID)
 	}
+	if ok && p.ResumeKind == agent.ResumeKindSubagent {
+		return s.answerSubagentQuestion(ctx, p, answerJSON)
+	}
 	sessionID := ""
 	if ok {
 		sessionID = p.SessionID

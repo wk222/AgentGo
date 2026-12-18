@@ -22,6 +22,7 @@ type TeamStore struct {
 // Hand-off states.
 const (
 	HandoffRunning  = "running"
+	HandoffWaiting  = "waiting" // the member stopped on an operation only the person can approve
 	HandoffDone     = "done"
 	HandoffFailed   = "failed"
 	HandoffCanceled = "canceled"

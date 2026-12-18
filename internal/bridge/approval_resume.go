@@ -66,20 +66,37 @@ func (s *AppService) emitPendingMessages(sessionID string, messages []ChatMessag
 }
 
 func (rt *Runtime) registerPending(sessionID, userText string, p *agent.PendingApproval) ChatMessageDTO {
-	interruptID := p.InterruptID
+	rt.pending.Set(pendingRunOf(sessionID, userText, p))
+	return rt.pendingCard(sessionID, p)
+}
+
+// pendingKeys are the ids a pause is filed under: the approval's own, and the checkpoint interrupt that resumes it.
+// Either may be missing; the other stands in.
+func pendingKeys(p *agent.PendingApproval) (approvalID, interruptID string) {
+	interruptID = p.InterruptID
 	if interruptID == "" {
 		interruptID = p.ApprovalID
 	}
-	approvalID := p.ApprovalID
+	approvalID = p.ApprovalID
 	if approvalID == "" {
 		approvalID = interruptID
 	}
-	rt.pending.Set(core.PendingRun{
+	return approvalID, interruptID
+}
+
+func pendingRunOf(sessionID, userText string, p *agent.PendingApproval) core.PendingRun {
+	approvalID, interruptID := pendingKeys(p)
+	return core.PendingRun{
 		SessionID: sessionID, UserText: userText,
 		ToolName: p.ToolName, Arguments: p.Arguments,
 		ApprovalID: approvalID, InterruptID: interruptID,
 		ResumeKind: p.Kind,
-	})
+	}
+}
+
+// pendingCard is the chat message that asks the person about a pause, shown in sessionID's conversation.
+func (rt *Runtime) pendingCard(sessionID string, p *agent.PendingApproval) ChatMessageDTO {
+	approvalID, _ := pendingKeys(p)
 	if p.ToolName == "ask_user" && p.Question != nil {
 		// The card needs the whole question (choices, multiple, free text) and resuming rebuilds it from these
 		// arguments; p.Arguments alone is only the prompt text, which would leave a question without its options.
@@ -207,6 +224,7 @@ func (s *AppService) resolveApproval(ctx context.Context, approvalID string, app
 // resumeContinuation is what is left to do after a decision: the values
 // runResume needs plus the cleanup that releases the decision's claims.
 type resumeContinuation struct {
+	note       string // what the person wrote with the decision
 	approvalID string
 	resume     *governance.ResumePayload
 	pr         core.PendingRun
@@ -259,6 +277,7 @@ func (s *AppService) decideApproval(ctx context.Context, approvalID string, appr
 		return out, nil
 	}
 	cont := &resumeContinuation{
+		note:       note,
 		approvalID: approvalID,
 		resume:     resume, pr: pr, found: true, approve: approved,
 		cleanup: func() {
@@ -289,6 +308,9 @@ func (s *AppService) continueResume(approvalID string, decided map[string]any, c
 func (s *AppService) runResume(ctx context.Context, out map[string]any, cont *resumeContinuation) map[string]any {
 	resume, pr, approved, approvalID := cont.resume, cont.pr, cont.approve, cont.approvalID
 
+	if pr.ResumeKind == agent.ResumeKindSubagent {
+		return s.runSubagentResume(ctx, out, cont)
+	}
 	if pr.ResumeKind == "workflow" {
 		wfOut, err := s.rt.resumeWorkflowAfterApproval(ctx, pr, resume)
 		if !approved {

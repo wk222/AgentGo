@@ -59,11 +59,15 @@ func RegisterSubagentTool(r *tools.Registry, runner *Runner, llm func() LLMSetti
 				}
 			}
 			parent := sessionID(ctx)
-			finish := runner.recordHandoff(ctx, parent, profile, in, task)
-			out, err := runner.RunSubagentProfile(ctx, llm(), parent, profile, task)
+			handoffID, finish := runner.beginHandoff(ctx, parent, profile, in, task)
+			out, pause, err := runner.runSubagent(ctx, llm(), parent, profile, task, handoffID)
 			if err != nil {
 				finish(ctx, err, "")
 				return invokeSubagentOutput{Error: err.Error()}, nil
+			}
+			if pause != nil {
+				runner.markHandoffWaiting(ctx, handoffID, SubagentWaitingNote(*pause))
+				return invokeSubagentOutput{Result: out}, nil
 			}
 			finish(ctx, nil, out)
 			return invokeSubagentOutput{Result: out}, nil

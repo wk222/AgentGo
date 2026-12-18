@@ -43,6 +43,16 @@ type WorkflowRuntime struct {
 
 var errNoWorkflowStore = fmt.Errorf("workflow store unavailable")
 
+// stoppedForPerson is the error for an agent run that stopped for an approval or a question. A workflow node has no
+// card to show and no way to resume the run later, so it must fail the node; passing the (empty or partial) text on
+// would make a step that never ran look finished.
+func stoppedForPerson(res *agent.RunResult) error {
+	if res == nil || res.PendingApproval == nil {
+		return nil
+	}
+	return fmt.Errorf("工作流里的智能体停在了需要人决定的地方（%s），这一步没有完成；需要批准的工具请先在对话里放行，或改用不需要批准的做法", res.PendingApproval.ToolName)
+}
+
 func (r *WorkflowRuntime) chatOnce(ctx context.Context, system, user string) (string, error) {
 	if r.ChatOnce == nil {
 		return "", fmt.Errorf("model unavailable")
@@ -70,6 +80,9 @@ func (r *WorkflowRuntime) RunContextWithCallbacks(workflowID string, toolCallbac
 		if err != nil {
 			return "", err
 		}
+		if err := stoppedForPerson(res); err != nil {
+			return "", err
+		}
 		return res.Content, nil
 	}
 	rc.ToolRunner = r.ToolRunner(context.Background(), toolCallbacks)
@@ -87,6 +100,9 @@ func (r *WorkflowRuntime) RunContextWithCallbacks(workflowID string, toolCallbac
 		res, err := r.Runner.Generate(ctx, cfg, sessionID, prompt, nil)
 
 		if err != nil {
+			return "", err
+		}
+		if err := stoppedForPerson(res); err != nil {
 			return "", err
 		}
 		return res.Content, nil

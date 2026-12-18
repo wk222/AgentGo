@@ -432,21 +432,22 @@ export function memberMarkdown(m: { name: string; role?: string; system_prompt: 
   return `${head}\n${body}\n`
 }
 
-export type HandoffState = 'running' | 'done' | 'failed' | 'canceled'
+/** `waiting`: the member stopped at something only the person can decide (e.g. approving a tool it wants to make); it carries on once they answer. */
+export type HandoffState = 'running' | 'waiting' | 'done' | 'failed' | 'canceled'
 
 /** The part of a hand-off record the pages read (internal/agent TeamHandoff). */
 export interface HandoffRow { id: string; agent_id: string; agent_name: string; title: string; task: string; status: string; result: string; created_at: number; updated_at: number }
 
-export const HANDOFF_LABEL: Record<HandoffState, string> = { running: '进行中', done: '已完成', failed: '失败', canceled: '已取消' }
+export const HANDOFF_LABEL: Record<HandoffState, string> = { running: '进行中', waiting: '等你批准', done: '已完成', failed: '失败', canceled: '已取消' }
 
 const stateOf = (status: string): HandoffState =>
-  status === 'running' || status === 'failed' || status === 'canceled' ? status : 'done'
+  status === 'running' || status === 'waiting' || status === 'failed' || status === 'canceled' ? status : 'done'
 
 export interface HandoffColumn { id: HandoffState; label: string; items: HandoffRow[] }
 
 /** The overview board: one column per state, in the order a person reads it, each newest first. */
 export function handoffColumns(rows: readonly HandoffRow[]): HandoffColumn[] {
-  const order: HandoffState[] = ['running', 'done', 'canceled', 'failed']
+  const order: HandoffState[] = ['running', 'waiting', 'done', 'canceled', 'failed']
   return order.map(id => ({
     id,
     label: HANDOFF_LABEL[id],
@@ -458,5 +459,5 @@ export const handoffState = stateOf
 
 /** A thread's row in the sidebar and the number of hand-offs a member has running (a member is busy while one runs). */
 export function busyMembers(rows: readonly HandoffRow[]): Set<string> {
-  return new Set(rows.filter(r => r.status === 'running').map(r => r.agent_id))
+  return new Set(rows.filter(r => r.status === 'running' || r.status === 'waiting').map(r => r.agent_id))
 }

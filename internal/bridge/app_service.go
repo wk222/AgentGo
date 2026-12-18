@@ -70,6 +70,7 @@ func NewAppService(rt *Runtime) *AppService {
 	}
 	rt.mu.Unlock()
 	s := &AppService{rt: rt}
+	rt.svc.Store(s)
 	s.initPlugins() // desktop extensions join the runtime's native engine
 	return s
 }

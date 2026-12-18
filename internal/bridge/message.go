@@ -111,6 +111,8 @@ func (rt *Runtime) runMessage(ctx context.Context, sessionID, userText, modelInp
 	} else if runRes.Content != "" {
 		rt.ingestTurn(ctx, userText, runRes.Content)
 	}
+	// A member this turn handed work to may have stopped for the person: its card belongs under this reply.
+	msgs = append(msgs, rt.takeSubagentCards(sessionID)...)
 	if len(msgs) == 0 {
 		if runRes != nil && runRes.UsedTools {
 			return SendMessageResult{Messages: msgs}

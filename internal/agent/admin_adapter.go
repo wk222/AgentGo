@@ -51,6 +51,9 @@ func (r *Runner) RunAdminTask(ctx context.Context, sessionID, goal string) (stri
 	if err != nil {
 		return "", err
 	}
+	if res != nil && res.PendingApproval != nil {
+		return "", fmt.Errorf("admin task stopped for approval of %s and cannot continue unattended", res.PendingApproval.ToolName)
+	}
 	if res != nil && res.Content != "" {
 		return res.Content, nil
 	}

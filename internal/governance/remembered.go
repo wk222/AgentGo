@@ -37,6 +37,9 @@ var neverRememberToolWide = map[string]bool{
 	"execute_code": true,
 	"run_elevated": true,
 	"computer_use": true,
+	// The code is the argument: approving one tool body must not approve every later one.
+	"create_tool":               true,
+	"create_tool_from_template": true,
 }
 
 func init() {
