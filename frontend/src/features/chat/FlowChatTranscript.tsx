@@ -9,6 +9,8 @@ import { useToolNamer } from './toolDisplay'
 import { useExploreStrategy } from './exploreStrategy'
 import { patternFromApproval } from './approvalPattern'
 import { approvalDisplayText } from './approvalDisplay'
+import { ToolMakingDetail } from './ToolMakingDetail'
+import { isToolMakingCall, toolMakingDetail } from './toolMakingModel'
 export { approvalDisplayText } from './approvalDisplay'
 import ReasoningBubble from './ReasoningBubble'
 import ToolCallBubble, { extractFileEditDiff } from './ToolCallBubble'
@@ -535,7 +537,8 @@ export default defineComponent({
                           </div>
                         </div>
                       )}
-                      {!isArmor && !editOpen && msg.arguments && !approvalDiff && (
+                      {!isArmor && !editOpen && isToolMakingCall(msg.toolName) && <ToolMakingDetail toolName={msg.toolName} args={msg.arguments} />}
+                      {!isArmor && !editOpen && msg.arguments && !approvalDiff && !toolMakingDetail(msg.toolName, msg.arguments) && (
                         <pre class="msg-approval-args-preview">{msg.arguments.length > 220 ? msg.arguments.slice(0, 220) + '…' : msg.arguments}</pre>
                       )}
                       {editOpen && (
@@ -582,7 +585,7 @@ export default defineComponent({
                             {`✓ 批准并允许「${patternFromApproval(msg.toolName, msg.arguments)} …」`}
                           </button>
                         )}
-                        {!isArmor && (
+                        {!isArmor && !isToolMakingCall(msg.toolName) && (
                           <button
                             type="button"
                             class="msg-approve-btn ghost"

@@ -135,6 +135,9 @@ type Runtime struct {
 	resumeFn func(ctx context.Context, pr core.PendingRun, resume *governance.ResumePayload) (*agent.RunResult, error)
 
 	binders binderRegistry // workspace rebinding hooks (see workspace_runtime.go)
+
+	subagents subagentBook                // team members waiting for the person (subagent_pause.go)
+	svc       atomic.Pointer[AppService] // the newest service over this runtime, for work that outlives a call
 }
 
 func (r *Runtime) Supervisor() *ideruntime.ProcessSupervisor    { return r.supervisor }

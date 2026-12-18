@@ -150,11 +150,14 @@ test('a member runs as its own expert: the id fits the engine and the file says 
 
 test('the overview board sorts hand-offs into states, newest first', () => {
   const row = (id, status, at) => ({ id, agent_id: 'a', agent_name: 'A', title: id, task: id, status, result: '', created_at: at, updated_at: at })
-  const cols = m.handoffColumns([row('1', 'done', 1), row('2', 'running', 2), row('3', 'done', 3), row('4', 'failed', 4), row('5', 'canceled', 5), row('6', 'weird', 6)])
-  assert.deepEqual(cols.map(c => c.id), ['running', 'done', 'canceled', 'failed'])
-  assert.deepEqual(cols.map(c => c.label), ['进行中', '已完成', '已取消', '失败'])
-  assert.deepEqual(cols[1].items.map(r => r.id), ['6', '3', '1'])
+  const cols = m.handoffColumns([row('1', 'done', 1), row('2', 'running', 2), row('3', 'done', 3), row('4', 'failed', 4), row('5', 'canceled', 5), row('6', 'weird', 6), row('7', 'waiting', 7)])
+  assert.deepEqual(cols.map(c => c.id), ['running', 'waiting', 'done', 'canceled', 'failed'])
+  assert.deepEqual(cols.map(c => c.label), ['进行中', '等你批准', '已完成', '已取消', '失败'])
+  assert.deepEqual(cols[1].items.map(r => r.id), ['7'])
+  assert.deepEqual(cols[2].items.map(r => r.id), ['6', '3', '1'])
   assert.deepEqual([...m.busyMembers([row('1', 'running', 1), row('2', 'done', 2)])], ['a'])
+  // a member waiting for the person still holds its conversation, so it stays busy
+  assert.deepEqual([...m.busyMembers([row('1', 'waiting', 1)])], ['a'])
 })
 
 test('a project profile lays over the custom styles of the person and nothing else leaks across projects', () => {

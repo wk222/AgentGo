@@ -453,6 +453,15 @@
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+.tool-making { display: grid; gap: 6px; margin: 0 0 8px; font-size: 12px; }
+.tool-making-desc { color: var(--text-dim); }
+.tool-making-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tool-making-label { font-weight: 600; color: var(--text-dim); }
+.tool-making-none { color: var(--text-dim); }
+.tool-making-env { padding: 1px 7px; border-radius: 6px; border: 1px solid var(--border-subtle); background: var(--code-bg); font-family: var(--font-mono); }
+.tool-making-env.is-secret { border-color: var(--danger, #d14343); color: var(--danger, #d14343); font-weight: 600; }
+.tool-making-warn { padding: 5px 9px; border-radius: 6px; border: 1px solid var(--danger, #d14343); color: var(--danger, #d14343); background: color-mix(in srgb, var(--danger, #d14343) 8%, transparent); }
+.tool-making-code { margin: 4px 0 0; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border-subtle); border-left: 3px solid var(--warning, #d9822b); background: var(--code-bg); font-family: var(--font-mono); font-size: 12px; color: var(--text); overflow: auto; white-space: pre; max-height: 360px; }
 .msg-approval-args-preview {
   margin: 0 0 8px;
   padding: 6px 9px;

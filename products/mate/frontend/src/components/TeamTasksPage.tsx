@@ -38,8 +38,8 @@ export default defineComponent({
             <div class="mt-board-detail">
               <h4>交给它的任务</h4>
               <p>{h.task}</p>
-              <h4>{state === 'running' ? '进展' : '它交回的'}</h4>
-              <p>{h.result || (state === 'running' ? '还在做，做完这里会出现它的汇报。' : '（没有文字汇报）')}</p>
+              <h4>{state === 'running' || state === 'waiting' ? '进展' : '它交回的'}</h4>
+              <p>{h.result || (state === 'running' ? '还在做，做完这里会出现它的汇报。' : state === 'waiting' ? '停在需要你批准的地方，批准后它会接着做。' : '（没有文字汇报）')}</p>
             </div>
           )}
         </li>

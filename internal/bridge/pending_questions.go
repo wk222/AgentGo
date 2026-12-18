@@ -2,8 +2,10 @@ package bridge
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
+	"agentgo/internal/agent"
 	"agentgo/internal/core"
 	"agentgo/internal/engine"
 	"agentgo/internal/interactive"
@@ -29,6 +31,9 @@ func (s *AppService) ListPendingQuestions() []PendingQuestionDTO {
 			continue
 		}
 		q := PendingQuestionDTO{ID: p.ApprovalID, SessionID: p.SessionID, Prompt: strings.TrimSpace(p.UserText)}
+		if p.ParentSession != "" {
+			q.SessionID = p.ParentSession // the person answers in the manager's conversation, not the member's
+		}
 		for _, id := range []string{p.ApprovalID, p.InterruptID} {
 			if pl, ok := interactive.Get(id); ok && strings.TrimSpace(pl.Prompt) != "" {
 				q.Prompt = strings.TrimSpace(pl.Prompt)
@@ -49,6 +54,10 @@ func (s *AppService) DiscardPendingQuestion(id string) bool {
 			s.rt.pending.Set(p) // not ours: put it back untouched
 		}
 		return false
+	}
+	if p.ResumeKind == agent.ResumeKindSubagent {
+		s.refuseSubagent(context.Background(), p, fmt.Sprintf("你放弃了「%s」的提问，这项任务没有继续。", p.Member), agent.HandoffCanceled, "用户放弃了提问")
+		return true
 	}
 	runID := core.AwaitingRunID(context.Background(), s.rt.Sessions(), p)
 	s.commitRunWith(p.SessionID, runID, engine.RunResult{}, map[string]any{"resolution": "discarded"})

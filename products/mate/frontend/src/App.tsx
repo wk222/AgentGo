@@ -294,7 +294,7 @@ export default defineComponent({
     // every few seconds while a turn or a hand-off is still running.
     watch(() => chat.sending.value, sending => { if (!sending && ui.workMode === 'team') void team.refresh() })
     const teamTimer = setInterval(() => {
-      if (ui.workMode === 'team' && (chat.sending.value || team.state.handoffs.some(h => h.status === 'running'))) void team.refresh()
+      if (ui.workMode === 'team' && (chat.sending.value || team.state.handoffs.some(h => h.status === 'running' || h.status === 'waiting'))) void team.refresh()
     }, 3000)
 
     onBeforeUnmount(() => {

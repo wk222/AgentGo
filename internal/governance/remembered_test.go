@@ -87,7 +87,7 @@ func TestCriticalCallsAreNeverShortCircuited(t *testing.T) {
 }
 
 func TestBroadToolsRefuseToolWideRemember(t *testing.T) {
-	for _, name := range []string{"execute_bash", "run_elevated", "computer_use", ElevatedTool} {
+	for _, name := range []string{"execute_bash", "run_elevated", "computer_use", ElevatedTool, "create_tool", "create_tool_from_template"} {
 		err := RememberApproval("s", name, "{}", ScopeTool)
 		if err == nil || !strings.Contains(err.Error(), "too broad") {
 			t.Errorf("%s: got %v", name, err)
