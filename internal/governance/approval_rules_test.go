@@ -16,6 +16,7 @@ func TestApprovalRulesDecideInOrder(t *testing.T) {
 
 	balanced := BuildPolicy("balanced", t.TempDir())
 	open := BuildPolicy("open", t.TempDir())
+	balancedDelegationOpen := balanced.WithSurfaces(map[string]string{string(SurfaceDelegation): string(ControlOpen)})
 	waived := balanced
 	waived.SessionAutoApprove = true
 	blocked := balanced
@@ -43,6 +44,10 @@ func TestApprovalRulesDecideInOrder(t *testing.T) {
 		{"pipeline asks", balanced, bare, "read_workspace_file", ToolControlDecision{Allowed: true, RequiresApproval: true}, true, ApprovalRulePipeline},
 		{"pipeline covered by the net", balanced, covered, "code_edit", ToolControlDecision{Allowed: true, RequiresApproval: true, Risk: RiskMedium}, false, ApprovalRuleBelowThreshold},
 		{"static risk", balanced, bare, "external_agent", ToolControlDecision{Allowed: true}, true, ApprovalRuleRisk},
+		{"child run asks in balanced", balanced, bare, "invoke_subagent", ToolControlDecision{Allowed: true}, true, ApprovalRuleRisk},
+		{"child run is free in open", open, bare, "invoke_subagent", ToolControlDecision{Allowed: true}, false, ApprovalRuleBelowThreshold},
+		{"another vendor's agent still asks in open", open, bare, "external_agent", ToolControlDecision{Allowed: true}, true, ApprovalRuleRisk},
+		{"child run is free when only delegation is open", balancedDelegationOpen, bare, "invoke_subagent", ToolControlDecision{Allowed: true}, false, ApprovalRuleBelowThreshold},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
