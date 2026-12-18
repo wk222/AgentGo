@@ -131,7 +131,7 @@ func TestOfficeSkillsMatchTheTools(t *testing.T) {
 	add("office-report", keys(condOps)...)
 	add("office-report", keys(opAlias)...)
 	add("office-report", "change_pct", "keep_total_rows", "save_as", "conditional_format", "to_number")
-	layouts := []string{"bullets", "two_column", "table", "chart", "stats", "timeline", "image", "section", "svg"}
+	layouts := []string{"bullets", "two_column", "table", "chart", "stats", "timeline", "image", "section", "agenda", "svg"}
 	add("office-pptx", layouts...)
 	add("office-pptx", revealByClick)
 	add("office-pptx", keys(pptxChartKinds)...)

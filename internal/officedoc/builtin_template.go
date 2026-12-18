@@ -116,7 +116,12 @@ const blankSlideBody = `<p:cSld><p:spTree>` + spTreeHead + `</p:spTree></p:cSld>
 // byte for byte; every slide is replaced by an empty one on the same layout
 // (so the choice of cover and content layouts survives), and notes, charts,
 // photos, comment authors, history and document properties are dropped.
-func stripTemplate(src []byte, title string) ([]byte, error) {
+func stripTemplate(src []byte, title string) ([]byte, error) { return stripTemplateTo(src, title, 0) }
+
+// stripTemplateTo is stripTemplate keeping stand-ins only for the first keep slides (0: all of them). The layouts of
+// the slides left out alone used go too, with the pictures only they carry; the default cover and content layouts
+// follow the slides kept.
+func stripTemplateTo(src []byte, title string, keep int) ([]byte, error) {
 	zr, err := zip.NewReader(bytes.NewReader(src), int64(len(src)))
 	if err != nil {
 		return nil, fmt.Errorf("not a presentation: %w", err)
@@ -143,11 +148,18 @@ func stripTemplate(src []byte, title string) ([]byte, error) {
 		c.order = append(c.order, name)
 	}
 	d := &deck{pal: palettes["blue"], font: defaultFont, numbers: true, fr: defaultFrame, tpl: &c, title: title}
-	for _, n := range t.samples {
+	samples := t.samples
+	if keep > 0 && keep < len(samples) {
+		samples = samples[:keep]
+	}
+	for _, n := range samples {
 		if c.layouts[n] == nil {
 			return nil, errors.New("a slide of the source file sits on a layout that does not exist")
 		}
 		d.slides = append(d.slides, &slide{xml: xmlHeader + `<p:sld ` + nsA + ` ` + nsR + ` ` + nsP + `>` + blankSlideBody + `</p:sld>`, layout: n})
+	}
+	if len(samples) < len(t.samples) {
+		c.pruneLayouts(samples)
 	}
 	return d.packTemplate(title, "")
 }

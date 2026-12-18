@@ -99,7 +99,8 @@ type tplPH struct {
 	HasIdx     bool
 	X, Y, W, H float64
 	Geo        bool
-	Styled     bool // the layout gives this placeholder's text a colour of its own (stock layouts set only a size)
+	Styled     bool    // the layout gives this placeholder's text a colour of its own (stock layouts set only a size)
+	Size       float64 // the layout's text size in pt for this placeholder; 0 when it inherits one
 }
 
 // tplDecor is a non-placeholder shape of a layout or its master (logo,
@@ -362,6 +363,7 @@ func (t *template) analyze(pkg *pptxPackage) error {
 					ph.X, ph.Y, ph.W, ph.H, ph.Geo = b[0], b[1], b[2], b[3], true
 				}
 				ph.Styled = s.Def.Fill.Srgb.Val != "" || s.Def.Fill.Scheme.Val != ""
+				ph.Size = float64(s.Def.Sz) / 100
 				if v := s.Def.Fill.Srgb.Val; (ph.Type == "title" || ph.Type == "ctrTitle") && validBrand(v) {
 					l.clr = strings.ToUpper(v)
 				}
@@ -398,6 +400,7 @@ func (t *template) analyze(pkg *pptxPackage) error {
 		}
 	}
 	t.chooseDefaults()
+	t.promoteCover(pkg)
 	return nil
 }
 

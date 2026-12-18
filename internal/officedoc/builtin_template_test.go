@@ -269,7 +269,8 @@ func TestMakeBuiltinTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := stripTemplate(src, "Template")
+	keep, _ := strconv.Atoi(os.Getenv("BUILTIN_TPL_SLIDES")) // optional: keep stand-ins for the first N slides only
+	out, err := stripTemplateTo(src, "Template", keep)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +288,11 @@ func TestMakeBuiltinTemplate(t *testing.T) {
 		return tpl
 	}
 	a, b := read(src), read(out)
-	if len(a.sorted) != len(b.sorted) || len(a.samples) != len(b.samples) || a.brand != b.brand ||
+	wantSamples := len(a.samples)
+	if keep > 0 && keep < wantSamples {
+		wantSamples = keep
+	}
+	if keep == 0 && len(a.sorted) != len(b.sorted) || len(b.samples) != wantSamples || a.brand != b.brand ||
 		(a.cover == nil) != (b.cover == nil) || a.cover != nil && a.cover.N != b.cover.N || a.content.N != b.content.N {
 		t.Fatalf("the stripped template reads differently from the source")
 	}
