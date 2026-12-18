@@ -10,14 +10,16 @@ const selectors = Object.fromEntries(
     .map(name => [name, name]),
 )
 
-function node(text = '', attributes = {}) {
+function node(text = '', attributes = {}, icons = []) {
   return {
     innerText: text, hidden: false, disabled: false, clicked: 0,
     getClientRects() { return this.hidden ? [] : [{}] },
     getAttribute(name) { return attributes[name] ?? null },
     hasAttribute(name) { return Object.hasOwn(attributes, name) },
     querySelector() { return null },
-    querySelectorAll() { return [] },
+    querySelectorAll(selector) {
+      return /aria-hidden/.test(selector) ? icons.map(glyph => ({ innerText: glyph })) : []
+    },
     closest() { return this.container || null },
     click() { this.clicked++ },
   }
@@ -75,6 +77,24 @@ test('models come from visible enabled menu items and are selected by exact labe
   assert.equal(f.nodes.option[1].clicked, 0)
   f.act('select', { model: 'Pro' })
   assert.equal(f.nodes.option[1].clicked, 1)
+})
+
+test('icon glyph names are not model names, and locked or sub-menu entries are skipped', () => {
+  const f = fixture()
+  f.nodes.option = [
+    node('Auto\nAdapts to your needs'),
+    node('check_small\nEveryday help\n4 Hydrogen', {}, ['check_small']),
+    node('Deeper analysis\n4 Neon'),
+    node('lock\nCode & complex work\n4 Carbon', { 'aria-description': 'Locked. Upgrade to unlock', 'aria-haspopup': 'dialog' }, ['lock']),
+    node('Thinking level\nLow\nkeyboard_arrow_right', { 'aria-haspopup': 'menu' }, ['keyboard_arrow_right']),
+    node('Priced', { 'data-test-id': 'bard-mode-option-upsell_X' }),
+  ]
+  const { models } = f.act('models')
+  assert.deepEqual(Array.from(models, m => m.id), ['Auto', 'Everyday help', 'Deeper analysis'])
+  assert.equal(models[1].label, 'Everyday help · 4 Hydrogen')
+  f.act('select', { model: 'Everyday help' })
+  assert.equal(f.nodes.option[1].clicked, 1)
+  assert.match(f.act('select', { model: 'check_small' }).error, /不在/)
 })
 
 test('does not submit a truncated or modified prompt', () => {
@@ -224,7 +244,7 @@ test('buttons outside the composer are never taken for its controls', () => {
   assert.match(f.act('send', { prompt: 'prompt' }).error, /不可用/)
   assert.equal(send.clicked, 0)
   // A button inside a dialog or a response is skipped even within the composer.
-  const dialogSend = iconButton('send', { within: ['model-response,user-query,nav,aside,header,dialog,[role="dialog"],[role="alertdialog"],[aria-modal="true"],mat-dialog-container,.cdk-overlay-container'] })
+  const dialogSend = iconButton('send', { within: ['model-response,user-query,section[data-test-id="model-response"],section[data-test-id="user-query"],nav,aside,header,dialog,[role="dialog"],[role="alertdialog"],[aria-modal="true"],mat-dialog-container,.cdk-overlay-container'] })
   const g = composerFixture([dialogSend])
   assert.match(g.act('send', { prompt: 'prompt' }).error, /不可用/)
   assert.equal(dialogSend.clicked, 0)
@@ -251,4 +271,27 @@ test('a reply whose tail is still hidden in pending spans is read in full', () =
   plain.container = current.container
   f.nodes.response = [plain]
   assert.equal(f.act('result').text, 'visible text')
+})
+
+test('on the newer page only the answer is read and a settled turn is complete', () => {
+  const f = fixture()
+  f.nodes.editor[0].isContentEditable = true
+  f.nodes.editor[0].innerText = 'prompt'
+  f.act('send', { prompt: 'prompt' })
+  const part = (id, value) => Object.assign(element('DIV', textNode(value)), { matches: selector => selector.includes(`data-testid="${id}"`) })
+  const tree = element('SECTION',
+    part('chat-thought-card', 'Thinking…'),
+    element('DIV', element('P', textNode('1+1 等于 2。'))),
+    part('elicitation', '需要我帮你演示吗？'),
+    part('chat-response-action-bar', 'thumb_up'))
+  const current = Object.assign(node('Thinking…\n1+1 等于 2。\n需要我帮你演示吗？\nthumb_up'), tree, {
+    querySelector: selector => selector.includes('chat-thought-card') ? {} : null,
+  })
+  let status = 'streaming'
+  current.container = { querySelectorAll: () => [], querySelector: () => null, getAttribute: name => name === 'data-turn-status' ? status : null }
+  f.nodes.response = [current]
+  const streaming = f.act('result')
+  assert.deepEqual([streaming.text, streaming.done, streaming.busy], ['1+1 等于 2。', false, true])
+  status = 'settled'
+  assert.equal(f.act('result').done, true)
 })
