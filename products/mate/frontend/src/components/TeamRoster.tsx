@@ -1,12 +1,19 @@
-// Work Team's part of the sidebar: new task, the management agent (pinned) and the team's members.
-// Choosing an agent points the right-hand AGENT MATRIX panel at it; the conversation is always with the management agent.
-import { computed, defineComponent, onMounted } from 'vue'
-import { Crown, Plus, SquarePen } from 'lucide-vue-next'
-import { memberBlurb, initialOf, memberWork, tintOf } from '../models/teamModel'
+// Work Team's part of the sidebar. There are no tasks and no sessions here, only agents: the management agent
+// (pinned) and the members, each row with the last thing said in its conversation and when. Choosing one opens its
+// conversation; "…" has what can be done to an agent. Above them, the two pages that look across the team.
+import { computed, defineComponent, onMounted, ref } from 'vue'
+import { Crown, Ellipsis, FolderOpen, LayoutGrid, LoaderCircle, Pencil, Plus, Eraser, UserMinus } from 'lucide-vue-next'
+import { mergeBadges } from '@agentgo/stores/runningWorkModel'
+import { useRunningWork } from '@agentgo/stores/useRunningWork'
+import { confirmDialog } from '@agentgo/shared/ui/notify'
+import { MANAGER_KEY, busyMembers, initialOf, memberBlurb, tintOf } from '../models/teamModel'
+import { sessionTime, whenLabel } from '../models/sessionGroups'
 import { useMate } from '../state/useMate'
 import { useMateChat, useTaskActions } from '../state/mateChat'
 import { useTeam } from '../state/useTeam'
-import { hasConversation } from '../models/transcript'
+import TaskMenu, { type TaskMenuEntry } from './TaskMenu'
+
+const MENU_WIDTH = 184
 
 export default defineComponent({
   name: 'MateTeamRoster',
@@ -14,81 +21,133 @@ export default defineComponent({
     const chat = useMateChat()
     const mate = useMate()
     const team = useTeam()
+    const running = useRunningWork()
     const actions = useTaskActions(chat)
     const { ui } = mate
 
     onMounted(() => { void team.load() })
-    const work = computed(() => memberWork(chat.messages.value, team.members.value))
+    const badges = computed(() => mergeBadges(chat.runBadges.value, running.badges.value))
+    const busy = computed(() => busyMembers(team.state.handoffs))
 
-    const onHome = () => ui.page === 'main' && !hasConversation(chat.messages.value, chat.sessionLoading.value)
-    const pick = (id: string) => {
-      team.focus(id)
-      ui.panelOpen = true
+    const menu = ref<null | { key: string; x: number; y: number }>(null)
+    const openMenuAt = (key: string, x: number, y: number) => { menu.value = { key, x, y } }
+    const openMenuFrom = (key: string, e: Event) => {
+      e.stopPropagation()
+      const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+      openMenuAt(key, box.right - MENU_WIDTH, box.bottom + 4)
     }
 
-    return () => {
-      const focus = team.state.focus
+    const removeMember = async (id: string, name: string) => {
+      const ok = await confirmDialog(`把「${name}」移出团队？它仍保留在「专家与技能 → 子智能体」里，团队助理以后不会再派活给它。`, {
+        title: '移出团队', okText: '移出', danger: true,
+      })
+      if (ok) await team.removeMember(id)
+    }
+
+    const menuEntries = (key: string): TaskMenuEntry[] => {
+      const clear: TaskMenuEntry = {
+        key: 'clear',
+        label: '清空上下文',
+        Icon: Eraser,
+        hint: team.threadOf(key) ? '' : '还没有对话',
+        disabled: !team.threadOf(key),
+        run: () => { void actions.clearContext(key) },
+      }
+      if (key === MANAGER_KEY) return [clear]
+      const m = team.members.value.find(x => x.id === key)
+      if (!m) return [clear]
+      return [
+        clear,
+        { key: 'edit', label: '编辑角色设定', Icon: Pencil, run: () => team.openMemberForm({ id: m.id, name: m.name, role: m.role || '', prompt: m.system_prompt }) },
+        'divider',
+        { key: 'remove', label: '移出团队', Icon: UserMinus, danger: true, run: () => { void removeMember(m.id, m.name) } },
+      ]
+    }
+
+    const isOpen = (key: string) => ui.page === 'main' && team.state.focus === key
+
+    const renderAgent = (key: string) => {
+      const thread = team.threadOf(key)
+      const m = key === MANAGER_KEY ? null : team.members.value.find(x => x.id === key)
+      const name = key === MANAGER_KEY ? '团队助理' : m?.name ?? ''
+      const badge = thread ? badges.value[thread.session_id] : undefined
+      const working = badge === 'running' || (key !== MANAGER_KEY && busy.value.has(key))
+      const when = thread ? whenLabel(sessionTime({ updated_at: thread.updated_at })) : ''
+      const line = working
+        ? '工作中…'
+        : thread?.preview || (key === MANAGER_KEY ? `拆任务、派给成员、汇总 · ${team.style.value.name}` : memberBlurb(m?.role, m?.system_prompt))
+      const active = isOpen(key)
       return (
-        <div class="mt-team-roster">
-          <nav class="mt-nav" aria-label="团队导航">
-            <button type="button" class={['mt-nav-item', onHome() && 'active']} aria-current={onHome() ? 'page' : undefined} onClick={actions.startNew}>
-              <SquarePen size={17} strokeWidth={1.8} />
-              <span>新建任务</span>
-              <kbd>Ctrl N</kbd>
+        <div
+          key={key}
+          class={['mt-agent', active && 'active', menu.value?.key === key && 'menu-open']}
+          role="button"
+          tabindex={0}
+          aria-current={active ? 'true' : undefined}
+          title={key === MANAGER_KEY ? '团队助理：拆任务、派给成员、汇总并核对' : memberBlurb(m?.role, m?.system_prompt)}
+          onClick={() => { void actions.openAgent(key) }}
+          onContextmenu={(e: MouseEvent) => { e.preventDefault(); openMenuAt(key, e.clientX, e.clientY) }}
+          onKeydown={(e: KeyboardEvent) => {
+            if (e.target !== e.currentTarget) return
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void actions.openAgent(key) }
+          }}
+        >
+          {key === MANAGER_KEY
+            ? <span class="mt-avatar manager" aria-hidden="true"><Crown size={14} /></span>
+            : <span class={['mt-avatar', `t${tintOf(key)}`]} aria-hidden="true">{initialOf(name)}</span>}
+          <span class="mt-agent-text">
+            <b>{name}</b>
+            <em class={working && 'working'}>{line}</em>
+          </span>
+          {badge === 'awaiting'
+            ? <span class="mt-task-state mt-dot" title="等你确认" />
+            : working
+              ? <LoaderCircle class="mt-task-state mt-spin" size={14} aria-label="工作中" />
+              : when && <span class="mt-task-when">{when}</span>}
+          <span class="mt-task-actions">
+            <button type="button" title="更多" aria-label="更多操作" aria-haspopup="menu" aria-expanded={menu.value?.key === key} onClick={(e: Event) => openMenuFrom(key, e)}>
+              <Ellipsis size={15} />
             </button>
-          </nav>
-
-          <section class="mt-team-group" aria-label="团队助理">
-            <h2>置顶</h2>
-            <button
-              type="button"
-              class={['mt-agent', focus === 'manager' && 'active']}
-              aria-pressed={focus === 'manager'}
-              title="团队助理：拆任务、派给成员、汇总并核对"
-              onClick={() => pick('manager')}
-            >
-              <span class="mt-avatar manager" aria-hidden="true"><Crown size={14} /></span>
-              <span class="mt-agent-text">
-                <b>团队助理</b>
-                <em>{team.style.value.name}</em>
-              </span>
-              <span class="mt-tag">Super</span>
-            </button>
-          </section>
-
-          <section class="mt-team-group" aria-label="团队成员">
-            <h2>
-              <span>Agent 团队</span>
-              <button type="button" class="mt-team-add" title="添加成员" aria-label="添加成员" onClick={() => team.openMemberForm()}>
-                <Plus size={14} />
-              </button>
-            </h2>
-            {team.members.value.map(m => {
-              const busy = (work.value.get(m.id)?.running ?? 0) > 0
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  class={['mt-agent', focus === m.id && 'active']}
-                  aria-pressed={focus === m.id}
-                  title={memberBlurb(m.role, m.system_prompt)}
-                  onClick={() => pick(m.id)}
-                >
-                  <span class={['mt-avatar', `t${tintOf(m.id)}`]} aria-hidden="true">{initialOf(m.name)}</span>
-                  <span class="mt-agent-text">
-                    <b>{m.name}</b>
-                    <em>{busy ? '工作中…' : memberBlurb(m.role, m.system_prompt)}</em>
-                  </span>
-                  {busy && <span class="mt-busy-dot" role="img" aria-label="工作中" />}
-                </button>
-              )
-            })}
-            {team.state.loaded && team.members.value.length === 0 && (
-              <p class="mt-team-empty">还没有成员。点右上的 + 添加；没有成员时，团队助理会自己完成任务。</p>
-            )}
-          </section>
+          </span>
         </div>
       )
     }
+
+    return () => (
+      <div class="mt-team-roster">
+        <nav class="mt-nav" aria-label="团队导航">
+          <button type="button" class={['mt-nav-item', ui.page === 'teamTasks' && 'active']} aria-current={ui.page === 'teamTasks' ? 'page' : undefined} onClick={() => mate.openPage('teamTasks')}>
+            <LayoutGrid size={17} strokeWidth={1.8} />
+            <span>任务总览</span>
+          </button>
+          <button type="button" class={['mt-nav-item', ui.page === 'teamOutputs' && 'active']} aria-current={ui.page === 'teamOutputs' ? 'page' : undefined} onClick={() => mate.openPage('teamOutputs')}>
+            <FolderOpen size={17} strokeWidth={1.8} />
+            <span>产物空间</span>
+          </button>
+        </nav>
+
+        <section class="mt-team-group" aria-label="团队助理">
+          <h2>置顶</h2>
+          {renderAgent(MANAGER_KEY)}
+        </section>
+
+        <section class="mt-team-group" aria-label="团队成员">
+          <h2>
+            <span>Agent 团队</span>
+            <button type="button" class="mt-team-add" title="添加成员" aria-label="添加成员" onClick={() => team.openMemberForm()}>
+              <Plus size={14} />
+            </button>
+          </h2>
+          {team.members.value.map(m => renderAgent(m.id))}
+          {team.state.loaded && team.members.value.length === 0 && (
+            <p class="mt-team-empty">还没有成员。点右上的 + 添加；没有成员时，团队助理会自己完成任务。</p>
+          )}
+        </section>
+
+        {menu.value && (
+          <TaskMenu x={menu.value.x} y={menu.value.y} label="智能体" items={menuEntries(menu.value.key)} onClose={() => { menu.value = null }} />
+        )}
+      </div>
+    )
   },
 })

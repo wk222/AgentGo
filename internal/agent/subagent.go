@@ -84,6 +84,16 @@ func (r *Runner) SetSubagentRegistry(reg *SubagentRegistry) {
 	r.subagentReg = reg
 }
 
+// SetTeamStore attaches the Work Team record (agent threads and hand-offs).
+func (r *Runner) SetTeamStore(s *TeamStore) {
+	r.teamStore = s
+}
+
+// TeamStore returns the Work Team record when configured.
+func (r *Runner) TeamStore() *TeamStore {
+	return r.teamStore
+}
+
 // SubagentRegistry returns the registry when configured.
 func (r *Runner) SubagentRegistry() *SubagentRegistry {
 	return r.subagentReg

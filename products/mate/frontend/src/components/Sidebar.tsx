@@ -22,7 +22,7 @@ import { hasConversation } from '../models/transcript'
 import { useMate } from '../state/useMate'
 import { useMateChat, useTaskActions } from '../state/mateChat'
 import { useTaskMeta } from '../state/useTaskMeta'
-import { MANAGER_ID } from '../models/teamModel'
+import { isTeamExpert } from '../models/teamModel'
 import { MenuItem, Popover } from './Popover'
 import ProactiveControlPopover from './ProactiveControlPopover'
 import ProjectSwitcher from './ProjectSwitcher'
@@ -50,9 +50,9 @@ export default defineComponent({
     const badges = computed(() => mergeBadges(chat.runBadges.value, running.badges.value))
 
     // A task that was created but never got a message is not worth a row, unless it is the open one.
-    // In Work Team the list is the team's tasks: the ones that run as the management agent.
+    // The conversations of the team's agents belong to Work Team, which shows agents rather than tasks.
     const tasks = computed(() => chat.sessions.value.filter((s: Session) => {
-      if (ui.workMode === 'team' && String(s.expert_id || '') !== MANAGER_ID) return false
+      if (isTeamExpert(String(s.expert_id || ''))) return false
       if (sessionIdOf(s) === chat.sessionId.value) return true
       return Number(s.message_count ?? s.messageCount ?? 1) > 0
     }))
@@ -412,59 +412,63 @@ export default defineComponent({
         <ProjectSwitcher />
         <RunningProjects />
 
-        <label class="mt-search">
-          <Search size={14} />
-          <input
-            value={ui.search}
-            placeholder="搜索任务"
-            aria-label="搜索任务"
-            onInput={(e: Event) => { ui.search = (e.target as HTMLInputElement).value }}
-          />
-          <button
-            type="button"
-            class="mt-kbd-btn"
-            title="打开全局能力召唤面板 (Ctrl+K)"
-            aria-label="打开全局能力召唤面板"
-            onClick={(e: Event) => { e.preventDefault(); e.stopPropagation(); mate.openPalette('') }}
-          >
-            Ctrl K
-          </button>
-        </label>
-
-        <div class="mt-tasks-mode" role="group" aria-label="任务分组方式">
-          <button type="button" class={['mt-mode-btn', groupBy.value === 'time' && 'on']} onClick={() => { groupBy.value = 'time' }}>按时间</button>
-          <button type="button" class={['mt-mode-btn', groupBy.value === 'project' && 'on']} onClick={() => { groupBy.value = 'project' }}>按项目</button>
-        </div>
-
-        <div class="mt-tasks" role="navigation" aria-label="最近的任务">
-          {arranged.value.pinned.length > 0 && (
-            <section class="mt-group pinned">
-              <h2>置顶</h2>
-              {arranged.value.pinned.map(renderTask)}
-            </section>
-          )}
-          {arranged.value.groups.map(g => (
-            <section key={g.key} class="mt-group">
-              <h2>{g.label}</h2>
-              {g.items.map(renderTask)}
-            </section>
-          ))}
-          {arranged.value.archived.length > 0 && (
-            <section class="mt-group archived">
-              <button type="button" class="mt-fold" aria-expanded={archivedShown.value} onClick={() => { foldOpen.value = !foldOpen.value }}>
-                <ChevronRight size={13} />
-                <span>已归档</span>
-                <em>{arranged.value.archived.length}</em>
+        {ui.workMode !== 'team' && (
+          <>
+            <label class="mt-search">
+              <Search size={14} />
+              <input
+                value={ui.search}
+                placeholder="搜索任务"
+                aria-label="搜索任务"
+                onInput={(e: Event) => { ui.search = (e.target as HTMLInputElement).value }}
+              />
+              <button
+                type="button"
+                class="mt-kbd-btn"
+                title="打开全局能力召唤面板 (Ctrl+K)"
+                aria-label="打开全局能力召唤面板"
+                onClick={(e: Event) => { e.preventDefault(); e.stopPropagation(); mate.openPalette('') }}
+              >
+                Ctrl K
               </button>
-              {archivedShown.value && arranged.value.archived.map(renderTask)}
-            </section>
-          )}
-          {empty.value && ui.booted && (
-            <p class="mt-side-empty">
-              {ui.search.trim() ? '没有找到相关任务' : ui.workMode === 'team' ? '还没有团队任务。把任务交给团队助理后，它会出现在这里。' : '还没有任务。发出第一条消息后，它会出现在这里。'}
-            </p>
-          )}
-        </div>
+            </label>
+
+            <div class="mt-tasks-mode" role="group" aria-label="任务分组方式">
+              <button type="button" class={['mt-mode-btn', groupBy.value === 'time' && 'on']} onClick={() => { groupBy.value = 'time' }}>按时间</button>
+              <button type="button" class={['mt-mode-btn', groupBy.value === 'project' && 'on']} onClick={() => { groupBy.value = 'project' }}>按项目</button>
+            </div>
+
+            <div class="mt-tasks" role="navigation" aria-label="最近的任务">
+              {arranged.value.pinned.length > 0 && (
+                <section class="mt-group pinned">
+                  <h2>置顶</h2>
+                  {arranged.value.pinned.map(renderTask)}
+                </section>
+              )}
+              {arranged.value.groups.map(g => (
+                <section key={g.key} class="mt-group">
+                  <h2>{g.label}</h2>
+                  {g.items.map(renderTask)}
+                </section>
+              ))}
+              {arranged.value.archived.length > 0 && (
+                <section class="mt-group archived">
+                  <button type="button" class="mt-fold" aria-expanded={archivedShown.value} onClick={() => { foldOpen.value = !foldOpen.value }}>
+                    <ChevronRight size={13} />
+                    <span>已归档</span>
+                    <em>{arranged.value.archived.length}</em>
+                  </button>
+                  {archivedShown.value && arranged.value.archived.map(renderTask)}
+                </section>
+              )}
+              {empty.value && ui.booted && (
+                <p class="mt-side-empty">
+                  {ui.search.trim() ? '没有找到相关任务' : '还没有任务。发出第一条消息后，它会出现在这里。'}
+                </p>
+              )}
+            </div>
+          </>
+        )}
 
         {featureOn('proactive') && <ProactiveControlPopover />}
 

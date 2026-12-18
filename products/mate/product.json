@@ -43,7 +43,7 @@
       { "id": "browser-capture", "name": "网页流程存为技能", "summary": "把刚在浏览器里做成功的操作（如内网 OA、工单）存成技能：按控件名记步骤，不记密码，提交前先问你" }
     ]
   },
-  "experts": { "hide": ["team-manager", "agentgo-guide", "skill-author", "connector-engineer", "software-engineer", "code-reviewer", "bug-hunter"] },
+  "experts": { "hide": ["agentgo-guide", "skill-author", "connector-engineer", "software-engineer", "code-reviewer", "bug-hunter"] },
   "scenes": [
     {
       "id": "office",

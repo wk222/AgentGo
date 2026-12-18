@@ -1336,3 +1336,29 @@ export interface UnifiedCapabilityHubReply {
   effective_harness?: EffectiveHarnessDTO
   harnesses?: Array<{ id: string; name?: string; label?: string; desc?: string; profile: string; canvas: string }>
 }
+
+/** Work Team：一位智能体（管理智能体 'manager' 或成员的子智能体 id）的固定对话，附侧栏那一行要显示的内容。 */
+export interface TeamThread {
+  agent_key: string
+  session_id: string
+  /** 这条对话里最新一句话，已压成一行。 */
+  preview: string
+  message_count: number
+  updated_at: number
+}
+
+export type TeamHandoffStatus = 'running' | 'done' | 'failed' | 'canceled'
+
+/** 管理智能体派给一位成员的一件活。 */
+export interface TeamHandoff {
+  id: string
+  session_id: string
+  agent_id: string
+  agent_name: string
+  title: string
+  task: string
+  status: TeamHandoffStatus
+  result: string
+  created_at: number
+  updated_at: number
+}

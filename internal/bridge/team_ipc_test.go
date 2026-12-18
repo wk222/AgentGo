@@ -10,7 +10,7 @@ import (
 const teamManagerText = "---\nname: 团队助理\nsummary: 拆任务、派给成员、汇总并核对\ncategory: team\n---\n" +
 	"你是团队助理：先把任务拆开，再派给合适的成员，最后汇总并核对结果，不要自己包办全部工作。\n"
 
-func TestSaveTeamManagerWritesAnExpertTheNextRunSees(t *testing.T) {
+func TestSaveTeamExpertWritesAnExpertTheNextRunSees(t *testing.T) {
 	rt, dir := expertRuntime(t)
 	s := &AppService{rt: rt}
 
@@ -19,7 +19,7 @@ func TestSaveTeamManagerWritesAnExpertTheNextRunSees(t *testing.T) {
 		t.Fatalf("no manager file yet, binding to it must be refused: %v", r)
 	}
 
-	if out := s.SaveTeamManager(teamManagerText); out["success"] != true {
+	if out := s.SaveTeamExpert("team-manager", teamManagerText); out["success"] != true {
 		t.Fatalf("save: %v", out)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "experts", "team-manager.md")); err != nil {
@@ -36,7 +36,7 @@ func TestSaveTeamManagerWritesAnExpertTheNextRunSees(t *testing.T) {
 	id := r["id"].(string)
 
 	next := strings.Replace(teamManagerText, "不要自己包办全部工作", "改过之后的规则：每个子任务都要写清验收标准", 1)
-	if out := s.SaveTeamManager(next); out["success"] != true {
+	if out := s.SaveTeamExpert("team-manager", next); out["success"] != true {
 		t.Fatalf("overwrite: %v", out)
 	}
 	if block := rt.AgentRunner().ExpertBlock(id); !strings.Contains(block, "改过之后的规则") {
@@ -44,7 +44,7 @@ func TestSaveTeamManagerWritesAnExpertTheNextRunSees(t *testing.T) {
 	}
 }
 
-func TestSaveTeamManagerRefusesAFileThatCouldNotLoad(t *testing.T) {
+func TestSaveTeamExpertRefusesAFileThatCouldNotLoad(t *testing.T) {
 	rt, dir := expertRuntime(t)
 	s := &AppService{rt: rt}
 	for name, text := range map[string]string{
@@ -52,11 +52,28 @@ func TestSaveTeamManagerRefusesAFileThatCouldNotLoad(t *testing.T) {
 		"too short":       "---\nname: 团队助理\nsummary: 摘要\n---\n太短\n",
 		"no name":         "---\nsummary: 摘要\n---\n" + strings.Repeat("规则", 20) + "\n",
 	} {
-		if out := s.SaveTeamManager(text); out["success"] != false || out["error"] == "" {
+		if out := s.SaveTeamExpert("team-manager", text); out["success"] != false || out["error"] == "" {
 			t.Errorf("%s: must be refused with a reason: %v", name, out)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(dir, "experts", "team-manager.md")); err == nil {
 		t.Fatal("a refused file must not be written")
+	}
+}
+
+func TestSaveTeamExpertWritesAMemberAndRefusesOtherIds(t *testing.T) {
+	rt, dir := expertRuntime(t)
+	s := &AppService{rt: rt}
+
+	if out := s.SaveTeamExpert("team-m-sub-1a2b3c4d", teamManagerText); out["success"] != true {
+		t.Fatalf("a member's file must be written: %v", out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "experts", "team-m-sub-1a2b3c4d.md")); err != nil {
+		t.Fatalf("the member's file must be in the experts folder: %v", err)
+	}
+	for _, id := range []string{"software-engineer", "team-m-", "../escape", "team-managerx"} {
+		if out := s.SaveTeamExpert(id, teamManagerText); out["success"] != false {
+			t.Errorf("id %q is not the team's: must be refused: %v", id, out)
+		}
 	}
 }

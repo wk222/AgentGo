@@ -1,7 +1,7 @@
 // The task page: a header with the task's name and state, the conversation (the shared transcript:
 // messages, tool cards, approvals, questions), and the composer docked at the bottom.
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ArrowDown, BookmarkPlus, CircleAlert, Ellipsis, FileDown, GitFork, LoaderCircle, PanelLeft, PanelRight, PanelRightClose, Pencil, Sparkles, Trash2 } from 'lucide-vue-next'
+import { ArrowDown, BookmarkPlus, CircleAlert, Ellipsis, Eraser, FileDown, GitFork, LoaderCircle, PanelLeft, PanelRight, PanelRightClose, Pencil, Sparkles, Trash2 } from 'lucide-vue-next'
 import { wailsCall } from '@agentgo/shared/wails'
 import FlowChatTranscript, { extractThinking } from '@agentgo/features/chat/FlowChatTranscript'
 import { useChatContext } from '@agentgo/features/chat/chatContext'
@@ -17,6 +17,7 @@ import { planOf } from '../models/planModel'
 import { visibleMessages } from '../models/transcript'
 import { useMateChat, useTaskActions } from '../state/mateChat'
 import { panelTabs, useMate } from '../state/useMate'
+import { useTeam } from '../state/useTeam'
 import Composer from './Composer'
 import ErrorCard from './ErrorCard'
 import PlanCard from './PlanCard'
@@ -33,6 +34,7 @@ export default defineComponent({
     const ctx = useChatContext()
     const mate = useMate()
     const actions = useTaskActions(chat)
+    const team = useTeam()
 
     const thread = ref<HTMLElement>()
     const content = ref<HTMLElement>()
@@ -67,7 +69,12 @@ export default defineComponent({
       failureOf(m) ? <ErrorCard message={m} index={index} messages={messages.value} /> : null
     const renderReplyActions = (m: Message) => <ReplyActions text={extractThinking(m.content || '').main} />
     const session = computed(() => ctx.sessions.find(s => sessionIdOf(s) === ctx.sessionId))
-    const title = computed(() => (ctx.sessionId ? sessionTitle(session.value) : '新任务'))
+    // Work Team has agents, not tasks: the header names the agent whose conversation this is.
+    const teamMode = computed(() => mate.ui.workMode === 'team')
+    const title = computed(() => {
+      if (teamMode.value) return team.nameOf(team.state.focus) || '团队'
+      return ctx.sessionId ? sessionTitle(session.value) : '新任务'
+    })
     const pending = computed(() => pendingInteraction(messages.value))
     // The plan's checklist lives in the panel; this is its one-line form for the run line below the thread.
     const plan = computed(() => planLine(extractSessionPlanTasks(ctx.messages)))
@@ -164,7 +171,9 @@ export default defineComponent({
             )}
             <div class="mt-task-titlebox">
               <h1 class="mt-task-name" title={title.value}>{title.value}</h1>
-              {expertName.value && <span class="mt-state expert" title="这个任务按这位专家的工作方式来做"><Sparkles size={13} />{expertName.value}</span>}
+              {teamMode.value
+                ? <span class="mt-state expert" title="每位智能体只有一条对话，它记得你们聊过的所有事"><Sparkles size={13} />跟进你的所有任务</span>
+                : expertName.value && <span class="mt-state expert" title="这个任务按这位专家的工作方式来做"><Sparkles size={13} />{expertName.value}</span>}
               {renderState()}
             </div>
             <div class="mt-task-tools">
@@ -175,7 +184,16 @@ export default defineComponent({
                       <Ellipsis size={17} />
                     </button>
                   ),
-                  default: () => (
+                  default: () => teamMode.value ? (
+                    <>
+                      <MenuItem label="清空上下文" hint="从一段空白的对话重新开始，旧记录仍保存在本机" onSelect={() => { menuOpen.value = false; void actions.clearContext(team.state.focus) }}>
+                        {{ icon: () => <Eraser size={15} /> }}
+                      </MenuItem>
+                      <MenuItem label="导出对话" hint="存成一个文件，方便留档或发给同事" disabled={messages.value.length === 0} onSelect={() => { menuOpen.value = false; void actions.exportTask(ctx.sessionId) }}>
+                        {{ icon: () => <FileDown size={15} /> }}
+                      </MenuItem>
+                    </>
+                  ) : (
                     <>
                       <MenuItem label="重命名" onSelect={() => { menuOpen.value = false; mate.startRename(ctx.sessionId) }}>
                         {{ icon: () => <Pencil size={15} /> }}

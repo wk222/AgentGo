@@ -177,6 +177,7 @@
    "agent_id",
    "agent_ids",
    "agent_ids_json",
+   "agent_key",
    "agent_name",
    "agentgo.attachments_checked",
    "agentgo.memory_context",
@@ -448,6 +449,7 @@
    "habit_apps_count",
    "habit_workflow_ids",
    "habit_workflows_count",
+   "handoffs",
    "harness",
    "harness_id",
    "harness_label",
@@ -855,6 +857,7 @@
    "term_id",
    "terminals",
    "text",
+   "threads",
    "tick",
    "time_zone",
    "timeline_count",
@@ -1780,6 +1783,21 @@
    ]
   },
   {
+   "name": "BindTeamThread",
+   "params": [
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success"
+   ]
+  },
+  {
    "name": "BuildInnerAppIteratively",
    "params": [
     "string",
@@ -2006,6 +2024,20 @@
    },
    "mapKeys": [
     "cleared",
+    "success"
+   ]
+  },
+  {
+   "name": "ClearTeamThread",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
     "success"
    ]
   },
@@ -4333,6 +4365,19 @@
    ]
   },
   {
+   "name": "GetTeamThreads",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success",
+    "threads"
+   ]
+  },
+  {
    "name": "GetUnifiedCapabilityHub",
    "params": [],
    "returns": {
@@ -5887,6 +5932,21 @@
     },
     "kind": "array"
    }
+  },
+  {
+   "name": "ListTeamHandoffs",
+   "params": [
+    "int"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "handoffs",
+    "success"
+   ]
   },
   {
    "name": "ListTurnCheckpoints",
@@ -8555,8 +8615,9 @@
    ]
   },
   {
-   "name": "SaveTeamManager",
+   "name": "SaveTeamExpert",
    "params": [
+    "string",
     "string"
    ],
    "returns": {

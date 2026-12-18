@@ -60,6 +60,7 @@ type Runner struct {
 	capBus             *capability.Bus
 	episodicCompressor *memory.EpisodicCompressor
 	subagentReg        *SubagentRegistry
+	teamStore          *TeamStore
 	sessStore          *sessions.Store
 	runtimeSessions    *runtimeSessionStore
 	sessionKernel      *sessions.SessionKernel

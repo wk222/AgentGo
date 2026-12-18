@@ -2,7 +2,7 @@
 // 参数与 Go 方法签名一一对应（internal/bridge）；新增后端方法时先在这里登记，
 // wailsCall 才会给出参数/返回类型检查。未登记的方法仍可用旧签名调用（返回 unknown）。
 import type {
-  APITestResult, AgentPackExportReply, AgentPackImportReply, AgentPackInspectReply, AgentPackManifestReply, AgentPackImportResultReply, AppInfo, ArtifactRecord, BrowserFrameReply, BrowserSettingsReply, CallTraceEvent, BackgroundTask, CapabilityGrant, CompletionReply, ConfigEntry, DiagnosticsExport, DiagnosticsSnapshot, ExpertInfo, ExpertListReply, ForkSessionReply, FrictionReply, GovernanceAuditReply, GovernancePolicyReply, HooksStatus, IMLoginState, IMSaveRequest, IMStatus, KanbanBoardReply, KanbanTaskReply, MCPConnectorList, MCPConnectorRequest, MCPTestResult, MemoryContradiction, MemoryRecord, NewSessionWithExpertReply, PackItemReply, PathGrantRevokeReply, PathGrantsReply, PatternRuleItem, SessionExpertReply,
+  APITestResult, AgentPackExportReply, AgentPackImportReply, AgentPackInspectReply, AgentPackManifestReply, AgentPackImportResultReply, AppInfo, ArtifactRecord, BrowserFrameReply, BrowserSettingsReply, CallTraceEvent, BackgroundTask, CapabilityGrant, CompletionReply, ConfigEntry, DiagnosticsExport, DiagnosticsSnapshot, ExpertInfo, ExpertListReply, ForkSessionReply, FrictionReply, GovernanceAuditReply, GovernancePolicyReply, HooksStatus, IMLoginState, IMSaveRequest, IMStatus, KanbanBoardReply, KanbanTaskReply, MCPConnectorList, MCPConnectorRequest, MCPTestResult, MemoryContradiction, MemoryRecord, NewSessionWithExpertReply, PackItemReply, PathGrantRevokeReply, PathGrantsReply, PatternRuleItem, SessionExpertReply, TeamHandoff, TeamThread,
   MemoryTreeNode, MemoryTreeOverview, MemoryGraphData, ApplyTruthReply, ContextReport, FeatureFlagsReply, FlowgramReply, LLMConfigReply, ProjectInfo, ProjectListReply, Reply, ResolveApplyTruthReply, SessionExport, SessionMessagesPageReply, SessionPageReply, SessionSearchHit, SessionSummary, TerminalInfo,
   RunningWork, TruthResolution, UsageSummary, WorkflowDefinition, WorkflowLineageEntry, WorkspaceEntry, WorkspaceInfoReply,
   ProactiveSettings, ProactiveSettingsReply, ProactiveInboxReply, ActiveWatchesReply, ProactiveReportDTO, ProactiveDelivery, ProactiveMuteRule,
@@ -92,8 +92,14 @@ export interface IpcContract {
   GetSessionExpert: M<[sessionID: string], Reply<SessionExpertReply>>
   SetSessionExpert: M<[sessionID: string, expert: string], Reply<SessionExpertReply>>
   NewSessionWithExpert: M<[title: string, expert: string], Reply<NewSessionWithExpertReply>>
-  // Work Team 的管理智能体：整份专家文件（头部 + 规则）写进用户专家目录，只能写 team-manager 这一个
-  SaveTeamManager: M<[text: string], Reply<{ id?: string; path?: string }>>
+  // Work Team 的专家文件（管理智能体 team-manager，或成员 team-m-<子智能体 id>）：整份文件（头部 + 规则）写进用户专家目录，别的 id 一律拒绝
+  SaveTeamExpert: M<[id: string, text: string], Reply<{ id?: string; path?: string }>>
+  // Work Team 每个智能体只有一条固定对话：agent_key 是 'manager' 或成员的子智能体 id；清空上下文 = 解绑，旧对话留在库里
+  GetTeamThreads: M<[], Reply<{ threads?: TeamThread[] }>>
+  BindTeamThread: M<[agentKey: string, sessionID: string], Reply>
+  ClearTeamThread: M<[agentKey: string], Reply>
+  // 管理智能体派给成员的活（对话记录里不留工具调用，这是唯一的底账），新的在前
+  ListTeamHandoffs: M<[limit: number], Reply<{ handoffs?: TeamHandoff[] }>>
   // cancelled 是被发了停止信号的会话数；stopped 表示它们是不是都真的停了
   DeleteSessionsBatch: M<[sessionIDs: string[]], Reply<{ deleted?: number; cancelled?: number; stopped?: number }>>
   DeleteOtherSessions: M<[keepSessionID: string], Reply<{ deleted?: number; keep_id?: string; cancelled?: number; stopped?: boolean }>>

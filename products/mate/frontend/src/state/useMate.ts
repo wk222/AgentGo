@@ -8,7 +8,7 @@ import { featureOn, product } from '../product'
 export type Theme = 'light' | 'dark'
 export type PanelTab = 'files' | 'browser' | 'terminal' | 'artifacts' | 'progress' | 'overview'
 /** What fills the middle column. Settings is not a page: it opens over whichever page is showing. */
-export type Page = 'main' | 'proactive' | 'schedule' | 'apps' | 'experts' | 'connectors' | 'extensions' | 'memory'
+export type Page = 'main' | 'proactive' | 'schedule' | 'apps' | 'experts' | 'connectors' | 'extensions' | 'memory' | 'teamTasks' | 'teamOutputs'
 /** Work Partner: one assistant for the person. Work Team: a management agent that hands work to a team. */
 export type WorkMode = 'partner' | 'team'
 
@@ -74,7 +74,7 @@ const ui = reactive({
   renamingId: '',
   /** The expert picked on the experts page for the task about to start. It is bound to the task when the first
    *  message creates it (App.tsx), and dropped when the person goes anywhere else first. Not saved. */
-  expert: null as null | { id: string; name: string; starters: string[] },
+  expert: null as null | { id: string; name: string; starters: string[]; agent?: string },
   /** The task an expert was just bound to, so its header can say so before the engine is asked again. */
   boundExpert: null as null | { sessionId: string; name: string },
   /** False until the first load of tasks, model and folder has finished. Until then the screen would show
@@ -154,7 +154,7 @@ export function useMate() {
     closeSettings: () => { ui.settingsOpen = false },
     /** Show a page in the middle column (and put settings away). A page this product turns off stays unreachable. */
     openPage: (page: Page) => {
-      if (page !== 'main' && !featureOn(page)) return
+      if (page !== 'main' && !featureOn(page === 'teamTasks' || page === 'teamOutputs' ? 'team' : page)) return
       ui.page = page
       if (page !== 'apps') ui.activeApp = ''
       ui.settingsOpen = false

@@ -30,6 +30,7 @@ import { featureOn, product } from './product'
 import { provideChat, useTaskActions } from './state/mateChat'
 import { panelTabs, useMate } from './state/useMate'
 import { useFileDrop } from './state/useFileDrop'
+import { useTeam } from './state/useTeam'
 import { usePermission } from './state/usePermission'
 import AppsPage from './components/AppsPage'
 import CommandPalette from './components/CommandPalette'
@@ -48,7 +49,9 @@ import AmbientToastView from './components/AmbientToastView'
 import TaskView from './components/TaskView'
 import TeamDialogs from './components/TeamDialogs'
 import TeamHome from './components/TeamHome'
+import TeamOutputsPage from './components/TeamOutputsPage'
 import TeamPanel from './components/TeamPanel'
+import TeamTasksPage from './components/TeamTasksPage'
 import WindowChrome from './components/WindowChrome'
 
 export default defineComponent({
@@ -70,6 +73,7 @@ export default defineComponent({
     const mate = useMate()
     const drop = useFileDrop()
     const actions = useTaskActions(chat)
+    const team = useTeam()
     const { ui } = mate
 
     provideChat(chat)
@@ -115,6 +119,8 @@ export default defineComponent({
       const pick = ui.expert
       if (!pick) return
       ui.expert = null
+      // In Work Team the conversation an agent starts is its own from now on, whatever happens to the expert binding below.
+      if (pick.agent) await team.bindThread(pick.agent, sessionID)
       try {
         const r = await wailsCall('SetSessionExpert', sessionID, pick.id)
         if (r?.success === false || r?.error) notify.warning(`没能让「${pick.name}」参与这个任务：${r?.error || '未知原因'}。这次按默认方式进行。`)
@@ -265,11 +271,21 @@ export default defineComponent({
       } finally {
         ui.booted = true
       }
+      // Work Team opens on an agent's conversation, never on a list of sessions.
+      if (ui.workMode === 'team') void actions.openAgent(team.state.focus)
       // `?demo=done|run|ask` shows a made-up conversation; the import is dropped from production builds.
       if (import.meta.env.DEV) void import('./dev/demo').then(m => m.installDemo(chat))
     })
 
+    // The sidebar rows and the task pages read the team's record from the engine: look again when a turn ends, and
+    // every few seconds while a turn or a hand-off is still running.
+    watch(() => chat.sending.value, sending => { if (!sending && ui.workMode === 'team') void team.refresh() })
+    const teamTimer = setInterval(() => {
+      if (ui.workMode === 'team' && (chat.sending.value || team.state.handoffs.some(h => h.status === 'running'))) void team.refresh()
+    }, 3000)
+
     onBeforeUnmount(() => {
+      clearInterval(teamTimer)
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('resize', onWinResize)
       if (winResizeTimer !== undefined) clearTimeout(winResizeTimer)
@@ -295,7 +311,9 @@ export default defineComponent({
     }
     // The right column is on the home screen too, but only with the browser (no task yet, so no files or progress).
     // In Work Team the column is the AGENT MATRIX, on the home screen as well as in a task.
-    const showPanel = computed(() => ui.panelOpen && ui.page === 'main'
+    // The team's own pages keep the column too: a file opened from 产物空间 previews there.
+    const teamPage = computed(() => ui.workMode === 'team' && (ui.page === 'teamTasks' || ui.page === 'teamOutputs'))
+    const showPanel = computed(() => ui.panelOpen && (ui.page === 'main' || teamPage.value)
       && (ui.workMode === 'team' || panelTabsFor(panelTabs, isHome.value).length > 0))
 
     // What the middle column shows: a page (scheduled tasks, experts and skills, chat apps) or the task screens.
@@ -307,6 +325,8 @@ export default defineComponent({
       if (ui.page === 'connectors') return <ConnectorsPage />
       if (ui.page === 'extensions') return <ExtensionsPage />
       if (ui.page === 'memory') return <MemoryPage />
+      if (ui.page === 'teamTasks') return <TeamTasksPage />
+      if (ui.page === 'teamOutputs') return <TeamOutputsPage />
       if (isHome.value) return ui.workMode === 'team' ? <TeamHome /> : <HomeView />
       return <TaskView />
     }
