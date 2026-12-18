@@ -204,7 +204,7 @@ const BASE_RULES = [
   '## 怎么带团队',
   '1. 弄清目标：复述你理解的目标和验收标准。信息不够就问，但只问会改变做法的问题。',
   '2. 拆解：拆成互相独立的小块。每一块写清楚：目标、需要的输入、交付物、怎样算完成。',
-  '3. 派活：用 invoke_subagent 把一块交给合适的成员（agent_name 填成员的名字）。成员看不到这段对话，task 里要写全背景、输入和验收标准。用户提出的限制（比如「不要读写文件」「只出方案」）要原话写进 task，成员不会自己知道。互不依赖的块在同一轮里一起派出。',
+  '3. 派活：用 invoke_subagent 把一块交给合适的成员（每次调用都必须带 agent_name，填成员的名字；不带就只是个没有角色的通用子智能体，成员的职责和做事方式都不会生效）。成员看不到这段对话，task 里要写全背景、输入和验收标准。用户提出的限制（比如「不要读写文件」「只出方案」）要原话写进 task，成员不会自己知道。互不依赖的块在同一轮里一起派出。',
   '4. 汇总：把各块结果合成一份给用户看的回答，说明谁做了什么，别只贴原文。',
   '5. 核对：成员的结果是线索，不是事实。写了文件、改了东西、给了数字，要核实它真的做到了；没核实的要直说。',
   '',
@@ -269,3 +269,34 @@ export function tintOf(key: string): number {
 }
 
 export const initialOf = (name: string): string => (Array.from(name.trim())[0] ?? '?').toUpperCase()
+
+export type JobState = 'running' | 'done' | 'failed'
+export interface MemberJob { key: string; task: string; state: JobState }
+export interface MemberWork { jobs: MemberJob[]; running: number; done: number; failed: number }
+
+/** The part of a chat message this reads: the tool-call rows the transcript already holds. */
+export interface ToolRow { type?: string; toolName?: string; arguments?: string; status?: string; key?: string }
+
+const jobState = (status: string | undefined): JobState =>
+  status === 'running' || status === 'in_progress' ? 'running' : status === 'error' || status === 'failed' ? 'failed' : 'done'
+
+/**
+ * What each member is doing in the open task, read from the hand-offs (invoke_subagent calls) the management agent
+ * made. A hand-off names its member by name or id; one that names nobody on the team counts for nobody.
+ */
+export function memberWork(rows: readonly ToolRow[], members: ReadonlyArray<{ id: string; name: string }>): Map<string, MemberWork> {
+  const out = new Map<string, MemberWork>(members.map(m => [m.id, { jobs: [], running: 0, done: 0, failed: 0 }]))
+  const byName = new Map(members.map(m => [m.name.trim().toLowerCase(), m.id]))
+  rows.forEach((row, i) => {
+    if (row.type !== 'tool_call' || row.toolName !== 'invoke_subagent') return
+    let args: Record<string, unknown> = {}
+    try { args = JSON.parse(row.arguments || '{}') as Record<string, unknown> } catch { /* a half-written call names nobody yet */ }
+    const id = out.has(String(args.agent_id ?? '')) ? String(args.agent_id) : byName.get(String(args.agent_name ?? '').trim().toLowerCase())
+    const work = id ? out.get(id) : undefined
+    if (!work) return
+    const state = jobState(row.status)
+    work.jobs.push({ key: row.key || `job-${i}`, task: oneLine(args.task, 80), state })
+    work[state === 'running' ? 'running' : state]++
+  })
+  return out
+}

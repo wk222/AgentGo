@@ -223,6 +223,38 @@ func TestBarrierSeparatesReadsFromAWriteInTheMiddle(t *testing.T) {
 	}
 }
 
+// A manager that writes two chunks of work for two members expects them to run side by side; the
+// barrier used to line them up because invoke_subagent declares nothing about itself.
+func TestBarrierLetsChildAgentsOfOneReplyRunTogether(t *testing.T) {
+	declareProbeTools(t)
+	ev := &barrierEvents{}
+	start := time.Now()
+	runBatch(t, barrierHandlers(t), ev, []barrierProbe{
+		{name: subagentToolName, hold: 250 * time.Millisecond},
+		{name: subagentToolName, hold: 250 * time.Millisecond},
+	})
+	if ev.maxActive != 2 {
+		t.Fatalf("child agents did not overlap, max at once %d: %v", ev.maxActive, ev.list)
+	}
+	if time.Since(start) > 450*time.Millisecond {
+		t.Fatalf("child agents ran one after another: %v", time.Since(start))
+	}
+}
+
+// Running side by side is only between children: a file change listed before a hand-off still lands
+// first, because the child may read what it wrote.
+func TestBarrierStillOrdersAWriteAndAChildAgent(t *testing.T) {
+	declareProbeTools(t)
+	ev := &barrierEvents{}
+	runBatch(t, barrierHandlers(t), ev, []barrierProbe{
+		{name: "bar_write", hold: 150 * time.Millisecond},
+		{name: subagentToolName},
+	})
+	if w, s := ev.at("end:bar_write"), ev.at("start:"+subagentToolName); w < 0 || s < 0 || w > s {
+		t.Fatalf("the child started before the write finished: %v", ev.list)
+	}
+}
+
 func TestBarrierTreatsANonLowRiskToolAsOrdered(t *testing.T) {
 	declareProbeTools(t)
 	ev := &barrierEvents{}

@@ -9,7 +9,7 @@ import { sessionIdOf, sessionTitle, type Session } from '@agentgo/stores/useChat
 import { confirmDialog } from '@agentgo/shared/ui/notify'
 import { fileKind } from '../models/artifactsModel'
 import { sessionTime, whenLabel } from '../models/sessionGroups'
-import { MANAGER_ID, initialOf, memberBlurb, tintOf, type TeamStyle } from '../models/teamModel'
+import { MANAGER_ID, initialOf, memberBlurb, memberWork, tintOf, type JobState, type MemberWork, type TeamStyle } from '../models/teamModel'
 import { useMate } from '../state/useMate'
 import { useMateChat, useTaskActions } from '../state/mateChat'
 import { useOutputs } from '../state/useOutputs'
@@ -19,6 +19,8 @@ import PreviewPane from './PreviewPane'
 type Tab = 'work' | 'config'
 
 const RECENT = 6
+const JOB_LABEL: Record<JobState, string> = { running: '进行中', done: '已完成', failed: '失败' }
+const NO_WORK: MemberWork = { jobs: [], running: 0, done: 0, failed: 0 }
 
 export default defineComponent({
   name: 'MateTeamPanel',
@@ -40,6 +42,19 @@ export default defineComponent({
     const delivered = computed(() => outputs.artifacts.value.filter(a => a.status !== 'removed').slice(0, RECENT))
     // In Work Team the open task is the management agent's.
     const working = computed(() => chat.sending.value)
+    // What each member did in the open task, read from the hand-offs in its transcript.
+    const work = computed(() => memberWork(chat.messages.value, team.members.value))
+    const workOf = (id: string): MemberWork => work.value.get(id) ?? NO_WORK
+    const jobList = (jobs: MemberWork['jobs']) => (
+      <ul class="mt-matrix-list">
+        {jobs.map(j => (
+          <li key={j.key} class={['mt-job', j.state]}>
+            <span class="mt-job-state">{JOB_LABEL[j.state]}</span>
+            <span class="mt-job-task" title={j.task}>{j.task || '（没有写任务说明）'}</span>
+          </li>
+        ))}
+      </ul>
+    )
 
     const removeMember = async (id: string, name: string) => {
       const ok = await confirmDialog(`把「${name}」移出团队？它仍保留在「专家与技能 → 子智能体」里，团队助理以后不会再派活给它。`, {
@@ -73,7 +88,7 @@ export default defineComponent({
             <b>{m.name}</b>
             <span>{memberBlurb(m.role, m.system_prompt)}</span>
           </div>
-          <span class="mt-state">待命</span>
+          <span class={['mt-state', workOf(m.id).running > 0 && 'busy']}>{workOf(m.id).running > 0 ? '工作中' : '待命'}</span>
         </div>
       )
     }
@@ -84,12 +99,35 @@ export default defineComponent({
         <>
           {m ? (
             <section class="mt-matrix-sec">
+              <h3>这个任务里的工作</h3>
+              {workOf(m.id).jobs.length === 0
+                ? <p class="mt-matrix-empty">这个任务还没有派活给{m.name}。</p>
+                : jobList(workOf(m.id).jobs)}
+              <p class="mt-matrix-note">成员的过程和结果会出现在团队助理的对话里。</p>
               <h3>职责</h3>
               <p class="mt-matrix-text">{m.system_prompt}</p>
-              <p class="mt-matrix-note">成员的工作由团队助理在任务里派发，过程和结果会出现在团队助理的对话中。</p>
             </section>
           ) : (
             <>
+              {team.members.value.some(x => workOf(x.id).jobs.length > 0) && (
+                <section class="mt-matrix-sec">
+                  <h3>成员进度</h3>
+                  <ul class="mt-matrix-list">
+                    {team.members.value.filter(x => workOf(x.id).jobs.length > 0).map(x => {
+                      const w = workOf(x.id)
+                      return (
+                        <li key={x.id}>
+                          <button type="button" class="mt-matrix-row" onClick={() => team.focus(x.id)}>
+                            <span class={['mt-avatar sm', `t${tintOf(x.id)}`]} aria-hidden="true">{initialOf(x.name)}</span>
+                            <span>{x.name}</span>
+                            <em>{w.running > 0 ? `进行中 ${w.running}` : `已完成 ${w.done}${w.failed > 0 ? ` · 失败 ${w.failed}` : ''}`}</em>
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </section>
+              )}
               <section class="mt-matrix-sec">
                 <h3>最近任务</h3>
                 {recent.value.length === 0 && <p class="mt-matrix-empty">还没有团队任务。</p>}

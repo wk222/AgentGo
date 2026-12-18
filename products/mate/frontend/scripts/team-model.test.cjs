@@ -121,3 +121,23 @@ test('avatar helpers are stable', () => {
   assert.equal(m.memberBlurb('', '你是团队里的工程师，按任务说明动手实现。'), '你是团队里的工程师，按任务说明动手实现。'.slice(0, 30))
   assert.equal(m.memberBlurb('写代码', 'x'), '写代码')
 })
+
+test('what each member is doing is read from the hand-offs in the open task', () => {
+  const members = [{ id: 'a1', name: '架构师' }, { id: 'e1', name: '工程师' }]
+  const call = (args, status, extra = {}) => ({ type: 'tool_call', toolName: 'invoke_subagent', arguments: JSON.stringify(args), status, ...extra })
+  const work = m.memberWork([
+    { type: 'assistant', content: 'hi' },
+    call({ agent_name: '架构师', task: '写方案' }, 'done', { key: 'k1' }),
+    call({ agent_id: 'e1', task: '写代码' }, 'running'),
+    call({ agent_name: ' 工程师 ', task: '再写一份' }, 'error'),
+    call({ agent_name: '路人', task: '不在团队里' }, 'running'),
+    { type: 'tool_call', toolName: 'write_file', arguments: '{}', status: 'running' },
+    { type: 'tool_call', toolName: 'invoke_subagent', arguments: '{"agent_na', status: 'running' },
+  ], members)
+  assert.deepEqual([work.get('a1').running, work.get('a1').done, work.get('a1').failed], [0, 1, 0])
+  assert.deepEqual([work.get('e1').running, work.get('e1').done, work.get('e1').failed], [1, 0, 1])
+  assert.equal(work.get('a1').jobs[0].key, 'k1')
+  assert.equal(work.get('e1').jobs[0].task, '写代码')
+  assert.equal(work.size, 2)
+  assert.equal(m.memberWork([], []).size, 0)
+})

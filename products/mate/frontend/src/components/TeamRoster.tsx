@@ -1,8 +1,8 @@
 // Work Team's part of the sidebar: new task, the management agent (pinned) and the team's members.
 // Choosing an agent points the right-hand AGENT MATRIX panel at it; the conversation is always with the management agent.
-import { defineComponent, onMounted } from 'vue'
+import { computed, defineComponent, onMounted } from 'vue'
 import { Crown, Plus, SquarePen } from 'lucide-vue-next'
-import { memberBlurb, initialOf, tintOf } from '../models/teamModel'
+import { memberBlurb, initialOf, memberWork, tintOf } from '../models/teamModel'
 import { useMate } from '../state/useMate'
 import { useMateChat, useTaskActions } from '../state/mateChat'
 import { useTeam } from '../state/useTeam'
@@ -18,6 +18,7 @@ export default defineComponent({
     const { ui } = mate
 
     onMounted(() => { void team.load() })
+    const work = computed(() => memberWork(chat.messages.value, team.members.value))
 
     const onHome = () => ui.page === 'main' && !hasConversation(chat.messages.value, chat.sessionLoading.value)
     const pick = (id: string) => {
@@ -62,22 +63,26 @@ export default defineComponent({
                 <Plus size={14} />
               </button>
             </h2>
-            {team.members.value.map(m => (
-              <button
-                key={m.id}
-                type="button"
-                class={['mt-agent', focus === m.id && 'active']}
-                aria-pressed={focus === m.id}
-                title={memberBlurb(m.role, m.system_prompt)}
-                onClick={() => pick(m.id)}
-              >
-                <span class={['mt-avatar', `t${tintOf(m.id)}`]} aria-hidden="true">{initialOf(m.name)}</span>
-                <span class="mt-agent-text">
-                  <b>{m.name}</b>
-                  <em>{memberBlurb(m.role, m.system_prompt)}</em>
-                </span>
-              </button>
-            ))}
+            {team.members.value.map(m => {
+              const busy = (work.value.get(m.id)?.running ?? 0) > 0
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  class={['mt-agent', focus === m.id && 'active']}
+                  aria-pressed={focus === m.id}
+                  title={memberBlurb(m.role, m.system_prompt)}
+                  onClick={() => pick(m.id)}
+                >
+                  <span class={['mt-avatar', `t${tintOf(m.id)}`]} aria-hidden="true">{initialOf(m.name)}</span>
+                  <span class="mt-agent-text">
+                    <b>{m.name}</b>
+                    <em>{busy ? '工作中…' : memberBlurb(m.role, m.system_prompt)}</em>
+                  </span>
+                  {busy && <span class="mt-busy-dot" role="img" aria-label="工作中" />}
+                </button>
+              )
+            })}
             {team.state.loaded && team.members.value.length === 0 && (
               <p class="mt-team-empty">还没有成员。点右上的 + 添加；没有成员时，团队助理会自己完成任务。</p>
             )}
