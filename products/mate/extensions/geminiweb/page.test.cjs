@@ -151,3 +151,81 @@ test('reports visible website errors instead of returning a partial answer', () 
   f.nodes.error = [node('Daily limit reached')]
   assert.equal(f.act('result').error, 'Daily limit reached')
 })
+
+// Composer fixture for the icon fallback: the editor sits in a wrapper that holds the buttons.
+function iconButton(icon, extra = {}) {
+  const b = node('', extra.attributes || {})
+  const iconNode = { getAttribute: name => (name === 'fonticon' ? icon : null), textContent: icon }
+  b.querySelectorAll = selector => (selector.includes('mat-icon') ? [iconNode] : [])
+  b.querySelector = selector => (extra.slots?.includes(selector) ? {} : null)
+  b.closest = selector => (extra.within?.includes(selector) ? {} : null)
+  return b
+}
+
+function composerFixture(buttons, wrapper = {}) {
+  const f = fixture()
+  const root = {
+    parentElement: null,
+    matches: () => false,
+    querySelector: () => null,
+    querySelectorAll: selector => (selector === 'button' ? buttons : []),
+    ...wrapper,
+  }
+  f.nodes.editor[0].parentElement = root
+  f.nodes.editor[0].isContentEditable = true
+  f.nodes.editor[0].innerText = 'prompt'
+  f.nodes.send = []
+  return f
+}
+
+test('finds the send button by its icon when no label selector matches the interface language', () => {
+  const mic = iconButton('mic')
+  const attach = iconButton('add')
+  const send = iconButton('send')
+  const f = composerFixture([mic, attach, send])
+  assert.equal(f.act('sendReady').ok, true)
+  assert.equal(f.act('send', { prompt: 'prompt' }).ok, true)
+  assert.deepEqual([mic.clicked, attach.clicked, send.clicked], [0, 0, 1])
+})
+
+test('the structural send slot works even when the icon name is unknown', () => {
+  const other = iconButton('more_vert')
+  const send = iconButton('', { within: ['.send-button-container'] })
+  const f = composerFixture([other, send])
+  f.act('send', { prompt: 'prompt' })
+  assert.deepEqual([other.clicked, send.clicked], [0, 1])
+})
+
+test('a label selector match wins over the icon scan', () => {
+  const byIcon = iconButton('send')
+  const f = composerFixture([byIcon])
+  f.nodes.send = [node('Send')]
+  f.act('send', { prompt: 'prompt' })
+  assert.deepEqual([f.nodes.send[0].clicked, byIcon.clicked], [1, 0])
+})
+
+test('a stop icon keeps the answer unfinished even when no stop label selector matches', () => {
+  const stop = iconButton('stop_circle')
+  const f = composerFixture([iconButton('send'), stop])
+  f.act('send', { prompt: 'prompt' })
+  const current = node('answer')
+  current.container = { querySelectorAll: () => [node('copy')] }
+  f.nodes.response = [current]
+  assert.equal(f.act('result').done, false)
+  stop.hidden = true
+  assert.equal(f.act('result').done, true)
+  assert.equal(f.act('diagnose').stopVisible, false)
+})
+
+test('buttons outside the composer are never taken for its controls', () => {
+  const send = iconButton('send')
+  // The wrapper also holds the conversation, so it is not the composer.
+  const f = composerFixture([send], { querySelector: () => ({}) })
+  assert.match(f.act('send', { prompt: 'prompt' }).error, /不可用/)
+  assert.equal(send.clicked, 0)
+  // A button inside a dialog or a response is skipped even within the composer.
+  const dialogSend = iconButton('send', { within: ['model-response,user-query,nav,aside,header,dialog,[role="dialog"],[role="alertdialog"],[aria-modal="true"],mat-dialog-container,.cdk-overlay-container'] })
+  const g = composerFixture([dialogSend])
+  assert.match(g.act('send', { prompt: 'prompt' }).error, /不可用/)
+  assert.equal(dialogSend.clicked, 0)
+})
