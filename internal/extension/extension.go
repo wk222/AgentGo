@@ -62,6 +62,13 @@ type Host interface {
 	Logf(format string, args ...any)
 }
 
+// ProjectScoped is an optional host capability, like ReadLLM: extensions type-assert for it. ProjectOf is the project
+// a tool call runs in (the project its conversation is bound to, else the open one), or "" when there is none, so an
+// extension that keeps data of its own can keep it apart per project.
+type ProjectScoped interface {
+	ProjectOf(ctx context.Context) string
+}
+
 // Extension is one mod. Start is called once when the app assembles; Call
 // serves UI and agent-facing actions and must never return secrets (tokens,
 // passwords, API keys) in its result. A result may carry "open_url", which

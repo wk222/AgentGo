@@ -161,6 +161,23 @@ func (h *extensionHost) ReadLLM() (apiBase, apiKey, model string, ok bool) {
 	return cfg.APIBase, cfg.APIKey, cfg.Model, true
 }
 
+// ProjectOf implements extension.ProjectScoped. A conversation bound to a project answers with it; one that is bound
+// to none (a member session, a scheduled run) belongs to the project that is open, as there is only one at a time.
+func (h *extensionHost) ProjectOf(ctx context.Context) string {
+	if h.rt == nil {
+		return ""
+	}
+	if sid := governance.SessionIDFromContext(ctx); sid != "" {
+		if store := h.rt.teamStore(); store != nil {
+			if project := store.ProjectOfSession(ctx, sid); project != "" {
+				return project
+			}
+		}
+	}
+	id, _ := h.rt.ActiveProject()
+	return id
+}
+
 func (h *extensionHost) RegisterModelLimits(fn extension.ModelLimitsFunc) {
 	if fn == nil {
 		return
