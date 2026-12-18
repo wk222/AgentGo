@@ -1,0 +1,123 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const { loadTs } = require('./load-ts.cjs')
+
+const m = loadTs('src/models/teamModel.ts')
+
+const bytes = s => Buffer.byteLength(s, 'utf8')
+const saved = (extra = {}) => m.normalizeSaved({ styleId: 'steady', custom: [], memberIds: [], seeded: false, ...extra })
+
+test('what is saved is made safe: junk dropped, an unknown style falls back, repeated ids merge', () => {
+  const s = m.normalizeSaved({
+    styleId: 'gone',
+    custom: [
+      null, 'x',
+      { id: 'mine', name: '  我的风格 ', rules: '先问清楚，再动手，最后复核', tagline: '短' },
+      { id: 'mine', name: '重复', rules: '同一个 id 只留第一个' },
+      { id: 'steady', name: '冒名', rules: '不能顶替内置风格的 id' },
+      { id: 'noname', name: '', rules: '没有名字' },
+      { id: 'norules', name: '没有规则', rules: '  ' },
+    ],
+    memberIds: ['a', 'a', ' b ', '', null],
+    seeded: 'yes',
+  })
+  assert.equal(s.styleId, 'steady')
+  assert.deepEqual(s.custom.map(c => c.id), ['mine'])
+  assert.equal(s.custom[0].name, '我的风格')
+  assert.deepEqual(s.memberIds, ['a', 'b'])
+  assert.equal(s.seeded, false)
+  assert.deepEqual(m.normalizeSaved(null).memberIds, [])
+  assert.equal(m.normalizeSaved('junk').styleId, 'steady')
+})
+
+test('a saved choice of a custom style is kept while it exists', () => {
+  const s = m.normalizeSaved({ styleId: 'mine', custom: [{ id: 'mine', name: 'A', rules: '这是一条足够长的规则文字' }] })
+  assert.equal(m.styleOf(s).id, 'mine')
+  assert.equal(m.styleOf(m.normalizeSaved({ styleId: 'mine' })).id, 'steady')
+})
+
+test('the three built-in styles are there, unique, within the size the engine takes', () => {
+  assert.deepEqual(m.BUILTIN_STYLES.map(s => s.id), ['steady', 'mega-cook', 'pstack'])
+  assert.equal(new Set(m.BUILTIN_STYLES.map(s => s.name)).size, 3)
+  for (const s of m.BUILTIN_STYLES) {
+    assert.ok(s.builtin)
+    assert.ok(Array.from(s.rules).length <= 1500, s.name)
+    assert.ok(s.tagline)
+  }
+  assert.deepEqual(m.DEFAULT_MEMBERS.map(d => d.name), ['架构师', '工程师', '审查员'])
+})
+
+test('the manager file has the front matter the engine reads, the style and the roster', () => {
+  const style = m.BUILTIN_STYLES[1]
+  const text = m.managerMarkdown(style, [{ name: '架构师', role: '拆解方案' }, { name: '工程师', role: '' }])
+  const [, front, body] = text.split(/^---$/m)
+  assert.match(front, /^\nname: 团队助理\n/)
+  assert.match(front, /summary: ".*Mega Cook.*"/)
+  assert.match(front, /category: team/)
+  assert.ok(body.includes('invoke_subagent'))
+  assert.ok(body.includes('## 当前风格'))
+  assert.ok(body.includes(style.rules))
+  assert.ok(body.includes('- 架构师：拆解方案'))
+  assert.ok(body.includes('- 工程师：通用成员'))
+})
+
+test('a style name with YAML-special text cannot break the front matter', () => {
+  const text = m.managerMarkdown({ id: 'c', name: 'a: b # c "d"', tagline: '', rules: '一条足够长的规则文字内容', builtin: false }, [])
+  const line = text.split('\n').find(l => l.startsWith('summary: '))
+  const value = JSON.parse(line.slice('summary: '.length))
+  assert.ok(value.includes('a: b # c "d"'))
+})
+
+test('an empty team is said so, and a very long roster is cut to fit the engine\'s limit', () => {
+  assert.ok(m.managerMarkdown(m.BUILTIN_STYLES[0], []).includes('还没有成员'))
+  const many = Array.from({ length: 400 }, (_, i) => ({ name: `成员${i}`, role: '负责一件很具体的事情，写得比较长一些以便占满空间' }))
+  const text = m.managerMarkdown(m.BUILTIN_STYLES[2], many)
+  const body = text.split(/^---$/m)[2]
+  assert.ok(bytes(body) <= 8000, `body ${bytes(body)} bytes`)
+  assert.ok(body.includes('- 成员0：'))
+  assert.ok(!body.includes('- 成员399：'))
+})
+
+test('a style needs a name, rules, and a name no other style has', () => {
+  const s = saved({ custom: [{ id: 'mine', name: '我的', tagline: '', rules: '一条足够长的规则文字', builtin: false }] })
+  const ok = { id: '', name: '新风格', tagline: '', rules: '先问清楚，再动手，最后复核。' }
+  assert.equal(m.validateStyle(ok, s), '')
+  assert.match(m.validateStyle({ ...ok, name: ' ' }, s), /名字/)
+  assert.match(m.validateStyle({ ...ok, rules: '短' }, s), /规则|怎么管理/)
+  assert.match(m.validateStyle({ ...ok, name: '稳健' }, s), /已经有/)
+  assert.match(m.validateStyle({ ...ok, name: '我的' }, s), /已经有/)
+  assert.equal(m.validateStyle({ ...ok, id: 'mine', name: '我的' }, s), '', 'editing a style keeps its own name')
+  assert.match(m.validateStyle({ ...ok, rules: '字'.repeat(1501) }, s), /1500/)
+  assert.match(m.validateStyle({ ...ok, name: '长'.repeat(21) }, s), /20/)
+})
+
+test('a style from a draft gets a fresh custom id unless it is being edited', () => {
+  const a = m.styleFromDraft({ id: '', name: ' 风格 ', tagline: '', rules: ' 规则规则规则规则规则 ' })
+  assert.ok(a.id.startsWith('custom-'))
+  assert.equal(a.name, '风格')
+  assert.equal(a.rules, '规则规则规则规则规则')
+  assert.equal(a.builtin, false)
+  assert.equal(m.styleFromDraft({ id: 'keep', name: 'x', tagline: '', rules: 'y' }).id, 'keep')
+  assert.notEqual(m.newStyleId(1, 0.1), m.newStyleId(2, 0.1))
+})
+
+test('a member needs a name no sub-agent has, a short role and a prompt that says something', () => {
+  const others = [{ id: 'a', name: '架构师' }]
+  const ok = { id: '', name: '文案', role: '写文字', prompt: '你是团队里的文案，把材料写成清楚的文字。' }
+  assert.equal(m.validateMember(ok, others), '')
+  assert.match(m.validateMember({ ...ok, name: '' }, others), /名字/)
+  assert.match(m.validateMember({ ...ok, name: ' 架构师 ' }, others), /已经有/)
+  assert.equal(m.validateMember({ ...ok, id: 'a', name: '架构师' }, others), '', 'editing keeps its own name')
+  assert.match(m.validateMember({ ...ok, role: '字'.repeat(61) }, others), /60/)
+  assert.match(m.validateMember({ ...ok, prompt: '短' }, others), /怎么工作/)
+  assert.match(m.validateMember({ ...ok, prompt: '字'.repeat(2001) }, others), /2000/)
+})
+
+test('avatar helpers are stable', () => {
+  assert.equal(m.tintOf('abc'), m.tintOf('abc'))
+  assert.ok(m.tintOf('abc') >= 0 && m.tintOf('abc') < 6)
+  assert.equal(m.initialOf(' 架构师'), '架')
+  assert.equal(m.initialOf(''), '?')
+  assert.equal(m.memberBlurb('', '你是团队里的工程师，按任务说明动手实现。'), '你是团队里的工程师，按任务说明动手实现。'.slice(0, 30))
+  assert.equal(m.memberBlurb('写代码', 'x'), '写代码')
+})

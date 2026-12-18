@@ -8,6 +8,7 @@ import { confirmDialog, notify } from '@agentgo/shared/ui/notify'
 import { useComposer } from './useComposer'
 import { useMate } from './useMate'
 import { useTaskMeta } from './useTaskMeta'
+import { useTeam } from './useTeam'
 
 export type Chat = ReturnType<typeof useChat>
 
@@ -29,11 +30,13 @@ export function useTaskActions(chat: Chat) {
   const composer = useComposer()
   const taskMeta = useTaskMeta()
   const projects = useProjects()
+  const team = useTeam()
 
   /** Back to the home screen. No session is created: that happens with the first message. */
   const startNew = () => {
     mate.openPage('main')
-    mate.ui.expert = null // a plain new task; the experts page sets its pick after calling this
+    // A plain new task; the experts page sets its pick after calling this. In Work Team every task runs as the management agent.
+    mate.ui.expert = mate.ui.workMode === 'team' ? team.managerPick() : null
     const from = chat.sessionId.value
     if (from) {
       composer.park(from)

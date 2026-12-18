@@ -15,19 +15,21 @@ import { useRunningWork } from '@agentgo/stores/useRunningWork'
 import type { SessionSearchHit } from '@agentgo/shared/ipc/types'
 import { notify } from '@agentgo/shared/ui/notify'
 import { wailsCall } from '@agentgo/shared/wails'
-import { featureOn, product } from '../product'
+import { featureOn } from '../product'
 import { filterSessions, sessionTime, whenLabel } from '../models/sessionGroups'
 import { arrangeTasks } from '../models/taskList'
 import { hasConversation } from '../models/transcript'
 import { useMate } from '../state/useMate'
 import { useMateChat, useTaskActions } from '../state/mateChat'
 import { useTaskMeta } from '../state/useTaskMeta'
-import BrandMark from './BrandMark'
+import { MANAGER_ID } from '../models/teamModel'
 import { MenuItem, Popover } from './Popover'
 import ProactiveControlPopover from './ProactiveControlPopover'
 import ProjectSwitcher from './ProjectSwitcher'
 import RunningProjects from './RunningProjects'
 import TaskMenu, { type TaskMenuEntry } from './TaskMenu'
+import TeamRoster from './TeamRoster'
+import WorkModeSwitch from './WorkModeSwitch'
 
 /** The width the task menu is laid out at: a menu opened from a row's button hangs from the button's right edge. */
 const MENU_WIDTH = 184
@@ -48,7 +50,9 @@ export default defineComponent({
     const badges = computed(() => mergeBadges(chat.runBadges.value, running.badges.value))
 
     // A task that was created but never got a message is not worth a row, unless it is the open one.
+    // In Work Team the list is the team's tasks: the ones that run as the management agent.
     const tasks = computed(() => chat.sessions.value.filter((s: Session) => {
+      if (ui.workMode === 'team' && String(s.expert_id || '') !== MANAGER_ID) return false
       if (sessionIdOf(s) === chat.sessionId.value) return true
       return Number(s.message_count ?? s.messageCount ?? 1) > 0
     }))
@@ -397,16 +401,13 @@ export default defineComponent({
     return () => (
       <aside class="mt-sidebar" aria-label="任务列表">
         <div class="mt-side-head">
-          <div class="mt-brand">
-            <BrandMark size="sm" />
-            <span class="mt-brand-name">{product.productName}</span>
-          </div>
+          <WorkModeSwitch />
           <button type="button" class="mt-icon-btn" title="收起侧栏 (Ctrl+B)" aria-label="收起侧栏" onClick={mate.toggleSidebar}>
             <PanelLeftClose size={17} />
           </button>
         </div>
 
-        {renderNav()}
+        {ui.workMode === 'team' ? <TeamRoster /> : renderNav()}
 
         <ProjectSwitcher />
         <RunningProjects />
@@ -459,7 +460,9 @@ export default defineComponent({
             </section>
           )}
           {empty.value && ui.booted && (
-            <p class="mt-side-empty">{ui.search.trim() ? '没有找到相关任务' : '还没有任务。发出第一条消息后，它会出现在这里。'}</p>
+            <p class="mt-side-empty">
+              {ui.search.trim() ? '没有找到相关任务' : ui.workMode === 'team' ? '还没有团队任务。把任务交给团队助理后，它会出现在这里。' : '还没有任务。发出第一条消息后，它会出现在这里。'}
+            </p>
           )}
         </div>
 

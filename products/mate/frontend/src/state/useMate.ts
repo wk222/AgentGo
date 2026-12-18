@@ -9,11 +9,13 @@ export type Theme = 'light' | 'dark'
 export type PanelTab = 'files' | 'browser' | 'terminal' | 'artifacts' | 'progress' | 'overview'
 /** What fills the middle column. Settings is not a page: it opens over whichever page is showing. */
 export type Page = 'main' | 'proactive' | 'schedule' | 'apps' | 'experts' | 'connectors' | 'extensions' | 'memory'
+/** Work Partner: one assistant for the person. Work Team: a management agent that hands work to a team. */
+export type WorkMode = 'partner' | 'team'
 
 const THEME_KEY = 'mate-theme'
 const UI_KEY = 'mate-ui.v1'
 
-interface Saved { sidebar?: boolean; panel?: boolean; tab?: string; scene?: string; previewWidth?: number }
+interface Saved { sidebar?: boolean; panel?: boolean; tab?: string; scene?: string; previewWidth?: number; mode?: string }
 
 function readSaved(): Saved {
   try {
@@ -45,6 +47,7 @@ function initialTheme(): Theme {
 
 const ui = reactive({
   page: 'main' as Page,
+  workMode: (saved.mode === 'team' && featureOn('team') ? 'team' : 'partner') as WorkMode,
   activeApp: '',
   paletteOpen: false,
   paletteQuery: '',
@@ -80,11 +83,11 @@ const ui = reactive({
 })
 
 watch(
-  () => [ui.sidebarOpen, ui.panelOpen, ui.panelTab, ui.scene, ui.previewWidth],
+  () => [ui.sidebarOpen, ui.panelOpen, ui.panelTab, ui.scene, ui.previewWidth, ui.workMode],
   () => {
     try {
       localStorage.setItem(UI_KEY, JSON.stringify({
-        sidebar: ui.sidebarOpen, panel: ui.panelOpen, tab: ui.panelTab, scene: ui.scene, previewWidth: ui.previewWidth,
+        sidebar: ui.sidebarOpen, panel: ui.panelOpen, tab: ui.panelTab, scene: ui.scene, previewWidth: ui.previewWidth, mode: ui.workMode,
       }))
     } catch { /* a preference may be lost */ }
   },
@@ -110,6 +113,16 @@ export function useMate() {
     applyTheme,
     toggleTheme: () => setTheme(ui.theme === 'dark' ? 'light' : 'dark'),
     toggleSidebar: () => { ui.sidebarOpen = !ui.sidebarOpen },
+    /** Switch between Work Partner and Work Team. The right column is each mode's own, so it opens with the team and folds away with the partner. */
+    setWorkMode: (mode: WorkMode) => {
+      if (mode === 'team' && !featureOn('team')) return
+      if (ui.workMode === mode) return
+      ui.workMode = mode
+      ui.page = 'main'
+      ui.activeApp = ''
+      ui.settingsOpen = false
+      ui.panelOpen = mode === 'team'
+    },
     togglePanel: () => { if (panelTabs.length > 0) ui.panelOpen = !ui.panelOpen },
     /** Open the right panel, optionally on a given tab. */
     showPanel: (tab?: PanelTab) => {

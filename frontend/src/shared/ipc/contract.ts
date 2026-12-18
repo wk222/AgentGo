@@ -92,6 +92,8 @@ export interface IpcContract {
   GetSessionExpert: M<[sessionID: string], Reply<SessionExpertReply>>
   SetSessionExpert: M<[sessionID: string, expert: string], Reply<SessionExpertReply>>
   NewSessionWithExpert: M<[title: string, expert: string], Reply<NewSessionWithExpertReply>>
+  // Work Team 的管理智能体：整份专家文件（头部 + 规则）写进用户专家目录，只能写 team-manager 这一个
+  SaveTeamManager: M<[text: string], Reply<{ id?: string; path?: string }>>
   // cancelled 是被发了停止信号的会话数；stopped 表示它们是不是都真的停了
   DeleteSessionsBatch: M<[sessionIDs: string[]], Reply<{ deleted?: number; cancelled?: number; stopped?: number }>>
   DeleteOtherSessions: M<[keepSessionID: string], Reply<{ deleted?: number; keep_id?: string; cancelled?: number; stopped?: boolean }>>
