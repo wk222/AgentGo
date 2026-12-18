@@ -143,6 +143,11 @@ func connectBrowser(ctx context.Context, cfg Config) (conn *cdpConn, cmd *exec.C
 	if err := cmd.Start(); err != nil {
 		return nil, nil, nil, fmt.Errorf("start the browser: %w", err)
 	}
+	if cfg.Headless {
+		// A headless browser has no window to find and close, so it must not
+		// outlive this process.
+		_ = bindToParentLifetime(cmd)
+	}
 	exited = make(chan struct{})
 	launched := cmd
 	go func() { _ = launched.Wait(); close(exited) }()

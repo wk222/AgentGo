@@ -54,6 +54,8 @@ const (
 
 var errConversationLost = errors.New("Gemini 网页会话标签已失效")
 
+var errLoginWindowOpen = errors.New("Gemini 登录窗口已经打开（专用资料目录正被占用）：请直接在已打开的 Edge/Chrome 窗口里登录，完成后关闭它再点「刷新状态」；找不到窗口时，请在任务管理器里结束使用 browser-profile 目录的浏览器进程")
+
 type webBrowser interface {
 	open(context.Context) error
 	launchLogin(context.Context) error
@@ -141,6 +143,10 @@ type convTab struct {
 
 type browser struct {
 	dir, path string
+
+	// release frees the dedicated profile from any browser still holding it;
+	// nil means browsercontrol.ReleaseProfile.
+	release func(ctx context.Context, profile string) error
 
 	// opMu serializes operations that share the dedicated control page.
 	opMu sync.Mutex
@@ -230,7 +236,14 @@ func (b *browser) launchLogin(ctx context.Context) error {
 	if err := os.MkdirAll(profile, 0o700); err != nil {
 		return err
 	}
-	_ = os.Remove(filepath.Join(profile, "DevToolsActivePort"))
+	// A browser left over from an earlier run would take the new window's launch
+	// over silently and show nothing.
+	if err := b.releaseProfile(ctx, profile); err != nil {
+		if errors.Is(err, browsercontrol.ErrProfileHeld) {
+			return errLoginWindowOpen
+		}
+		return fmt.Errorf("无法释放 Gemini 专用浏览器资料目录: %w", err)
+	}
 	path, ok := browsercontrol.FindBrowser(b.path)
 	if !ok {
 		return errors.New("未找到 Chrome 或 Edge 可执行文件")
@@ -264,12 +277,25 @@ func (b *browser) closeLocked() {
 	b.convs = map[string]*convTab{}
 }
 
+// close ends the control session and the dedicated headless browser behind it,
+// including one left running by an earlier process. A sign-in window the person
+// still has open is not ours to close and is left alone.
 func (b *browser) close() {
 	b.opMu.Lock()
 	defer b.opMu.Unlock()
 	b.mu.Lock()
 	b.closeLocked()
 	b.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	_ = b.releaseProfile(ctx, filepath.Join(b.dir, "browser-profile"))
+}
+
+func (b *browser) releaseProfile(ctx context.Context, profile string) error {
+	if b.release != nil {
+		return b.release(ctx, profile)
+	}
+	return browsercontrol.ReleaseProfile(ctx, profile)
 }
 
 func evalOn(ctx context.Context, session *browsercontrol.Session, page string, sels selectors, action string, arg any, out *pageResult) error {
