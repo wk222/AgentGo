@@ -30,6 +30,25 @@
   };
   const first = name => all(name)[0];
   const text = el => (el?.innerText || el?.textContent || '').trim();
+  // While a reply is being revealed, Gemini keeps the not yet shown part in
+  // `.pending` spans that innerText leaves out; a page that is not painting
+  // (background tab) never reveals them, so read the text nodes themselves.
+  const BLOCKS = /^(P|DIV|LI|UL|OL|PRE|H[1-6]|TABLE|TR|BLOCKQUOTE)$/;
+  const replyText = el => {
+    if (!el?.querySelector?.('.pending')) return text(el);
+    let out = '';
+    const walk = node => {
+      if (node.nodeType === 3) { out += node.nodeValue; return; }
+      if (node.nodeType !== 1 || node.tagName === 'SCRIPT' || node.tagName === 'STYLE') return;
+      if (node.tagName === 'BR') { out += '\n'; return; }
+      const block = BLOCKS.test(node.tagName);
+      if (block && out && !out.endsWith('\n')) out += '\n';
+      node.childNodes.forEach(walk);
+      if (block && !out.endsWith('\n')) out += '\n';
+    };
+    walk(el);
+    return out.trim();
+  };
   const normalize = value => (value || '')
     .replace(/[\u200b\ufeff]/g, '')
     .replace(/\u00a0/g, ' ')
@@ -189,7 +208,7 @@
     const state = window.__mateGemini || (window.__mateGemini = {
       before, sentAt: now, lastText: '', lastChangeAt: now,
     });
-    const value = text(last);
+    const value = replyText(last);
     if (value !== state.lastText) {
       state.lastText = value;
       state.lastChangeAt = now;

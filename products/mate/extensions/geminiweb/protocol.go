@@ -279,6 +279,31 @@ func buildRepairPrompt(r chatRequest, nonce string, reason string) string {
 	return b.String()
 }
 
+// envelopeComplete returns the check for a reply that must be the JSON
+// envelope, or nil when the request takes a plain answer.
+func envelopeComplete(r chatRequest) func(string) bool {
+	mode, _, err := r.choice()
+	if err != nil || len(r.Tools) == 0 || mode == "none" {
+		return nil
+	}
+	return replyIsComplete
+}
+
+// replyIsComplete is false only for a reply that is visibly cut off mid-envelope
+// (an open code fence, or an object that does not parse yet); prose and
+// well-formed or plainly malformed objects are for parseAnswer to judge.
+func replyIsComplete(text string) bool {
+	t := strings.TrimSpace(text)
+	if strings.HasPrefix(t, "```") && (strings.Count(t, "```") < 2 || !strings.HasSuffix(t, "```")) {
+		return false
+	}
+	clean := stripCodeFence(t)
+	if !strings.HasPrefix(clean, "{") {
+		return true
+	}
+	return json.Valid([]byte(clean)) || json.Valid([]byte(repairJSONEscapes(clean)))
+}
+
 func stripCodeFence(text string) string {
 	clean := strings.TrimSpace(text)
 	if !strings.HasPrefix(clean, "```") {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -628,11 +629,12 @@ func (s *Service) repairConversation(ctx context.Context, req chatRequest, nonce
 	for round := 0; round < maxRepairRounds; round++ {
 		text, err := s.browser.generate(ctx, generateRequest{
 			Model: req.Model, Prompt: buildRepairPrompt(req, nonce, parseErr.Error()), Conversation: convKey,
+			Complete: envelopeComplete(req),
 		})
 		if err != nil {
 			return answer{}, parseErr
 		}
-		ans, err := parseAnswer(text, req, nonce)
+		ans, err := parseReply(text, req, nonce)
 		if err == nil {
 			return ans, nil
 		}
@@ -644,13 +646,28 @@ func (s *Service) repairConversation(ctx context.Context, req chatRequest, nonce
 	return answer{}, parseErr
 }
 
+// parseReply is parseAnswer that records the start of a rejected reply in the
+// log, so a recurring protocol violation can be diagnosed from what the website
+// actually said.
+func parseReply(text string, req chatRequest, nonce string) (answer, error) {
+	ans, err := parseAnswer(text, req, nonce)
+	if err != nil && isProtocolViolation(err) {
+		shown := []rune(strings.TrimSpace(text))
+		if len(shown) > 700 {
+			shown = append(shown[:700], '…')
+		}
+		log.Printf("[geminiweb] reply rejected: %v; reply=%q", err, string(shown))
+	}
+	return ans, err
+}
+
 // finishTurn turns the website's reply into one the host can act on, working
 // inside the same webpage chat: a malformed reply is corrected (maxRepairRounds)
 // and a reply that only asks the helper tools gets their results (at most
 // maxHelperRounds times), neither of which involves AgentGo.
 func (s *Service) finishTurn(ctx context.Context, req chatRequest, nonce, convKey, text string) (answer, error) {
 	for round := 0; ; round++ {
-		ans, err := parseAnswer(text, req, nonce)
+		ans, err := parseReply(text, req, nonce)
 		if err != nil {
 			if !isProtocolViolation(err) {
 				return answer{}, err
@@ -669,7 +686,9 @@ func (s *Service) finishTurn(ctx context.Context, req chatRequest, nonce, convKe
 		if err != nil {
 			return answer{}, err
 		}
-		if text, err = s.browser.generate(ctx, generateRequest{Model: req.Model, Prompt: prompt, Conversation: convKey}); err != nil {
+		if text, err = s.browser.generate(ctx, generateRequest{
+			Model: req.Model, Prompt: prompt, Conversation: convKey, Complete: envelopeComplete(req),
+		}); err != nil {
 			return answer{}, err
 		}
 	}
@@ -719,7 +738,7 @@ func (s *Service) continueConversation(ctx context.Context, req chatRequest, tra
 		}
 	}
 	text, err := s.browser.generate(ctx, generateRequest{
-		Model: req.Model, Prompt: deltaPrompt, Conversation: entry.key,
+		Model: req.Model, Prompt: deltaPrompt, Conversation: entry.key, Complete: envelopeComplete(req),
 	})
 	if errors.Is(err, errConversationLost) {
 		s.removeConversation(entry)
@@ -767,7 +786,7 @@ func (s *Service) answer(ctx context.Context, req chatRequest, nonce string) (an
 	}
 	convKey := randomID()
 	text, err := s.browser.generate(ctx, generateRequest{
-		Model: req.Model, Prompt: fullPrompt, Conversation: convKey, Fresh: true,
+		Model: req.Model, Prompt: fullPrompt, Conversation: convKey, Fresh: true, Complete: envelopeComplete(req),
 	})
 	if err != nil {
 		s.browser.drop(ctx, convKey)
