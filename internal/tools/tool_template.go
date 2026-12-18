@@ -67,7 +67,7 @@ func RegisterCreateToolFromTemplate(r *Registry, store *DynamicStore, dataDir st
 			}
 			def := DynamicToolDef{
 				Name: name, Description: spec.Description, Parameters: spec.Parameters,
-				Code: spec.Code, UsageGuide: spec.UsageGuide, EnvVars: envVars,
+				Code: spec.Code, UsageGuide: spec.UsageGuide, EnvVars: envVars, CreatedBy: creatorOf(ctx),
 			}
 			if store == nil {
 				return createFromTemplateOutput{Success: false, Message: "dynamic store unavailable"}, nil

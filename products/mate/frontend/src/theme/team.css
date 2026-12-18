@@ -133,6 +133,13 @@
   cursor: pointer;
 }
 .mt-matrix-row:hover { background: var(--surface-hover); }
+.mt-tool-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; }
+.mt-tool-row:hover { background: var(--surface-hover); }
+.mt-tool-main { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 1px; }
+.mt-tool-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 12.5px; }
+.mt-tool-main em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); font-size: 11.5px; font-style: normal; }
+.mt-tool-env { color: var(--danger, #d14343); }
+.mt-tool-row .member-tool-delete { flex: none; margin-left: 0; }
 .mt-matrix-row.active { background: var(--mt-select); color: var(--text-strong); }
 .mt-matrix-row svg { flex: none; color: var(--text-dim); }
 .mt-matrix-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

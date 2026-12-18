@@ -57,3 +57,18 @@ test('模板造工具没有代码时也给出模板名', () => {
   assert.equal(d.code, '')
   assert.equal(d.name, 'ping')
 })
+
+test('审批卡上的删除按钮只对“它造出的、现在还在的”成员工具出现', () => {
+  const list = [{ name: 'pct', created_by: '工程师' }, { name: 'other', created_by: '审查员' }]
+  assert.equal(m.createdMemberTool('create_tool', args({ tool_name: 'pct', code: 'x' }), list), list[0])
+  assert.equal(m.createdMemberTool('create_tool', args({ tool_name: 'gone', code: 'x' }), list), null, '已被删的不再出现')
+  assert.equal(m.createdMemberTool('create_tool', args({ code: 'x' }), list), null, '没有名字（模板里才有）的不猜')
+  assert.equal(m.createdMemberTool('execute_bash', args({ tool_name: 'pct' }), list), null, '不是造工具的调用')
+  assert.equal(m.createdMemberTool('create_tool', args({ tool_name: 'pct', code: 'x' }), []), null)
+})
+
+test('删除前的确认文案说清是谁造的哪个工具、不可撤销', () => {
+  const w = m.memberToolDeleteWords({ name: 'pct', created_by: '工程师' })
+  assert.ok(w.includes('「工程师」') && w.includes('「pct」') && w.includes('无法撤销'), w)
+  assert.ok(m.memberToolDeleteWords({ name: 'pct' }).includes('成员自己造的'))
+})

@@ -1360,6 +1360,17 @@ export interface TeamProfile {
   updated_at: number
 }
 
+/** 团队成员给自己造的工具（只有这一类能在界面里删）。 */
+export interface MemberTool {
+  name: string
+  description: string
+  /** 造它的成员的名字。 */
+  created_by: string
+  created_at: number
+  /** 它声明要读的环境变量。 */
+  env_vars: string[]
+}
+
 export type TeamHandoffStatus = 'running' | 'waiting' | 'done' | 'failed' | 'canceled'
 
 /** 管理智能体派给一位成员的一件活。 */

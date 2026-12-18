@@ -318,6 +318,7 @@
    "create_tool_from_template",
    "created",
    "created_at",
+   "created_by",
    "cron",
    "crons",
    "crons_count",
@@ -389,6 +390,7 @@
    "env",
    "env_keys",
    "env_names",
+   "env_vars",
    "error",
    "event_type",
    "events",
@@ -2308,6 +2310,21 @@
    },
    "mapKeys": [
     "error",
+    "success"
+   ]
+  },
+  {
+   "name": "DeleteUserCreatedTool",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "name",
     "success"
    ]
   },
@@ -5328,6 +5345,19 @@
     "name": "MCPConnectorList"
    },
    "error": true
+  },
+  {
+   "name": "ListMemberTools",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "success",
+    "tools"
+   ]
   },
   {
    "name": "ListMemories",
