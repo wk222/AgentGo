@@ -145,6 +145,7 @@ var jsonStringParams = []jsonParamSpec{
 var notJSONStringParams = map[string]string{
 	"ImportChatFile.base64Data":   "base64，不是 JSON",
 	"UploadAttachment.base64Data": "base64，不是 JSON",
+	"SaveTeamManager.text":        "专家文件的 Markdown 原文，不是 JSON",
 }
 
 func jpRecv(fd *ast.FuncDecl) string {

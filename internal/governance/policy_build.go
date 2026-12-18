@@ -119,10 +119,18 @@ func (p Policy) ApprovalReasonFor(ctx context.Context, toolName string, pipeline
 		return true, ApprovalRuleMutation
 	case pipeline.RequiresApproval && !p.editCoveredByTurnNet(ctx, toolName):
 		return true, ApprovalRulePipeline
-	case p.requiresApproval(toolName):
+	case p.requiresApproval(toolName) && !p.childRunWaived(toolName):
 		return true, ApprovalRuleRisk
 	}
 	return false, ApprovalRuleBelowThreshold
+}
+
+// childRunWaived is true when the delegation surface is open and the tool only hands work to a
+// child agent of this same runtime. The child's own tool calls go through this policy as usual,
+// so "open" can drop the prompt for the hand-off itself without lifting anything else; the static
+// HIGH risk of invoke_subagent otherwise held it for approval in every mode.
+func (p Policy) childRunWaived(toolName string) bool {
+	return toolName == "invoke_subagent" && p.NormalizeControl().ModeFor(SurfaceDelegation) == ControlOpen
 }
 
 // The reason tags of ApprovalReasonFor, in decision order.
