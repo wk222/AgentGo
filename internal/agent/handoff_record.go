@@ -17,7 +17,7 @@ func (r *Runner) recordHandoff(ctx context.Context, sessionID string, profile Su
 	if name == "" {
 		name = in.AgentName
 	}
-	id, err := r.teamStore.BeginHandoff(ctx, sessionID, profile.ID, name, task)
+	id, err := r.teamStore.BeginHandoff(ctx, sessionID, profile.ID, name, in.Title, task)
 	if err != nil {
 		return nothing
 	}

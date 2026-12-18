@@ -225,3 +225,5 @@
 .mt-output-kind b { font-weight: 650; letter-spacing: 0.04em; }
 .mt-output-name { display: -webkit-box; overflow: hidden; color: var(--text-strong); font-size: 13px; font-weight: 600; line-height: 1.45; word-break: break-all; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .mt-output-meta { color: var(--text-dim); font-size: 11.5px; }
+
+.mt-boot-blank { flex: 1; min-height: 0; }

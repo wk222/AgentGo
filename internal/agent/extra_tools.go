@@ -16,6 +16,7 @@ type invokeSubagentInput struct {
 	Task      string `json:"task"`
 	AgentID   string `json:"agent_id,omitempty"`
 	AgentName string `json:"agent_name,omitempty"`
+	Title     string `json:"title,omitempty" jsonschema:"description=Short heading (under 20 characters) for this task as shown on the team board"`
 }
 
 type runSwarmInput struct {
