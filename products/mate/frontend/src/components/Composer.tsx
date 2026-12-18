@@ -309,12 +309,14 @@ export default defineComponent({
 
           <div class="mt-options">
             {home && mate.ui.expert && (
-              <span class="mt-pill expert" title="这个任务会按这位专家的工作方式来做">
+              <span class="mt-pill expert" title={mate.ui.workMode === 'team' ? '这个任务交给团队助理，由它分派给成员' : '这个任务会按这位专家的工作方式来做'}>
                 <Sparkles size={14} />
-                <span class="mt-pill-text">专家：{mate.ui.expert.name}</span>
-                <button type="button" class="mt-pill-x" title="不用专家" aria-label="不用专家" onClick={() => { mate.ui.expert = null }}>
-                  <X size={12} />
-                </button>
+                <span class="mt-pill-text">{mate.ui.workMode === 'team' ? '' : '专家：'}{mate.ui.expert.name}</span>
+                {mate.ui.workMode !== 'team' && (
+                  <button type="button" class="mt-pill-x" title="不用专家" aria-label="不用专家" onClick={() => { mate.ui.expert = null }}>
+                    <X size={12} />
+                  </button>
+                )}
               </span>
             )}
 

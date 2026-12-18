@@ -8555,6 +8555,22 @@
    ]
   },
   {
+   "name": "SaveTeamManager",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "id",
+    "path",
+    "success"
+   ]
+  },
+  {
    "name": "SaveWorkflow",
    "params": [
     {

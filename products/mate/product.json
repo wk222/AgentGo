@@ -21,7 +21,7 @@
     { "id": "open", "label": "不再询问", "hint": "建工具、派子智能体、访问工作区外也不再逐次确认；执行命令和用管理员权限仍会问。只在可信环境使用" }
   ],
   "defaults": { "mode": "standard", "permission": "balanced", "scene": "office" },
-  "features": { "artifacts": true, "progress": true, "files": true, "browser": true, "terminal": true, "overview": true, "settings": true, "proactive": true, "schedule": true, "workflows": true, "apps": true, "experts": true, "channels": true, "connectors": true, "programs": true, "extensions": true, "memory": true },
+  "features": { "artifacts": true, "progress": true, "files": true, "browser": true, "terminal": true, "overview": true, "settings": true, "proactive": true, "schedule": true, "workflows": true, "apps": true, "experts": true, "channels": true, "connectors": true, "programs": true, "extensions": true, "memory": true, "team": true },
   "skills": {
     "hide": ["office", "office-pptx-svg", "agentgo-doctor", "mcp-connect", "skill-writer", "self-extend", "process-app", "architect-agentgo", "go-agentgo", "test-agentgo", "git-pr-workflow", "self-verify"],
     "labels": [
@@ -43,7 +43,7 @@
       { "id": "browser-capture", "name": "网页流程存为技能", "summary": "把刚在浏览器里做成功的操作（如内网 OA、工单）存成技能：按控件名记步骤，不记密码，提交前先问你" }
     ]
   },
-  "experts": { "hide": ["agentgo-guide", "skill-author", "connector-engineer", "software-engineer", "code-reviewer", "bug-hunter"] },
+  "experts": { "hide": ["team-manager", "agentgo-guide", "skill-author", "connector-engineer", "software-engineer", "code-reviewer", "bug-hunter"] },
   "scenes": [
     {
       "id": "office",

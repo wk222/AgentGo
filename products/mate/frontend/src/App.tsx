@@ -25,7 +25,8 @@ import { exploreTitle, isReadOnlyCall } from './models/exploreModel'
 import { previewKind } from './models/previewModel'
 import { toolLabel } from './models/progressModel'
 import { hasConversation } from './models/transcript'
-import { featureOn } from './product'
+import { MANAGER_ID, TEAM_MODE_ID } from './models/teamModel'
+import { featureOn, product } from './product'
 import { provideChat, useTaskActions } from './state/mateChat'
 import { panelTabs, useMate } from './state/useMate'
 import { useFileDrop } from './state/useFileDrop'
@@ -45,6 +46,9 @@ import Sidebar from './components/Sidebar'
 import SpotlightView from './components/SpotlightView'
 import AmbientToastView from './components/AmbientToastView'
 import TaskView from './components/TaskView'
+import TeamDialogs from './components/TeamDialogs'
+import TeamHome from './components/TeamHome'
+import TeamPanel from './components/TeamPanel'
 import WindowChrome from './components/WindowChrome'
 
 export default defineComponent({
@@ -114,7 +118,12 @@ export default defineComponent({
       try {
         const r = await wailsCall('SetSessionExpert', sessionID, pick.id)
         if (r?.success === false || r?.error) notify.warning(`没能让「${pick.name}」参与这个任务：${r?.error || '未知原因'}。这次按默认方式进行。`)
-        else ui.boundExpert = { sessionId: sessionID, name: pick.name }
+        else {
+          ui.boundExpert = { sessionId: sessionID, name: pick.name }
+          // Only the deep mode hands the agent the tool that sends work to the team; the person's own default is left alone.
+          const deep = product.modes.find(m => m.id === TEAM_MODE_ID)
+          if (pick.id === MANAGER_ID && deep) await mode.change(sessionID, deep.profile, deep.canvas)
+        }
       } catch (e) {
         notify.warning(`没能让「${pick.name}」参与这个任务：${(e as Error)?.message || e}。这次按默认方式进行。`)
       }
@@ -276,7 +285,7 @@ export default defineComponent({
     const isHome = computed(() => !hasConversation(chat.messages.value, chat.sessionLoading.value))
     // Ctrl+J: fold the right column away or bring it out; from the home screen it opens files if available else browser.
     const toggleRightColumn = () => {
-      if (isHome.value && !ui.panelOpen) {
+      if (isHome.value && !ui.panelOpen && ui.workMode !== 'team') {
         const homeTabs = panelTabsFor(panelTabs, true)
         const preferred = homeTabs.includes(ui.panelTab) ? ui.panelTab : (homeTabs[0] || 'browser')
         mate.showPanel(preferred)
@@ -285,7 +294,9 @@ export default defineComponent({
       }
     }
     // The right column is on the home screen too, but only with the browser (no task yet, so no files or progress).
-    const showPanel = computed(() => ui.panelOpen && ui.page === 'main' && panelTabsFor(panelTabs, isHome.value).length > 0)
+    // In Work Team the column is the AGENT MATRIX, on the home screen as well as in a task.
+    const showPanel = computed(() => ui.panelOpen && ui.page === 'main'
+      && (ui.workMode === 'team' || panelTabsFor(panelTabs, isHome.value).length > 0))
 
     // What the middle column shows: a page (scheduled tasks, experts and skills, chat apps) or the task screens.
     const body = () => {
@@ -296,7 +307,8 @@ export default defineComponent({
       if (ui.page === 'connectors') return <ConnectorsPage />
       if (ui.page === 'extensions') return <ExtensionsPage />
       if (ui.page === 'memory') return <MemoryPage />
-      return isHome.value ? <HomeView /> : <TaskView />
+      if (isHome.value) return ui.workMode === 'team' ? <TeamHome /> : <HomeView />
+      return <TaskView />
     }
 
     return () => (
@@ -315,7 +327,8 @@ export default defineComponent({
               </div>
             )}
           </main>
-          {showPanel.value && <RightPanel browserOnly={isHome.value} />}
+          {showPanel.value && (ui.workMode === 'team' ? <TeamPanel /> : <RightPanel browserOnly={isHome.value} />)}
+          {ui.workMode === 'team' && <TeamDialogs />}
           {ui.settingsOpen && <SettingsView />}
           {ui.paletteOpen && <CommandPalette />}
         </div>
