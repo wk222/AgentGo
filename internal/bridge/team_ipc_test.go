@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"context"
 	"database/sql"
 	"os"
 	"path/filepath"
@@ -120,5 +121,56 @@ func TestTeamProfileIPCSavesForTheProjectThePageReadIt(t *testing.T) {
 	p, ok := got["profile"].(*agent.TeamProfile)
 	if !ok || p == nil || p.Brief != "经分通报" || len(p.MemberIDs) != 2 || p.MemberNotes["a"] != "只读" || got["any_profile"] != true {
 		t.Fatalf("what was saved comes back: %v", got)
+	}
+}
+
+func TestTeamProfileToolChangesTheProjectOfTheConversation(t *testing.T) {
+	rt, _ := expertRuntime(t)
+	db, err := sql.Open("sqlite", "file:team_profile_tool?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = db.Close() })
+	if err := sessions.NewStore(db); err != nil {
+		t.Fatal(err)
+	}
+	store, err := agent.NewTeamStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt.AgentRunner().SetTeamStore(store)
+	ctx := context.Background()
+	if _, err := db.Exec(`INSERT INTO chat_session_projects(session_id, project_id, project_root, bound_at) VALUES('s1','pa','/a',1)`); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := rt.ReadTeamProfile(ctx, "s1"); err == nil {
+		t.Fatal("a project whose team was never set up has nothing to read")
+	}
+	if _, err := rt.ReadTeamProfile(ctx, "no-project"); err == nil {
+		t.Fatal("a conversation outside any project has no team setup")
+	}
+	if _, err := store.SaveProfile(ctx, "pa", agent.TeamProfile{StyleID: "steady", MemberIDs: []string{"m1", "m2"}, Brief: "旧设定"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rt.SetTeamBrief(ctx, "s1", "新设定"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rt.SetTeamMemberNote(ctx, "s1", "m2", "只读"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rt.SetTeamMemberNote(ctx, "s1", "m9", "x"); err == nil {
+		t.Fatal("a note for someone who is not on the roster must be refused")
+	}
+	got, _ := store.Profile(ctx, "pa")
+	if got.Brief != "新设定" || got.MemberNotes["m2"] != "只读" || len(got.MemberIDs) != 2 || got.StyleID != "steady" {
+		t.Fatalf("the change lands in the conversation's project and keeps the rest: %+v", got)
+	}
+	if _, err := rt.SetTeamMemberNote(ctx, "s1", "m2", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = store.Profile(ctx, "pa"); len(got.MemberNotes) != 0 {
+		t.Fatalf("an empty note clears it: %+v", got.MemberNotes)
 	}
 }

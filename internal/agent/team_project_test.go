@@ -166,3 +166,60 @@ func TestTeamProfileIsPerProjectAndValidated(t *testing.T) {
 		t.Fatalf("a refused save leaves the stored profile alone: %+v", again)
 	}
 }
+
+func TestMemberIsToldWhatItsProjectSaysAboutIt(t *testing.T) {
+	db := teamTestDB(t)
+	store, err := NewTeamStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	teamTestSession(t, db, "sa", 100, "x")
+	teamTestSession(t, db, "sb", 100, "x")
+	teamTestSession(t, db, "loose", 100, "x")
+	teamBindSession(t, db, "sa", "pa")
+	teamBindSession(t, db, "sb", "pb")
+	if _, err := store.SaveProfile(ctx, "pa", TeamProfile{
+		MemberIDs: []string{"m1", "m2"}, Brief: "经分通报", MemberNotes: map[string]string{"m1": "只读，不许发送"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := store.MemberContext(ctx, "sa", "m1"); got != "[这个项目]\n经分通报\n\n[你在这个项目里要注意的]\n只读，不许发送" {
+		t.Fatalf("brief then the member's own note: %q", got)
+	}
+	if got := store.MemberContext(ctx, "sa", "m2"); got != "[这个项目]\n经分通报" {
+		t.Fatalf("a member with no note gets the brief only: %q", got)
+	}
+	for name, got := range map[string]string{
+		"not on the roster":       store.MemberContext(ctx, "sa", "m3"),
+		"another project":         store.MemberContext(ctx, "sb", "m1"),
+		"a session of no project": store.MemberContext(ctx, "loose", "m1"),
+		"a generic sub-agent":     store.MemberContext(ctx, "sa", ""),
+	} {
+		if got != "" {
+			t.Errorf("%s must be told nothing: %q", name, got)
+		}
+	}
+	var none *Runner
+	if none.memberProjectContext(ctx, "sa", "m1") != "" || (&Runner{}).memberProjectContext(ctx, "sa", "m1") != "" {
+		t.Fatal("without a team record there is nothing to add")
+	}
+	r := &Runner{teamStore: store}
+	if r.memberProjectContext(ctx, "sa", "m1") == "" {
+		t.Fatal("with one, the runner passes it on")
+	}
+}
+
+func TestSubagentPromptPutsTheProjectBetweenThePromptAndTheTask(t *testing.T) {
+	member := SubagentDef{SystemPrompt: " 你是甲。 "}
+	if got := subagentPrompt(member, "[这个项目]\n经分", "查数"); got != "你是甲。\n\n[这个项目]\n经分\n\n[子任务]\n查数\n请专注完成，简洁汇报。" {
+		t.Fatalf("%q", got)
+	}
+	if got := subagentPrompt(member, "", "查数"); got != "你是甲。\n\n[子任务]\n查数\n请专注完成，简洁汇报。" {
+		t.Fatalf("no project text, no extra block: %q", got)
+	}
+	if got := subagentPrompt(SubagentDef{}, "[这个项目]\n经分", "查数"); strings.Contains(got, "经分") {
+		t.Fatalf("a generic sub-agent has no role to attach the project to: %q", got)
+	}
+}

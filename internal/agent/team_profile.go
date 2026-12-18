@@ -125,3 +125,42 @@ func (s *TeamStore) AnyProfile(ctx context.Context) (bool, error) {
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM team_profiles`).Scan(&n)
 	return n > 0, err
 }
+
+// ProjectOfSession is the project a conversation is bound to ("" when it has none).
+func (s *TeamStore) ProjectOfSession(ctx context.Context, sessionID string) string {
+	var project string
+	_ = s.db.QueryRowContext(ctx, `SELECT COALESCE((SELECT project_id FROM chat_session_projects WHERE session_id = ?), '')`, sessionID).Scan(&project)
+	return project
+}
+
+// MemberContext is what a member is told about the project its management agent is working in: the project
+// brief and the member's own note. It is empty when the project has no profile or the member is not on its roster.
+func (s *TeamStore) MemberContext(ctx context.Context, sessionID, memberID string) string {
+	profile, err := s.Profile(ctx, s.ProjectOfSession(ctx, sessionID))
+	if err != nil || profile == nil || memberID == "" {
+		return ""
+	}
+	onRoster := false
+	for _, id := range profile.MemberIDs {
+		onRoster = onRoster || id == memberID
+	}
+	if !onRoster {
+		return ""
+	}
+	var parts []string
+	if profile.Brief != "" {
+		parts = append(parts, "[这个项目]\n"+profile.Brief)
+	}
+	if note := profile.MemberNotes[memberID]; note != "" {
+		parts = append(parts, "[你在这个项目里要注意的]\n"+note)
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+// memberProjectContext is MemberContext when a team record is attached.
+func (r *Runner) memberProjectContext(ctx context.Context, sessionID, memberID string) string {
+	if r == nil || r.teamStore == nil {
+		return ""
+	}
+	return r.teamStore.MemberContext(ctx, sessionID, memberID)
+}

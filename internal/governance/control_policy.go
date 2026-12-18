@@ -113,6 +113,7 @@ var builtinToolFacts = []builtinToolFact{
 	{name: "shell_input", risk: RiskMedium}, // answers a program the user already approved; it cannot start anything
 	{name: "mcp_filesystem", risk: RiskHigh},
 	{name: "schedule_task", risk: RiskMedium},       // arms future unattended turns
+	{name: "team_profile", risk: RiskMedium},        // rewrites what every agent of a project's team is told
 	{name: "session_message", risk: RiskMedium},     // starts a turn in another conversation
 	{name: "conversation_create", risk: RiskMedium}, // adds a conversation to the user's list
 	{name: "run_swarm", risk: RiskHigh},

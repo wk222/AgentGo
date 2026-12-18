@@ -287,6 +287,7 @@ const BASE_RULES = [
   '- 同一块任务不要重复派。成员交回的结果为空或说「没有文字汇报」，先看它留下的产出（文件、改动），再汇总；确实什么都没有才换一种说法重派一次。',
   '- 没有 invoke_subagent 这个工具时（任务模式不是「深入」时就没有），不要假装派过活：直接告诉用户把这个任务的模式切到「深入」，再继续。',
   '- 权限、审批和安全规则照常，成员的工作也不例外；不替用户做越权的决定。',
+  '- 用户要改这个项目的设定（项目是做什么的）或某位成员在这个项目里的备注时，用 team_profile 工具（它在工具搜索后面：先用 tool_search 搜 team_profile 取到它；用时先 read 看现在的内容，set_brief 会整段替换，没被要求改的部分要原样带上）。不要自己编造设定。',
   '- 回答用用户的语言，先说结论，再说过程。',
 ].join('\n')
 
@@ -320,7 +321,7 @@ export function managerMarkdown(style: TeamStyle, members: readonly RosterEntry[
     '',
     '## 团队名册',
     ...lines,
-    ...(extra.length > 0 ? ['', '## 成员在这个项目里要注意的（派活时，把和这块任务有关的写进 task）', ...extra] : []),
+    ...(extra.length > 0 ? ['', '## 成员在这个项目里要注意的（派活时系统会自动告诉对应成员，不用再抄进 task；这里供你分派时参考）', ...extra] : []),
   ].join('\n')
   const enc = new TextEncoder()
   const size = (s: string) => enc.encode(s).length
