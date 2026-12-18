@@ -40,7 +40,17 @@ type generateRequest struct {
 	// the existing tab bound to Conversation and fails with errConversationLost
 	// when that tab is gone so the caller can fall back to a full replay.
 	Fresh bool
+	// Complete, when set, tells whether a reply the page calls finished really
+	// is: the page also looks idle while Gemini pauses mid-reply.
+	Complete func(text string) bool
 }
+
+// Longest a reply that Complete rejects is waited for without growing, depending
+// on whether the page still marks it as being written.
+const (
+	idleIncompleteGrace = 5 * time.Second
+	busyIncompleteGrace = 45 * time.Second
+)
 
 var errConversationLost = errors.New("Gemini 网页会话标签已失效")
 
@@ -106,6 +116,7 @@ type pageResult struct {
 	Models      []Model        `json:"models"`
 	Text        string         `json:"text"`
 	Done        bool           `json:"done"`
+	Busy        bool           `json:"busy"`
 	Error       string         `json:"error"`
 	Title       string         `json:"title"`
 	Origin      string         `json:"origin"`
@@ -638,6 +649,9 @@ func (b *browser) generate(ctx context.Context, req generateRequest) (string, er
 			b.setTabModel(req.Conversation, req.Model)
 		}
 	}
+	// A background tab is not painted: Gemini stops revealing its reply there and
+	// never finishes it, so the tab in use has to be the visible one.
+	_ = session.Call(ctx, "", "Target.activateTarget", map[string]any{"targetId": target}, nil)
 	var sendErr error
 	sent := false
 	for attempt := 0; attempt < 2; attempt++ {
@@ -701,7 +715,7 @@ func (b *browser) generate(ctx context.Context, req generateRequest) (string, er
 		if r.Text != previous {
 			previous, stableAt = r.Text, time.Now()
 		}
-		if r.Done && r.Text != "" && time.Since(stableAt) >= 500*time.Millisecond {
+		if r.Done && r.Text != "" && time.Since(stableAt) >= 500*time.Millisecond && replyFinished(req, r, time.Since(stableAt)) {
 			if ephemeral {
 				closeTarget(session, target)
 			} else {
@@ -715,6 +729,19 @@ func (b *browser) generate(ctx context.Context, req generateRequest) (string, er
 			return "", fmt.Errorf("等待 Gemini 完整回答失败（未返回部分文本）: %w", err)
 		}
 	}
+}
+
+// replyFinished accepts the page's "done" unless the caller can tell the reply
+// is cut off and Gemini may still be about to continue it.
+func replyFinished(req generateRequest, r pageResult, unchangedFor time.Duration) bool {
+	if req.Complete == nil || req.Complete(r.Text) {
+		return true
+	}
+	grace := idleIncompleteGrace
+	if r.Busy {
+		grace = busyIncompleteGrace
+	}
+	return unchangedFor >= grace
 }
 
 // discard closes an ephemeral or freshly-created conversation tab and forgets

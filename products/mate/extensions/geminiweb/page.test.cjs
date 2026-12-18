@@ -229,3 +229,26 @@ test('buttons outside the composer are never taken for its controls', () => {
   assert.match(g.act('send', { prompt: 'prompt' }).error, /不可用/)
   assert.equal(dialogSend.clicked, 0)
 })
+const textNode = nodeValue => ({ nodeType: 3, nodeValue })
+const element = (tagName, ...childNodes) => ({ nodeType: 1, tagName, childNodes })
+
+test('a reply whose tail is still hidden in pending spans is read in full', () => {
+  const f = fixture()
+  f.nodes.editor[0].isContentEditable = true
+  f.nodes.editor[0].innerText = 'prompt'
+  f.act('send', { prompt: 'prompt' })
+  // innerText only reports what has been revealed so far.
+  const current = node('{"mate_response":')
+  const tree = element('DIV',
+    element('P', element('SPAN', textNode('{"mate_response":')), element('SPAN', textNode('"abc","content":"hi"}'))),
+    element('P', textNode('second'), element('BR'), textNode('line')))
+  Object.assign(current, tree, { querySelector: selector => selector === '.pending' ? {} : null })
+  current.container = { querySelectorAll: () => [] }
+  f.nodes.response = [current]
+  assert.equal(f.act('result').text, '{"mate_response":"abc","content":"hi"}\nsecond\nline')
+  // Without pending spans the visible text is used unchanged.
+  const plain = node('visible text')
+  plain.container = current.container
+  f.nodes.response = [plain]
+  assert.equal(f.act('result').text, 'visible text')
+})
