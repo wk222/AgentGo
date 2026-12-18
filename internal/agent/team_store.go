@@ -177,14 +177,18 @@ func (s *TeamStore) lastText(ctx context.Context, sessionID string) string {
 	return clipRunes(strings.Join(strings.Fields(text), " "), 80)
 }
 
-// BeginHandoff records a task given to a member and returns its id.
-func (s *TeamStore) BeginHandoff(ctx context.Context, sessionID, agentID, agentName, task string) (string, error) {
+// BeginHandoff records a task given to a member and returns its id. title is the card's heading as the
+// manager wrote it; empty falls back to the task's first line.
+func (s *TeamStore) BeginHandoff(ctx context.Context, sessionID, agentID, agentName, title, task string) (string, error) {
+	if strings.TrimSpace(title) == "" {
+		title = task
+	}
 	now := time.Now()
 	id := "ho_" + now.Format("20060102150405") + "_" + uuid.New().String()[:8]
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO team_handoffs(id, session_id, agent_id, agent_name, title, task, status, created_at, updated_at)
 		VALUES(?,?,?,?,?,?,?,?,?)`,
-		id, sessionID, agentID, agentName, handoffTitle(task), task, HandoffRunning, now.Unix(), now.Unix())
+		id, sessionID, agentID, agentName, handoffTitle(title), task, HandoffRunning, now.Unix(), now.Unix())
 	return id, err
 }
 
@@ -218,8 +222,8 @@ func (s *TeamStore) ListHandoffs(ctx context.Context, limit int) ([]TeamHandoff,
 	return out, rows.Err()
 }
 
-// handoffTitle is the first line of a task, short enough for a card.
-func handoffTitle(task string) string {
-	line := strings.TrimSpace(strings.SplitN(strings.TrimSpace(task), "\n", 2)[0])
+// handoffTitle is the first line of a title or task, short enough for a card.
+func handoffTitle(text string) string {
+	line := strings.TrimSpace(strings.SplitN(strings.TrimSpace(text), "\n", 2)[0])
 	return clipRunes(line, handoffTitleRunes)
 }

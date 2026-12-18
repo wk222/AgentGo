@@ -327,7 +327,11 @@ export default defineComponent({
       if (ui.page === 'memory') return <MemoryPage />
       if (ui.page === 'teamTasks') return <TeamTasksPage />
       if (ui.page === 'teamOutputs') return <TeamOutputsPage />
-      if (isHome.value) return ui.workMode === 'team' ? <TeamHome /> : <HomeView />
+      if (isHome.value) {
+        if (ui.workMode !== 'team') return <HomeView />
+        // On start the agent's own conversation is about to open: until the team is read, show nothing instead of the empty home.
+        return ui.booted && team.state.loaded ? <TeamHome /> : <div class="mt-boot-blank" aria-hidden="true" />
+      }
       return <TaskView />
     }
 

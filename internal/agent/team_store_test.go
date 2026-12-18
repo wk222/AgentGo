@@ -119,11 +119,11 @@ func TestHandoffsAreRecordedAndInterruptedOnesAreClosedAtStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	a, err := store.BeginHandoff(ctx, "s1", "sub_a", "架构师", "出一份方案\n细节在后面")
+	a, err := store.BeginHandoff(ctx, "s1", "sub_a", "架构师", "", "出一份方案\n细节在后面")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.BeginHandoff(ctx, "s1", "sub_b", "工程师", "实现它"); err != nil {
+	if _, err := store.BeginHandoff(ctx, "s1", "sub_b", "工程师", "做登录页", "你是工程师。实现它"); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.FinishHandoff(ctx, a, HandoffDone, "方案如下"); err != nil {
@@ -132,6 +132,9 @@ func TestHandoffsAreRecordedAndInterruptedOnesAreClosedAtStart(t *testing.T) {
 	list, _ := store.ListHandoffs(ctx, 10)
 	if len(list) != 2 || list[1].Title != "出一份方案" || list[1].Status != HandoffDone || list[1].Result != "方案如下" || list[0].Status != HandoffRunning {
 		t.Fatalf("a record per hand-off, title is the first line: %+v", list)
+	}
+	if list[0].Title != "做登录页" {
+		t.Fatalf("a title the manager wrote wins over the task's first line: %+v", list[0])
 	}
 
 	if _, err := NewTeamStore(db); err != nil { // the next start of the app
