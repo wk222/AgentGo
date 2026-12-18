@@ -13,6 +13,7 @@ import {
 } from '../../models/modelSettings'
 import type { SectionId } from '../../models/settingsModel'
 import { SetCard, SetNote } from './atoms'
+import GeminiWebCard from './GeminiWebCard'
 
 interface TestOutcome { ok: boolean; message: string }
 
@@ -219,6 +220,8 @@ export default defineComponent({
             {activeExtPreset.value?.description && <p class="mt-set-sub">{activeExtPreset.value.description}</p>}
             {!activeExtPreset.value && activePreset.value && <p class="mt-set-sub">{activePreset.value.hint}</p>}
           </SetCard>
+
+          <GeminiWebCard onConnected={() => { void load(); void llm.load() }} />
 
           <SetCard title="连接参数">{{
             aside: () => dirty.value && <span class="mt-unsaved">尚未保存</span>,

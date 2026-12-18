@@ -33,7 +33,7 @@ type Manifest struct {
 	Summary     string        `json:"summary,omitempty"`
 	Version     string        `json:"version,omitempty"`
 	Contributes []string      `json:"contributes,omitempty"` // "settings-card" | "model-provider" | "tools"
-	Permissions []string      `json:"permissions,omitempty"` // "network" | "bind-llm" | "open-external" | "workspace-write"
+	Permissions []string      `json:"permissions,omitempty"` // "network" | "bind-llm" | "read-llm" | "open-external" | "workspace-write"
 	Config      []ConfigField `json:"config,omitempty"`
 }
 

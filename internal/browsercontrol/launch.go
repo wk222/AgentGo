@@ -144,7 +144,8 @@ func connectBrowser(ctx context.Context, cfg Config) (conn *cdpConn, cmd *exec.C
 		return nil, nil, nil, fmt.Errorf("start the browser: %w", err)
 	}
 	exited = make(chan struct{})
-	go func() { _ = cmd.Wait(); close(exited) }()
+	launched := cmd
+	go func() { _ = launched.Wait(); close(exited) }()
 
 	timeout := cfg.StartTimeout
 	if timeout <= 0 {

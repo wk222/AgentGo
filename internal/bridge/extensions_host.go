@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -52,7 +53,7 @@ func extensionPlugin(rt *Runtime, ext extension.Extension) (plugin.Plugin, bool)
 			if err != nil {
 				return err
 			}
-			host := &extensionHost{rt: rt, dataDir: dataDir, reg: reg, ctx: c, id: man.ID}
+			host := &extensionHost{rt: rt, dataDir: dataDir, reg: reg, ctx: c, id: man.ID, readLLM: slices.Contains(man.Permissions, "read-llm")}
 			if brain, err := plugin.Use[extensionLLMConfigAccess](c, svcBrain); err == nil {
 				host.brain = brain
 			} else {
@@ -82,6 +83,7 @@ type extensionHost struct {
 	ctx     *plugin.Context
 	brain   extensionLLMConfigAccess
 	id      string
+	readLLM bool // manifest declares the "read-llm" permission
 
 	mu         sync.Mutex
 	toolNames  []string
@@ -142,6 +144,21 @@ func (h *extensionHost) CurrentLLM() (string, bool) {
 	base, _ := cur["api_base"].(string)
 	keySet, _ := cur["api_key_set"].(bool)
 	return base, keySet
+}
+
+// ReadLLM returns AgentGo's active model endpoint for extensions that call the
+// model themselves (not through the agent loop). It is an optional capability,
+// not part of extension.Host: extensions type-assert for it, and it only answers
+// when the manifest declares the "read-llm" permission (it exposes the API key).
+func (h *extensionHost) ReadLLM() (apiBase, apiKey, model string, ok bool) {
+	if !h.readLLM || h.rt == nil {
+		return "", "", "", false
+	}
+	cfg := h.rt.LLMConfig()
+	if strings.TrimSpace(cfg.APIBase) == "" || strings.TrimSpace(cfg.Model) == "" {
+		return "", "", "", false
+	}
+	return cfg.APIBase, cfg.APIKey, cfg.Model, true
 }
 
 func (h *extensionHost) RegisterModelLimits(fn extension.ModelLimitsFunc) {

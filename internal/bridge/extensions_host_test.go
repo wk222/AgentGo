@@ -34,6 +34,29 @@ func TestExtensionCallRoutesByID(t *testing.T) {
 	}
 }
 
+// ReadLLM exposes the API key, so it must answer only for extensions that declare "read-llm",
+// and only when a usable model is configured.
+func TestExtensionHostReadLLMIsPermissionGated(t *testing.T) {
+	rt := &Runtime{llm: LLMConfig{APIBase: "https://llm.example/v1", APIKey: "sk-test", Model: "m1"}}
+
+	denied := &extensionHost{rt: rt}
+	if _, _, _, ok := denied.ReadLLM(); ok {
+		t.Fatal("没有声明 read-llm 权限的扩展不能拿到模型密钥")
+	}
+	allowed := &extensionHost{rt: rt, readLLM: true}
+	base, key, model, ok := allowed.ReadLLM()
+	if !ok || base != "https://llm.example/v1" || key != "sk-test" || model != "m1" {
+		t.Fatalf("声明了权限应拿到当前模型: %q %q %q %v", base, key, model, ok)
+	}
+	empty := &extensionHost{rt: &Runtime{llm: LLMConfig{APIBase: "https://llm.example/v1"}}, readLLM: true}
+	if _, _, _, ok := empty.ReadLLM(); ok {
+		t.Fatal("没配模型名时不能当作可用")
+	}
+	if _, _, _, ok := (&extensionHost{readLLM: true}).ReadLLM(); ok {
+		t.Fatal("没有 runtime 不能 panic，也不能返回可用")
+	}
+}
+
 func TestExtensionPluginSkipsDisabledAndNilRuntime(t *testing.T) {
 	ext := &fakeExtension{id: "fake-ext-for-test"}
 	if _, ok := extensionPlugin(nil, ext); ok {
