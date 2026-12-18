@@ -1,11 +1,12 @@
 // The home screen of Work Team for an agent that has no conversation yet: the input starts its one conversation
 // (App.tsx binds the pick on the first message). It is the management agent's by default, or a member's.
 import { computed, defineComponent, onMounted, watch } from 'vue'
-import { ArrowUpRight, Crown, PanelLeft, PanelRight, PanelRightClose } from 'lucide-vue-next'
-import { MANAGER_KEY, initialOf, memberBlurb, tintOf } from '../models/teamModel'
+import { ArrowUpRight, PanelLeft, PanelRight, PanelRightClose } from 'lucide-vue-next'
+import { MANAGER_KEY, memberBlurb } from '../models/teamModel'
 import { useComposer } from '../state/useComposer'
 import { useMate } from '../state/useMate'
 import { useTeam } from '../state/useTeam'
+import AgentAvatar from './AgentAvatar'
 import Composer from './Composer'
 
 export default defineComponent({
@@ -51,9 +52,7 @@ export default defineComponent({
 
             <div class="mt-home-inner">
               <header class="mt-home-head">
-                {manager.value || !m
-                  ? <span class="mt-avatar manager lg" aria-hidden="true"><Crown size={22} /></span>
-                  : <span class={['mt-avatar lg', `t${tintOf(m.id)}`]} aria-hidden="true">{initialOf(m.name)}</span>}
+                <AgentAvatar agentKey={manager.value || !m ? MANAGER_KEY : m.id} name={m?.name} size="lg" />
                 <h1>{manager.value || !m ? '把任务交给团队' : `和${m.name}聊聊`}</h1>
                 <p>
                   {manager.value || !m

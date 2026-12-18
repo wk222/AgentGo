@@ -2,15 +2,16 @@
 // (pinned) and the members, each row with the last thing said in its conversation and when. Choosing one opens its
 // conversation; "…" has what can be done to an agent. Above them, the two pages that look across the team.
 import { computed, defineComponent, onMounted, ref } from 'vue'
-import { Crown, Ellipsis, FolderOpen, LayoutGrid, LoaderCircle, Pencil, Plus, Eraser, UserMinus } from 'lucide-vue-next'
+import { Ellipsis, FolderOpen, LayoutGrid, LoaderCircle, Pencil, Plus, Eraser, UserMinus } from 'lucide-vue-next'
 import { mergeBadges } from '@agentgo/stores/runningWorkModel'
 import { useRunningWork } from '@agentgo/stores/useRunningWork'
 import { confirmDialog } from '@agentgo/shared/ui/notify'
-import { MANAGER_KEY, busyMembers, initialOf, memberBlurb, tintOf } from '../models/teamModel'
+import { MANAGER_KEY, busyMembers, memberBlurb } from '../models/teamModel'
 import { sessionTime, whenLabel } from '../models/sessionGroups'
 import { useMate } from '../state/useMate'
 import { useMateChat, useTaskActions } from '../state/mateChat'
 import { useTeam } from '../state/useTeam'
+import AgentAvatar from './AgentAvatar'
 import TaskMenu, { type TaskMenuEntry } from './TaskMenu'
 
 const MENU_WIDTH = 184
@@ -92,9 +93,7 @@ export default defineComponent({
             if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void actions.openAgent(key) }
           }}
         >
-          {key === MANAGER_KEY
-            ? <span class="mt-avatar manager" aria-hidden="true"><Crown size={14} /></span>
-            : <span class={['mt-avatar', `t${tintOf(key)}`]} aria-hidden="true">{initialOf(name)}</span>}
+          <AgentAvatar agentKey={key} name={name} />
           <span class="mt-agent-text">
             <b>{name}</b>
             <em class={working && 'working'}>{line}</em>

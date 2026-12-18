@@ -3,10 +3,11 @@
 // outlives a restart), read again while anything is running.
 import { computed, defineComponent, onMounted, ref } from 'vue'
 import { PanelLeft } from 'lucide-vue-next'
-import { HANDOFF_LABEL, handoffColumns, handoffState, initialOf, tintOf, type HandoffRow } from '../models/teamModel'
+import { HANDOFF_LABEL, handoffColumns, handoffState, type HandoffRow } from '../models/teamModel'
 import { sessionTime, whenLabel } from '../models/sessionGroups'
 import { useMate } from '../state/useMate'
 import { useTeam } from '../state/useTeam'
+import AgentAvatar from './AgentAvatar'
 
 export default defineComponent({
   name: 'MateTeamTasksPage',
@@ -28,7 +29,7 @@ export default defineComponent({
           <button type="button" class={['mt-board-card', state, expanded && 'open']} aria-expanded={expanded} onClick={() => { open.value = expanded ? '' : h.id }}>
             <span class="mt-board-title">{h.title || '（没有写任务说明）'}</span>
             <span class="mt-board-meta">
-              <span class={['mt-avatar sm', `t${tintOf(h.agent_id)}`]} aria-hidden="true">{initialOf(h.agent_name || '?')}</span>
+              <AgentAvatar agentKey={h.agent_id} name={h.agent_name} size="sm" />
               <span class="mt-board-who">{h.agent_name || '成员'}</span>
               {when && <em>{when}</em>}
             </span>

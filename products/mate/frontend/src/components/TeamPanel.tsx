@@ -3,18 +3,19 @@
 // (the management agent's style, or a member's role).
 import { computed, defineComponent, ref, watch } from 'vue'
 import {
-  Check, Crown, Eraser, FileText, LayoutGrid, PanelRightClose, Pencil, Plus, Trash2, UserMinus,
+  Check, Eraser, FileText, LayoutGrid, PanelRightClose, Pencil, Plus, Trash2, UserMinus,
 } from 'lucide-vue-next'
 import { confirmDialog } from '@agentgo/shared/ui/notify'
 import { fileKind } from '../models/artifactsModel'
 import { sessionTime, whenLabel } from '../models/sessionGroups'
 import {
-  HANDOFF_LABEL, busyMembers, handoffState, initialOf, memberBlurb, tintOf, type HandoffRow, type TeamStyle,
+  HANDOFF_LABEL, MANAGER_KEY, busyMembers, handoffState, memberBlurb, type HandoffRow, type TeamStyle,
 } from '../models/teamModel'
 import { useMate } from '../state/useMate'
 import { useMateChat, useTaskActions } from '../state/mateChat'
 import { useOutputs } from '../state/useOutputs'
 import { useTeam } from '../state/useTeam'
+import AgentAvatar from './AgentAvatar'
 import PreviewPane from './PreviewPane'
 
 type Tab = 'work' | 'config'
@@ -48,7 +49,7 @@ export default defineComponent({
           <li key={h.id}>
             <button type="button" class="mt-matrix-row" title={h.task} onClick={() => mate.openPage('teamTasks')}>
               {withWho
-                ? <span class={['mt-avatar sm', `t${tintOf(h.agent_id)}`]} aria-hidden="true">{initialOf(h.agent_name || '?')}</span>
+                ? <AgentAvatar agentKey={h.agent_id} name={h.agent_name} size="sm" />
                 : null}
               <span>{h.title || '（没有写任务说明）'}</span>
               <em class={['mt-job-flag', handoffState(h.status)]}>{HANDOFF_LABEL[handoffState(h.status)]}</em>
@@ -74,7 +75,7 @@ export default defineComponent({
       if (!m) {
         return (
           <div class="mt-matrix-card">
-            <span class="mt-avatar manager lg" aria-hidden="true"><Crown size={22} /></span>
+            <AgentAvatar agentKey={MANAGER_KEY} size="lg" />
             <div class="mt-matrix-id">
               <b>团队助理</b>
               <span>拆任务、派给成员、汇总并核对</span>
@@ -86,7 +87,7 @@ export default defineComponent({
       const on = busy.value.has(m.id) || (working.value && team.threadOf(m.id)?.session_id === chat.sessionId.value)
       return (
         <div class="mt-matrix-card">
-          <span class={['mt-avatar lg', `t${tintOf(m.id)}`]} aria-hidden="true">{initialOf(m.name)}</span>
+          <AgentAvatar agentKey={m.id} name={m.name} size="lg" />
           <div class="mt-matrix-id">
             <b>{m.name}</b>
             <span>{memberBlurb(m.role, m.system_prompt)}</span>
@@ -146,7 +147,7 @@ export default defineComponent({
                 return (
                   <li key={x.id}>
                     <button type="button" class="mt-matrix-row" onClick={() => { void actions.openAgent(x.id) }}>
-                      <span class={['mt-avatar sm', `t${tintOf(x.id)}`]} aria-hidden="true">{initialOf(x.name)}</span>
+                      <AgentAvatar agentKey={x.id} name={x.name} size="sm" />
                       <span>{x.name}</span>
                       <em>{running > 0 ? `进行中 ${running}` : mine.length === 0 ? '待命' : `已完成 ${done}${failed > 0 ? ` · 失败 ${failed}` : ''}`}</em>
                     </button>

@@ -271,7 +271,28 @@ export function tintOf(key: string): number {
   return h % 6
 }
 
-export const initialOf = (name: string): string => (Array.from(name.trim())[0] ?? '?').toUpperCase()
+/** Which picture stands for a member (see AgentAvatar). */
+export type AgentIconKey = 'blocks' | 'code' | 'shield' | 'palette' | 'flask' | 'pen' | 'telescope' | 'chart' | 'megaphone' | 'language' | 'database' | 'bot'
+
+const ICON_RULES: ReadonlyArray<readonly [AgentIconKey, RegExp]> = [
+  ['blocks', /架构|方案|规划|设计师?系统|architect|planner/i],
+  ['shield', /审查|评审|复核|审核|安全|review|audit|security/i],
+  ['flask', /测试|质检|\bqa\b|test/i],
+  ['code', /工程|开发|程序|实现|代码|engineer|develop|coder|programmer/i],
+  ['palette', /界面|视觉|美工|\bui\b|\bux\b|设计|design/i],
+  ['pen', /文案|写作|撰稿|编辑|文档|writer|editor|copy/i],
+  ['telescope', /研究|调研|检索|搜索|research|analyst/i],
+  ['chart', /数据分析|报表|统计|data/i],
+  ['database', /数据库|存储|sql|database/i],
+  ['megaphone', /运营|营销|推广|增长|market/i],
+  ['language', /翻译|本地化|translat/i],
+]
+
+/** Which icon stands for a member: the first rule its name or role matches, else a plain bot. */
+export function agentIconKey(name: string, role = ''): AgentIconKey {
+  const text = `${name} ${role}`
+  return ICON_RULES.find(([, re]) => re.test(text))?.[0] ?? 'bot'
+}
 
 /** Who a conversation belongs to in Work Team: the management agent, or a member by its sub-agent id. */
 export const MANAGER_KEY = 'manager'
