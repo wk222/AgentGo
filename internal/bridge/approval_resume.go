@@ -458,6 +458,9 @@ func (s *AppService) afterResume(approvalID string, pr core.PendingRun, res *age
 	if res.PendingApproval != nil {
 		msgs = append(msgs, s.registerPending(pr.SessionID, pr.UserText, res.PendingApproval))
 	}
+	// The resumed turn may itself have handed work to a member that stopped for the person (the hand-off was
+	// approved first, then the member paused): its card belongs under this reply, like under a fresh turn's.
+	msgs = append(msgs, s.rt.takeSubagentCards(pr.SessionID)...)
 	if pr.SessionID != "" {
 		for _, m := range msgs {
 			s.persistResumedMessage(pr.SessionID, m)

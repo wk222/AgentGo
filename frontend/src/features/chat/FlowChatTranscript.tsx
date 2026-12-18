@@ -10,6 +10,7 @@ import { useExploreStrategy } from './exploreStrategy'
 import { patternFromApproval } from './approvalPattern'
 import { approvalDisplayText } from './approvalDisplay'
 import { ToolMakingDetail } from './ToolMakingDetail'
+import { CreatedToolDelete } from './MemberToolDelete'
 import { isToolMakingCall, toolMakingDetail } from './toolMakingModel'
 export { approvalDisplayText } from './approvalDisplay'
 import ReasoningBubble from './ReasoningBubble'
@@ -500,6 +501,7 @@ export default defineComponent({
                         <span class="flowchat-approval-resolved-label">{isArmor ? '已回答' : refused ? '已拒绝' : '已确认执行'}</span>
                         {msg.toolName && <code class="flowchat-approval-tool" title={msg.toolName}>{nameOf(msg.toolName)}</code>}
                         <span class="flowchat-approval-resolved-desc">{isArmor ? msg.content : approvalDisplayText(msg.content, msg.toolName, msg.arguments) || '命令审批已完成'}</span>
+                        {!refused && isToolMakingCall(msg.toolName) && <CreatedToolDelete toolName={msg.toolName} args={msg.arguments} tick={props.messages.length} />}
                       </div>
                     </div>
                   )

@@ -2,7 +2,7 @@
 // 参数与 Go 方法签名一一对应（internal/bridge）；新增后端方法时先在这里登记，
 // wailsCall 才会给出参数/返回类型检查。未登记的方法仍可用旧签名调用（返回 unknown）。
 import type {
-  APITestResult, AgentPackExportReply, AgentPackImportReply, AgentPackInspectReply, AgentPackManifestReply, AgentPackImportResultReply, AppInfo, ArtifactRecord, BrowserFrameReply, BrowserSettingsReply, CallTraceEvent, BackgroundTask, CapabilityGrant, CompletionReply, ConfigEntry, DiagnosticsExport, DiagnosticsSnapshot, ExpertInfo, ExpertListReply, ForkSessionReply, FrictionReply, GovernanceAuditReply, GovernancePolicyReply, HooksStatus, IMLoginState, IMSaveRequest, IMStatus, KanbanBoardReply, KanbanTaskReply, MCPConnectorList, MCPConnectorRequest, MCPTestResult, MemoryContradiction, MemoryRecord, NewSessionWithExpertReply, PackItemReply, PathGrantRevokeReply, PathGrantsReply, PatternRuleItem, SessionExpertReply, TeamHandoff, TeamProfile, TeamThread,
+  APITestResult, AgentPackExportReply, AgentPackImportReply, AgentPackInspectReply, AgentPackManifestReply, AgentPackImportResultReply, AppInfo, ArtifactRecord, BrowserFrameReply, BrowserSettingsReply, CallTraceEvent, BackgroundTask, CapabilityGrant, CompletionReply, ConfigEntry, DiagnosticsExport, DiagnosticsSnapshot, ExpertInfo, ExpertListReply, ForkSessionReply, FrictionReply, MemberTool, GovernanceAuditReply, GovernancePolicyReply, HooksStatus, IMLoginState, IMSaveRequest, IMStatus, KanbanBoardReply, KanbanTaskReply, MCPConnectorList, MCPConnectorRequest, MCPTestResult, MemoryContradiction, MemoryRecord, NewSessionWithExpertReply, PackItemReply, PathGrantRevokeReply, PathGrantsReply, PatternRuleItem, SessionExpertReply, TeamHandoff, TeamProfile, TeamThread,
   MemoryTreeNode, MemoryTreeOverview, MemoryGraphData, ApplyTruthReply, ContextReport, FeatureFlagsReply, FlowgramReply, LLMConfigReply, ProjectInfo, ProjectListReply, Reply, ResolveApplyTruthReply, SessionExport, SessionMessagesPageReply, SessionPageReply, SessionSearchHit, SessionSummary, TerminalInfo,
   RunningWork, TruthResolution, UsageSummary, WorkflowDefinition, WorkflowLineageEntry, WorkspaceEntry, WorkspaceInfoReply,
   ProactiveSettings, ProactiveSettingsReply, ProactiveInboxReply, ActiveWatchesReply, ProactiveReportDTO, ProactiveDelivery, ProactiveMuteRule,
@@ -105,6 +105,9 @@ export interface IpcContract {
   SaveTeamProfile: M<[projectID: string, profileJSON: string], Reply<{ profile?: TeamProfile }>>
   // 管理智能体派给成员的活（对话记录里不留工具调用，这是唯一的底账），新的在前
   ListTeamHandoffs: M<[limit: number], Reply<{ handoffs?: TeamHandoff[] }>>
+  // 成员给自己造的工具，新的在前；删除只认成员自制的，内置工具和别处造的会被拒绝
+  ListMemberTools: M<[], Reply<{ tools?: MemberTool[] }>>
+  DeleteUserCreatedTool: M<[name: string], Reply<{ name?: string }>>
   // cancelled 是被发了停止信号的会话数；stopped 表示它们是不是都真的停了
   DeleteSessionsBatch: M<[sessionIDs: string[]], Reply<{ deleted?: number; cancelled?: number; stopped?: number }>>
   DeleteOtherSessions: M<[keepSessionID: string], Reply<{ deleted?: number; keep_id?: string; cancelled?: number; stopped?: boolean }>>

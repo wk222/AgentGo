@@ -461,6 +461,8 @@
 .tool-making-env { padding: 1px 7px; border-radius: 6px; border: 1px solid var(--border-subtle); background: var(--code-bg); font-family: var(--font-mono); }
 .tool-making-env.is-secret { border-color: var(--danger, #d14343); color: var(--danger, #d14343); font-weight: 600; }
 .tool-making-warn { padding: 5px 9px; border-radius: 6px; border: 1px solid var(--danger, #d14343); color: var(--danger, #d14343); background: color-mix(in srgb, var(--danger, #d14343) 8%, transparent); }
+.member-tool-delete { flex: none; margin-left: auto; padding: 1px 9px; white-space: nowrap; border-radius: 6px; border: 1px solid var(--danger, #d14343); background: transparent; color: var(--danger, #d14343); font-size: 12px; cursor: pointer; }
+.member-tool-delete:hover { background: color-mix(in srgb, var(--danger, #d14343) 10%, transparent); }
 .tool-making-code { margin: 4px 0 0; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border-subtle); border-left: 3px solid var(--warning, #d9822b); background: var(--code-bg); font-family: var(--font-mono); font-size: 12px; color: var(--text); overflow: auto; white-space: pre; max-height: 360px; }
 .msg-approval-args-preview {
   margin: 0 0 8px;

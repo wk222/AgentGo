@@ -44,6 +44,16 @@ func (b *subagentBook) add(parent, approvalID string, card ChatMessageDTO, e *su
 	b.entries[approvalID] = e
 }
 
+// watch keeps the wait timer of a pause that has no card of its own to show (one adopted after a restart).
+func (b *subagentBook) watch(approvalID string, timer *time.Timer) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.entries == nil {
+		b.cards, b.entries = map[string][]ChatMessageDTO{}, map[string]*subagentEntry{}
+	}
+	b.entries[approvalID] = &subagentEntry{release: func() {}, timer: timer}
+}
+
 func (b *subagentBook) takeCards(parent string) []ChatMessageDTO {
 	b.mu.Lock()
 	defer b.mu.Unlock()

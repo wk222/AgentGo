@@ -49,6 +49,7 @@ func registerCreateTool(r *Registry, store *DynamicStore, capRegister func(kind,
 				Code:        in.Code,
 				UsageGuide:  in.UsageGuide,
 				EnvVars:     envVars,
+				CreatedBy:   creatorOf(ctx),
 			}
 			if store == nil {
 				return createToolOutput{Success: false, Message: "dynamic tool store unavailable"}, nil

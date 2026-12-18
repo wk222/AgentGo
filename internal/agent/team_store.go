@@ -316,6 +316,26 @@ func (s *TeamStore) FinishHandoff(ctx context.Context, id, status, result string
 	return err
 }
 
+// WaitingHandoffs returns every hand-off, of any project, whose member stopped for the person.
+func (s *TeamStore) WaitingHandoffs(ctx context.Context) ([]TeamHandoff, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, session_id, agent_id, agent_name, title, task, status, result, created_at, updated_at
+		FROM team_handoffs WHERE status=? ORDER BY created_at`, HandoffWaiting)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []TeamHandoff
+	for rows.Next() {
+		var h TeamHandoff
+		if err := rows.Scan(&h.ID, &h.SessionID, &h.AgentID, &h.AgentName, &h.Title, &h.Task, &h.Status, &h.Result, &h.CreatedAt, &h.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
 // ListHandoffs returns the project's hand-offs, newest first.
 func (s *TeamStore) ListHandoffs(ctx context.Context, project string, limit int) ([]TeamHandoff, error) {
 	if limit <= 0 || limit > 500 {

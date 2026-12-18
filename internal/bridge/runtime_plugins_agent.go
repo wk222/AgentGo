@@ -82,6 +82,7 @@ func (rt *Runtime) agentPlugins() []plugin.Plugin {
 				}
 				runner.SetSubagentPauseHook(rt.onSubagentPause) // a member's stop for the person is resumable
 				rt.agentRunner = runner
+				rt.reconcileMemberPauses(scopedContext(c), runner.TeamStore()) // waiting members that did not survive the restart
 
 				// Durable background tasks.
 				adminStore, err := admin.NewStore(db)

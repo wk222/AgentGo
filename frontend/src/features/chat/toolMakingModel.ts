@@ -58,6 +58,24 @@ export function codeSignals(code: string): string[] {
   return out
 }
 
+export interface MemberToolLike {
+  name: string
+  created_by?: string
+}
+
+/** 删除前的二次确认文案：说清删的是谁造的什么、影响多大、能不能撤。 */
+export function memberToolDeleteWords(tool: MemberToolLike): string {
+  const who = tool.created_by ? `「${tool.created_by}」自己造的` : '成员自己造的'
+  return `删除${who}工具「${tool.name}」？删除后任何对话都不能再调用它，也无法撤销；需要的话可以让成员重新造一个。`
+}
+
+/** 审批卡上的“造工具”调用造出的是哪个已存在的成员工具；没造成、没有名字（模板里才有）或已被删，返回 null。 */
+export function createdMemberTool<T extends MemberToolLike>(toolName: string | undefined, rawArgs: string | undefined, tools: T[]): T | null {
+  const d = toolMakingDetail(toolName, rawArgs)
+  if (!d || !d.name) return null
+  return tools.find((t) => t.name === d.name) ?? null
+}
+
 /** 不是造工具的调用，或参数读不出来，返回 null（审批卡退回通用的参数预览）。 */
 export function toolMakingDetail(toolName: string | undefined, rawArgs: string | undefined): ToolMakingDetail | null {
   if (!isToolMakingCall(toolName)) return null

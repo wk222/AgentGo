@@ -1,11 +1,13 @@
 // Work Team's right column: AGENT MATRIX. A card for the agent whose conversation is open, then two tabs:
 // "工作详情" (the tasks it was given or gave out, and what its conversation delivered) and "能力配置"
 // (the management agent's style, or a member's role).
-import { computed, defineComponent, ref, watch } from 'vue'
+import { computed, defineComponent, onMounted, ref, watch } from 'vue'
 import {
   Check, Eraser, FileText, LayoutGrid, PanelRightClose, Pencil, Plus, Trash2, UserMinus,
 } from 'lucide-vue-next'
 import { confirmDialog } from '@agentgo/shared/ui/notify'
+import { MemberToolDeleteButton } from '@agentgo/features/chat/MemberToolDelete'
+import { memberTools, refreshMemberTools } from '@agentgo/features/chat/memberTools'
 import { fileKind } from '../models/artifactsModel'
 import { sessionTime, whenLabel } from '../models/sessionGroups'
 import {
@@ -42,6 +44,9 @@ export default defineComponent({
     // A different agent starts on its work again; so does a task that delivers a file you are looking at.
     watch(() => team.state.focus, () => { tab.value = 'work'; draft.value = null; draftError.value = ''; mate.closePreview() })
     watch(() => team.state.projectId, () => { draft.value = null; draftError.value = '' })
+
+    onMounted(() => { void refreshMemberTools() })
+    watch(tab, t => { if (t === 'config') void refreshMemberTools() })
 
     const delivered = computed(() => outputs.artifacts.value.filter(a => a.status !== 'removed').slice(0, RECENT))
     const busy = computed(() => busyMembers(team.state.handoffs))
@@ -122,6 +127,30 @@ export default defineComponent({
         )}
       </section>
     )
+
+    /** The tools members made for themselves, with a way to delete each. member: only that member's. */
+    const renderMemberTools = (member?: string) => {
+      const mine = memberTools.list.filter(t => !member || t.created_by === member)
+      return (
+        <section class="mt-matrix-sec">
+          <h3>{member ? '自制工具' : '成员自制工具'}</h3>
+          <p class="mt-matrix-note">成员批准后给自己造的工具。不需要了可以删掉，删除后谁都不能再调用，需要时让成员重新造。</p>
+          {mine.length === 0 && <p class="mt-matrix-empty">还没有。</p>}
+          <ul class="mt-matrix-list">
+            {mine.map(t => (
+              <li key={t.name} class="mt-tool-row">
+                <div class="mt-tool-main" title={t.description}>
+                  <b>{t.name}</b>
+                  <em>{member ? t.description : `${t.created_by} · ${t.description}`}</em>
+                  {t.env_vars.length > 0 && <em class="mt-tool-env">读取 {t.env_vars.join('、')}</em>}
+                </div>
+                <MemberToolDeleteButton tool={t} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
 
     const renderCard = () => {
       const m = team.focused.value
@@ -249,6 +278,7 @@ export default defineComponent({
             '还没有备注。',
             text => team.setMemberNote(m.id, text),
           )}
+          {renderMemberTools(m.name)}
           </>
         )
       }
@@ -292,6 +322,7 @@ export default defineComponent({
           <button type="button" class="mt-btn" onClick={() => team.openStyleForm()}><Plus size={14} />新建风格</button>
           {team.state.problem && <p class="mt-field-error" role="alert">{team.state.problem}</p>}
         </section>
+        {renderMemberTools()}
         </>
       )
     }

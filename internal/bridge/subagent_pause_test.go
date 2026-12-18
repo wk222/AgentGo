@@ -60,6 +60,7 @@ type memberRig struct {
 	queue    *governance.ApprovalQueue
 	store    *agent.TeamStore
 	reg      *tools.Registry
+	dyn      *tools.DynamicStore
 	parent   string
 	child    string
 	released atomic.Int32
@@ -104,6 +105,7 @@ func newMemberRig(t *testing.T) *memberRig {
 		t.Fatal(err)
 	}
 	reg := tools.NewRegistry()
+	rt.dynStore, rt.toolReg = dyn, reg
 	reg.SetDynamicSandbox(t.TempDir())
 	if err := tools.RegisterPyBotModeTools(reg, dyn, t.TempDir(), t.TempDir(), nil,
 		func(def tools.DynamicToolDef) error { return reg.RegisterDynamicTool(def) }, nil, nil); err != nil {
@@ -114,7 +116,7 @@ func newMemberRig(t *testing.T) *memberRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &memberRig{s: s, queue: queue, store: store, reg: reg, parent: sess.ID, child: sess.ID + ":sub:工程师"}
+	return &memberRig{s: s, queue: queue, store: store, reg: reg, dyn: dyn, parent: sess.ID, child: sess.ID + ":sub:工程师"}
 }
 
 // pause is the member stopping at create_tool, as Runner.runSubagent reports it to the host.
