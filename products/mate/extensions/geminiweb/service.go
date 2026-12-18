@@ -644,6 +644,37 @@ func (s *Service) repairConversation(ctx context.Context, req chatRequest, nonce
 	return answer{}, parseErr
 }
 
+// finishTurn turns the website's reply into one the host can act on, working
+// inside the same webpage chat: a malformed reply is corrected (maxRepairRounds)
+// and a reply that only asks the helper tools gets their results (at most
+// maxHelperRounds times), neither of which involves AgentGo.
+func (s *Service) finishTurn(ctx context.Context, req chatRequest, nonce, convKey, text string) (answer, error) {
+	for round := 0; ; round++ {
+		ans, err := parseAnswer(text, req, nonce)
+		if err != nil {
+			if !isProtocolViolation(err) {
+				return answer{}, err
+			}
+			if ans, err = s.repairConversation(ctx, req, nonce, convKey, err); err != nil {
+				return answer{}, err
+			}
+		}
+		if !isHelperTurn(ans) {
+			return ans, nil
+		}
+		if round == maxHelperRounds {
+			return answer{}, protocolViolation{"Gemini 反复查询工具信息而没有作答；未执行任何工具"}
+		}
+		prompt, err := buildHelperPrompt(req, ans.ToolCalls, nonce)
+		if err != nil {
+			return answer{}, err
+		}
+		if text, err = s.browser.generate(ctx, generateRequest{Model: req.Model, Prompt: prompt, Conversation: convKey}); err != nil {
+			return answer{}, err
+		}
+	}
+}
+
 // trackedMessages is the conversation as this extension remembers it: no system
 // prompt (it may change every turn) and one assistant record per turn. The
 // Responses API replays a turn's text and each of its tool calls as separate
@@ -699,16 +730,11 @@ func (s *Service) continueConversation(ctx context.Context, req chatRequest, tra
 		s.removeConversation(entry)
 		return answer{}, false, err
 	}
-	ans, err := parseAnswer(text, req, nonce)
+	ans, err := s.finishTurn(ctx, req, nonce, entry.key, text)
 	if err != nil {
-		if isProtocolViolation(err) {
-			ans, err = s.repairConversation(ctx, req, nonce, entry.key, err)
-		}
-		if err != nil {
-			s.browser.drop(ctx, entry.key)
-			s.removeConversation(entry)
-			return answer{}, false, err
-		}
+		s.browser.drop(ctx, entry.key)
+		s.removeConversation(entry)
+		return answer{}, false, err
 	}
 	s.remember(entry, canonical, tools, ans)
 	return ans, true, nil
@@ -747,15 +773,10 @@ func (s *Service) answer(ctx context.Context, req chatRequest, nonce string) (an
 		s.browser.drop(ctx, convKey)
 		return answer{}, err
 	}
-	ans, err := parseAnswer(text, req, nonce)
+	ans, err := s.finishTurn(ctx, req, nonce, convKey, text)
 	if err != nil {
-		if isProtocolViolation(err) {
-			ans, err = s.repairConversation(ctx, req, nonce, convKey, err)
-		}
-		if err != nil {
-			s.browser.drop(ctx, convKey)
-			return answer{}, err
-		}
+		s.browser.drop(ctx, convKey)
+		return answer{}, err
 	}
 	entry := &conversation{key: convKey}
 	s.remember(entry, canonical, toolsFingerprint(req), ans)

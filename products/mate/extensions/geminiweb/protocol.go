@@ -190,9 +190,15 @@ func writeProtocolInstructions(b *strings.Builder, r chatRequest, nonce string, 
 		return err
 	}
 	if len(r.Tools) > 0 && mode != "none" {
-		if toolsKnown {
-			fmt.Fprintf(b, "\nAvailable AgentGo tools are unchanged since earlier in this chat (use the schemas given there): %s\n", toolNames(r))
-		} else {
+		switch {
+		case toolsKnown:
+			fmt.Fprintf(b, "\nAvailable AgentGo tools are unchanged since earlier in this chat (use the signatures and schemas given there): %s\n", toolNames(r))
+			if useCompactTools(r) {
+				b.WriteString("Helper tools tool_lookup(query) and get_tool_schema(names) are still answered in this chat; call them alone.\n")
+			}
+		case useCompactTools(r):
+			writeCompactTools(b, r)
+		default:
 			tools, _ := json.Marshal(r.Tools)
 			fmt.Fprintf(b, "\nAvailable AgentGo tools (executed by the host, not by this website):\n%s\n", tools)
 		}
@@ -289,6 +295,40 @@ func stripCodeFence(text string) string {
 	return strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(rest), "```"))
 }
 
+// replyEnvelope is the JSON object the website model is asked to reply with.
+// Only the turn marker (nonce) authenticates it; the call keys below are
+// spellings the model drifts into, all of which still mean the same call.
+type replyEnvelope struct {
+	Nonce   string         `json:"mate_response"`
+	Content string         `json:"content"`
+	Calls   []envelopeCall `json:"tool_calls"`
+}
+
+type envelopeCall struct {
+	Name       string          `json:"name"`
+	Tool       string          `json:"tool"`
+	Arguments  json.RawMessage `json:"arguments"`
+	Args       json.RawMessage `json:"args"`
+	Params     json.RawMessage `json:"params"`
+	Parameters json.RawMessage `json:"parameters"`
+}
+
+func (c envelopeCall) toolName() string {
+	if c.Name != "" {
+		return c.Name
+	}
+	return c.Tool
+}
+
+func (c envelopeCall) rawArguments() json.RawMessage {
+	for _, raw := range []json.RawMessage{c.Arguments, c.Args, c.Params, c.Parameters} {
+		if len(raw) > 0 && string(raw) != "null" {
+			return raw
+		}
+	}
+	return nil
+}
+
 func parseAnswer(text string, r chatRequest, nonce string) (answer, error) {
 	mode, name, err := r.choice()
 	if err != nil {
@@ -301,14 +341,7 @@ func parseAnswer(text string, r chatRequest, nonce string) (answer, error) {
 		return answer{Content: text}, nil
 	}
 	clean := stripCodeFence(text)
-	var envelope struct {
-		Nonce   string `json:"mate_response"`
-		Content string `json:"content"`
-		Calls   []struct {
-			Name string          `json:"name"`
-			Args json.RawMessage `json:"arguments"`
-		} `json:"tool_calls"`
-	}
+	var envelope replyEnvelope
 	parseErr := json.Unmarshal([]byte(clean), &envelope)
 	if parseErr != nil {
 		// Website models often copy Windows paths into JSON with single
@@ -316,14 +349,7 @@ func parseAnswer(text string, r chatRequest, nonce string) (answer, error) {
 		// output is still validated against advertised tools and schema below.
 		repaired := repairJSONEscapes(clean)
 		if repaired != clean {
-			envelope = struct {
-				Nonce   string `json:"mate_response"`
-				Content string `json:"content"`
-				Calls   []struct {
-					Name string          `json:"name"`
-					Args json.RawMessage `json:"arguments"`
-				} `json:"tool_calls"`
-			}{}
+			envelope = replyEnvelope{}
 			parseErr = json.Unmarshal([]byte(repaired), &envelope)
 		}
 	}
@@ -337,22 +363,31 @@ func parseAnswer(text string, r chatRequest, nonce string) (answer, error) {
 		return answer{}, protocolViolation{"Gemini did not return the required tool call"}
 	}
 	out := answer{Content: envelope.Content}
+	helpers := useCompactTools(r)
+	helperCalls := 0
 	for _, c := range envelope.Calls {
-		allowed := false
+		callName := c.toolName()
+		allowed := helpers && isHelperName(callName)
+		if allowed {
+			helperCalls++
+		}
 		for _, t := range r.Tools {
-			allowed = allowed || (t.Function.Name == c.Name && (name == "" || name == c.Name))
+			allowed = allowed || (t.Function.Name == callName && (name == "" || name == callName))
 		}
 		if !allowed {
-			return answer{}, protocolViolation{fmt.Sprintf("Gemini 请求了未提供的工具 %q；未执行任何工具", c.Name)}
+			return answer{}, protocolViolation{fmt.Sprintf("Gemini 请求了未提供的工具 %q；未执行任何工具", callName)}
 		}
-		args, ok := decodeToolArguments(c.Args)
+		args, ok := decodeToolArguments(c.rawArguments())
 		if !ok {
-			return answer{}, protocolViolation{fmt.Sprintf("工具 %q 的 arguments 不是 JSON 对象；未执行任何工具", c.Name)}
+			return answer{}, protocolViolation{fmt.Sprintf("工具 %q 的 arguments 不是 JSON 对象；未执行任何工具", callName)}
 		}
 		out.ToolCalls = append(out.ToolCalls, toolCall{
 			ID: "call_" + randomID(), Type: "function",
-			Function: function{Name: c.Name, Arguments: string(args)},
+			Function: function{Name: callName, Arguments: string(args)},
 		})
+	}
+	if helperCalls > 0 && helperCalls != len(out.ToolCalls) {
+		return answer{}, protocolViolation{"tool_lookup 和 get_tool_schema 必须单独调用，不能与其他工具同时出现；未执行任何工具"}
 	}
 	if out.Content == "" && len(out.ToolCalls) == 0 {
 		return answer{}, protocolViolation{"Gemini returned an empty protocol response"}

@@ -48,6 +48,51 @@
     return true;
   });
   const label = el => text(el).split('\n').map(s => s.trim()).filter(Boolean)[0];
+
+  // Language-independent fallback for the send and stop buttons: when the label
+  // selectors miss (an interface language they do not cover), recognise the
+  // buttons inside the composer by their Material icon or structural slot.
+  const ICONS = 'mat-icon,.mat-icon,.material-icons,.material-symbols-outlined,.material-symbols-rounded,.google-symbols,[fonticon],[data-mat-icon-name],[svgicon]';
+  const OUTSIDE_COMPOSER = 'model-response,user-query,nav,aside,header,dialog,[role="dialog"],[role="alertdialog"],[aria-modal="true"],mat-dialog-container,.cdk-overlay-container';
+  const MIC = 'speech-dictation-mic-button,.mic-button-container,[data-test-id*="mic" i]';
+  const SEND_ICONS = new Set(['send', 'arrow_upward', 'arrow_upward_alt', 'north']);
+  const STOP_ICONS = new Set(['stop', 'stop_circle', 'pause', 'pause_circle', 'pause_circle_filled', 'pause_circle_outline', 'square', 'crop_square']);
+  const iconNames = control => {
+    const names = new Set();
+    const add = raw => {
+      const value = (raw || '').trim();
+      if (/^[a-z0-9_ -]{1,40}$/i.test(value)) names.add(value.toLowerCase().replace(/[\s-]+/g, '_'));
+    };
+    const attrs = el => ['fonticon', 'data-mat-icon-name', 'svgicon'].forEach(name => add(el.getAttribute?.(name)));
+    attrs(control);
+    for (const icon of control.querySelectorAll?.(ICONS) || []) {
+      attrs(icon);
+      add(icon.textContent);
+    }
+    return names;
+  };
+  const upwards = el => el.parentElement || el.getRootNode?.()?.host || null;
+  const composerButtons = () => {
+    let root = null;
+    for (let node = editor && upwards(editor), depth = 0;
+      node && depth < 10 && node !== document.body && node !== document.documentElement;
+      node = upwards(node), depth++) {
+      if (node.matches?.(OUTSIDE_COMPOSER) || node.querySelector?.('model-response,user-query')) break;
+      root = node;
+    }
+    if (!root) return [];
+    return [...root.querySelectorAll('button')].filter(b => visible(b) && !b.closest?.(OUTSIDE_COMPOSER));
+  };
+  const iconControl = kind => composerButtons().find(button => {
+    const stop = !!button.querySelector?.('.stop-icon') || [...iconNames(button)].some(n => STOP_ICONS.has(n));
+    if (kind === 'stop') return stop;
+    if (stop || button.closest?.(MIC)) return false;
+    return !!button.querySelector?.('.send-button-icon') || !!button.closest?.('.send-button-container') ||
+      [...iconNames(button)].some(n => SEND_ICONS.has(n));
+  });
+  const sendButton = () => first('send') || iconControl('send');
+  const stopButton = () => first('stop') || iconControl('stop');
+
   if (action === 'status') {
     return { ready: !!editor && !signIn, title: document.title };
   }
@@ -63,10 +108,10 @@
       editorFound: !!editor,
       signIn,
       menuFound: !!first('menu'),
-      sendFound: !!first('send'),
+      sendFound: !!sendButton(),
       options: options().length,
       responses: all('response').length,
-      stopVisible: !!first('stop'),
+      stopVisible: !!stopButton(),
       errorText: errorText.slice(0, 600),
       counts,
     };
@@ -105,7 +150,7 @@
     return { ok: true };
   }
   if (action === 'sendReady') {
-    const button = first('send');
+    const button = sendButton();
     return { ok: !!button && !button.disabled && button.getAttribute('aria-disabled') !== 'true' };
   }
   if (action === 'send') {
@@ -115,7 +160,7 @@
     if (normalize(value) !== normalize(arg.prompt)) {
       return { error: '网页输入框内容校验失败，未发送请求。' };
     }
-    const button = first('send');
+    const button = sendButton();
     if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true') {
       return { error: 'Gemini 发送按钮不可用；请检查登录、额度或网页提示。' };
     }
@@ -130,7 +175,7 @@
     return { ok: true };
   }
   if (action === 'stop') {
-    first('stop')?.click();
+    stopButton()?.click();
     return { ok: true };
   }
   if (action === 'result') {
@@ -156,7 +201,7 @@
         copy = [...container.querySelectorAll(sel('complete'))].some(visible);
       } catch (_) { copy = false; }
     }
-    const stop = first('stop');
+    const stop = stopButton();
     const busyAttr = !!container && (
       container.getAttribute?.('aria-busy') === 'true' ||
       !!container.querySelector?.('[aria-busy="true"]')
