@@ -13,12 +13,7 @@ func (r *Runner) RunSubagentProfile(ctx context.Context, cfg LLMSettings, sessio
 	if task == "" {
 		return "", fmt.Errorf("empty subagent task")
 	}
-	var prompt string
-	if strings.TrimSpace(profile.SystemPrompt) != "" {
-		prompt = fmt.Sprintf("%s\n\n[子任务]\n%s\n请专注完成，简洁汇报。", strings.TrimSpace(profile.SystemPrompt), task)
-	} else {
-		prompt = fmt.Sprintf("[子智能体任务] %s\n请专注完成上述子任务，简洁汇报结果。", task)
-	}
+	prompt := subagentPrompt(profile, r.memberProjectContext(ctx, sessionID, profile.ID), task)
 	if hint := strings.TrimSpace(profile.ModelHint); hint != "" && cfg.Model == "" {
 		cfg.Model = hint
 	}
@@ -33,6 +28,19 @@ func (r *Runner) RunSubagentProfile(ctx context.Context, cfg LLMSettings, sessio
 		return "", err
 	}
 	return subagentReport(res), nil
+}
+
+// subagentPrompt is what a child run is told: the member's own prompt, what its project says about it (empty
+// when it has none), and the task.
+func subagentPrompt(profile SubagentDef, projectContext, task string) string {
+	if strings.TrimSpace(profile.SystemPrompt) == "" {
+		return fmt.Sprintf("[子智能体任务] %s\n请专注完成上述子任务，简洁汇报结果。", task)
+	}
+	head := strings.TrimSpace(profile.SystemPrompt)
+	if projectContext != "" {
+		head += "\n\n" + projectContext
+	}
+	return fmt.Sprintf("%s\n\n[子任务]\n%s\n请专注完成，简洁汇报。", head, task)
 }
 
 // subagentSessions holds the session ids a child run is using right now. A session can run only one

@@ -116,6 +116,9 @@ func RegisterWorkspaceBoundTools(r *Registry, workspaceRoot string) error {
 	if err := RegisterScheduleTaskTool(r); err != nil {
 		_ = err
 	}
+	if err := RegisterTeamProfileTool(r); err != nil {
+		_ = err
+	}
 	if err := RegisterSessionMessageTool(r); err != nil {
 		_ = err
 	}

@@ -241,6 +241,16 @@ async function reloadForProject(): Promise<void> {
 
 watch(() => useProjects().activeId.value, id => { if (id && state.loaded) void reloadForProject() })
 
+/** The profile was changed behind the page's back (the management agent's team_profile tool): read it again and rewrite the expert files. */
+async function reloadProfile(): Promise<void> {
+  await loading
+  if (!state.loaded) return
+  const r = await wailsCall('GetTeamProfile')
+  if (failure(r, '') || !r?.profile || String(r.project_id || '') !== state.projectId) return
+  state.saved = withProfile(state.saved, r.profile)
+  await syncExperts()
+}
+
 async function setStyle(id: string) {
   if (!styles.value.some(s => s.id === id) || state.saved.styleId === id) return
   state.saved.styleId = id
@@ -367,7 +377,7 @@ const dialogs = reactive({
 export function useTeam() {
   return {
     state, members, style, styles, focused, dialogs,
-    load, refresh, refreshThreads, refreshHandoffs, setStyle, saveStyle, removeStyle, saveMember, removeMember, setBrief, setMemberNote,
+    load, reloadProfile, refresh, refreshThreads, refreshHandoffs, setStyle, saveStyle, removeStyle, saveMember, removeMember, setBrief, setMemberNote,
     pickFor, nameOf, threadOf, bindThread, clearThread,
     focus: (key: string) => { state.focus = key },
     openMemberForm: (draft: MemberDraft = emptyMemberDraft()) => { dialogs.member = { ...draft } },

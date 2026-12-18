@@ -210,6 +210,7 @@ export default defineComponent({
 
     let unsubProactive: (() => void) | null = null
     let unsubNavigate: (() => void) | null = null
+    let unsubTeam: (() => void) | null = null
     const desktopWindow = ref(false)
     const maximized = ref(false)
     let winResizeTimer: ReturnType<typeof setTimeout> | undefined
@@ -267,8 +268,10 @@ export default defineComponent({
             mate.openPage(target)
           }
         })
+        const u3 = ev.On('team:profile-changed', () => { void team.reloadProfile() })
         if (typeof u1 === 'function') unsubProactive = u1
         if (typeof u2 === 'function') unsubNavigate = u2
+        if (typeof u3 === 'function') unsubTeam = u3
       })
 
       // In parallel; one failing only affects itself.
@@ -303,6 +306,7 @@ export default defineComponent({
       window.removeEventListener('keydown', pingActivity)
       unsubProactive?.()
       unsubNavigate?.()
+      unsubTeam?.()
       running.stop()
       chat.cleanup()
     })
