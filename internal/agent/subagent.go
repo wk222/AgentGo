@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 )
 
 // RunSubagentProfile runs a sub-task with an optional registered profile (role/system prompt).
@@ -21,15 +22,42 @@ func (r *Runner) RunSubagentProfile(ctx context.Context, cfg LLMSettings, sessio
 	if hint := strings.TrimSpace(profile.ModelHint); hint != "" && cfg.Model == "" {
 		cfg.Model = hint
 	}
-	sid := sessionID
+	base := sessionID + ":sub"
 	if profile.Name != "" {
-		sid = sessionID + ":sub:" + profile.Name
+		base += ":" + profile.Name
 	}
+	sid, release := leaseSubagentSession(base)
+	defer release()
 	res, err := r.Generate(ctx, cfg, sid, prompt, nil)
 	if err != nil {
 		return "", err
 	}
 	return subagentReport(res), nil
+}
+
+// subagentSessions holds the session ids a child run is using right now. A session can run only one
+// turn at a time, so two hand-offs of one reply that name the same member (or name nobody) cannot
+// share an id: the second would fail with "session already has an active handle".
+var subagentSessions = struct {
+	sync.Mutex
+	busy map[string]bool
+}{busy: map[string]bool{}}
+
+// leaseSubagentSession returns base when no child is running on it, else base~2, base~3, ... The member
+// keeps its own conversation across hand-offs that follow one another; only overlapping ones get a fresh one.
+func leaseSubagentSession(base string) (sid string, release func()) {
+	subagentSessions.Lock()
+	defer subagentSessions.Unlock()
+	sid = base
+	for n := 2; subagentSessions.busy[sid]; n++ {
+		sid = fmt.Sprintf("%s~%d", base, n)
+	}
+	subagentSessions.busy[sid] = true
+	return sid, func() {
+		subagentSessions.Lock()
+		delete(subagentSessions.busy, sid)
+		subagentSessions.Unlock()
+	}
 }
 
 // subagentReport is what the delegating agent reads. A child that finished its work with tool

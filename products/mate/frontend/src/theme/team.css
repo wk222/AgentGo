@@ -138,3 +138,13 @@
 .mt-style:hover .mt-style-tools, .mt-style:focus-within .mt-style-tools { display: flex; }
 .mt-style-tools button { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 6px; background: var(--surface); color: var(--text-dim); cursor: pointer; }
 .mt-style-tools button:hover { background: var(--hover-bg); color: var(--text-strong); }
+
+/* members at work: a dot on the roster row, and the jobs in the panel */
+.mt-busy-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-text); animation: pulse 1.4s ease-in-out infinite; }
+.mt-matrix-row .mt-avatar.sm { display: grid; flex: none; place-items: center; width: 20px; height: 20px; border-radius: 7px; font-size: 11px; box-shadow: none; }
+.mt-job { display: flex; align-items: baseline; gap: 8px; padding: 5px 0; font-size: 12.5px; line-height: 1.5; }
+.mt-job-state { flex: none; padding: 1px 7px; border-radius: 9px; background: var(--mt-chip); color: var(--text-dim); font-size: 11px; font-weight: 600; }
+.mt-job.running .mt-job-state { background: var(--accent-bg); color: var(--accent-text); }
+.mt-job.failed .mt-job-state { background: var(--danger-bg, var(--mt-chip)); color: var(--danger, var(--text-dim)); }
+.mt-job-task { min-width: 0; overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .mt-busy-dot { animation: none; } }

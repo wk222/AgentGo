@@ -31,6 +31,7 @@ import (
 
 type barrierSlot struct {
 	barrier bool
+	child   bool           // an invoke_subagent call: children of one reply do not wait for each other
 	done    chan struct{}
 	once    sync.Once
 	after   []*barrierSlot // earlier calls of the reply this one must wait for
@@ -67,7 +68,12 @@ func (p *barrierPlans) plan(ctx context.Context, calls []schema.ToolCall) {
 			return
 		}
 		seen[c.ID] = true
-		slots[i] = &barrierSlot{barrier: !parallelSafeTool(c.Function.Name, decl), done: make(chan struct{}), born: time.Now()}
+		slots[i] = &barrierSlot{
+			barrier: !parallelSafeTool(c.Function.Name, decl),
+			child:   c.Function.Name == subagentToolName,
+			done:    make(chan struct{}),
+			born:    time.Now(),
+		}
 		anyBarrier = anyBarrier || slots[i].barrier
 	}
 	if !anyBarrier {
@@ -75,6 +81,9 @@ func (p *barrierPlans) plan(ctx context.Context, calls []schema.ToolCall) {
 	}
 	for k := range slots {
 		for i := 0; i < k; i++ {
+			if slots[k].child && slots[i].child {
+				continue // independent hand-offs: the manager wrote them as separate chunks of work
+			}
 			if slots[k].barrier || slots[i].barrier {
 				slots[k].after = append(slots[k].after, slots[i])
 			}

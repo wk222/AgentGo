@@ -10,6 +10,8 @@ import (
 	"agentgo/internal/tools"
 )
 
+const subagentToolName = "invoke_subagent"
+
 type invokeSubagentInput struct {
 	Task      string `json:"task"`
 	AgentID   string `json:"agent_id,omitempty"`
@@ -35,7 +37,7 @@ func RegisterSubagentTool(r *tools.Registry, runner *Runner, llm func() LLMSetti
 	if runner == nil || r == nil {
 		return nil
 	}
-	t, err := utils.InferTool("invoke_subagent",
+	t, err := utils.InferTool(subagentToolName,
 		"Delegate a sub-task to a child agent with a narrower focus.",
 		func(ctx context.Context, in invokeSubagentInput) (invokeSubagentOutput, error) {
 			task := strings.TrimSpace(in.Task)

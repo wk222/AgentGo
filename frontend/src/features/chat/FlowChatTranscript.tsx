@@ -92,7 +92,7 @@ function parseSubagentInfo(toolName: string, rawArgs?: string): {
       const p = JSON.parse(rawArgs)
       if (p && typeof p === 'object') {
         agentRole = String(
-          p.subagent_type || p.agent || p.role || p.name || p.worker || (isParallel ? 'Parallel Worker' : 'Subagent'),
+          p.agent_name || p.subagent_type || p.agent || p.role || p.name || p.worker || (isParallel ? 'Parallel Worker' : 'Subagent'),
         ).trim()
         taskPrompt = String(
           p.prompt || p.task || p.instruction || p.description || p.query || p.goal || '',
