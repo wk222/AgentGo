@@ -270,33 +270,72 @@ export function tintOf(key: string): number {
 
 export const initialOf = (name: string): string => (Array.from(name.trim())[0] ?? '?').toUpperCase()
 
-export type JobState = 'running' | 'done' | 'failed'
-export interface MemberJob { key: string; task: string; state: JobState }
-export interface MemberWork { jobs: MemberJob[]; running: number; done: number; failed: number }
+/** Who a conversation belongs to in Work Team: the management agent, or a member by its sub-agent id. */
+export const MANAGER_KEY = 'manager'
 
-/** The part of a chat message this reads: the tool-call rows the transcript already holds. */
-export interface ToolRow { type?: string; toolName?: string; arguments?: string; status?: string; key?: string }
+export const MEMBER_EXPERT_PREFIX = 'team-m-'
 
-const jobState = (status: string | undefined): JobState =>
-  status === 'running' || status === 'in_progress' ? 'running' : status === 'error' || status === 'failed' ? 'failed' : 'done'
+/** Whether a conversation runs as one of the team's agents (and so belongs to Work Team, not to the task list). */
+export const isTeamExpert = (expertId: string): boolean => expertId === MANAGER_ID || expertId.startsWith(MEMBER_EXPERT_PREFIX)
+
+/** The expert id a member's own conversation runs as (the engine's ids are lowercase letters, digits and dashes, 48 at most). */
+export function memberExpertId(subagentId: string): string {
+  const tail = subagentId.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  return `${MEMBER_EXPERT_PREFIX}${tail.slice(0, 48 - MEMBER_EXPERT_PREFIX.length) || 'x'}`
+}
+
+export const agentExpertId = (key: string): string => (key === MANAGER_KEY ? MANAGER_ID : memberExpertId(key))
 
 /**
- * What each member is doing in the open task, read from the hand-offs (invoke_subagent calls) the management agent
- * made. A hand-off names its member by name or id; one that names nobody on the team counts for nobody.
+ * The expert file a member's own conversation runs from: the member's prompt, and the fact that the person is
+ * talking to it directly. A member has no way to hand work on: only the management agent does that.
  */
-export function memberWork(rows: readonly ToolRow[], members: ReadonlyArray<{ id: string; name: string }>): Map<string, MemberWork> {
-  const out = new Map<string, MemberWork>(members.map(m => [m.id, { jobs: [], running: 0, done: 0, failed: 0 }]))
-  const byName = new Map(members.map(m => [m.name.trim().toLowerCase(), m.id]))
-  rows.forEach((row, i) => {
-    if (row.type !== 'tool_call' || row.toolName !== 'invoke_subagent') return
-    let args: Record<string, unknown> = {}
-    try { args = JSON.parse(row.arguments || '{}') as Record<string, unknown> } catch { /* a half-written call names nobody yet */ }
-    const id = out.has(String(args.agent_id ?? '')) ? String(args.agent_id) : byName.get(String(args.agent_name ?? '').trim().toLowerCase())
-    const work = id ? out.get(id) : undefined
-    if (!work) return
-    const state = jobState(row.status)
-    work.jobs.push({ key: row.key || `job-${i}`, task: oneLine(args.task, 80), state })
-    work[state === 'running' ? 'running' : state]++
-  })
-  return out
+export function memberMarkdown(m: { name: string; role?: string; system_prompt: string }): string {
+  const name = oneLine(m.name, MAX_NAME_RUNES) || '成员'
+  const head = [
+    '---',
+    `name: ${JSON.stringify(name)}`,
+    `summary: ${JSON.stringify(oneLine(`团队成员 · ${memberBlurb(m.role, m.system_prompt)}`, 100))}`,
+    'category: team',
+    'order: 1',
+    '---',
+  ].join('\n')
+  const body = [
+    m.system_prompt.trim(),
+    '',
+    '## 现在的情况',
+    `用户正在直接和你（团队里的「${name}」）对话：直接完成用户交给你的事。`,
+    '- 你不能把活再派给别人，也不要假装派过活；需要别人配合时，直接告诉用户，由用户去找团队助理。',
+    '- 交付时说清楚做了什么、怎么验证的、哪些没做。',
+  ].join('\n')
+  return `${head}\n${body}\n`
+}
+
+export type HandoffState = 'running' | 'done' | 'failed' | 'canceled'
+
+/** The part of a hand-off record the pages read (internal/agent TeamHandoff). */
+export interface HandoffRow { id: string; agent_id: string; agent_name: string; title: string; task: string; status: string; result: string; created_at: number; updated_at: number }
+
+export const HANDOFF_LABEL: Record<HandoffState, string> = { running: '进行中', done: '已完成', failed: '失败', canceled: '已取消' }
+
+const stateOf = (status: string): HandoffState =>
+  status === 'running' || status === 'failed' || status === 'canceled' ? status : 'done'
+
+export interface HandoffColumn { id: HandoffState; label: string; items: HandoffRow[] }
+
+/** The overview board: one column per state, in the order a person reads it, each newest first. */
+export function handoffColumns(rows: readonly HandoffRow[]): HandoffColumn[] {
+  const order: HandoffState[] = ['running', 'done', 'canceled', 'failed']
+  return order.map(id => ({
+    id,
+    label: HANDOFF_LABEL[id],
+    items: rows.filter(r => stateOf(r.status) === id).sort((a, b) => b.created_at - a.created_at),
+  }))
+}
+
+export const handoffState = stateOf
+
+/** A thread's row in the sidebar and the number of hand-offs a member has running (a member is busy while one runs). */
+export function busyMembers(rows: readonly HandoffRow[]): Set<string> {
+  return new Set(rows.filter(r => r.status === 'running').map(r => r.agent_id))
 }

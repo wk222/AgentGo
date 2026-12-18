@@ -137,6 +137,7 @@ export function normalizeExperts(raw: unknown, hide: readonly string[] = []): Ex
     const name = String(o.name ?? '').trim() || id
     if (!id || hidden.has(id)) continue
     const category = String(o.category ?? '').trim()
+    if (category === 'team') continue // Work Team's own agents; they live in that mode, not in this list
     out.push({
       id,
       name,

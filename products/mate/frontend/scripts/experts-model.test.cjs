@@ -165,3 +165,12 @@ test('semantic icons and tints are assigned deterministically for experts and sk
   assert.ok(Number.isInteger(xlsx.tint) && xlsx.tint >= 0 && xlsx.tint <= 5)
   assert.ok(Number.isInteger(custom.tint) && custom.tint >= 0 && custom.tint <= 5)
 })
+
+test("Work Team's own agents are not listed with the experts", () => {
+  const cards = m.normalizeExperts([
+    { id: 'writer', name: '写作', category: 'office' },
+    { id: 'team-m-sub-1', name: '架构师', category: 'team' },
+    { id: 'team-manager', name: '团队助理', category: 'team' },
+  ])
+  assert.deepEqual(cards.map(c => c.id), ['writer'])
+})

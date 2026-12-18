@@ -740,7 +740,7 @@ export default defineComponent({
                           <div class="flowchat-subagent-title-row">
                             <span class={['flowchat-subagent-dot', isRunning && 'pulsing', isFailed && 'error']} />
                             <span class="flowchat-subagent-badge">
-                              {subInfo.isParallel ? '⚡ 并行子任务' : '🤖 子智能体'} · {subInfo.agentRole}
+                              {subInfo.isParallel ? '⚡' : '🤖'} {subInfo.agentRole}
                             </span>
                             <span class="flowchat-subagent-task">{subInfo.taskPrompt}</span>
                           </div>

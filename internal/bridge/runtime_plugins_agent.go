@@ -75,6 +75,9 @@ func (rt *Runtime) agentPlugins() []plugin.Plugin {
 					runner.SetSubagentRegistry(subReg)
 					_, _ = subReg.SeedDefaults(context.Background())
 				}
+				if store, err := agent.NewTeamStore(db); err == nil {
+					runner.SetTeamStore(store)
+				}
 				rt.agentRunner = runner
 
 				// Durable background tasks.

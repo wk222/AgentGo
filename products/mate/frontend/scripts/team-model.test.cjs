@@ -122,22 +122,30 @@ test('avatar helpers are stable', () => {
   assert.equal(m.memberBlurb('写代码', 'x'), '写代码')
 })
 
-test('what each member is doing is read from the hand-offs in the open task', () => {
-  const members = [{ id: 'a1', name: '架构师' }, { id: 'e1', name: '工程师' }]
-  const call = (args, status, extra = {}) => ({ type: 'tool_call', toolName: 'invoke_subagent', arguments: JSON.stringify(args), status, ...extra })
-  const work = m.memberWork([
-    { type: 'assistant', content: 'hi' },
-    call({ agent_name: '架构师', task: '写方案' }, 'done', { key: 'k1' }),
-    call({ agent_id: 'e1', task: '写代码' }, 'running'),
-    call({ agent_name: ' 工程师 ', task: '再写一份' }, 'error'),
-    call({ agent_name: '路人', task: '不在团队里' }, 'running'),
-    { type: 'tool_call', toolName: 'write_file', arguments: '{}', status: 'running' },
-    { type: 'tool_call', toolName: 'invoke_subagent', arguments: '{"agent_na', status: 'running' },
-  ], members)
-  assert.deepEqual([work.get('a1').running, work.get('a1').done, work.get('a1').failed], [0, 1, 0])
-  assert.deepEqual([work.get('e1').running, work.get('e1').done, work.get('e1').failed], [1, 0, 1])
-  assert.equal(work.get('a1').jobs[0].key, 'k1')
-  assert.equal(work.get('e1').jobs[0].task, '写代码')
-  assert.equal(work.size, 2)
-  assert.equal(m.memberWork([], []).size, 0)
+test('a member runs as its own expert: the id fits the engine and the file says it cannot hand work on', () => {
+  assert.equal(m.memberExpertId('sub_9308ba9b'), 'team-m-sub-9308ba9b')
+  assert.match(m.memberExpertId('Sub__X!'), /^team-m-sub-x$/)
+  assert.equal(m.memberExpertId('___'), 'team-m-x')
+  assert.ok(m.memberExpertId('a'.repeat(200)).length <= 48)
+  assert.equal(m.agentExpertId('manager'), 'team-manager')
+  assert.equal(m.agentExpertId('sub_1'), 'team-m-sub-1')
+
+  const text = m.memberMarkdown({ name: '架构师', role: '拆解方案', system_prompt: '你是团队里的架构师，先弄清目标再给方案。' })
+  assert.match(text, /^---\nname: "架构师"\n/)
+  assert.match(text, /category: team/)
+  assert.match(text, /先弄清目标再给方案/)
+  assert.match(text, /不能把活再派给别人/)
+  assert.ok(bytes(text) < 8000)
+  const long = m.memberMarkdown({ name: 'x: "y"', system_prompt: '字'.repeat(2000) })
+  assert.ok(bytes(long) < 8000, 'the longest allowed prompt still fits the engine limit')
+  assert.match(long, /^---\nname: "x: \\"y\\""\n/)
+})
+
+test('the overview board sorts hand-offs into states, newest first', () => {
+  const row = (id, status, at) => ({ id, agent_id: 'a', agent_name: 'A', title: id, task: id, status, result: '', created_at: at, updated_at: at })
+  const cols = m.handoffColumns([row('1', 'done', 1), row('2', 'running', 2), row('3', 'done', 3), row('4', 'failed', 4), row('5', 'canceled', 5), row('6', 'weird', 6)])
+  assert.deepEqual(cols.map(c => c.id), ['running', 'done', 'canceled', 'failed'])
+  assert.deepEqual(cols.map(c => c.label), ['进行中', '已完成', '已取消', '失败'])
+  assert.deepEqual(cols[1].items.map(r => r.id), ['6', '3', '1'])
+  assert.deepEqual([...m.busyMembers([row('1', 'running', 1), row('2', 'done', 2)])], ['a'])
 })

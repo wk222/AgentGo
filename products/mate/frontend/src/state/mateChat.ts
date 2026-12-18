@@ -32,11 +32,10 @@ export function useTaskActions(chat: Chat) {
   const projects = useProjects()
   const team = useTeam()
 
-  /** Back to the home screen. No session is created: that happens with the first message. */
-  const startNew = () => {
+  /** The home screen with `expert` picked for the first message. No session is created: that happens with the first message. */
+  const goHome = (expert: typeof mate.ui.expert) => {
     mate.openPage('main')
-    // A plain new task; the experts page sets its pick after calling this. In Work Team every task runs as the management agent.
-    mate.ui.expert = mate.ui.workMode === 'team' ? team.managerPick() : null
+    mate.ui.expert = expert
     const from = chat.sessionId.value
     if (from) {
       composer.park(from)
@@ -44,6 +43,15 @@ export function useTaskActions(chat: Chat) {
       composer.restore('')
     }
     composer.focus()
+  }
+
+  /** A plain new task; the experts page sets its pick after calling this. In Work Team there are no tasks to start: it is the open agent's conversation. */
+  const startNew = () => {
+    if (mate.ui.workMode === 'team') {
+      void openAgent(team.state.focus)
+      return
+    }
+    goHome(null)
   }
 
   const open = async (id: string) => {
@@ -66,6 +74,27 @@ export function useTaskActions(chat: Chat) {
     composer.park(from) // '' while on the home screen
     await chat.selectSession(id)
     composer.restore(id)
+  }
+
+  /** Work Team: show an agent's conversation. It is always the same one; an agent that has none yet starts it with the first message. */
+  const openAgent = async (key: string) => {
+    team.focus(key)
+    mate.openPage('main')
+    if (!team.state.loaded) await team.load()
+    if (team.state.focus !== key) return // another agent was chosen while the team loaded
+    const thread = team.threadOf(key)
+    if (thread) await open(thread.session_id)
+    else goHome(team.pickFor(key))
+  }
+
+  /** Work Team: start the agent over with an empty context. The old conversation stays in the database. */
+  const clearContext = async (key: string) => {
+    const name = team.nameOf(key) || '这位智能体'
+    const ok = await confirmDialog(`清空「${name}」的上下文？之后的对话不会再带着之前聊过的内容；之前的记录仍保存在本机，不会被删除。`, {
+      title: '清空上下文', okText: '清空', danger: true,
+    })
+    if (!ok || !(await team.clearThread(key))) return
+    if (team.state.focus === key) goHome(team.pickFor(key))
   }
 
   /** Delete a task after asking. True when it was deleted. */
@@ -119,5 +148,5 @@ export function useTaskActions(chat: Chat) {
     }
   }
 
-  return { startNew, open, remove, rename, archive, fork, exportTask }
+  return { startNew, open, openAgent, clearContext, remove, rename, archive, fork, exportTask }
 }

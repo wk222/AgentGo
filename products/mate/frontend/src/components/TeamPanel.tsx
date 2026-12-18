@@ -1,15 +1,16 @@
-// Work Team's right column: AGENT MATRIX. A card for the agent chosen in the sidebar, then two tabs:
-// "工作详情" (recent tasks and what the open task delivered) and "能力配置" (the management agent's style,
-// or a member's role and prompt).
+// Work Team's right column: AGENT MATRIX. A card for the agent whose conversation is open, then two tabs:
+// "工作详情" (the tasks it was given or gave out, and what its conversation delivered) and "能力配置"
+// (the management agent's style, or a member's role).
 import { computed, defineComponent, ref, watch } from 'vue'
 import {
-  Check, Crown, FileText, LayoutGrid, MessageSquare, PanelRightClose, Pencil, Plus, Trash2, UserMinus,
+  Check, Crown, Eraser, FileText, LayoutGrid, PanelRightClose, Pencil, Plus, Trash2, UserMinus,
 } from 'lucide-vue-next'
-import { sessionIdOf, sessionTitle, type Session } from '@agentgo/stores/useChat'
 import { confirmDialog } from '@agentgo/shared/ui/notify'
 import { fileKind } from '../models/artifactsModel'
 import { sessionTime, whenLabel } from '../models/sessionGroups'
-import { MANAGER_ID, initialOf, memberBlurb, memberWork, tintOf, type JobState, type MemberWork, type TeamStyle } from '../models/teamModel'
+import {
+  HANDOFF_LABEL, busyMembers, handoffState, initialOf, memberBlurb, tintOf, type HandoffRow, type TeamStyle,
+} from '../models/teamModel'
 import { useMate } from '../state/useMate'
 import { useMateChat, useTaskActions } from '../state/mateChat'
 import { useOutputs } from '../state/useOutputs'
@@ -19,8 +20,6 @@ import PreviewPane from './PreviewPane'
 type Tab = 'work' | 'config'
 
 const RECENT = 6
-const JOB_LABEL: Record<JobState, string> = { running: '进行中', done: '已完成', failed: '失败' }
-const NO_WORK: MemberWork = { jobs: [], running: 0, done: 0, failed: 0 }
 
 export default defineComponent({
   name: 'MateTeamPanel',
@@ -35,22 +34,25 @@ export default defineComponent({
     // A different agent starts on its work again; so does a task that delivers a file you are looking at.
     watch(() => team.state.focus, () => { tab.value = 'work'; mate.closePreview() })
 
-    const recent = computed(() => chat.sessions.value
-      .filter((s: Session) => String(s.expert_id || '') === MANAGER_ID && Number(s.message_count ?? s.messageCount ?? 1) > 0)
-      .sort((a: Session, b: Session) => sessionTime(b) - sessionTime(a))
-      .slice(0, RECENT))
     const delivered = computed(() => outputs.artifacts.value.filter(a => a.status !== 'removed').slice(0, RECENT))
-    // In Work Team the open task is the management agent's.
+    const busy = computed(() => busyMembers(team.state.handoffs))
     const working = computed(() => chat.sending.value)
-    // What each member did in the open task, read from the hand-offs in its transcript.
-    const work = computed(() => memberWork(chat.messages.value, team.members.value))
-    const workOf = (id: string): MemberWork => work.value.get(id) ?? NO_WORK
-    const jobList = (jobs: MemberWork['jobs']) => (
+
+    const handoffsOf = (agentId: string | null): HandoffRow[] => (agentId === null
+      ? team.state.handoffs
+      : team.state.handoffs.filter(h => h.agent_id === agentId)).slice(0, RECENT)
+
+    const handoffList = (rows: HandoffRow[], withWho: boolean) => (
       <ul class="mt-matrix-list">
-        {jobs.map(j => (
-          <li key={j.key} class={['mt-job', j.state]}>
-            <span class="mt-job-state">{JOB_LABEL[j.state]}</span>
-            <span class="mt-job-task" title={j.task}>{j.task || '（没有写任务说明）'}</span>
+        {rows.map(h => (
+          <li key={h.id}>
+            <button type="button" class="mt-matrix-row" title={h.task} onClick={() => mate.openPage('teamTasks')}>
+              {withWho
+                ? <span class={['mt-avatar sm', `t${tintOf(h.agent_id)}`]} aria-hidden="true">{initialOf(h.agent_name || '?')}</span>
+                : null}
+              <span>{h.title || '（没有写任务说明）'}</span>
+              <em class={['mt-job-flag', handoffState(h.status)]}>{HANDOFF_LABEL[handoffState(h.status)]}</em>
+            </button>
           </li>
         ))}
       </ul>
@@ -81,6 +83,7 @@ export default defineComponent({
           </div>
         )
       }
+      const on = busy.value.has(m.id) || (working.value && team.threadOf(m.id)?.session_id === chat.sessionId.value)
       return (
         <div class="mt-matrix-card">
           <span class={['mt-avatar lg', `t${tintOf(m.id)}`]} aria-hidden="true">{initialOf(m.name)}</span>
@@ -88,81 +91,77 @@ export default defineComponent({
             <b>{m.name}</b>
             <span>{memberBlurb(m.role, m.system_prompt)}</span>
           </div>
-          <span class={['mt-state', workOf(m.id).running > 0 && 'busy']}>{workOf(m.id).running > 0 ? '工作中' : '待命'}</span>
+          <span class={['mt-state', on && 'busy']}>{on ? '工作中' : '待命'}</span>
         </div>
       )
     }
 
+    const renderDelivered = () => (
+      <section class="mt-matrix-sec">
+        <h3>最近产物</h3>
+        {delivered.value.length === 0 && <p class="mt-matrix-empty">这段对话还没有交付文件。</p>}
+        <ul class="mt-matrix-list">
+          {delivered.value.map(a => (
+            <li key={a.id}>
+              <button type="button" class="mt-matrix-row" title={a.path} onClick={() => mate.openPreview(a)}>
+                <FileText size={14} />
+                <span>{a.title || a.name}</span>
+                <em>{fileKind(a.name).label}</em>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <button type="button" class="mt-btn" onClick={() => mate.openPage('teamOutputs')}>全部产物</button>
+      </section>
+    )
+
     const renderWork = () => {
       const m = team.focused.value
+      if (m) {
+        const mine = handoffsOf(m.id)
+        return (
+          <>
+            <section class="mt-matrix-sec">
+              <h3>最近任务</h3>
+              {mine.length === 0
+                ? <p class="mt-matrix-empty">团队助理还没有派活给{m.name}。你也可以直接在这里和它说。</p>
+                : handoffList(mine, false)}
+              {mine.length > 0 && <button type="button" class="mt-btn" onClick={() => mate.openPage('teamTasks')}>任务总览</button>}
+            </section>
+            {renderDelivered()}
+          </>
+        )
+      }
+      const all = handoffsOf(null)
       return (
         <>
-          {m ? (
-            <section class="mt-matrix-sec">
-              <h3>这个任务里的工作</h3>
-              {workOf(m.id).jobs.length === 0
-                ? <p class="mt-matrix-empty">这个任务还没有派活给{m.name}。</p>
-                : jobList(workOf(m.id).jobs)}
-              <p class="mt-matrix-note">成员的过程和结果会出现在团队助理的对话里。</p>
-              <h3>职责</h3>
-              <p class="mt-matrix-text">{m.system_prompt}</p>
-            </section>
-          ) : (
-            <>
-              {team.members.value.some(x => workOf(x.id).jobs.length > 0) && (
-                <section class="mt-matrix-sec">
-                  <h3>成员进度</h3>
-                  <ul class="mt-matrix-list">
-                    {team.members.value.filter(x => workOf(x.id).jobs.length > 0).map(x => {
-                      const w = workOf(x.id)
-                      return (
-                        <li key={x.id}>
-                          <button type="button" class="mt-matrix-row" onClick={() => team.focus(x.id)}>
-                            <span class={['mt-avatar sm', `t${tintOf(x.id)}`]} aria-hidden="true">{initialOf(x.name)}</span>
-                            <span>{x.name}</span>
-                            <em>{w.running > 0 ? `进行中 ${w.running}` : `已完成 ${w.done}${w.failed > 0 ? ` · 失败 ${w.failed}` : ''}`}</em>
-                          </button>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </section>
-              )}
-              <section class="mt-matrix-sec">
-                <h3>最近任务</h3>
-                {recent.value.length === 0 && <p class="mt-matrix-empty">还没有团队任务。</p>}
-                <ul class="mt-matrix-list">
-                  {recent.value.map((s: Session) => {
-                    const id = sessionIdOf(s)
-                    return (
-                      <li key={id}>
-                        <button type="button" class={['mt-matrix-row', id === chat.sessionId.value && 'active']} onClick={() => { void actions.open(id) }}>
-                          <MessageSquare size={14} />
-                          <span>{sessionTitle(s)}</span>
-                          <em>{whenLabel(sessionTime(s))}</em>
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </section>
-              <section class="mt-matrix-sec">
-                <h3>最近产物</h3>
-                {delivered.value.length === 0 && <p class="mt-matrix-empty">这个任务还没有交付文件。</p>}
-                <ul class="mt-matrix-list">
-                  {delivered.value.map(a => (
-                    <li key={a.id}>
-                      <button type="button" class="mt-matrix-row" title={a.path} onClick={() => mate.openPreview(a)}>
-                        <FileText size={14} />
-                        <span>{a.title || a.name}</span>
-                        <em>{fileKind(a.name).label}</em>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            </>
-          )}
+          <section class="mt-matrix-sec">
+            <h3>成员进度</h3>
+            <ul class="mt-matrix-list">
+              {team.members.value.map(x => {
+                const mine = team.state.handoffs.filter(h => h.agent_id === x.id)
+                const running = mine.filter(h => h.status === 'running').length
+                const done = mine.filter(h => handoffState(h.status) === 'done').length
+                const failed = mine.filter(h => h.status === 'failed').length
+                return (
+                  <li key={x.id}>
+                    <button type="button" class="mt-matrix-row" onClick={() => { void actions.openAgent(x.id) }}>
+                      <span class={['mt-avatar sm', `t${tintOf(x.id)}`]} aria-hidden="true">{initialOf(x.name)}</span>
+                      <span>{x.name}</span>
+                      <em>{running > 0 ? `进行中 ${running}` : mine.length === 0 ? '待命' : `已完成 ${done}${failed > 0 ? ` · 失败 ${failed}` : ''}`}</em>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+            {team.members.value.length === 0 && <p class="mt-matrix-empty">还没有成员。</p>}
+          </section>
+          <section class="mt-matrix-sec">
+            <h3>最近任务</h3>
+            {all.length === 0 ? <p class="mt-matrix-empty">还没有派过活。</p> : handoffList(all, true)}
+            {all.length > 0 && <button type="button" class="mt-btn" onClick={() => mate.openPage('teamTasks')}>任务总览</button>}
+          </section>
+          {renderDelivered()}
         </>
       )
     }
@@ -172,11 +171,14 @@ export default defineComponent({
       if (m) {
         return (
           <section class="mt-matrix-sec">
-            <h3>系统提示</h3>
+            <h3>角色设定</h3>
             <p class="mt-matrix-text">{m.system_prompt}</p>
             <div class="mt-matrix-actions">
               <button type="button" class="mt-btn" onClick={() => team.openMemberForm({ id: m.id, name: m.name, role: m.role || '', prompt: m.system_prompt })}>
                 <Pencil size={14} />编辑
+              </button>
+              <button type="button" class="mt-btn" disabled={!team.threadOf(m.id)} onClick={() => { void actions.clearContext(m.id) }}>
+                <Eraser size={14} />清空上下文
               </button>
               <button type="button" class="mt-btn danger" onClick={() => { void removeMember(m.id, m.name) }}>
                 <UserMinus size={14} />移出团队
