@@ -1,0 +1,153 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { readFileSync } = require('node:fs')
+const { join } = require('node:path')
+const { runInNewContext } = require('node:vm')
+
+const script = readFileSync(join(__dirname, 'page.js'), 'utf8')
+const selectors = Object.fromEntries(
+  ['editor', 'menu', 'option', 'send', 'response', 'complete', 'stop', 'error', 'login', 'loginFallback']
+    .map(name => [name, name]),
+)
+
+function node(text = '', attributes = {}) {
+  return {
+    innerText: text, hidden: false, disabled: false, clicked: 0,
+    getClientRects() { return this.hidden ? [] : [{}] },
+    getAttribute(name) { return attributes[name] ?? null },
+    hasAttribute(name) { return Object.hasOwn(attributes, name) },
+    querySelector() { return null },
+    querySelectorAll() { return [] },
+    closest() { return this.container || null },
+    click() { this.clicked++ },
+  }
+}
+
+function fixture() {
+  const nodes = { editor: [node()], send: [node()], menu: [node()] }
+  const document = {
+    title: 'Gemini',
+    querySelectorAll: selector => nodes[selector] || [],
+    dispatchEvent() {},
+  }
+  Object.defineProperty(document, 'cookie', { get() { throw new Error('DOM adapter must never read cookies') } })
+  const context = {
+    document, window: {}, location: { origin: 'https://gemini.google.com' },
+    KeyboardEvent: class {},
+  }
+  const adapter = runInNewContext(script, context)
+  return { nodes, context, act: (action, arg = {}) => adapter(action, arg, selectors) }
+}
+
+test('rejects login/foreign origins before accessing the DOM', () => {
+  const f = fixture()
+  f.context.location.origin = 'https://accounts.google.com'
+  f.context.document.querySelectorAll = () => { throw new Error('must not inspect login DOM') }
+  assert.match(f.act('status').error, /登录/)
+})
+
+test('an anonymous composer is not enough when sign-in is visible', () => {
+  const f = fixture()
+  f.nodes.login = [node('Sign in')]
+  assert.equal(f.act('status').ready, false)
+  assert.match(f.act('send', { prompt: '' }).error, /登录/)
+  assert.equal(f.nodes.send[0].clicked, 0)
+})
+
+test('diagnose reports selector matches without requiring a ready page', () => {
+  const f = fixture()
+  f.nodes.login = [node('Sign in')]
+  const report = f.act('diagnose')
+  assert.equal(report.ready, false)
+  assert.equal(report.signIn, true)
+  assert.equal(report.editorFound, true)
+  assert.equal(report.menuFound, true)
+  assert.equal(report.counts.editor, 1)
+})
+
+test('models come from visible enabled menu items and are selected by exact label', () => {
+  const f = fixture()
+  const hidden = node('Hidden')
+  hidden.hidden = true
+  f.nodes.option = [node('Fast\nEveryday help'), node('Pro\nComplex tasks'), node('Paid', { 'aria-disabled': 'true' }), hidden]
+  assert.deepEqual(Array.from(f.act('models').models, m => m.id), ['Fast', 'Pro'])
+  assert.match(f.act('select', { model: 'Pr' }).error, /不在/)
+  assert.equal(f.nodes.option[1].clicked, 0)
+  f.act('select', { model: 'Pro' })
+  assert.equal(f.nodes.option[1].clicked, 1)
+})
+
+test('does not submit a truncated or modified prompt', () => {
+  const f = fixture()
+  f.nodes.editor[0].isContentEditable = true
+  f.nodes.editor[0].innerText = 'part'
+  assert.match(f.act('send', { prompt: 'complete request' }).error, /校验失败/)
+  assert.equal(f.nodes.send[0].clicked, 0)
+  f.nodes.editor[0].innerText = 'complete request'
+  f.act('send', { prompt: 'complete request' })
+  assert.equal(f.nodes.send[0].clicked, 1)
+  // Contenteditable editors can collapse newlines/multiple spaces; that is not
+  // treated as a truncation while real text differences still fail.
+  f.nodes.editor[0].innerText = 'line one\nline two'
+  assert.equal(f.act('send', { prompt: 'line  one   line two' }).ok, true)
+  assert.equal(f.nodes.send[0].clicked, 2)
+})
+
+test('completion requires a new response, footer controls, and no stop button', () => {
+  const f = fixture()
+  f.nodes.editor[0].isContentEditable = true
+  f.nodes.editor[0].innerText = 'prompt'
+  const old = node('old response')
+  old.container = { querySelectorAll: () => [node('copy')] }
+  f.nodes.response = [old]
+  f.act('send', { prompt: 'prompt' })
+  assert.equal(f.act('result').done, false)
+  const current = node('new response')
+  current.container = { querySelectorAll: () => [] }
+  f.nodes.response.push(current)
+  assert.equal(f.act('result').done, false)
+  current.container.querySelectorAll = () => [node('copy')]
+  f.nodes.stop = [node('Stop')]
+  assert.equal(f.act('result').done, false)
+  f.nodes.stop = []
+  const result = f.act('result')
+  assert.equal(result.done, true)
+  assert.equal(result.text, 'new response')
+})
+
+test('completion falls back to a stable new answer when copy button is hover-only', () => {
+  const f = fixture()
+  f.nodes.editor[0].isContentEditable = true
+  f.nodes.editor[0].innerText = 'prompt'
+  f.act('send', { prompt: 'prompt' })
+  const current = node('stable answer')
+  current.container = { querySelectorAll: () => [] }
+  f.nodes.response = [current]
+  // send recorded before=0; the first poll marks the text as changed "now".
+  assert.equal(f.act('result').done, false)
+  f.context.window.__mateGemini.lastChangeAt = Date.now() - 2000
+  assert.equal(f.act('result').done, true)
+  f.nodes.stop = [node('Stop')]
+  assert.equal(f.act('result').done, false)
+})
+
+test('completion tolerates a lingering aria-busy marker on stable output', () => {
+  const f = fixture()
+  f.nodes.editor[0].isContentEditable = true
+  f.nodes.editor[0].innerText = 'prompt'
+  f.act('send', { prompt: 'prompt' })
+  const current = node('{"mate_response":"ok"}')
+  current.container = { querySelectorAll: () => [], getAttribute: name => name === 'aria-busy' ? 'true' : null }
+  f.nodes.response = [current]
+  assert.equal(f.act('result').done, false)
+  f.context.window.__mateGemini.lastChangeAt = Date.now() - 1500
+  assert.equal(f.act('result').done, false)
+  f.context.window.__mateGemini.lastChangeAt = Date.now() - 3500
+  assert.equal(f.act('result').done, true)
+})
+
+test('reports visible website errors instead of returning a partial answer', () => {
+  const f = fixture()
+  f.nodes.error = [node('Daily limit reached')]
+  assert.equal(f.act('result').error, 'Daily limit reached')
+})
