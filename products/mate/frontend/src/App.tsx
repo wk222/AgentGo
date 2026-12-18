@@ -12,7 +12,7 @@ import { provideArtifactViewer } from '@agentgo/features/chat/artifactActions'
 import { parseArtifact } from '@agentgo/features/chat/artifactModel'
 import { provideToolNamer } from '@agentgo/features/chat/toolDisplay'
 import { provideExploreStrategy } from '@agentgo/features/chat/exploreStrategy'
-import { useChat } from '@agentgo/stores/useChat'
+import { sessionIdOf, useChat } from '@agentgo/stores/useChat'
 import { useLlmSettings } from '@agentgo/stores/useLlmSettings'
 import { loadGeneratedPages } from '@agentgo/stores/generatedPages'
 import { useProactive } from '@agentgo/stores/useProactive'
@@ -75,6 +75,16 @@ export default defineComponent({
     const actions = useTaskActions(chat)
     const team = useTeam()
     const { ui } = mate
+
+    // The team belongs to a project. When the project changes under a team conversation that lives in the old one,
+    // the page shows the new project's agent instead of a conversation the next message of which would be refused.
+    watch(() => team.state.projectId, (id, old) => {
+      if (!old || id === old || ui.workMode !== 'team') return
+      const sid = chat.sessionId.value
+      const open = chat.sessions.value.find(s => sessionIdOf(s) === sid)
+      if (sid && String(open?.project_id || '') === id) return
+      void actions.openAgent(team.state.focus)
+    })
 
     provideChat(chat)
     // Tool cards say "读取文件", not "read_file".

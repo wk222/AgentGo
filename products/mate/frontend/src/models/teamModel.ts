@@ -33,6 +33,9 @@ export interface MemberTemplate { name: string; role: string; prompt: string }
 /** The roster line the management agent sees for one member. */
 export interface RosterEntry { name: string; role: string }
 
+/** What one member must know about the project. */
+export interface RosterNote { name: string; note: string }
+
 export interface TeamSaved {
   styleId: string
   custom: TeamStyle[]
@@ -40,6 +43,23 @@ export interface TeamSaved {
   memberIds: string[]
   /** The default members have been created once; a member the person removes is not brought back. */
   seeded: boolean
+  /** What this project is about, told to the management agent and the members. */
+  brief: string
+  /** What a member must know about this project, by sub-agent id. */
+  memberNotes: Record<string, string>
+}
+
+/** The limits the backend enforces on a project's team profile (internal/agent/team_profile.go). */
+export const MAX_BRIEF_RUNES = 4000
+export const MAX_NOTE_RUNES = 1500
+
+/** What is kept per project in the backend: everything in TeamSaved except the custom styles, which are the person's own. */
+export interface TeamProfileWire {
+  style_id: string
+  member_ids: string[]
+  seeded: boolean
+  brief: string
+  member_notes: Record<string, string>
 }
 
 export const BUILTIN_STYLES: readonly TeamStyle[] = [
@@ -141,7 +161,56 @@ export function normalizeSaved(raw: unknown): TeamSaved {
   const known = new Set([...BUILTIN_STYLES, ...custom].map(s => s.id))
   const styleId = typeof o.styleId === 'string' && known.has(o.styleId) ? o.styleId : DEFAULT_STYLE_ID
   const memberIds = [...new Set((Array.isArray(o.memberIds) ? o.memberIds : []).map(x => String(x ?? '').trim()).filter(Boolean))]
-  return { styleId, custom, memberIds, seeded: o.seeded === true }
+  const notes: Record<string, string> = {}
+  const rawNotes = o.memberNotes && typeof o.memberNotes === 'object' ? o.memberNotes as Record<string, unknown> : {}
+  for (const id of memberIds) {
+    const note = String(rawNotes[id] ?? '').trim()
+    if (note) notes[id] = Array.from(note).slice(0, MAX_NOTE_RUNES).join('')
+  }
+  const brief = Array.from(String(o.brief ?? '').trim()).slice(0, MAX_BRIEF_RUNES).join('')
+  return { styleId, custom, memberIds, seeded: o.seeded === true, brief, memberNotes: notes }
+}
+
+/** The per-project part of what is saved, in the shape the backend stores. */
+export const toProfile = (saved: TeamSaved): TeamProfileWire => ({
+  style_id: saved.styleId,
+  member_ids: saved.memberIds,
+  seeded: saved.seeded,
+  brief: saved.brief,
+  member_notes: saved.memberNotes,
+})
+
+/** Saved with a project's profile laid over it; the custom styles stay the person's own, and a style that no longer exists falls back. */
+export function withProfile(saved: TeamSaved, profile: unknown): TeamSaved {
+  const p = profile && typeof profile === 'object' ? profile as Record<string, unknown> : {}
+  return normalizeSaved({
+    custom: saved.custom,
+    styleId: p.style_id,
+    memberIds: p.member_ids,
+    seeded: p.seeded,
+    brief: p.brief,
+    memberNotes: p.member_notes,
+  })
+}
+
+/** What a project that has no team yet starts from: the person's custom styles, no roster, nothing seeded. */
+export const blankSaved = (saved: TeamSaved): TeamSaved => normalizeSaved({ custom: saved.custom })
+
+/** The same text cut to the most runes that keep it within a byte budget (the expert file has a size limit; CJK is 3 bytes a rune). */
+export function fitBytes(text: string, budget: number): string {
+  const enc = new TextEncoder()
+  if (budget <= 0) return ''
+  if (enc.encode(text).length <= budget) return text
+  const chars = Array.from(text)
+  const room = budget - 3 // the ellipsis
+  let lo = 0
+  let hi = chars.length
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2)
+    if (enc.encode(chars.slice(0, mid).join('')).length <= room) lo = mid
+    else hi = mid - 1
+  }
+  return `${chars.slice(0, lo).join('').trimEnd()}…`
 }
 
 export const allStyles = (saved: TeamSaved): TeamStyle[] => [...BUILTIN_STYLES, ...saved.custom]
@@ -228,7 +297,7 @@ export const rosterLine = (m: RosterEntry): string => `- ${oneLine(m.name, MAX_N
  * The expert file the management agent runs from: front matter, then the base rules, the style, and the roster.
  * The roster is cut to what fits the engine's limit, so a long team can never make the file unloadable.
  */
-export function managerMarkdown(style: TeamStyle, members: readonly RosterEntry[]): string {
+export function managerMarkdown(style: TeamStyle, members: readonly RosterEntry[], brief = '', notes: readonly RosterNote[] = []): string {
   const head = [
     '---',
     `name: ${MANAGER_NAME}`,
@@ -241,21 +310,36 @@ export function managerMarkdown(style: TeamStyle, members: readonly RosterEntry[
   const roster = members.length > 0
     ? members.map(rosterLine)
     : ['（现在团队里还没有成员：自己完成任务，并建议用户先添加成员。）']
-  const build = (lines: string[]) => [
+  const noteLines = notes.filter(n => n.note.trim()).map(n => `- ${oneLine(n.name, MAX_NAME_RUNES)}：${n.note.trim().replace(/\s*\n\s*/g, ' ')}`)
+  const build = (lines: string[], project: string, extra: string[]) => [
     BASE_RULES,
     '',
     '## 当前风格',
     style.rules.trim(),
+    ...(project ? ['', '## 这个项目', project] : []),
     '',
     '## 团队名册',
     ...lines,
+    ...(extra.length > 0 ? ['', '## 成员在这个项目里要注意的（派活时，把和这块任务有关的写进 task）', ...extra] : []),
   ].join('\n')
-  let lines = roster
-  let body = build(lines)
   const enc = new TextEncoder()
-  while (lines.length > 1 && enc.encode(body).length > MAX_RULES_BYTES) {
+  const size = (s: string) => enc.encode(s).length
+  // What does not fit is cut in order of how little the team loses: the notes, then the project text, then the roster's tail.
+  let lines = roster
+  let extra = noteLines
+  let project = brief.trim()
+  let body = build(lines, project, extra)
+  while (size(body) > MAX_RULES_BYTES && extra.length > 0) {
+    extra = extra.slice(0, -1)
+    body = build(lines, project, extra)
+  }
+  if (size(body) > MAX_RULES_BYTES && project) {
+    project = fitBytes(project, size(project) - (size(body) - MAX_RULES_BYTES))
+    body = build(lines, project, extra)
+  }
+  while (lines.length > 1 && size(body) > MAX_RULES_BYTES) {
     lines = lines.slice(0, -1)
-    body = build(lines)
+    body = build(lines, project, extra)
   }
   return `${head}\n${body}\n`
 }
@@ -315,7 +399,7 @@ export const agentExpertId = (key: string): string => (key === MANAGER_KEY ? MAN
  * The expert file a member's own conversation runs from: the member's prompt, and the fact that the person is
  * talking to it directly. A member has no way to hand work on: only the management agent does that.
  */
-export function memberMarkdown(m: { name: string; role?: string; system_prompt: string }): string {
+export function memberMarkdown(m: { name: string; role?: string; system_prompt: string }, brief = '', note = ''): string {
   const name = oneLine(m.name, MAX_NAME_RUNES) || '成员'
   const head = [
     '---',
@@ -325,7 +409,7 @@ export function memberMarkdown(m: { name: string; role?: string; system_prompt: 
     'order: 1',
     '---',
   ].join('\n')
-  const body = [
+  const base = [
     m.system_prompt.trim(),
     '',
     '## 现在的情况',
@@ -333,6 +417,17 @@ export function memberMarkdown(m: { name: string; role?: string; system_prompt: 
     '- 你不能把活再派给别人，也不要假装派过活；需要别人配合时，直接告诉用户，由用户去找团队助理。',
     '- 交付时按四段写：结论 / 验证（怎么验证的、结果）/ 未验证的地方 / 产物（文件或改动）。每条结论要有依据，没验证的直说「未验证」。',
   ].join('\n')
+  // The project's text goes in whatever room is left under the size limit; the member's own note before the general brief.
+  const enc = new TextEncoder()
+  let room = MAX_RULES_BYTES - enc.encode(`${head}\n${base}\n`).length - 80
+  const sections: string[] = []
+  for (const [title, text] of [['你在这个项目里要注意的', note], ['这个项目', brief]] as const) {
+    const fitted = fitBytes(text.trim(), room)
+    if (!fitted) continue
+    sections.push(`## ${title}\n${fitted}`)
+    room -= enc.encode(`\n\n## ${title}\n${fitted}`).length
+  }
+  const body = sections.length > 0 ? `${base}\n\n${sections.join('\n\n')}` : base
   return `${head}\n${body}\n`
 }
 

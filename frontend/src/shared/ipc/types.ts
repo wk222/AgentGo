@@ -1347,6 +1347,19 @@ export interface TeamThread {
   updated_at: number
 }
 
+/** 一个项目的团队设定：名册、风格、项目设定、成员备注（后端 internal/agent TeamProfile）。 */
+export interface TeamProfile {
+  project_id: string
+  style_id: string
+  member_ids: string[]
+  seeded: boolean
+  /** 这个项目是做什么的，会告诉团队助理和成员。 */
+  brief: string
+  /** 成员在这个项目里要注意的，键是子智能体 id。 */
+  member_notes: Record<string, string>
+  updated_at: number
+}
+
 export type TeamHandoffStatus = 'running' | 'done' | 'failed' | 'canceled'
 
 /** 管理智能体派给一位成员的一件活。 */

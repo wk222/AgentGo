@@ -124,6 +124,7 @@ type jsonParamSpec struct {
 var jsonStringParams = []jsonParamSpec{
 	{Method: "ApplyMemoryTruthResolution", Param: "resolutionJSON", Type: reflect.TypeOf(memory.TruthResolution{})},
 	{Method: "ExportExtensionPack", Param: "reqJSON", Type: reflect.TypeOf(exportPackReqDTO{})},
+	{Method: "SaveTeamProfile", Param: "profileJSON", Type: reflect.TypeOf(agent.TeamProfile{})},
 	{Method: "ExtensionVersions", Param: "payload", Type: reflect.TypeOf(agentpack.VersionRequest{})},
 	{Method: "ResolveA2UIInteraction", Param: "dataJSON", Free: "原样放进 InteractionResult.Data（[]byte），由 A2UI 组件自己约定结构，Go 这里不解码"},
 	// 透传型：方法体里不解码，结构由下游（扩展 / 内部应用 / 工作流节点 / 中断点）自己定义，不是固定契约。登记是为了让清单成为完整的人工分类目录。

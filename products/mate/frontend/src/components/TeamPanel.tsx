@@ -9,8 +9,9 @@ import { confirmDialog } from '@agentgo/shared/ui/notify'
 import { fileKind } from '../models/artifactsModel'
 import { sessionTime, whenLabel } from '../models/sessionGroups'
 import {
-  HANDOFF_LABEL, MANAGER_KEY, busyMembers, handoffState, memberBlurb, type HandoffRow, type TeamStyle,
+  HANDOFF_LABEL, MANAGER_KEY, MAX_BRIEF_RUNES, MAX_NOTE_RUNES, busyMembers, handoffState, memberBlurb, type HandoffRow, type TeamStyle,
 } from '../models/teamModel'
+import { useProjects } from '@agentgo/stores/useProjects'
 import { useMate } from '../state/useMate'
 import { useMateChat, useTaskActions } from '../state/mateChat'
 import { useOutputs } from '../state/useOutputs'
@@ -31,9 +32,16 @@ export default defineComponent({
     const actions = useTaskActions(chat)
     const outputs = useOutputs()
     const tab = ref<Tab>('work')
+    const projects = useProjects()
+    // What the person is typing for the project brief or a member's note; null = not editing, the saved text shows.
+    const draft = ref<string | null>(null)
+    const draftError = ref('')
+    const savingDraft = ref(false)
+    const projectName = computed(() => projects.projects.value.find(p => p.id === projects.activeId.value)?.name || '当前项目')
 
     // A different agent starts on its work again; so does a task that delivers a file you are looking at.
-    watch(() => team.state.focus, () => { tab.value = 'work'; mate.closePreview() })
+    watch(() => team.state.focus, () => { tab.value = 'work'; draft.value = null; draftError.value = ''; mate.closePreview() })
+    watch(() => team.state.projectId, () => { draft.value = null; draftError.value = '' })
 
     const delivered = computed(() => outputs.artifacts.value.filter(a => a.status !== 'removed').slice(0, RECENT))
     const busy = computed(() => busyMembers(team.state.handoffs))
@@ -69,6 +77,51 @@ export default defineComponent({
       const ok = await confirmDialog(`删除风格「${s.name}」？`, { title: '删除风格', okText: '删除', danger: true })
       if (ok) await team.removeStyle(s.id)
     }
+
+    const saveDraft = async (run: (text: string) => Promise<string>) => {
+      if (draft.value === null || savingDraft.value) return
+      savingDraft.value = true
+      draftError.value = ''
+      try {
+        const problem = await run(draft.value)
+        if (problem) draftError.value = problem
+        else draft.value = null
+      } finally {
+        savingDraft.value = false
+      }
+    }
+
+    /** A text the project owns (its brief, a member's note): shown as text, edited in place, saved on demand. */
+    const renderProjectText = (title: string, hint: string, saved: string, limit: number, empty: string, save: (text: string) => Promise<string>) => (
+      <section class="mt-matrix-sec">
+        <h3>{title}</h3>
+        <p class="mt-matrix-note">{hint}</p>
+        {draft.value === null ? (
+          <>
+            <p class="mt-matrix-text">{saved || empty}</p>
+            <div class="mt-matrix-actions">
+              <button type="button" class="mt-btn" onClick={() => { draft.value = saved }}><Pencil size={14} />编辑</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <textarea
+              class="mt-matrix-edit"
+              rows={6}
+              maxlength={limit}
+              value={draft.value}
+              aria-label={title}
+              onInput={(e: Event) => { draft.value = (e.target as HTMLTextAreaElement).value }}
+            />
+            {draftError.value && <p class="mt-field-error" role="alert">{draftError.value}</p>}
+            <div class="mt-matrix-actions">
+              <button type="button" class="mt-btn" disabled={savingDraft.value} onClick={() => { draft.value = null; draftError.value = '' }}>取消</button>
+              <button type="button" class="mt-btn primary" disabled={savingDraft.value} onClick={() => { void saveDraft(save) }}>保存</button>
+            </div>
+          </>
+        )}
+      </section>
+    )
 
     const renderCard = () => {
       const m = team.focused.value
@@ -171,6 +224,7 @@ export default defineComponent({
       const m = team.focused.value
       if (m) {
         return (
+          <>
           <section class="mt-matrix-sec">
             <h3>角色设定</h3>
             <p class="mt-matrix-text">{m.system_prompt}</p>
@@ -186,9 +240,27 @@ export default defineComponent({
               </button>
             </div>
           </section>
+          {renderProjectText(
+            `在「${projectName.value}」里的备注`,
+            '只对这个项目生效：这位成员在这里要注意什么、该用哪些资料。',
+            team.state.saved.memberNotes[m.id] ?? '',
+            MAX_NOTE_RUNES,
+            '还没有备注。',
+            text => team.setMemberNote(m.id, text),
+          )}
+          </>
         )
       }
       return (
+        <>
+        {renderProjectText(
+          `项目设定 · ${projectName.value}`,
+          '这个项目是做什么的、目标和约定。团队助理和成员每次工作都会读到；换项目时这里和团队名册、对话、任务记录一起换。',
+          team.state.saved.brief,
+          MAX_BRIEF_RUNES,
+          '还没有设定。',
+          text => team.setBrief(text),
+        )}
         <section class="mt-matrix-sec">
           <h3>管理风格</h3>
           <p class="mt-matrix-note">风格决定团队助理怎么拆任务、怎么派活、怎么验收。换风格对之后的每条消息生效。</p>
@@ -219,6 +291,7 @@ export default defineComponent({
           <button type="button" class="mt-btn" onClick={() => team.openStyleForm()}><Plus size={14} />新建风格</button>
           {team.state.problem && <p class="mt-field-error" role="alert">{team.state.problem}</p>}
         </section>
+        </>
       )
     }
 
