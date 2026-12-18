@@ -34,12 +34,16 @@
   // `.pending` spans that innerText leaves out; a page that is not painting
   // (background tab) never reveals them, so read the text nodes themselves.
   const BLOCKS = /^(P|DIV|LI|UL|OL|PRE|H[1-6]|TABLE|TR|BLOCKQUOTE)$/;
+  // Parts of a reply turn that are not the answer: the thinking card, the
+  // thumbs/copy toolbar, and the follow-up question offered after the answer.
+  const NOT_ANSWER = '[data-testid="chat-thought-card"],[data-testid="chat-response-action-bar"],[data-testid="elicitation"],[data-hide-from-message-actions]';
   const replyText = el => {
-    if (!el?.querySelector?.('.pending')) return text(el);
+    if (!el?.querySelector?.('.pending') && !el?.querySelector?.(NOT_ANSWER)) return text(el);
     let out = '';
     const walk = node => {
       if (node.nodeType === 3) { out += node.nodeValue; return; }
       if (node.nodeType !== 1 || node.tagName === 'SCRIPT' || node.tagName === 'STYLE') return;
+      if (node.matches?.(NOT_ANSWER)) return;
       if (node.tagName === 'BR') { out += '\n'; return; }
       const block = BLOCKS.test(node.tagName);
       if (block && out && !out.endsWith('\n')) out += '\n';
@@ -63,16 +67,26 @@
     const value = text(el);
     if (!value || value.length > 500 || el.querySelector(sel('option'))) return false;
     if (el.getAttribute('aria-disabled') === 'true' || el.hasAttribute('disabled')) return false;
+    // Locked (upgrade) entries and sub-menu / dialog openers such as "Thinking level" are not models.
+    const popup = el.getAttribute('aria-haspopup');
+    if (popup && popup !== 'false') return false;
+    if (/locked|upgrade/i.test(el.getAttribute('aria-description') || '') || /upsell/i.test(el.getAttribute('data-test-id') || '')) return false;
     if (/^(manage|settings|help|get help|learn more|upgrade|view all|more|管理|设置|帮助|升级|了解更多|查看全部|更多)(\s|$|[:：])/i.test(value)) return false;
     return true;
   });
-  const label = el => text(el).split('\n').map(s => s.trim()).filter(Boolean)[0];
+  // Icon fonts render their glyph name ("check_small", "lock") as text inside aria-hidden spans.
+  const labelLines = el => {
+    const decor = new Set([...(el.querySelectorAll?.('[aria-hidden="true"]') || [])].map(text));
+    return text(el).split('\n').map(s => s.trim()).filter(s => s && !decor.has(s));
+  };
+  const label = el => labelLines(el)[0];
 
   // Language-independent fallback for the send and stop buttons: when the label
   // selectors miss (an interface language they do not cover), recognise the
   // buttons inside the composer by their Material icon or structural slot.
   const ICONS = 'mat-icon,.mat-icon,.material-icons,.material-symbols-outlined,.material-symbols-rounded,.google-symbols,[fonticon],[data-mat-icon-name],[svgicon]';
-  const OUTSIDE_COMPOSER = 'model-response,user-query,nav,aside,header,dialog,[role="dialog"],[role="alertdialog"],[aria-modal="true"],mat-dialog-container,.cdk-overlay-container';
+  const TURNS = 'model-response,user-query,section[data-test-id="model-response"],section[data-test-id="user-query"]';
+  const OUTSIDE_COMPOSER = TURNS + ',nav,aside,header,dialog,[role="dialog"],[role="alertdialog"],[aria-modal="true"],mat-dialog-container,.cdk-overlay-container';
   const MIC = 'speech-dictation-mic-button,.mic-button-container,[data-test-id*="mic" i]';
   const SEND_ICONS = new Set(['send', 'arrow_upward', 'arrow_upward_alt', 'north']);
   const STOP_ICONS = new Set(['stop', 'stop_circle', 'pause', 'pause_circle', 'pause_circle_filled', 'pause_circle_outline', 'square', 'crop_square']);
@@ -96,7 +110,7 @@
     for (let node = editor && upwards(editor), depth = 0;
       node && depth < 10 && node !== document.body && node !== document.documentElement;
       node = upwards(node), depth++) {
-      if (node.matches?.(OUTSIDE_COMPOSER) || node.querySelector?.('model-response,user-query')) break;
+      if (node.matches?.(OUTSIDE_COMPOSER) || node.querySelector?.(TURNS)) break;
       root = node;
     }
     if (!root) return [];
@@ -143,7 +157,7 @@
     return { ok: true };
   }
   if (action === 'models') {
-    const models = options().map(el => ({ id: label(el), label: text(el).replace(/\n/g, ' · ') }))
+    const models = options().map(el => ({ id: label(el), label: labelLines(el).join(' · ') }))
       .filter(m => m.id);
     return { models: models.filter((m, i) => models.findIndex(v => v.id === m.id) === i) };
   }
@@ -213,7 +227,9 @@
       state.lastText = value;
       state.lastChangeAt = now;
     }
-    const container = last?.closest?.('model-response') || last?.parentElement || null;
+    const container = last?.closest?.('model-response,section[data-test-id="model-response"]') || last?.parentElement || null;
+    // The newer page reports the turn state itself: "streaming" until it is "settled".
+    const turnStatus = container?.getAttribute?.('data-turn-status') || '';
     let copy = false;
     if (container) {
       try {
@@ -222,6 +238,7 @@
     }
     const stop = stopButton();
     const busyAttr = !!container && (
+      turnStatus === 'streaming' ||
       container.getAttribute?.('aria-busy') === 'true' ||
       !!container.querySelector?.('[aria-busy="true"]')
     );
@@ -230,7 +247,7 @@
     // has stayed unchanged for a while as complete; require a longer quiet period
     // when the busy marker lingers.
     const stableFor = now - (state.lastChangeAt || now);
-    const done = !!value && !stop && (copy || stableFor >= (busyAttr ? 3000 : 1200));
+    const done = !!value && !stop && (copy || turnStatus === 'settled' || stableFor >= (busyAttr ? 3000 : 1200));
     return { text: value, done, copy, stableFor, busy: busyAttr };
   }
   return { error: 'Unknown page adapter action' };
