@@ -457,6 +457,18 @@ export function handoffColumns(rows: readonly HandoffRow[]): HandoffColumn[] {
 
 export const handoffState = stateOf
 
+/** A task the person can still stop: one a member is working on, or one that waits for the person's answer. */
+export const canStopHandoff = (status: string): boolean => stateOf(status) === 'running' || stateOf(status) === 'waiting'
+
+/** What the confirmation says before a task is stopped. */
+export function stopHandoffWords(h: Pick<HandoffRow, 'title' | 'agent_name' | 'status'>): string {
+  const who = h.agent_name || '成员'
+  const what = h.title || '这项任务'
+  return stateOf(h.status) === 'waiting'
+    ? `停止「${who}」的「${what}」？它正等你批准，停止后不会执行，任务不会做完。`
+    : `停止「${who}」的「${what}」？它会马上停下，已经做的改动不会撤回，任务不会做完。`
+}
+
 /** A thread's row in the sidebar and the number of hand-offs a member has running (a member is busy while one runs). */
 export function busyMembers(rows: readonly HandoffRow[]): Set<string> {
   return new Set(rows.filter(r => r.status === 'running' || r.status === 'waiting').map(r => r.agent_id))

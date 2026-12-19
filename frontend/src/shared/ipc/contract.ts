@@ -108,6 +108,7 @@ export interface IpcContract {
   // 成员给自己造的工具，新的在前；删除只认成员自制的，内置工具和别处造的会被拒绝
   ListMemberTools: M<[], Reply<{ tools?: MemberTool[] }>>
   DeleteUserCreatedTool: M<[name: string], Reply<{ name?: string }>>
+  CancelHandoff: M<[id: string], Reply<{ state?: 'running' | 'waiting' | 'stale' }>>
   // cancelled 是被发了停止信号的会话数；stopped 表示它们是不是都真的停了
   DeleteSessionsBatch: M<[sessionIDs: string[]], Reply<{ deleted?: number; cancelled?: number; stopped?: number }>>
   DeleteOtherSessions: M<[keepSessionID: string], Reply<{ deleted?: number; keep_id?: string; cancelled?: number; stopped?: boolean }>>

@@ -10,14 +10,15 @@
 // one. Opening an agent that has none starts it on the first message (App.tsx binds it).
 import { computed, reactive, watch } from 'vue'
 import { wailsCall } from '@agentgo/shared/wails'
+import { confirmDialog, notify } from '@agentgo/shared/ui/notify'
 import { useProjects } from '@agentgo/stores/useProjects'
 import type { TeamHandoff, TeamThread } from '@agentgo/shared/ipc/types'
 import { toPayload, type SubagentDef } from '@agentgo/features/extensions/subagentsModel'
 import {
   DEFAULT_MEMBERS, DEFAULT_STYLE_ID, MANAGER_ID, MANAGER_KEY, MANAGER_NAME, MAX_BRIEF_RUNES, MAX_NOTE_RUNES, agentExpertId, allStyles,
   blankSaved, emptyMemberDraft, emptyStyleDraft, managerMarkdown, memberBlurb, memberMarkdown, normalizeSaved, styleFromDraft, styleOf,
-  toProfile, validateMember, validateStyle, withProfile,
-  type MemberDraft, type StyleDraft, type TeamSaved, type TeamStyle,
+  stopHandoffWords, toProfile, validateMember, validateStyle, withProfile,
+  type HandoffRow, type MemberDraft, type StyleDraft, type TeamSaved, type TeamStyle,
 } from '../models/teamModel'
 
 const KEY = 'mate-team.v1'
@@ -301,6 +302,25 @@ async function saveMember(draft: MemberDraft): Promise<string> {
   return syncExperts()
 }
 
+/** Asks first, then stops one task on the board; the board is read again either way, so it shows what really happened. */
+async function stopHandoff(h: HandoffRow): Promise<boolean> {
+  if (!(await confirmDialog(stopHandoffWords(h), { title: '停止任务', okText: '停止', danger: true }))) return false
+  try {
+    const r = await wailsCall('CancelHandoff', h.id)
+    if (r?.success === false) {
+      notify.error(String(r.error || '没能停止这项任务'))
+      return false
+    }
+    notify.success('已停止这项任务')
+    return true
+  } catch (e) {
+    notify.error(e instanceof Error ? e.message : '没能停止这项任务')
+    return false
+  } finally {
+    await refreshHandoffs()
+  }
+}
+
 /** Takes a member off the team. The sub-agent itself stays in the engine, so the experts page still has it. */
 async function removeMember(id: string) {
   state.saved.memberIds = state.saved.memberIds.filter(x => x !== id)
@@ -377,7 +397,7 @@ const dialogs = reactive({
 export function useTeam() {
   return {
     state, members, style, styles, focused, dialogs,
-    load, reloadProfile, refresh, refreshThreads, refreshHandoffs, setStyle, saveStyle, removeStyle, saveMember, removeMember, setBrief, setMemberNote,
+    load, reloadProfile, refresh, refreshThreads, refreshHandoffs, setStyle, saveStyle, removeStyle, saveMember, removeMember, stopHandoff, setBrief, setMemberNote,
     pickFor, nameOf, threadOf, bindThread, clearThread,
     focus: (key: string) => { state.focus = key },
     openMemberForm: (draft: MemberDraft = emptyMemberDraft()) => { dialogs.member = { ...draft } },

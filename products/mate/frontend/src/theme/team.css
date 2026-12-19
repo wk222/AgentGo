@@ -133,6 +133,11 @@
   cursor: pointer;
 }
 .mt-matrix-row:hover { background: var(--surface-hover); }
+.mt-matrix-item { display: flex; align-items: center; gap: 6px; }
+.mt-matrix-item .mt-matrix-row { flex: 1; width: auto; min-width: 0; }
+.mt-matrix-item .member-tool-delete { margin-left: 0; }
+.mt-board-actions { display: flex; margin-top: 8px; }
+.mt-board-actions .member-tool-delete { margin-left: 0; }
 .mt-tool-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; }
 .mt-tool-row:hover { background: var(--surface-hover); }
 .mt-tool-main { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 1px; }

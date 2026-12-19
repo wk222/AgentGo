@@ -41,10 +41,15 @@ func (s *AppService) runSubagentResume(ctx context.Context, out map[string]any, 
 	}
 	rctx, cancel := context.WithTimeout(ctx, engineRunTimeout)
 	defer cancel()
+	rctx, untrack := agent.TrackMemberRun(rctx, pr.HandoffID)
+	defer untrack()
 	log.Printf("[subagent] approved: member=%s tool=%s session=%s, resuming", pr.Member, pr.ToolName, pr.SessionID)
 	res, err := guardedResume(func() (*agent.RunResult, error) { return s.rt.resumeAgent(rctx, pr, cont.resume) })
 	if err == nil && res == nil {
 		err = errors.New("恢复没有返回结果")
+	}
+	if agent.MemberRunCanceled(rctx) {
+		res, err = nil, agent.ErrMemberCanceled
 	}
 	log.Printf("[subagent] resumed: member=%s session=%s err=%v", pr.Member, pr.SessionID, err)
 	if err != nil {
@@ -78,9 +83,14 @@ func (s *AppService) answerSubagentQuestion(ctx context.Context, p core.PendingR
 	}
 	rctx, cancel := context.WithTimeout(ctx, engineRunTimeout)
 	defer cancel()
+	rctx, untrack := agent.TrackMemberRun(rctx, pr.HandoffID)
+	defer untrack()
 	res, err := guardedResume(func() (*agent.RunResult, error) {
 		return runner.ResumeInterrupt(rctx, s.rt.AgentLLMSettings(), pr.SessionID, pr.InterruptID, answerJSON)
 	})
+	if agent.MemberRunCanceled(rctx) {
+		res, err = nil, agent.ErrMemberCanceled
+	}
 	s.deliverSubagentLeg(ctx, pr, res, err)
 	if err != nil {
 		return map[string]any{"success": false, "error": err.Error()}
@@ -106,6 +116,10 @@ func (s *AppService) deliverSubagentLeg(ctx context.Context, pr core.PendingRun,
 			runner.EndPausedTurn(pr.SessionID)
 		}
 		s.rt.settleSubagentPause(pr.ApprovalID)
+		if errors.Is(err, agent.ErrMemberCanceled) {
+			s.deliverSubagent(ctx, pr, canceledLegText(member), agent.HandoffCanceled, canceledOnBoardResult, nil)
+			return
+		}
 		s.deliverSubagent(ctx, pr, fmt.Sprintf("「%s」获批后继续时出错，这项任务没有做完：%v", member, err), agent.HandoffFailed, err.Error(), nil)
 		return
 	}

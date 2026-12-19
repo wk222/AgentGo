@@ -31,6 +31,8 @@ func (r *Runner) beginHandoff(ctx context.Context, sessionID string, profile Sub
 	return id, func(ctx context.Context, runErr error, result string) {
 		status := HandoffDone
 		switch {
+		case errors.Is(runErr, ErrMemberCanceled):
+			status, result = HandoffCanceled, ErrMemberCanceled.Error()
 		case errors.Is(runErr, context.Canceled) || errors.Is(ctx.Err(), context.Canceled):
 			status, result = HandoffCanceled, "已取消"
 		case runErr != nil:

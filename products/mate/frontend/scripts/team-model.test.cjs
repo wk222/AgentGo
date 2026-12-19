@@ -205,3 +205,14 @@ test('fitBytes cuts on a character and keeps within the budget with the ellipsis
   assert.ok(bytes(cut) <= 13 && cut.endsWith('…') && cut.length < 8, cut)
   assert.equal(m.fitBytes('任意', 0), '')
 })
+
+test('only a task that is being worked on or waits for the person can be stopped, and the confirmation says which', () => {
+  for (const s of ['running', 'waiting']) assert.equal(m.canStopHandoff(s), true, s)
+  for (const s of ['done', 'failed', 'canceled', 'anything else']) assert.equal(m.canStopHandoff(s), false, s)
+  const running = m.stopHandoffWords({ title: '整理报告', agent_name: '工程师', status: 'running' })
+  assert.match(running, /「工程师」的「整理报告」/)
+  assert.match(running, /不会撤回/)
+  const waiting = m.stopHandoffWords({ title: '', agent_name: '', status: 'waiting' })
+  assert.match(waiting, /「成员」的「这项任务」/)
+  assert.match(waiting, /等你批准/)
+})
