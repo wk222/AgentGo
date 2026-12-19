@@ -17,6 +17,7 @@ func TestApprovalRulesDecideInOrder(t *testing.T) {
 	balanced := BuildPolicy("balanced", t.TempDir())
 	open := BuildPolicy("open", t.TempDir())
 	balancedDelegationOpen := balanced.WithSurfaces(map[string]string{string(SurfaceDelegation): string(ControlOpen)})
+	balancedDelegationStrict := balanced.WithSurfaces(map[string]string{string(SurfaceDelegation): string(ControlStrict)})
 	waived := balanced
 	waived.SessionAutoApprove = true
 	blocked := balanced
@@ -44,14 +45,16 @@ func TestApprovalRulesDecideInOrder(t *testing.T) {
 		{"pipeline asks", balanced, bare, "read_workspace_file", ToolControlDecision{Allowed: true, RequiresApproval: true}, true, ApprovalRulePipeline},
 		{"pipeline covered by the net", balanced, covered, "code_edit", ToolControlDecision{Allowed: true, RequiresApproval: true, Risk: RiskMedium}, false, ApprovalRuleBelowThreshold},
 		{"static risk", balanced, bare, "external_agent", ToolControlDecision{Allowed: true}, true, ApprovalRuleRisk},
-		{"child run asks in balanced", balanced, bare, "invoke_subagent", ToolControlDecision{Allowed: true}, true, ApprovalRuleRisk},
+		{"child run is free in balanced", balanced, bare, "invoke_subagent", ToolControlDecision{Allowed: true}, false, ApprovalRuleBelowThreshold},
 		{"child run is free in open", open, bare, "invoke_subagent", ToolControlDecision{Allowed: true}, false, ApprovalRuleBelowThreshold},
 		{"another vendor's agent still asks in open", open, bare, "external_agent", ToolControlDecision{Allowed: true}, true, ApprovalRuleRisk},
+		{"another vendor's agent still asks in balanced", balanced, bare, "external_agent", ToolControlDecision{Allowed: true}, true, ApprovalRuleRisk},
+		{"child run asks when only delegation is strict", balancedDelegationStrict, bare, "invoke_subagent", ToolControlDecision{Allowed: true}, true, ApprovalRuleRisk},
 		{"child run is free when only delegation is open", balancedDelegationOpen, bare, "invoke_subagent", ToolControlDecision{Allowed: true}, false, ApprovalRuleBelowThreshold},
-		{"a task graph asks in balanced like a child run", balanced, bare, "run_task_graph", ToolControlDecision{Allowed: true}, true, ApprovalRuleRisk},
-		{"a task graph is free when delegation is open", balancedDelegationOpen, bare, "run_task_graph", ToolControlDecision{Allowed: true}, false, ApprovalRuleBelowThreshold},
-		{"asking a member asks in balanced", balanced, bare, "ask_member", ToolControlDecision{Allowed: true}, true, ApprovalRuleRisk},
-		{"asking a member is free when delegation is open", balancedDelegationOpen, bare, "ask_member", ToolControlDecision{Allowed: true}, false, ApprovalRuleBelowThreshold},
+		{"a task graph is free in balanced like a child run", balanced, bare, "run_task_graph", ToolControlDecision{Allowed: true}, false, ApprovalRuleBelowThreshold},
+		{"a task graph asks when delegation is strict", balancedDelegationStrict, bare, "run_task_graph", ToolControlDecision{Allowed: true}, true, ApprovalRuleRisk},
+		{"asking a member is free in balanced", balanced, bare, "ask_member", ToolControlDecision{Allowed: true}, false, ApprovalRuleBelowThreshold},
+		{"asking a member asks when delegation is strict", balancedDelegationStrict, bare, "ask_member", ToolControlDecision{Allowed: true}, true, ApprovalRuleRisk},
 		{"leaving a message is free", balanced, bare, "send_member_message", ToolControlDecision{Allowed: true}, false, ApprovalRuleBelowThreshold},
 		{"reading a task graph is free", balanced, bare, "get_task_graph", ToolControlDecision{Allowed: true}, false, ApprovalRuleBelowThreshold},
 	}

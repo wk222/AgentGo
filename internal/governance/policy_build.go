@@ -127,12 +127,19 @@ func (p Policy) ApprovalReasonFor(ctx context.Context, toolName string, pipeline
 	return false, ApprovalRuleBelowThreshold
 }
 
-// childRunWaived is true when the delegation surface is open and the tool only hands work to a
-// child agent of this same runtime. The child's own tool calls go through this policy as usual,
-// so "open" can drop the prompt for the hand-off itself without lifting anything else; the static
-// HIGH risk of invoke_subagent otherwise held it for approval in every mode.
+// isChildRunTool is true for the tools that only hand work to a child agent of this same runtime.
+// external_agent is not one of them: it runs another vendor's program outside this policy.
+func isChildRunTool(toolName string) bool {
+	return toolName == "invoke_subagent" || toolName == "run_task_graph" || toolName == "ask_member"
+}
+
+// childRunWaived is true when the tool only hands work to a child agent of this same runtime and the
+// delegation surface is not strict. The child's own tool calls go through this policy as usual, so
+// the hand-off itself does not need a prompt in the default (balanced) or open setting; a person who
+// wants to approve every hand-off sets the delegation surface to strict. The static HIGH risk of
+// invoke_subagent would otherwise hold it for approval in every mode.
 func (p Policy) childRunWaived(toolName string) bool {
-	return (toolName == "invoke_subagent" || toolName == "run_task_graph" || toolName == "ask_member") && p.NormalizeControl().ModeFor(SurfaceDelegation) == ControlOpen
+	return isChildRunTool(toolName) && p.NormalizeControl().ModeFor(SurfaceDelegation) != ControlStrict
 }
 
 // The reason tags of ApprovalReasonFor, in decision order.

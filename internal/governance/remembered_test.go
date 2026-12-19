@@ -86,6 +86,39 @@ func TestCriticalCallsAreNeverShortCircuited(t *testing.T) {
 	}
 }
 
+// A hand-off to a child agent is classed CRITICAL, yet "allow for this session" has to work for it when the
+// person set the delegation surface to ask; the child's own calls are still governed.
+func TestAHandOffToAChildAgentCanBeRememberedForTheSession(t *testing.T) {
+	queue, err := NewApprovalQueue(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = queue.Close() })
+	policy := BuildPolicy("balanced", t.TempDir()).WithSurfaces(map[string]string{string(SurfaceDelegation): string(ControlStrict)})
+	mw := NewGovernanceMiddleware(queue, policy)
+	runs := 0
+	wrapped, err := mw.WrapInvokableToolCall(context.Background(), func(_ context.Context, _ string, _ ...tool.Option) (string, error) {
+		runs++
+		return "ran", nil
+	}, &adk.ToolContext{Name: "invoke_subagent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := WithSessionID(context.Background(), "sess-H")
+	t.Cleanup(func() { ForgetRemembered("sess-H") })
+	args := `{"agent_name":"a","task":"t"}`
+
+	if _, err := wrapped(ctx, args); err == nil || runs != 0 {
+		t.Fatalf("with delegation strict the first hand-off must pause (err=%v runs=%d)", err, runs)
+	}
+	if err := RememberApproval("sess-H", "invoke_subagent", args, ScopeTool); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := wrapped(ctx, `{"agent_name":"b","task":"another"}`); err != nil || out != "ran" || runs != 1 {
+		t.Fatalf("a remembered hand-off must run: out=%q err=%v runs=%d", out, err, runs)
+	}
+}
+
 func TestBroadToolsRefuseToolWideRemember(t *testing.T) {
 	for _, name := range []string{"execute_bash", "run_elevated", "computer_use", ElevatedTool, "create_tool", "create_tool_from_template"} {
 		err := RememberApproval("s", name, "{}", ScopeTool)
