@@ -62,6 +62,7 @@ type Runner struct {
 	subagentReg        *SubagentRegistry
 	teamStore          *TeamStore
 	subagentPause      SubagentPauseHook
+	graphDone          func(ctx context.Context, rep GraphReport)
 	sessStore          *sessions.Store
 	runtimeSessions    *runtimeSessionStore
 	sessionKernel      *sessions.SessionKernel

@@ -149,11 +149,21 @@ func (s *AppService) deliverSubagent(ctx context.Context, pr core.PendingRun, te
 			_ = store.FinishHandoff(context.WithoutCancel(ctx), pr.HandoffID, status, result)
 		}
 	}
-	parent := pr.ParentSession
-	if parent == "" {
-		return
+	if parent := pr.ParentSession; parent != "" {
+		meta := map[string]any{"source": "subagent", "member": pr.Member, "handoff_id": pr.HandoffID}
+		s.tellManager(ctx, parent, text, meta, cards)
 	}
-	meta := map[string]any{"source": "subagent", "member": pr.Member, "handoff_id": pr.HandoffID}
+	// A task of a task graph: what depended on it may be ready now (or can never be).
+	if runner := s.rt.AgentRunner(); runner != nil {
+		if runID := runner.RunOfHandoff(ctx, pr.HandoffID); runID != "" {
+			runner.ContinueGraph(runID)
+		}
+	}
+}
+
+// tellManager writes a system record into the manager's conversation (it reads it on its next turn) and tells the
+// screen; cards are new pauses to show.
+func (s *AppService) tellManager(ctx context.Context, parent, text string, meta map[string]any, cards []ChatMessageDTO) {
 	transcriptOf(s.rt).NoteAs(parent, "system", text, meta)
 	for _, c := range cards {
 		s.persistResumedMessage(parent, c)

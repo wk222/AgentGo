@@ -1374,6 +1374,40 @@ export interface MemberTool {
 export type TeamHandoffStatus = 'running' | 'waiting' | 'done' | 'failed' | 'canceled'
 
 /** 管理智能体派给一位成员的一件活。 */
+export type TaskGraphStatus = 'running' | 'waiting' | 'done' | 'failed' | 'canceled'
+export type GraphTaskStatus = TeamHandoffStatus | 'pending' | 'skipped'
+
+/** A graph the management agent handed to the team (internal/agent TeamRun). */
+export interface TeamRun {
+  id: string
+  session_id: string
+  goal: string
+  status: TaskGraphStatus
+  max_concurrent: number
+  summary: string
+  created_at: number
+  updated_at: number
+}
+
+/** One node of a graph (internal/agent TeamTask); handoff_id is its board record once it started. */
+export interface TeamTask {
+  id: string
+  run_id: string
+  local_id: string
+  agent_id: string
+  agent_name: string
+  title: string
+  task: string
+  depends_on: string[]
+  status: GraphTaskStatus
+  handoff_id: string
+  result: string
+  seq: number
+  updated_at: number
+}
+
+export interface TaskGraph { run: TeamRun; tasks: TeamTask[] }
+
 export interface TeamHandoff {
   id: string
   session_id: string
