@@ -19,6 +19,7 @@ import { useMateChat, useTaskActions } from '../state/mateChat'
 import { useOutputs } from '../state/useOutputs'
 import { useTeam } from '../state/useTeam'
 import AgentAvatar from './AgentAvatar'
+import MemberFeed from './MemberFeed'
 import PreviewPane from './PreviewPane'
 
 type Tab = 'work' | 'config'
@@ -209,9 +210,7 @@ export default defineComponent({
           <>
             <section class="mt-matrix-sec">
               <h3>最近任务</h3>
-              {mine.length === 0
-                ? <p class="mt-matrix-empty">团队助理还没有派活给{m.name}。你也可以直接在这里和它说。</p>
-                : handoffList(mine, false)}
+              <MemberFeed agentId={m.id} compact />
               {mine.length > 0 && <button type="button" class="mt-btn" onClick={() => mate.openPage('teamTasks')}>任务总览</button>}
             </section>
             {renderDelivered()}

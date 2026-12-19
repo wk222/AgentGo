@@ -8,6 +8,7 @@ import { useMate } from '../state/useMate'
 import { useTeam } from '../state/useTeam'
 import AgentAvatar from './AgentAvatar'
 import Composer from './Composer'
+import MemberFeed from './MemberFeed'
 
 export default defineComponent({
   name: 'MateTeamHome',
@@ -71,6 +72,8 @@ export default defineComponent({
                   </button>
                 ))}
               </div>
+
+              {!manager.value && m && <MemberFeed agentId={m.id} />}
             </div>
           </div>
         </section>
