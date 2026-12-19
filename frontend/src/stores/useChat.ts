@@ -23,6 +23,7 @@ import {
   createRun, runBadge, sameConversation, isPlaceholderMessage,
   type SessionRun, type RunBadge,
 } from './chatRun'
+import { takesRunEvent } from './runEventGate'
 
 marked.use({ breaks: true, gfm: true })
 
@@ -1051,7 +1052,7 @@ export function useChat() {
   const applyRuntimeEvent = (st: SessionRun, event: RuntimeEvent) => {
     if (event.run_id === st.ignoredRunID) return
     if (st.starting) { st.startEvents.push(event); return }
-    if (st.runID && event.run_id !== st.runID) return
+    if (!takesRunEvent(st, event.run_id, event.replayed)) return
     st.runID = event.run_id
     const foreground = st === cur.value
     const p = event.payload || {}
