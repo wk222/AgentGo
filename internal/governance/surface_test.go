@@ -76,6 +76,7 @@ func TestSurfaceOfClassifiesByBehaviour(t *testing.T) {
 		"create_tool":           SurfaceToolMutation,
 		"define_workflow_node":  SurfaceToolMutation,
 		"invoke_subagent":       SurfaceDelegation,
+		"run_task_graph":        SurfaceDelegation,
 		"external_agent":        SurfaceDelegation,
 		"computer_use":          SurfaceComputer,
 		"mcp:connector__do":     SurfaceMCP,

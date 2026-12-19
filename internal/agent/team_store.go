@@ -106,6 +106,9 @@ func NewTeamStore(conn *sql.DB) (*TeamStore, error) {
 		HandoffFailed, "应用中途退出，这次派活被中断", time.Now().Unix(), HandoffRunning); err != nil {
 		return nil, err
 	}
+	if err := s.initTaskGraphs(); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 
@@ -313,6 +316,9 @@ func (s *TeamStore) BeginHandoff(ctx context.Context, sessionID, agentID, agentN
 func (s *TeamStore) FinishHandoff(ctx context.Context, id, status, result string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE team_handoffs SET status=?, result=?, updated_at=? WHERE id=?`,
 		status, clipRunes(result, handoffResultRunes), time.Now().Unix(), id)
+	if err == nil {
+		s.mirrorHandoff(ctx, id, status, result)
+	}
 	return err
 }
 

@@ -1,0 +1,95 @@
+package agent
+
+import (
+	"context"
+	"strings"
+
+	"github.com/cloudwego/eino/components/tool/utils"
+
+	"agentgo/internal/governance"
+	"agentgo/internal/tools"
+)
+
+const (
+	runTaskGraphTool = "run_task_graph"
+	getTaskGraphTool = "get_task_graph"
+)
+
+type runTaskGraphInput struct {
+	Goal          string     `json:"goal,omitempty" jsonschema:"description=What the whole graph is for, in one sentence"`
+	Tasks         []TaskSpec `json:"tasks" jsonschema:"description=The tasks. A task starts when every task it depends on is done and receives their results; tasks that do not depend on each other run at the same time"`
+	MaxConcurrent int        `json:"max_concurrent,omitempty" jsonschema:"description=Optional: run at most this many tasks at once (cannot raise the configured limit)"`
+}
+
+type taskGraphOutput struct {
+	Result string `json:"result,omitempty"`
+	Error  string `json:"error,omitempty"`
+}
+
+type getTaskGraphInput struct {
+	RunID string `json:"run_id,omitempty" jsonschema:"description=The graph id returned by run_task_graph; empty means the latest graph of this conversation"`
+}
+
+// RegisterTaskGraphTools adds run_task_graph and get_task_graph. Only the manager (delegation depth 0) can submit
+// a graph: a member that wants more done asks the manager.
+func RegisterTaskGraphTools(r *tools.Registry, runner *Runner, llm func() LLMSettings, sessionID func(context.Context) string) error {
+	if runner == nil || r == nil || !TaskGraphEnabled() {
+		return nil
+	}
+	run, err := utils.InferTool(runTaskGraphTool,
+		"Hand the team a whole job at once as a graph of tasks with dependencies. Independent tasks run in parallel, a task "+
+			"that depends on others starts when they are done and is given their results. Returns when everything is done, "+
+			"something failed, or a member waits for the user's approval. Use it when several members' work depends on each "+
+			"other; for one task use invoke_subagent.",
+		func(ctx context.Context, in runTaskGraphInput) (taskGraphOutput, error) {
+			if governance.SubagentDepth(ctx) > 0 {
+				return taskGraphOutput{Error: "只有经理能提交任务图；需要更多人手时，把需求告诉经理。"}, nil
+			}
+			rep, dup, err := runner.StartTaskGraph(ctx, llm(), sessionID(ctx), strings.TrimSpace(in.Goal), in.Tasks, in.MaxConcurrent)
+			if err != nil {
+				return taskGraphOutput{Error: err.Error()}, nil
+			}
+			text := GraphReportText(rep)
+			if dup {
+				text = "这张任务图已经提交过了，还没结束，这是它现在的情况（没有重复提交）：\n" + text
+			}
+			return taskGraphOutput{Result: text}, nil
+		})
+	if err != nil {
+		return err
+	}
+	// Deferred: only the management agent of a team has a use for them, so the other conversations do not pay for
+	// the schemas on every turn (the first-turn list has a byte budget). The manager's rules say to fetch them
+	// with tool_search.
+	r.Declare(tools.Spec{Name: runTaskGraphTool, Source: "builtin", Deferred: true, Risk: governance.RiskHigh})
+	r.Declare(tools.Spec{Name: getTaskGraphTool, Source: "builtin", Deferred: true, Risk: governance.RiskLow})
+	r.AddTool(run)
+	get, err := utils.InferTool(getTaskGraphTool,
+		"Read a task graph: each task's state and result. Use it after a graph that was waiting for approval has finished.",
+		func(ctx context.Context, in getTaskGraphInput) (taskGraphOutput, error) {
+			if runner.teamStore == nil {
+				return taskGraphOutput{Error: "团队没有可用的成员名册"}, nil
+			}
+			runID := strings.TrimSpace(in.RunID)
+			if runID == "" {
+				latest, ok, err := runner.teamStore.LatestRunOfSession(ctx, sessionID(ctx))
+				if err != nil || !ok {
+					return taskGraphOutput{Error: "这个对话里还没有任务图"}, nil
+				}
+				runID = latest.ID
+			}
+			rep, err := runner.graphReport(ctx, runID)
+			if err != nil {
+				return taskGraphOutput{Error: err.Error()}, nil
+			}
+			if rep.Run.SessionID != sessionID(ctx) {
+				return taskGraphOutput{Error: "没有这张任务图"}, nil
+			}
+			return taskGraphOutput{Result: GraphReportText(rep)}, nil
+		})
+	if err != nil {
+		return err
+	}
+	r.AddTool(get)
+	return nil
+}

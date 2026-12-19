@@ -18,9 +18,17 @@ func (r *Runner) RunSubagentProfile(ctx context.Context, cfg LLMSettings, sessio
 // the member) and the manager reads a structured report; the member keeps its conversation until the pause is
 // settled. handoffID is the team-board record of the task, when there is one.
 func (r *Runner) runSubagent(ctx context.Context, cfg LLMSettings, sessionID string, profile SubagentDef, task, handoffID string) (string, *SubagentPause, error) {
+	out, pause, _, err := r.runSubagentFull(ctx, cfg, sessionID, profile, task, handoffID)
+	return out, pause, err
+}
+
+// runSubagentFull is runSubagent that also says when the member stopped for the person with no host to file the
+// pause (unfinished): its report then only describes the stop, and a caller that needs the member's result (a task
+// graph) must not take it for one.
+func (r *Runner) runSubagentFull(ctx context.Context, cfg LLMSettings, sessionID string, profile SubagentDef, task, handoffID string) (out string, pause *SubagentPause, unfinished bool, err error) {
 	task = strings.TrimSpace(task)
 	if task == "" {
-		return "", nil, fmt.Errorf("empty subagent task")
+		return "", nil, false, fmt.Errorf("empty subagent task")
 	}
 	prompt := subagentPrompt(profile, r.memberProjectContext(ctx, sessionID, profile.ID), task)
 	if hint := strings.TrimSpace(profile.ModelHint); hint != "" && cfg.Model == "" {
@@ -41,21 +49,21 @@ func (r *Runner) runSubagent(ctx context.Context, cfg LLMSettings, sessionID str
 	defer untrack()
 	res, err := r.Generate(ownRun(ctx), cfg, sid, prompt, nil)
 	if MemberRunCanceled(ctx) {
-		return "", nil, ErrMemberCanceled
+		return "", nil, false, ErrMemberCanceled
 	}
 	if err != nil {
-		return "", nil, err
+		return "", nil, false, err
 	}
 	if res != nil && res.PendingApproval != nil && r.subagentPause != nil {
 		paused = true
-		pause := SubagentPause{
+		p := SubagentPause{
 			ParentSession: sessionID, ChildSession: sid, Member: profile, HandoffID: handoffID,
 			Approval: res.PendingApproval, Release: release,
 		}
-		r.subagentPause(ctx, pause)
-		return subagentPausedReport(pause), &pause, nil
+		r.subagentPause(ctx, p)
+		return subagentPausedReport(p), &p, false, nil
 	}
-	return subagentReport(res), nil, nil
+	return subagentReport(res), nil, res != nil && res.PendingApproval != nil, nil
 }
 
 // subagentPrompt is what a child run is told: the member's own prompt, what its project says about it (empty

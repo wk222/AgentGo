@@ -17,8 +17,8 @@ import { toPayload, type SubagentDef } from '@agentgo/features/extensions/subage
 import {
   DEFAULT_MEMBERS, DEFAULT_STYLE_ID, MANAGER_ID, MANAGER_KEY, MANAGER_NAME, MAX_BRIEF_RUNES, MAX_NOTE_RUNES, agentExpertId, allStyles,
   blankSaved, emptyMemberDraft, emptyStyleDraft, managerMarkdown, memberBlurb, memberMarkdown, normalizeSaved, styleFromDraft, styleOf,
-  stopHandoffWords, toProfile, validateMember, validateStyle, withProfile,
-  type HandoffRow, type MemberDraft, type StyleDraft, type TeamSaved, type TeamStyle,
+  stopHandoffWords, cancelGraphWords, toProfile, validateMember, validateStyle, withProfile,
+  type GraphRow, type HandoffRow, type MemberDraft, type StyleDraft, type TeamSaved, type TeamStyle,
 } from '../models/teamModel'
 
 const KEY = 'mate-team.v1'
@@ -51,6 +51,8 @@ const state = reactive({
   threads: [] as TeamThread[],
   /** What the management agent handed to members, newest first. */
   handoffs: [] as TeamHandoff[],
+  /** The task graphs the management agent submitted, newest first. */
+  graphs: [] as GraphRow[],
   loaded: false,
   /** The project the roster, threads and hand-offs above belong to ('' before the first load, and for no project). */
   projectId: '',
@@ -182,7 +184,14 @@ async function refreshHandoffs() {
   } catch { /* the pages keep what they had */ }
 }
 
-const refresh = () => Promise.all([refreshThreads(), refreshHandoffs()]).then(() => undefined)
+async function refreshGraphs() {
+  try {
+    const r = await wailsCall('ListTaskGraphs', 50)
+    if (Array.isArray(r?.graphs)) state.graphs = r.graphs
+  } catch { /* the page keeps what it had */ }
+}
+
+const refresh = () => Promise.all([refreshThreads(), refreshHandoffs(), refreshGraphs()]).then(() => undefined)
 
 /** Creates the three default members once (reusing a sub-agent that already has the name). */
 async function seedDefaults() {
@@ -321,6 +330,25 @@ async function stopHandoff(h: HandoffRow): Promise<boolean> {
   }
 }
 
+/** Asks first, then cancels a whole graph; the board and the graphs are read again either way. */
+async function cancelGraph(g: GraphRow): Promise<boolean> {
+  if (!(await confirmDialog(cancelGraphWords(g), { title: '取消任务图', okText: '取消任务图', danger: true }))) return false
+  try {
+    const r = await wailsCall('CancelTaskGraph', g.run.id)
+    if (r?.success === false) {
+      notify.error(String(r.error || '没能取消这张任务图'))
+      return false
+    }
+    notify.success('已取消这张任务图')
+    return true
+  } catch (e) {
+    notify.error(e instanceof Error ? e.message : '没能取消这张任务图')
+    return false
+  } finally {
+    await Promise.all([refreshHandoffs(), refreshGraphs()])
+  }
+}
+
 /** Takes a member off the team. The sub-agent itself stays in the engine, so the experts page still has it. */
 async function removeMember(id: string) {
   state.saved.memberIds = state.saved.memberIds.filter(x => x !== id)
@@ -397,7 +425,7 @@ const dialogs = reactive({
 export function useTeam() {
   return {
     state, members, style, styles, focused, dialogs,
-    load, reloadProfile, refresh, refreshThreads, refreshHandoffs, setStyle, saveStyle, removeStyle, saveMember, removeMember, stopHandoff, setBrief, setMemberNote,
+    load, reloadProfile, refresh, refreshThreads, refreshHandoffs, refreshGraphs, cancelGraph, setStyle, saveStyle, removeStyle, saveMember, removeMember, stopHandoff, setBrief, setMemberNote,
     pickFor, nameOf, threadOf, bindThread, clearThread,
     focus: (key: string) => { state.focus = key },
     openMemberForm: (draft: MemberDraft = emptyMemberDraft()) => { dialogs.member = { ...draft } },

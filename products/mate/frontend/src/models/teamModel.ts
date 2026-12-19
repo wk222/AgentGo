@@ -273,7 +273,7 @@ const BASE_RULES = [
   '## 怎么带团队',
   '1. 弄清目标：复述你理解的目标和验收标准。信息不够就问，但只问会改变做法的问题。',
   '2. 拆解：拆成互相独立的小块。每一块写清楚：目标、需要的输入、交付物、怎样算完成。',
-  '3. 派活：用 invoke_subagent 把一块交给合适的成员（每次调用都必须带 agent_name，填成员的名字；不带就只是个没有角色的通用子智能体，成员的职责和做事方式都不会生效）。成员看不到这段对话，task 里要写全背景、输入和验收标准。用户提出的限制（比如「不要读写文件」「只出方案」）要原话写进 task，成员不会自己知道。互不依赖的块在同一轮里一起派出。',
+  '3. 派活：用 invoke_subagent 把一块交给合适的成员（每次调用都必须带 agent_name，填成员的名字；不带就只是个没有角色的通用子智能体，成员的职责和做事方式都不会生效）。成员看不到这段对话，task 里要写全背景、输入和验收标准。用户提出的限制（比如「不要读写文件」「只出方案」）要原话写进 task，成员不会自己知道。互不依赖的块在同一轮里一起派出。几位成员的活有先后依赖（后一块要用前一块的结果）时，改用 run_task_graph 一次交出整张任务图：它在工具搜索后面，先用 tool_search 搜 run_task_graph 取到它；一张图任务不宜多（默认最多 12 个），没有依赖的任务会同时开工，有依赖的会收到上游的结果；它停在等用户批准的任务时会先返回，这时不要重新提交，告诉用户有哪几项在等批准即可。',
   '   - 每次调用都带 title：20 字以内的短标题（如「做登录页」），团队看板上显示的就是它。',
   '   - 后一块要用前一块的结果（比如先取数、再据此写稿或发送），必须串行：等前一块交回，再把它交回的内容原样写进下一块的 task；不要把有先后依赖的几块放在同一轮里派。',
   '   - 同一轮并行派出的几块，不能改同一个文件；两块要动同一个文件，就先派一块，等它交回再派下一块。',
@@ -472,4 +472,52 @@ export function stopHandoffWords(h: Pick<HandoffRow, 'title' | 'agent_name' | 's
 /** A thread's row in the sidebar and the number of hand-offs a member has running (a member is busy while one runs). */
 export function busyMembers(rows: readonly HandoffRow[]): Set<string> {
   return new Set(rows.filter(r => r.status === 'running' || r.status === 'waiting').map(r => r.agent_id))
+}
+
+/** A graph's task is a hand-off that may not have started (`pending`: it waits for what it depends on) or never will (`skipped`). */
+export type GraphTaskState = HandoffState | 'pending' | 'skipped'
+export type GraphState = HandoffState
+
+export const GRAPH_TASK_LABEL: Record<GraphTaskState, string> = {
+  pending: '等前面的任务', running: '进行中', waiting: '等你批准', done: '已完成', failed: '失败', canceled: '已取消', skipped: '已跳过',
+}
+export const GRAPH_LABEL: Record<GraphState, string> = {
+  running: '进行中', waiting: '等你批准', done: '全部完成', failed: '有任务失败', canceled: '已取消',
+}
+
+/** The part of a graph the page reads (internal/agent GraphReport). */
+export interface GraphTaskRow {
+  id: string; local_id: string; agent_id: string; agent_name: string; title: string; task: string
+  depends_on: string[]; status: string; handoff_id: string; result: string; seq: number
+}
+export interface GraphRow {
+  run: { id: string; goal: string; status: string; summary: string; max_concurrent: number; created_at: number; updated_at: number }
+  tasks: GraphTaskRow[]
+}
+
+export const graphTaskState = (status: string): GraphTaskState =>
+  status === 'pending' || status === 'skipped' ? status : stateOf(status)
+
+/** A graph the person can still cancel. */
+export const canCancelGraph = (status: string): boolean => status === 'running' || status === 'waiting'
+
+/** "3 / 4 已完成", and how many wait for the person. */
+export function graphProgress(g: Pick<GraphRow, 'tasks'>): string {
+  const done = g.tasks.filter(t => t.status === 'done').length
+  const waiting = g.tasks.filter(t => t.status === 'waiting').length
+  return `${done} / ${g.tasks.length} 已完成${waiting > 0 ? `，${waiting} 项等你批准` : ''}`
+}
+
+/** The task ids a task waits for, as a line ("" when it waits for nothing). */
+export const graphDependsLine = (t: Pick<GraphTaskRow, 'depends_on'>): string =>
+  t.depends_on.length > 0 ? `等 ${t.depends_on.join('、')}` : ''
+
+/** What the confirmation says before a graph is canceled. */
+export function cancelGraphWords(g: Pick<GraphRow, 'run' | 'tasks'>): string {
+  const working = g.tasks.filter(t => t.status === 'running' || t.status === 'waiting').length
+  const idle = g.tasks.filter(t => t.status === 'pending').length
+  const parts = [] as string[]
+  if (working > 0) parts.push(`${working} 项正在做或等你批准的会被停下（已经做的改动不会撤回）`)
+  if (idle > 0) parts.push(`${idle} 项还没开始的不会再开始`)
+  return `取消这张任务图${g.run.goal ? `「${g.run.goal}」` : ''}？${parts.length > 0 ? parts.join('，') + '。' : ''}`
 }

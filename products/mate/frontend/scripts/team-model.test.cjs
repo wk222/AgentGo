@@ -216,3 +216,27 @@ test('only a task that is being worked on or waits for the person can be stopped
   assert.match(waiting, /「成员」的「这项任务」/)
   assert.match(waiting, /等你批准/)
 })
+
+test('a graph reads as progress, its tasks as states, and canceling says what it stops', () => {
+  const g = {
+    run: { id: 'gr_1', goal: '审一遍改动', status: 'waiting', summary: '', max_concurrent: 3, created_at: 1, updated_at: 1 },
+    tasks: [
+      { id: 'gr_1:a', local_id: 'a', agent_id: 'm1', agent_name: '工程师', title: '读代码', task: 't', depends_on: [], status: 'done', handoff_id: 'h1', result: 'r', seq: 0 },
+      { id: 'gr_1:b', local_id: 'b', agent_id: 'm2', agent_name: '审查员', title: '挑毛病', task: 't', depends_on: ['a'], status: 'waiting', handoff_id: 'h2', result: '', seq: 1 },
+      { id: 'gr_1:c', local_id: 'c', agent_id: 'm1', agent_name: '工程师', title: '汇总', task: 't', depends_on: ['a', 'b'], status: 'pending', handoff_id: '', result: '', seq: 2 },
+    ],
+  }
+  assert.equal(m.graphProgress(g), '1 / 3 已完成，1 项等你批准')
+  assert.equal(m.graphDependsLine(g.tasks[0]), '')
+  assert.equal(m.graphDependsLine(g.tasks[2]), '等 a、b')
+  assert.equal(m.graphTaskState('pending'), 'pending')
+  assert.equal(m.graphTaskState('skipped'), 'skipped')
+  assert.equal(m.graphTaskState('running'), 'running')
+  for (const s of ['running', 'waiting']) assert.equal(m.canCancelGraph(s), true, s)
+  for (const s of ['done', 'failed', 'canceled']) assert.equal(m.canCancelGraph(s), false, s)
+  const words = m.cancelGraphWords(g)
+  assert.match(words, /「审一遍改动」/)
+  assert.match(words, /1 项正在做或等你批准的会被停下/)
+  assert.match(words, /1 项还没开始的不会再开始/)
+  assert.equal(m.cancelGraphWords({ run: { ...g.run, goal: '' }, tasks: [] }), '取消这张任务图？')
+})
