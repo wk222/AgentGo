@@ -139,8 +139,9 @@ func (m *GovernanceMiddleware) InvokeWithPolicy(ctx context.Context, toolName, a
 	}
 	// The user already said "allow this" for the rest of the conversation.
 	// CRITICAL calls, calls that open folders outside the workspace and calls that
-	// need a private-network host allowed always ask again.
-	if !wasInterrupted && risk != RiskCritical && len(pipeDecision.GrantDirs) == 0 && len(pipeDecision.GrantHosts) == 0 &&
+	// need a private-network host allowed always ask again. A hand-off to a child agent of this runtime
+	// is classed CRITICAL but can be remembered: the child's own calls still go through this policy.
+	if !wasInterrupted && (risk != RiskCritical || isChildRunTool(toolName)) && len(pipeDecision.GrantDirs) == 0 && len(pipeDecision.GrantHosts) == 0 &&
 		m.policy.grants().IsRemembered(SessionIDFromContext(ctx), toolName, argumentsInJSON) {
 		out, err := m.execute(ctx, toolName, argumentsInJSON, risk, endpoint, "", payloadHash, false)
 		resStr := "success"
