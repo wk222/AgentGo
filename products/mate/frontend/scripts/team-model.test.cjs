@@ -279,3 +279,12 @@ test('a knowledge entry needs a title and text, and each agent has a limit', () 
   assert.equal(m.validateKnowledge('标题', '内容', m.MAX_KNOWLEDGE_ITEMS, true), '', 'editing one at the limit is fine')
   assert.equal(m.validateKnowledge('标题', '内容', 0, false), '')
 })
+
+test('a role text longer than the engine allows is cut in a member file, so the file still loads', () => {
+  const long = '字'.repeat(4000)
+  const md = m.memberMarkdown({ name: '甲', system_prompt: long }, '项目背景', '备注', [{ id: 'k', title: '要点', body: '内容' }])
+  assert.ok(bytes(md) <= 8000, 'under the limit')
+  assert.ok(md.includes('角色设定太长') && md.includes('## 现在的情况') && md.includes('项目背景') && md.includes('### 要点'))
+  const short = m.memberMarkdown({ name: '甲', system_prompt: '你是甲。' })
+  assert.ok(!short.includes('角色设定太长'), 'a role that fits is untouched')
+})

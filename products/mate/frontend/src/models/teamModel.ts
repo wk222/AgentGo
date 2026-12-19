@@ -361,7 +361,7 @@ export function knowledgeSection(items: readonly KnowledgeItem[], room: number, 
   if (i < items.length) {
     blocks.push([
       canRead
-        ? '以下条目篇幅放不下，没有附全文：用 team_profile 的 read 取（返回里的 knowledge），要用时先读全文再动手：'
+        ? '以下条目篇幅放不下，没有附全文：先用 tool_search 搜 team_profile 取到它，read 后看返回里的 knowledge；分析、调度、写通报之前必须先读全文再动手：'
         : '以下条目篇幅放不下，这里没有附：',
       ...items.slice(i).map(it => `- 「${it.title}」`),
     ].join('\n'))
@@ -499,14 +499,20 @@ export function memberMarkdown(m: { name: string; role?: string; system_prompt: 
     'order: 1',
     '---',
   ].join('\n')
-  const base = [
-    m.system_prompt.trim(),
-    '',
+  const situation = [
     '## 现在的情况',
     `用户正在直接和你（团队里的「${name}」）对话：直接完成用户交给你的事。`,
     '- 你不能把活再派给别人，也不要假装派过活；需要别人配合时，直接告诉用户，由用户去找团队助理。',
     '- 交付时按四段写：结论 / 验证（怎么验证的、结果）/ 未验证的地方 / 产物（文件或改动）。每条结论要有依据，没验证的直说「未验证」。',
   ].join('\n')
+  // A role text that alone would pass the engine's limit is cut (and says so), so the file still loads; the member's
+  // role in a hand-off from the management agent is not affected, that one is not an expert file.
+  const promptRoom = MAX_RULES_BYTES - textBytes(`${head}\n\n\n${situation}\n`) - 80
+  const rolePrompt = m.system_prompt.trim()
+  const rolePart = textBytes(rolePrompt) <= promptRoom
+    ? rolePrompt
+    : `${fitBytes(rolePrompt, promptRoom - 600 - 120)}\n（角色设定太长，这里只截取了前面一部分；团队助理派活给你时用的是完整版。）`
+  const base = [rolePart, '', situation].join('\n')
   // The project's text goes in whatever room is left under the size limit; the member's own note before the general brief.
   const enc = new TextEncoder()
   let room = MAX_RULES_BYTES - enc.encode(`${head}\n${base}\n`).length - 80
