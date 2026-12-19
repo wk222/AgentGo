@@ -367,6 +367,9 @@ func (r *Runtime) buildGovernancePolicyAtLocked(root string) governance.Policy {
 		mode = "balanced"
 	}
 	p := governance.BuildPolicy(mode, root)
+	if n := r.governanceCfg.MaxCallsPerTool; n > 0 {
+		p.Control.MaxCallsPerTool = n
+	}
 	// The policy decides from the declarations of the tools this Runtime actually
 	// loaded. Reading the process-wide set instead would let a plugin another
 	// Runtime unloaded keep granting risk here, and hide this one's own edits.

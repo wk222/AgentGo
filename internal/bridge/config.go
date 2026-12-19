@@ -29,6 +29,9 @@ type GovernanceConfig struct {
 	ControlMode string `json:"control_mode"`
 	// Surfaces maps a surface name ("hostShell", "fileEdit", …) to its mode.
 	Surfaces map[string]string `json:"surfaces,omitempty"`
+	// MaxCallsPerTool replaces the preset's per-run cap on one tool's calls (the whole run
+	// counts, sub-agents included). Zero keeps the preset's value.
+	MaxCallsPerTool int `json:"max_calls_per_tool,omitempty"`
 }
 
 // WorkspaceConfig persists the trusted workspace root used by the desktop IDE.
@@ -106,6 +109,9 @@ func loadAppConfig(dataDir string) (LLMConfig, GovernanceConfig, WorkspaceConfig
 		}
 		if stored.Governance.ControlMode != "" {
 			gov.ControlMode = stored.Governance.ControlMode
+		}
+		if stored.Governance.MaxCallsPerTool > 0 {
+			gov.MaxCallsPerTool = stored.Governance.MaxCallsPerTool
 		}
 		if len(stored.Governance.Surfaces) > 0 {
 			clean := make(map[string]string, len(stored.Governance.Surfaces))
