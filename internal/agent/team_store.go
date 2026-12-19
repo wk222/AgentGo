@@ -109,6 +109,9 @@ func NewTeamStore(conn *sql.DB) (*TeamStore, error) {
 	if err := s.initTaskGraphs(); err != nil {
 		return nil, err
 	}
+	if err := s.initMemberMail(); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 

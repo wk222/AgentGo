@@ -59,6 +59,7 @@ func TestGraphHashIgnoresOrderAndTitlesButNotContent(t *testing.T) {
 type graphRig struct {
 	*memberRig
 	store    *TeamStore
+	members  map[string]SubagentDef
 	inflight atomic.Int32
 	peak     atomic.Int32
 }
@@ -89,10 +90,13 @@ func newGraphRig(t *testing.T, decide func(body string) map[string]any) *graphRi
 	if err != nil {
 		t.Fatal(err)
 	}
+	g.members = map[string]SubagentDef{}
 	for _, name := range []string{"工程师", "分析师", "测试员"} {
-		if _, err := subs.Upsert(context.Background(), SubagentDef{Name: name, SystemPrompt: "你是" + name + "。", Enabled: true}); err != nil {
+		def, err := subs.Upsert(context.Background(), SubagentDef{Name: name, SystemPrompt: "你是" + name + "。", Enabled: true})
+		if err != nil {
 			t.Fatal(err)
 		}
+		g.members[name] = def
 	}
 	g.runner.SetTeamStore(g.store)
 	g.runner.SetSubagentRegistry(subs)

@@ -74,6 +74,7 @@ func applyControlToRiskLevels(p *Policy, ctrl ControlPolicy) {
 		if !ctrl.AllowAgentDelegation {
 			p.BlockedTools["invoke_subagent"] = true
 			p.BlockedTools["run_task_graph"] = true
+			p.BlockedTools["ask_member"] = true
 		}
 	}
 	approval := ctrl.approvalSet()
@@ -131,7 +132,7 @@ func (p Policy) ApprovalReasonFor(ctx context.Context, toolName string, pipeline
 // so "open" can drop the prompt for the hand-off itself without lifting anything else; the static
 // HIGH risk of invoke_subagent otherwise held it for approval in every mode.
 func (p Policy) childRunWaived(toolName string) bool {
-	return (toolName == "invoke_subagent" || toolName == "run_task_graph") && p.NormalizeControl().ModeFor(SurfaceDelegation) == ControlOpen
+	return (toolName == "invoke_subagent" || toolName == "run_task_graph" || toolName == "ask_member") && p.NormalizeControl().ModeFor(SurfaceDelegation) == ControlOpen
 }
 
 // The reason tags of ApprovalReasonFor, in decision order.

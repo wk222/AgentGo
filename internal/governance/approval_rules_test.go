@@ -50,6 +50,9 @@ func TestApprovalRulesDecideInOrder(t *testing.T) {
 		{"child run is free when only delegation is open", balancedDelegationOpen, bare, "invoke_subagent", ToolControlDecision{Allowed: true}, false, ApprovalRuleBelowThreshold},
 		{"a task graph asks in balanced like a child run", balanced, bare, "run_task_graph", ToolControlDecision{Allowed: true}, true, ApprovalRuleRisk},
 		{"a task graph is free when delegation is open", balancedDelegationOpen, bare, "run_task_graph", ToolControlDecision{Allowed: true}, false, ApprovalRuleBelowThreshold},
+		{"asking a member asks in balanced", balanced, bare, "ask_member", ToolControlDecision{Allowed: true}, true, ApprovalRuleRisk},
+		{"asking a member is free when delegation is open", balancedDelegationOpen, bare, "ask_member", ToolControlDecision{Allowed: true}, false, ApprovalRuleBelowThreshold},
+		{"leaving a message is free", balanced, bare, "send_member_message", ToolControlDecision{Allowed: true}, false, ApprovalRuleBelowThreshold},
 		{"reading a task graph is free", balanced, bare, "get_task_graph", ToolControlDecision{Allowed: true}, false, ApprovalRuleBelowThreshold},
 	}
 	for _, c := range cases {

@@ -98,6 +98,7 @@ var builtinToolFacts = []builtinToolFact{
 	{name: ElevatedTool, risk: RiskCritical, hostExecution: true, alwaysApprove: true},
 	{name: "invoke_subagent", risk: RiskHigh, delegation: true},
 	{name: "run_task_graph", risk: RiskHigh, delegation: true}, // the same hand-off, many members at once
+	{name: "ask_member", risk: RiskHigh, delegation: true},     // a member runs another member for a question
 	{name: "external_agent", risk: RiskHigh, hostExecution: true, delegation: true},
 	{name: "manage_python_env", risk: RiskCritical, hostExecution: true, alwaysApprove: true},
 	{name: "manage_code_env", risk: RiskCritical, hostExecution: true, alwaysApprove: true},

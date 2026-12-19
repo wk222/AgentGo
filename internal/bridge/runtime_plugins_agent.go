@@ -377,6 +377,7 @@ func (rt *Runtime) registerBuiltinTools(c *plugin.Context, reg *tools.Registry, 
 	noteReg("RegisterA2UITool", tools.RegisterA2UITool(reg, rt.interactStore, rt.renderA2UI))
 	noteReg("RegisterSubagentTool", agent.RegisterSubagentTool(reg, runner, llm, agent.SessionIDFromContext))
 	noteReg("RegisterTaskGraphTools", agent.RegisterTaskGraphTools(reg, runner, llm, agent.SessionIDFromContext))
+	noteReg("RegisterMemberMailTools", agent.RegisterMemberMailTools(reg, runner, llm))
 	noteReg("RegisterCodeModeTool", agent.RegisterCodeModeTool(reg, runner, rt.WorkspaceRoot))
 	noteReg("registerActivateSkillOnRegistry", registerActivateSkillOnRegistry(reg, rt.skillLoader))
 	if len(regErrs) > 0 {
