@@ -245,6 +245,18 @@ func (s *TeamStore) EndPendingTask(ctx context.Context, taskID, status, reason s
 	return n == 1, nil
 }
 
+// FailDoneTask turns a task that reported done into a failed one (its deliverables were not there). False when the
+// task was not done any more.
+func (s *TeamStore) FailDoneTask(ctx context.Context, taskID, reason string) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE team_tasks SET status=?, result=?, updated_at=? WHERE id=? AND status=?`,
+		HandoffFailed, clipRunes(reason, handoffResultRunes), time.Now().Unix(), taskID, HandoffDone)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
+
 // RunOfHandoff names the graph a board record belongs to ("" when it is a plain hand-off).
 func (s *TeamStore) RunOfHandoff(ctx context.Context, handoffID string) (string, error) {
 	if handoffID == "" {

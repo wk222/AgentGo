@@ -3,6 +3,7 @@ package bridge
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 
 	"agentgo/internal/agent"
@@ -76,4 +77,14 @@ func (s *AppService) CancelTaskGraph(runID string) map[string]any {
 func (rt *Runtime) onGraphDone(ctx context.Context, rep agent.GraphReport) {
 	text := fmt.Sprintf("你之前提交的任务图 %s 在后台结束了，下面是结果（不需要重新提交）：\n%s", rep.Run.ID, agent.GraphReportText(rep))
 	rt.appService().tellManager(ctx, rep.Run.SessionID, text, map[string]any{"source": "task_graph", "run_id": rep.Run.ID}, nil)
+	if graphWakeEnabled() && rep.Run.Status != agent.HandoffCanceled {
+		// The note above only lands in the transcript. Nobody asked the manager anything, so without a turn the
+		// person's job ends with a report no one has written; the manager gets a turn of its own to write it.
+		rt.AgentRunner().QueueSessionMessage(rep.Run.SessionID, fmt.Sprintf(
+			"[任务图结束] 你提交的任务图 %s 在后台结束了（状态：%s，各任务结果见上面的系统记录）。请据此向用户交付他最初要的东西；没做完或失败的如实说明原因，不要把没做的说成做完了。", rep.Run.ID, rep.Run.Status))
+	}
 }
+
+// graphWakeEnabled is false when AGENTGO_TASKGRAPH_WAKE=0: a graph that ends in the background then only leaves
+// its note, and the manager speaks when the person next writes.
+func graphWakeEnabled() bool { return strings.TrimSpace(os.Getenv("AGENTGO_TASKGRAPH_WAKE")) != "0" }

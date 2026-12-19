@@ -17,6 +17,9 @@ const (
 	askMemberTool         = "ask_member"
 )
 
+// memberMailToolNames are the tools a team member's run is offered directly.
+var memberMailToolNames = []string{sendMemberMessageTool, checkInboxTool, askMemberTool}
+
 type sendMemberMessageInput struct {
 	To   string `json:"to" jsonschema:"description=Name of the team member to leave the message for"`
 	Text string `json:"text" jsonschema:"description=What to tell them; they read it when their next task starts or when they check their inbox, so write it so it makes sense without this conversation"`

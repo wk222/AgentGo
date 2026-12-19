@@ -40,7 +40,8 @@ func RegisterTaskGraphTools(r *tools.Registry, runner *Runner, llm func() LLMSet
 		"Hand the team a whole job at once as a graph of tasks with dependencies. Independent tasks run in parallel, a task "+
 			"that depends on others starts when they are done and is given their results. Returns when everything is done, "+
 			"something failed, or a member waits for the user's approval. Use it when several members' work depends on each "+
-			"other; for one task use invoke_subagent.",
+			"other; for one task use invoke_subagent. When a task produces files, list them in its deliverables: a task whose "+
+			"files are missing after the member says it is done is marked failed.",
 		func(ctx context.Context, in runTaskGraphInput) (taskGraphOutput, error) {
 			if governance.SubagentDepth(ctx) > 0 {
 				return taskGraphOutput{Error: "只有经理能提交任务图；需要更多人手时，把需求告诉经理。"}, nil

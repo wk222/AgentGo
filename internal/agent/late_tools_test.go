@@ -183,3 +183,46 @@ func TestALateToolTheModeHidesIsNotOffered(t *testing.T) {
 		t.Errorf("offered=%v but the mode says reachable=%v: the middleware must follow the mode", offered, access.reachable("late_pct"))
 	}
 }
+
+// A team member's mail tools are in its tool list without a tool_search; the manager and plain chats do not get
+// them, and a tool that is already in the list is not added twice.
+func TestAMembersMailToolsAreOfferedDirectlyAndOnlyToMembers(t *testing.T) {
+	reg := tools.NewRegistry()
+	reg.SetDynamicSandbox(t.TempDir())
+	for _, name := range memberMailToolNames {
+		mail, err := utils.InferTool(name, "mail", func(_ context.Context, _ struct{}) (string, error) { return "", nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		reg.Declare(tools.Spec{Name: name, Source: "builtin", Deferred: true})
+		reg.AddTool(mail)
+	}
+	mw := newLateToolsMiddleware(reg, SessionMode{Profile: ModeAdmin, Canvas: CanvasDeep})
+
+	_, plain, err := mw.BeforeModelRewriteState(context.Background(), &adk.ChatModelAgentState{}, nil)
+	if err != nil || len(plain.ToolInfos) != 0 {
+		t.Fatalf("a run that is not a member's gets no mail tools: %v %v", toolNamesOf(plain.ToolInfos), err)
+	}
+
+	ctx := withMember(context.Background(), memberIdentity{Parent: "mgr", ID: "m1", Name: "工程师"})
+	already := &adk.ChatModelAgentState{ToolInfos: []*schema.ToolInfo{{Name: checkInboxTool}}}
+	_, out, err := mw.BeforeModelRewriteState(ctx, already, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := map[string]int{}
+	for _, n := range toolNamesOf(out.ToolInfos) {
+		count[n]++
+	}
+	for _, name := range memberMailToolNames {
+		if count[name] != 1 {
+			t.Errorf("%s must be offered exactly once, saw %v", name, count)
+		}
+	}
+
+	t.Setenv("AGENTGO_MEMBER_MAIL", "0")
+	_, off, _ := mw.BeforeModelRewriteState(ctx, &adk.ChatModelAgentState{}, nil)
+	if len(off.ToolInfos) != 0 {
+		t.Errorf("with member mail switched off nothing is offered: %v", toolNamesOf(off.ToolInfos))
+	}
+}
