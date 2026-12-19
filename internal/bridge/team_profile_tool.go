@@ -22,6 +22,9 @@ type teamProfileView struct {
 	StyleID   string           `json:"style_id"`
 	Brief     string           `json:"brief"`
 	Members   []teamMemberView `json:"members"`
+	// Knowledge is every agent's knowledge base in full, keyed by "manager" or a member id: the expert file
+	// only has room for part of it.
+	Knowledge map[string][]agent.KnowledgeItem `json:"knowledge"`
 }
 
 var errNoTeamProject = errors.New("这个对话不属于任何项目，没有可改的团队设定")
@@ -47,7 +50,7 @@ func (r *Runtime) teamProfileOf(ctx context.Context, sessionID string) (*agent.T
 }
 
 func (r *Runtime) teamView(ctx context.Context, p *agent.TeamProfile) teamProfileView {
-	view := teamProfileView{ProjectID: p.ProjectID, StyleID: p.StyleID, Brief: p.Brief, Members: []teamMemberView{}}
+	view := teamProfileView{ProjectID: p.ProjectID, StyleID: p.StyleID, Brief: p.Brief, Members: []teamMemberView{}, Knowledge: p.Knowledge}
 	for _, id := range p.MemberIDs {
 		m := teamMemberView{ID: id, Note: p.MemberNotes[id]}
 		if reg := r.agentRunner.SubagentRegistry(); reg != nil {

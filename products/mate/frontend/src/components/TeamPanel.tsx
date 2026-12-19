@@ -19,6 +19,8 @@ import { useMateChat, useTaskActions } from '../state/mateChat'
 import { useOutputs } from '../state/useOutputs'
 import { useTeam } from '../state/useTeam'
 import AgentAvatar from './AgentAvatar'
+import AgentKnowledge from './AgentKnowledge'
+import AgentToolbox from './AgentToolbox'
 import MemberFeed from './MemberFeed'
 import PreviewPane from './PreviewPane'
 
@@ -280,6 +282,8 @@ export default defineComponent({
             '还没有备注。',
             text => team.setMemberNote(m.id, text),
           )}
+          <AgentKnowledge agentKey={m.id} />
+          <AgentToolbox />
           {renderMemberTools(m.name)}
           </>
         )
@@ -294,6 +298,7 @@ export default defineComponent({
           '还没有设定。',
           text => team.setBrief(text),
         )}
+        <AgentKnowledge agentKey={MANAGER_KEY} />
         <section class="mt-matrix-sec">
           <h3>管理风格</h3>
           <p class="mt-matrix-note">风格决定团队助理怎么拆任务、怎么派活、怎么验收。换风格对之后的每条消息生效。</p>
@@ -324,6 +329,7 @@ export default defineComponent({
           <button type="button" class="mt-btn" onClick={() => team.openStyleForm()}><Plus size={14} />新建风格</button>
           {team.state.problem && <p class="mt-field-error" role="alert">{team.state.problem}</p>}
         </section>
+        <AgentToolbox />
         {renderMemberTools()}
         </>
       )

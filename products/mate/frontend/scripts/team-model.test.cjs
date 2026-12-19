@@ -171,7 +171,7 @@ test('a project profile lays over the custom styles of the person and nothing el
   const blank = m.blankSaved(mine)
   assert.deepEqual([blank.memberIds, blank.brief, blank.memberNotes, blank.seeded], [[], '', {}, false])
   assert.deepEqual(blank.custom.map(c => c.id), ['mine'])
-  assert.deepEqual(m.toProfile(next), { style_id: 'mine', member_ids: ['b', 'c'], seeded: true, brief: '新项目', member_notes: { b: '注意 B' } })
+  assert.deepEqual(m.toProfile(next), { style_id: 'mine', member_ids: ['b', 'c'], seeded: true, brief: '新项目', member_notes: { b: '注意 B' }, knowledge: {} })
   assert.equal(m.withProfile(mine, null).memberIds.length, 0)
   assert.equal(m.withProfile(mine, { style_id: 'gone' }).styleId, 'steady')
 })
@@ -239,4 +239,43 @@ test('a graph reads as progress, its tasks as states, and canceling says what it
   assert.match(words, /1 项正在做或等你批准的会被停下/)
   assert.match(words, /1 项还没开始的不会再开始/)
   assert.equal(m.cancelGraphWords({ run: { ...g.run, goal: '' }, tasks: [] }), '取消这张任务图？')
+})
+
+test('a knowledge base is kept for the manager and the roster, cleaned, and reaches the agents within the engine limit', () => {
+  const s = m.normalizeSaved({
+    memberIds: ['a'],
+    knowledge: {
+      manager: [{ id: 'k1', title: ' 调度要点 ', body: ' 先看进度 ' }, { id: 'k1', title: '重名编号', body: '内容' }, { title: '没正文', body: ' ' }],
+      a: [{ id: 'x', title: '口径', body: '按月' }],
+      ghost: [{ id: 'g', title: '不在名册', body: '丢弃' }],
+    },
+  })
+  assert.deepEqual(Object.keys(s.knowledge).sort(), ['a', 'manager'])
+  assert.equal(s.knowledge.manager.length, 2)
+  assert.equal(s.knowledge.manager[0].title, '调度要点')
+  assert.notEqual(s.knowledge.manager[1].id, 'k1', 'a repeated id is renumbered, not lost')
+  assert.deepEqual(m.toProfile(s).knowledge, s.knowledge)
+
+  const style = m.BUILTIN_STYLES[0]
+  const roster = [{ name: '甲', role: '查数' }]
+  const md = m.managerMarkdown(style, roster, '', [], s.knowledge.manager)
+  assert.ok(md.includes('## 你的知识库') && md.includes('### 调度要点\n先看进度'), 'what fits is written out whole')
+
+  const huge = [{ id: 'h', title: '会议纪要', body: '字'.repeat(6000) }, { id: 's', title: '短要点', body: '一句话' }]
+  const big = m.managerMarkdown(style, roster, '', [], huge)
+  assert.ok(bytes(big) <= 8000, 'never over the engine limit')
+  assert.ok(big.includes('「会议纪要」') && big.includes('「短要点」') && big.includes('team_profile'), 'what does not fit is named with where to read it')
+  assert.ok(!big.includes('字'.repeat(50)), 'and is not cut in half')
+
+  const mm = m.memberMarkdown({ name: '甲', system_prompt: '你是甲，负责查数。' }, '背景'.repeat(2500), '', huge)
+  assert.ok(bytes(mm) <= 8000 && mm.includes('「会议纪要」'), 'a long brief cannot squeeze the knowledge names out of a member file')
+})
+
+test('a knowledge entry needs a title and text, and each agent has a limit', () => {
+  assert.ok(m.validateKnowledge(' ', '内容', 0, false))
+  assert.ok(m.validateKnowledge('标题', ' ', 0, false))
+  assert.ok(m.validateKnowledge('标题', '字'.repeat(m.MAX_KNOWLEDGE_BODY_RUNES + 1), 0, false))
+  assert.ok(m.validateKnowledge('标题', '内容', m.MAX_KNOWLEDGE_ITEMS, false), 'a new one over the limit is refused')
+  assert.equal(m.validateKnowledge('标题', '内容', m.MAX_KNOWLEDGE_ITEMS, true), '', 'editing one at the limit is fine')
+  assert.equal(m.validateKnowledge('标题', '内容', 0, false), '')
 })

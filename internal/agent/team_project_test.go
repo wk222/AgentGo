@@ -167,6 +167,60 @@ func TestTeamProfileIsPerProjectAndValidated(t *testing.T) {
 	}
 }
 
+func TestKnowledgeBaseIsKeptPerAgentAndGivenToTheMember(t *testing.T) {
+	db := teamTestDB(t)
+	store, err := NewTeamStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	teamTestSession(t, db, "sa", 100, "x")
+	teamBindSession(t, db, "sa", "pa")
+	saved, err := store.SaveProfile(ctx, "pa", TeamProfile{
+		MemberIDs: []string{"m1"},
+		Knowledge: map[string][]KnowledgeItem{
+			"manager": {{Title: " 调度要点 ", Body: " 先看进度 "}, {Title: "空正文", Body: " "}},
+			"m1":      {{ID: "a", Title: "口径", Body: "按月"}, {ID: "a", Title: "重复编号", Body: "照样保留"}},
+			"ghost":   {{Title: "不在名册", Body: "丢弃"}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(saved.Knowledge) != 2 || len(saved.Knowledge["manager"]) != 1 || saved.Knowledge["manager"][0].Title != "调度要点" ||
+		saved.Knowledge["manager"][0].Body != "先看进度" || saved.Knowledge["manager"][0].ID == "" {
+		t.Fatalf("manager keeps the entry with text, trimmed and numbered; a roster stranger's is dropped: %+v", saved.Knowledge)
+	}
+	if m := saved.Knowledge["m1"]; len(m) != 2 || m[0].ID != "a" || m[1].ID == "a" || m[1].ID == "" {
+		t.Fatalf("a repeated id is renumbered, not lost: %+v", m)
+	}
+	if got := store.MemberContext(ctx, "sa", "m1"); !strings.Contains(got, "## 口径\n按月") || !strings.Contains(got, "## 重复编号") {
+		t.Fatalf("the member is handed its own knowledge: %q", got)
+	}
+	if again, _ := store.Profile(ctx, "pa"); len(again.Knowledge["manager"]) != 1 {
+		t.Fatalf("it survives a round trip: %+v", again.Knowledge)
+	}
+
+	tooMany := make([]KnowledgeItem, knowledgeMaxItems+1)
+	for i := range tooMany {
+		tooMany[i] = KnowledgeItem{Title: "t", Body: "b"}
+	}
+	for name, k := range map[string]map[string][]KnowledgeItem{
+		"too many entries": {"manager": tooMany},
+		"a long body":      {"manager": {{Title: "t", Body: strings.Repeat("字", knowledgeBodyRunes+1)}}},
+		"a long title":     {"manager": {{Title: strings.Repeat("字", knowledgeTitleRunes+1), Body: "b"}}},
+	} {
+		if _, err := store.SaveProfile(ctx, "pa", TeamProfile{MemberIDs: []string{"m1"}, Knowledge: k}); err == nil {
+			t.Errorf("%s must be refused, not truncated silently", name)
+		}
+	}
+
+	big := []KnowledgeItem{{Title: "短", Body: "要点"}, {Title: "长", Body: strings.Repeat("字", knowledgeContextRunes)}}
+	if got := knowledgeContext(big); !strings.Contains(got, "## 短") || strings.Contains(got, "字字字") || !strings.Contains(got, "「长」") {
+		t.Fatalf("an entry that would pass the cap is named, not cut in half: %q", got)
+	}
+}
+
 func TestMemberIsToldWhatItsProjectSaysAboutIt(t *testing.T) {
 	db := teamTestDB(t)
 	store, err := NewTeamStore(db)

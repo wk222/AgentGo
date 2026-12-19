@@ -16,7 +16,23 @@ const (
 	profileBriefRunes   = 4000
 	profileNoteRunes    = 1500
 	profileStyleIDRunes = 80
+
+	knowledgeManagerKey = "manager"
+	knowledgeMaxItems   = 20
+	knowledgeTitleRunes = 40
+	knowledgeBodyRunes  = 6000
+	knowledgeIDRunes    = 40
+	// knowledgeContextRunes caps what one member is handed from its knowledge base per task.
+	knowledgeContextRunes = 6000
 )
+
+// KnowledgeItem is one entry of an agent's knowledge base: reference material the project owner wrote for it.
+type KnowledgeItem struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Body      string `json:"body"`
+	UpdatedAt int64  `json:"updated_at"`
+}
 
 // TeamProfile is how one project sets its Work Team up: who is on the roster, the management
 // style, what the project is about (Brief) and what each member must know about it (MemberNotes,
@@ -28,7 +44,51 @@ type TeamProfile struct {
 	Seeded      bool              `json:"seeded"`
 	Brief       string            `json:"brief"`
 	MemberNotes map[string]string `json:"member_notes"`
-	UpdatedAt   int64             `json:"updated_at"`
+	// Knowledge is each agent's knowledge base, keyed by "manager" (the management agent) or a sub-agent id.
+	Knowledge map[string][]KnowledgeItem `json:"knowledge"`
+	UpdatedAt int64                      `json:"updated_at"`
+}
+
+// normalizeKnowledge keeps the entries that can be read: the management agent's and those of someone on the roster.
+func normalizeKnowledge(in map[string][]KnowledgeItem, onRoster map[string]bool) (map[string][]KnowledgeItem, error) {
+	out := map[string][]KnowledgeItem{}
+	now := time.Now().Unix()
+	for key, items := range in {
+		key = strings.TrimSpace(key)
+		if key != knowledgeManagerKey && !onRoster[key] {
+			continue
+		}
+		if len(items) > knowledgeMaxItems {
+			return nil, fmt.Errorf("每位智能体的知识库最多 %d 条", knowledgeMaxItems)
+		}
+		seen := map[string]bool{}
+		kept := make([]KnowledgeItem, 0, len(items))
+		for i, it := range items {
+			it.Title, it.Body = strings.TrimSpace(it.Title), strings.TrimSpace(it.Body)
+			if it.Title == "" || it.Body == "" {
+				continue
+			}
+			if utf8.RuneCountInString(it.Title) > knowledgeTitleRunes {
+				return nil, fmt.Errorf("知识条目标题最多 %d 字", knowledgeTitleRunes)
+			}
+			if utf8.RuneCountInString(it.Body) > knowledgeBodyRunes {
+				return nil, fmt.Errorf("知识条目正文最多 %d 字", knowledgeBodyRunes)
+			}
+			it.ID = strings.TrimSpace(it.ID)
+			if it.ID == "" || seen[it.ID] || utf8.RuneCountInString(it.ID) > knowledgeIDRunes {
+				it.ID = fmt.Sprintf("k%d-%d", now, i)
+			}
+			seen[it.ID] = true
+			if it.UpdatedAt == 0 {
+				it.UpdatedAt = now
+			}
+			kept = append(kept, it)
+		}
+		if len(kept) > 0 {
+			out[key] = kept
+		}
+	}
+	return out, nil
 }
 
 // Normalize trims the profile to what can be stored and returns an error for what cannot.
@@ -70,6 +130,11 @@ func (p *TeamProfile) Normalize() error {
 		notes[id] = note
 	}
 	p.MemberNotes = notes
+	knowledge, err := normalizeKnowledge(p.Knowledge, seen)
+	if err != nil {
+		return err
+	}
+	p.Knowledge = knowledge
 	return nil
 }
 
@@ -93,6 +158,9 @@ func (s *TeamStore) Profile(ctx context.Context, project string) (*TeamProfile, 
 	}
 	if p.MemberNotes == nil {
 		p.MemberNotes = map[string]string{}
+	}
+	if p.Knowledge == nil {
+		p.Knowledge = map[string][]KnowledgeItem{}
 	}
 	return &p, nil
 }
@@ -154,7 +222,27 @@ func (s *TeamStore) MemberContext(ctx context.Context, sessionID, memberID strin
 	if note := profile.MemberNotes[memberID]; note != "" {
 		parts = append(parts, "[你在这个项目里要注意的]\n"+note)
 	}
+	if kb := knowledgeContext(profile.Knowledge[memberID]); kb != "" {
+		parts = append(parts, "[你的知识库（项目负责人给你的参考资料，按需取用）]\n"+kb)
+	}
 	return strings.Join(parts, "\n\n")
+}
+
+// knowledgeContext lays an agent's knowledge entries out as text, stopping at the entry that would pass the size cap.
+func knowledgeContext(items []KnowledgeItem) string {
+	var b strings.Builder
+	left := knowledgeContextRunes
+	for _, it := range items {
+		entry := "## " + it.Title + "\n" + it.Body + "\n"
+		n := utf8.RuneCountInString(entry)
+		if n > left {
+			fmt.Fprintf(&b, "（还有「%s」等条目因篇幅没有附上）\n", it.Title)
+			break
+		}
+		left -= n
+		b.WriteString(entry)
+	}
+	return strings.TrimSpace(b.String())
 }
 
 // memberProjectContext is MemberContext when a team record is attached.

@@ -47,11 +47,19 @@ export interface TeamSaved {
   brief: string
   /** What a member must know about this project, by sub-agent id. */
   memberNotes: Record<string, string>
+  /** Each agent's knowledge base, keyed by MANAGER_KEY or a sub-agent id. */
+  knowledge: Record<string, KnowledgeItem[]>
 }
+
+/** One entry of an agent's knowledge base. */
+export interface KnowledgeItem { id: string; title: string; body: string }
 
 /** The limits the backend enforces on a project's team profile (internal/agent/team_profile.go). */
 export const MAX_BRIEF_RUNES = 4000
 export const MAX_NOTE_RUNES = 1500
+export const MAX_KNOWLEDGE_ITEMS = 20
+export const MAX_KNOWLEDGE_TITLE_RUNES = 40
+export const MAX_KNOWLEDGE_BODY_RUNES = 6000
 
 /** What is kept per project in the backend: everything in TeamSaved except the custom styles, which are the person's own. */
 export interface TeamProfileWire {
@@ -60,6 +68,7 @@ export interface TeamProfileWire {
   seeded: boolean
   brief: string
   member_notes: Record<string, string>
+  knowledge: Record<string, KnowledgeItem[]>
 }
 
 export const BUILTIN_STYLES: readonly TeamStyle[] = [
@@ -168,7 +177,44 @@ export function normalizeSaved(raw: unknown): TeamSaved {
     if (note) notes[id] = Array.from(note).slice(0, MAX_NOTE_RUNES).join('')
   }
   const brief = Array.from(String(o.brief ?? '').trim()).slice(0, MAX_BRIEF_RUNES).join('')
-  return { styleId, custom, memberIds, seeded: o.seeded === true, brief, memberNotes: notes }
+  return { styleId, custom, memberIds, seeded: o.seeded === true, brief, memberNotes: notes, knowledge: normalizeKnowledge(o.knowledge, memberIds) }
+}
+
+/** The knowledge bases that can be read: the management agent's and those of someone on the roster; entries without text are dropped. */
+function normalizeKnowledge(raw: unknown, memberIds: readonly string[]): Record<string, KnowledgeItem[]> {
+  const out: Record<string, KnowledgeItem[]> = {}
+  const src = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}
+  for (const key of [MANAGER_KEY, ...memberIds]) {
+    const rows = Array.isArray(src[key]) ? src[key] as unknown[] : []
+    const seen = new Set<string>()
+    const items: KnowledgeItem[] = []
+    for (const row of rows) {
+      if (!row || typeof row !== 'object') continue
+      const r = row as Record<string, unknown>
+      const title = Array.from(String(r.title ?? '').trim()).slice(0, MAX_KNOWLEDGE_TITLE_RUNES).join('')
+      const body = Array.from(String(r.body ?? '').trim()).slice(0, MAX_KNOWLEDGE_BODY_RUNES).join('')
+      if (!title || !body) continue
+      let id = String(r.id ?? '').trim()
+      if (!id || seen.has(id)) id = newKnowledgeId(items.length)
+      seen.add(id)
+      items.push({ id, title, body })
+    }
+    if (items.length > 0) out[key] = items.slice(0, MAX_KNOWLEDGE_ITEMS)
+  }
+  return out
+}
+
+export const newKnowledgeId = (n = 0, now = Date.now(), rand = Math.random()): string =>
+  `k${now.toString(36)}${n}${Math.floor(rand * 1296).toString(36)}`
+
+/** An error line for the knowledge form, '' when the entry can be saved. */
+export function validateKnowledge(title: string, body: string, count: number, editing: boolean): string {
+  if (!title.trim()) return '请给这条知识起个标题'
+  if (runes(title.trim()) > MAX_KNOWLEDGE_TITLE_RUNES) return `标题最多 ${MAX_KNOWLEDGE_TITLE_RUNES} 个字`
+  if (!body.trim()) return '写点内容：智能体工作时会读到它'
+  if (runes(body.trim()) > MAX_KNOWLEDGE_BODY_RUNES) return `正文最多 ${MAX_KNOWLEDGE_BODY_RUNES} 个字，现在 ${runes(body.trim())} 个字`
+  if (!editing && count >= MAX_KNOWLEDGE_ITEMS) return `每位智能体的知识库最多 ${MAX_KNOWLEDGE_ITEMS} 条`
+  return ''
 }
 
 /** The per-project part of what is saved, in the shape the backend stores. */
@@ -178,6 +224,7 @@ export const toProfile = (saved: TeamSaved): TeamProfileWire => ({
   seeded: saved.seeded,
   brief: saved.brief,
   member_notes: saved.memberNotes,
+  knowledge: saved.knowledge,
 })
 
 /** Saved with a project's profile laid over it; the custom styles stay the person's own, and a style that no longer exists falls back. */
@@ -190,6 +237,7 @@ export function withProfile(saved: TeamSaved, profile: unknown): TeamSaved {
     seeded: p.seeded,
     brief: p.brief,
     memberNotes: p.member_notes,
+    knowledge: p.knowledge,
   })
 }
 
@@ -291,6 +339,36 @@ const BASE_RULES = [
   '- 回答用用户的语言，先说结论，再说过程。',
 ].join('\n')
 
+const textBytes = (s: string): number => new TextEncoder().encode(s).length
+
+/**
+ * The knowledge base as a section of an expert file. Entries are written out whole, in order, while they fit in room
+ * (bytes); the first that does not fit, and every one after it, is only named. canRead: the agent has the team_profile
+ * tool and can fetch the full text; a member in its own conversation cannot. '' when there are no entries.
+ */
+export function knowledgeSection(items: readonly KnowledgeItem[], room: number, canRead: boolean): string {
+  if (items.length === 0) return ''
+  const head = '## 你的知识库（项目负责人写给你的参考资料；做相关的事之前先对照）'
+  const blocks = [head]
+  let left = room - textBytes(head)
+  let i = 0
+  for (; i < items.length; i++) {
+    const full = `### ${items[i].title}\n${items[i].body.trim()}`
+    if (textBytes(full) + 2 > left) break
+    blocks.push(full)
+    left -= textBytes(full) + 2
+  }
+  if (i < items.length) {
+    blocks.push([
+      canRead
+        ? '以下条目篇幅放不下，没有附全文：用 team_profile 的 read 取（返回里的 knowledge），要用时先读全文再动手：'
+        : '以下条目篇幅放不下，这里没有附：',
+      ...items.slice(i).map(it => `- 「${it.title}」`),
+    ].join('\n'))
+  }
+  return blocks.join('\n\n')
+}
+
 /** A member's line in the roster: name and what they are for. */
 export const rosterLine = (m: RosterEntry): string => `- ${oneLine(m.name, MAX_NAME_RUNES)}：${oneLine(m.role, MAX_ROLE_RUNES) || '通用成员'}`
 
@@ -298,7 +376,9 @@ export const rosterLine = (m: RosterEntry): string => `- ${oneLine(m.name, MAX_N
  * The expert file the management agent runs from: front matter, then the base rules, the style, and the roster.
  * The roster is cut to what fits the engine's limit, so a long team can never make the file unloadable.
  */
-export function managerMarkdown(style: TeamStyle, members: readonly RosterEntry[], brief = '', notes: readonly RosterNote[] = []): string {
+export function managerMarkdown(
+  style: TeamStyle, members: readonly RosterEntry[], brief = '', notes: readonly RosterNote[] = [], knowledge: readonly KnowledgeItem[] = [],
+): string {
   const head = [
     '---',
     `name: ${MANAGER_NAME}`,
@@ -312,12 +392,13 @@ export function managerMarkdown(style: TeamStyle, members: readonly RosterEntry[
     ? members.map(rosterLine)
     : ['（现在团队里还没有成员：自己完成任务，并建议用户先添加成员。）']
   const noteLines = notes.filter(n => n.note.trim()).map(n => `- ${oneLine(n.name, MAX_NAME_RUNES)}：${n.note.trim().replace(/\s*\n\s*/g, ' ')}`)
-  const build = (lines: string[], project: string, extra: string[]) => [
+  const build = (lines: string[], project: string, extra: string[], kb = '') => [
     BASE_RULES,
     '',
     '## 当前风格',
     style.rules.trim(),
     ...(project ? ['', '## 这个项目', project] : []),
+    ...(kb ? ['', kb] : []),
     '',
     '## 团队名册',
     ...lines,
@@ -341,6 +422,14 @@ export function managerMarkdown(style: TeamStyle, members: readonly RosterEntry[
   while (lines.length > 1 && size(body) > MAX_RULES_BYTES) {
     lines = lines.slice(0, -1)
     body = build(lines, project, extra)
+  }
+  // The knowledge base takes the room that is left; an entry that does not fit is named, with where to read it whole.
+  // Its names are never dropped, so the roster's tail gives way if even those do not fit.
+  const withKnowledge = () => build(lines, project, extra, knowledgeSection(knowledge, MAX_RULES_BYTES - size(build(lines, project, extra)) - 4, true))
+  body = withKnowledge()
+  while (lines.length > 1 && size(body) > MAX_RULES_BYTES) {
+    lines = lines.slice(0, -1)
+    body = withKnowledge()
   }
   return `${head}\n${body}\n`
 }
@@ -400,7 +489,7 @@ export const agentExpertId = (key: string): string => (key === MANAGER_KEY ? MAN
  * The expert file a member's own conversation runs from: the member's prompt, and the fact that the person is
  * talking to it directly. A member has no way to hand work on: only the management agent does that.
  */
-export function memberMarkdown(m: { name: string; role?: string; system_prompt: string }, brief = '', note = ''): string {
+export function memberMarkdown(m: { name: string; role?: string; system_prompt: string }, brief = '', note = '', knowledge: readonly KnowledgeItem[] = []): string {
   const name = oneLine(m.name, MAX_NAME_RUNES) || '成员'
   const head = [
     '---',
@@ -421,6 +510,9 @@ export function memberMarkdown(m: { name: string; role?: string; system_prompt: 
   // The project's text goes in whatever room is left under the size limit; the member's own note before the general brief.
   const enc = new TextEncoder()
   let room = MAX_RULES_BYTES - enc.encode(`${head}\n${base}\n`).length - 80
+  // The knowledge base keeps at least the room its entries' names need, so it can never be squeezed out by a long brief.
+  const kbFloor = knowledge.length > 0 ? textBytes(knowledgeSection(knowledge, 0, false)) + 4 : 0
+  room -= kbFloor
   const sections: string[] = []
   for (const [title, text] of [['你在这个项目里要注意的', note], ['这个项目', brief]] as const) {
     const fitted = fitBytes(text.trim(), room)
@@ -428,6 +520,8 @@ export function memberMarkdown(m: { name: string; role?: string; system_prompt: 
     sections.push(`## ${title}\n${fitted}`)
     room -= enc.encode(`\n\n## ${title}\n${fitted}`).length
   }
+  const kb = knowledgeSection(knowledge, room + kbFloor, false)
+  if (kb) sections.push(kb)
   const body = sections.length > 0 ? `${base}\n\n${sections.join('\n\n')}` : base
   return `${head}\n${body}\n`
 }

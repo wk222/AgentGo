@@ -17,7 +17,7 @@ import { toPayload, type SubagentDef } from '@agentgo/features/extensions/subage
 import {
   DEFAULT_MEMBERS, DEFAULT_STYLE_ID, MANAGER_ID, MANAGER_KEY, MANAGER_NAME, MAX_BRIEF_RUNES, MAX_NOTE_RUNES, agentExpertId, allStyles,
   blankSaved, emptyMemberDraft, emptyStyleDraft, managerMarkdown, memberBlurb, memberMarkdown, normalizeSaved, styleFromDraft, styleOf,
-  stopHandoffWords, cancelGraphWords, toProfile, validateMember, validateStyle, withProfile,
+  stopHandoffWords, cancelGraphWords, toProfile, validateKnowledge, validateMember, validateStyle, withProfile, newKnowledgeId,
   type GraphRow, type HandoffRow, type MemberDraft, type StyleDraft, type TeamSaved, type TeamStyle,
 } from '../models/teamModel'
 
@@ -85,11 +85,11 @@ const written = new Map<string, string>()
 /** The files the agents run from: the management agent's (style and roster) and one per member. */
 function expertFiles(): Array<[string, string]> {
   const roster = members.value.map(m => ({ name: m.name, role: memberBlurb(m.role, m.system_prompt) }))
-  const { brief, memberNotes } = state.saved
+  const { brief, memberNotes, knowledge } = state.saved
   const notes = members.value.map(m => ({ name: m.name, note: memberNotes[m.id] ?? '' }))
   return [
-    [MANAGER_ID, managerMarkdown(style.value, roster, brief, notes)],
-    ...members.value.map((m): [string, string] => [agentExpertId(m.id), memberMarkdown(m, brief, memberNotes[m.id] ?? '')]),
+    [MANAGER_ID, managerMarkdown(style.value, roster, brief, notes, knowledge[MANAGER_KEY] ?? [])],
+    ...members.value.map((m): [string, string] => [agentExpertId(m.id), memberMarkdown(m, brief, memberNotes[m.id] ?? '', knowledge[m.id] ?? [])]),
   ]
 }
 
@@ -353,6 +353,7 @@ async function cancelGraph(g: GraphRow): Promise<boolean> {
 async function removeMember(id: string) {
   state.saved.memberIds = state.saved.memberIds.filter(x => x !== id)
   delete state.saved.memberNotes[id]
+  delete state.saved.knowledge[id]
   if (state.focus === id) state.focus = MANAGER_KEY
   await persistProfile()
   await syncExperts()
@@ -373,6 +374,30 @@ async function setMemberNote(id: string, text: string): Promise<string> {
   if (!state.saved.memberIds.includes(id)) return '这位成员不在团队里'
   if (note) state.saved.memberNotes[id] = note
   else delete state.saved.memberNotes[id]
+  return (await persistProfile()) || syncExperts()
+}
+
+/**
+ * Adds or edits one entry of an agent's knowledge base (key: MANAGER_KEY or a member's id; an entry with an existing id is
+ * replaced). Returns an error line, '' when saved.
+ */
+async function saveKnowledge(key: string, item: { id: string; title: string; body: string }): Promise<string> {
+  if (key !== MANAGER_KEY && !state.saved.memberIds.includes(key)) return '这位成员不在团队里'
+  const list = [...(state.saved.knowledge[key] ?? [])]
+  const at = list.findIndex(x => x.id === item.id)
+  const bad = validateKnowledge(item.title, item.body, list.length, at >= 0)
+  if (bad) return bad
+  const next = { id: item.id || newKnowledgeId(list.length), title: item.title.trim(), body: item.body.trim() }
+  if (at >= 0) list.splice(at, 1, next)
+  else list.push(next)
+  state.saved.knowledge[key] = list
+  return (await persistProfile()) || syncExperts()
+}
+
+async function removeKnowledge(key: string, id: string): Promise<string> {
+  const list = (state.saved.knowledge[key] ?? []).filter(x => x.id !== id)
+  if (list.length > 0) state.saved.knowledge[key] = list
+  else delete state.saved.knowledge[key]
   return (await persistProfile()) || syncExperts()
 }
 
@@ -425,7 +450,7 @@ const dialogs = reactive({
 export function useTeam() {
   return {
     state, members, style, styles, focused, dialogs,
-    load, reloadProfile, refresh, refreshThreads, refreshHandoffs, refreshGraphs, cancelGraph, setStyle, saveStyle, removeStyle, saveMember, removeMember, stopHandoff, setBrief, setMemberNote,
+    load, reloadProfile, refresh, refreshThreads, refreshHandoffs, refreshGraphs, cancelGraph, setStyle, saveStyle, removeStyle, saveMember, removeMember, stopHandoff, setBrief, setMemberNote, saveKnowledge, removeKnowledge,
     pickFor, nameOf, threadOf, bindThread, clearThread,
     focus: (key: string) => { state.focus = key },
     openMemberForm: (draft: MemberDraft = emptyMemberDraft()) => { dialogs.member = { ...draft } },

@@ -535,6 +535,7 @@
    "keep_id",
    "key",
    "kind",
+   "knowledge",
    "known",
    "label",
    "language",
@@ -570,6 +571,7 @@
    "matrix",
    "max_attempts",
    "max_autonomous_per_day",
+   "max_calls_per_tool",
    "max_chars",
    "max_concurrent",
    "max_iterations",
@@ -1309,6 +1311,34 @@
      "brief": {
       "kind": "scalar",
       "name": "string"
+     },
+     "knowledge": {
+      "kind": "map",
+      "elem": {
+       "kind": "array",
+       "elem": {
+        "kind": "object",
+        "name": "KnowledgeItem",
+        "fields": {
+         "body": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "id": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "title": {
+          "kind": "scalar",
+          "name": "string"
+         },
+         "updated_at": {
+          "kind": "scalar",
+          "name": "int64"
+         }
+        }
+       }
+      }
      },
      "member_ids": {
       "kind": "array",

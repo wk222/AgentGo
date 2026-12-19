@@ -294,3 +294,13 @@
 .mt-feed-text { margin: 6px 0 0; color: var(--text-2); font-size: 12.5px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
 .mt-feed.compact .mt-feed-item { padding: 8px 10px; }
 .mt-team-home .mt-feed { margin-top: 20px; }
+.mt-box summary { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 13px; cursor: pointer; }
+.mt-box summary svg { color: var(--text-dim); }
+.mt-box .mt-matrix-list { margin-top: 6px; }
+.mt-box-state { flex: none; color: var(--text-dim); font-size: 11.5px; font-style: normal; }
+.mt-kb-item { display: flex; flex-direction: column; gap: 4px; }
+.mt-kb-head { display: flex; align-items: center; gap: 6px; }
+.mt-kb-head .mt-matrix-row { flex: 1; width: auto; min-width: 0; }
+.mt-kb-head .member-tool-delete { flex: none; margin-left: 0; }
+.mt-kb-body { padding: 4px 8px 8px 30px; max-height: 260px; overflow: auto; overflow-wrap: anywhere; }
+.mt-kb-form { display: flex; flex-direction: column; gap: 8px; }

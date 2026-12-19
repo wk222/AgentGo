@@ -1357,6 +1357,8 @@ export interface TeamProfile {
   brief: string
   /** 成员在这个项目里要注意的，键是子智能体 id。 */
   member_notes: Record<string, string>
+  /** 每位智能体的知识库，键是 "manager" 或子智能体 id。 */
+  knowledge: Record<string, Array<{ id: string; title: string; body: string; updated_at?: number }>>
   updated_at: number
 }
 
