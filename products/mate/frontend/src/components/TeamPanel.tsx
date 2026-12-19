@@ -11,7 +11,7 @@ import { memberTools, refreshMemberTools } from '@agentgo/features/chat/memberTo
 import { fileKind } from '../models/artifactsModel'
 import { sessionTime, whenLabel } from '../models/sessionGroups'
 import {
-  HANDOFF_LABEL, MANAGER_KEY, MAX_BRIEF_RUNES, MAX_NOTE_RUNES, busyMembers, handoffState, memberBlurb, type HandoffRow, type TeamStyle,
+  HANDOFF_LABEL, MANAGER_KEY, MAX_BRIEF_RUNES, MAX_NOTE_RUNES, busyMembers, canStopHandoff, handoffState, memberBlurb, type HandoffRow, type TeamStyle,
 } from '../models/teamModel'
 import { useProjects } from '@agentgo/stores/useProjects'
 import { useMate } from '../state/useMate'
@@ -59,7 +59,7 @@ export default defineComponent({
     const handoffList = (rows: HandoffRow[], withWho: boolean) => (
       <ul class="mt-matrix-list">
         {rows.map(h => (
-          <li key={h.id}>
+          <li key={h.id} class="mt-matrix-item">
             <button type="button" class="mt-matrix-row" title={h.task} onClick={() => mate.openPage('teamTasks')}>
               {withWho
                 ? <AgentAvatar agentKey={h.agent_id} name={h.agent_name} size="sm" />
@@ -67,6 +67,9 @@ export default defineComponent({
               <span>{h.title || '（没有写任务说明）'}</span>
               <em class={['mt-job-flag', handoffState(h.status)]}>{HANDOFF_LABEL[handoffState(h.status)]}</em>
             </button>
+            {canStopHandoff(h.status) && (
+              <button type="button" class="member-tool-delete" title="停止这项任务" onClick={() => { void team.stopHandoff(h) }}>停止</button>
+            )}
           </li>
         ))}
       </ul>

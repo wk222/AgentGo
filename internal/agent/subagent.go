@@ -37,7 +37,12 @@ func (r *Runner) runSubagent(ctx context.Context, cfg LLMSettings, sessionID str
 			release()
 		}
 	}()
+	ctx, untrack := TrackMemberRun(ctx, handoffID)
+	defer untrack()
 	res, err := r.Generate(ownRun(ctx), cfg, sid, prompt, nil)
+	if MemberRunCanceled(ctx) {
+		return "", nil, ErrMemberCanceled
+	}
 	if err != nil {
 		return "", nil, err
 	}

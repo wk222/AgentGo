@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/cloudwego/eino/components/tool/utils"
@@ -63,6 +64,9 @@ func RegisterSubagentTool(r *tools.Registry, runner *Runner, llm func() LLMSetti
 			out, pause, err := runner.runSubagent(ctx, llm(), parent, profile, task, handoffID)
 			if err != nil {
 				finish(ctx, err, "")
+				if errors.Is(err, ErrMemberCanceled) {
+					return invokeSubagentOutput{Result: canceledMemberReport}, nil
+				}
 				return invokeSubagentOutput{Error: err.Error()}, nil
 			}
 			if pause != nil {

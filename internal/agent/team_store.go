@@ -336,6 +336,18 @@ func (s *TeamStore) WaitingHandoffs(ctx context.Context) ([]TeamHandoff, error) 
 	return out, rows.Err()
 }
 
+// GetHandoff returns one hand-off; ok is false when there is none under that id.
+func (s *TeamStore) GetHandoff(ctx context.Context, id string) (h TeamHandoff, ok bool, err error) {
+	err = s.db.QueryRowContext(ctx, `
+		SELECT id, session_id, agent_id, agent_name, title, task, status, result, created_at, updated_at
+		FROM team_handoffs WHERE id=?`, id).
+		Scan(&h.ID, &h.SessionID, &h.AgentID, &h.AgentName, &h.Title, &h.Task, &h.Status, &h.Result, &h.CreatedAt, &h.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return TeamHandoff{}, false, nil
+	}
+	return h, err == nil, err
+}
+
 // ListHandoffs returns the project's hand-offs, newest first.
 func (s *TeamStore) ListHandoffs(ctx context.Context, project string, limit int) ([]TeamHandoff, error) {
 	if limit <= 0 || limit > 500 {

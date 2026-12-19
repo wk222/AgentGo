@@ -1684,7 +1684,6 @@
    },
    "mapKeys": [
     "approval_id",
-    "approved",
     "arguments",
     "content",
     "error",
@@ -1995,6 +1994,31 @@
    "mapKeys": [
     "cancelled",
     "success"
+   ]
+  },
+  {
+   "name": "CancelHandoff",
+   "params": [
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "approval_id",
+    "approved",
+    "arguments",
+    "error",
+    "handoff_id",
+    "member",
+    "resolution",
+    "resume",
+    "source",
+    "state",
+    "status",
+    "success",
+    "tool_name"
    ]
   },
   {

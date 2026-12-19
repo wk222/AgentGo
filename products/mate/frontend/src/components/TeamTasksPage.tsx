@@ -3,7 +3,7 @@
 // outlives a restart), read again while anything is running.
 import { computed, defineComponent, onMounted, ref } from 'vue'
 import { PanelLeft } from 'lucide-vue-next'
-import { HANDOFF_LABEL, handoffColumns, handoffState, type HandoffRow } from '../models/teamModel'
+import { HANDOFF_LABEL, canStopHandoff, handoffColumns, handoffState, type HandoffRow } from '../models/teamModel'
 import { sessionTime, whenLabel } from '../models/sessionGroups'
 import { useMate } from '../state/useMate'
 import { useTeam } from '../state/useTeam'
@@ -40,6 +40,11 @@ export default defineComponent({
               <p>{h.task}</p>
               <h4>{state === 'running' || state === 'waiting' ? '进展' : '它交回的'}</h4>
               <p>{h.result || (state === 'running' ? '还在做，做完这里会出现它的汇报。' : state === 'waiting' ? '停在需要你批准的地方，批准后它会接着做。' : '（没有文字汇报）')}</p>
+              {canStopHandoff(h.status) && (
+                <div class="mt-board-actions">
+                  <button type="button" class="member-tool-delete" onClick={() => { void team.stopHandoff(h) }}>停止这项任务</button>
+                </div>
+              )}
             </div>
           )}
         </li>

@@ -139,20 +139,28 @@ func subagentCardText(member string, a *agent.PendingApproval, said string) stri
 
 // expireSubagentPause refuses a pause nobody answered in time. It does nothing when the pause was decided first.
 func (s *AppService) expireSubagentPause(approvalID string) {
+	s.endSubagentPause(approvalID, "超时未处理", expiredSubagentText, agent.HandoffFailed, "超时没人批准，已按拒绝处理")
+}
+
+// endSubagentPause refuses a pause on the system's behalf (nobody decided it: the wait ran out, or the person
+// stopped the task from the board): the approval is closed as refused, the member's turn is closed and the manager's
+// conversation gets text. It does nothing, and says false, when the pause was decided first.
+func (s *AppService) endSubagentPause(approvalID, reason string, text func(core.PendingRun) string, status, result string) bool {
 	pr, ok := s.rt.pending.Take(approvalID)
 	if !ok {
-		return
+		return false
 	}
 	ctx := context.Background()
 	if q := s.rt.Approvals(); q != nil {
-		_ = q.Resolve(ctx, approvalID, false, "超时未处理", "system", &governance.ResumePayload{Approved: false})
+		_ = q.Resolve(ctx, approvalID, false, reason, "system", &governance.ResumePayload{Approved: false})
 	}
 	s.rt.relay.MarkDecided(approvalID, false, "system")
 	s.rt.relay.MarkCompleted(approvalID, map[string]any{"success": true})
 	if s.eventsOn() {
 		s.emit("approval:resolved", map[string]any{"approval_id": approvalID, "approved": false})
 	}
-	s.refuseSubagent(ctx, pr, expiredSubagentText(pr), agent.HandoffFailed, "超时没人批准，已按拒绝处理")
+	s.refuseSubagent(ctx, pr, text(pr), status, result)
+	return true
 }
 
 func expiredSubagentText(pr core.PendingRun) string {
