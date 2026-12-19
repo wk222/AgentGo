@@ -30,7 +30,7 @@ func (r *Runner) runSubagentFull(ctx context.Context, cfg LLMSettings, sessionID
 	if task == "" {
 		return "", nil, false, fmt.Errorf("empty subagent task")
 	}
-	prompt := subagentPrompt(profile, r.memberProjectContext(ctx, sessionID, profile.ID), task)
+	prompt := subagentPrompt(profile, joinContext(r.memberProjectContext(ctx, sessionID, profile.ID), r.memberMailContext(ctx, sessionID, profile)), task)
 	if hint := strings.TrimSpace(profile.ModelHint); hint != "" && cfg.Model == "" {
 		cfg.Model = hint
 	}
@@ -47,6 +47,8 @@ func (r *Runner) runSubagentFull(ctx context.Context, cfg LLMSettings, sessionID
 	}()
 	ctx, untrack := TrackMemberRun(ctx, handoffID)
 	defer untrack()
+	prev, _ := memberFrom(ctx)
+	ctx = withMember(ctx, memberIdentity{Parent: sessionID, ID: profile.ID, Name: profile.Name, Chain: append(append([]string(nil), prev.Chain...), profile.ID)})
 	res, err := r.Generate(ownRun(ctx), cfg, sid, prompt, nil)
 	if MemberRunCanceled(ctx) {
 		return "", nil, false, ErrMemberCanceled
@@ -54,7 +56,7 @@ func (r *Runner) runSubagentFull(ctx context.Context, cfg LLMSettings, sessionID
 	if err != nil {
 		return "", nil, false, err
 	}
-	if res != nil && res.PendingApproval != nil && r.subagentPause != nil {
+	if res != nil && res.PendingApproval != nil && r.subagentPause != nil && !askedRun(ctx) {
 		paused = true
 		p := SubagentPause{
 			ParentSession: sessionID, ChildSession: sid, Member: profile, HandoffID: handoffID,
@@ -63,7 +65,12 @@ func (r *Runner) runSubagentFull(ctx context.Context, cfg LLMSettings, sessionID
 		r.subagentPause(ctx, p)
 		return subagentPausedReport(p), &p, false, nil
 	}
-	return subagentReport(res), nil, res != nil && res.PendingApproval != nil, nil
+	if res != nil && res.PendingApproval != nil {
+		// Stopped at a decision nobody can take: close the turn so the conversation can be used again.
+		r.EndPausedTurn(sid)
+		return subagentReport(res), nil, true, nil
+	}
+	return subagentReport(res), nil, false, nil
 }
 
 // subagentPrompt is what a child run is told: the member's own prompt, what its project says about it (empty

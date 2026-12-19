@@ -43,6 +43,7 @@ func (s *AppService) runSubagentResume(ctx context.Context, out map[string]any, 
 	defer cancel()
 	rctx, untrack := agent.TrackMemberRun(rctx, pr.HandoffID)
 	defer untrack()
+	rctx = s.rt.AgentRunner().ResumedMemberContext(rctx, pr.ParentSession, pr.Member)
 	log.Printf("[subagent] approved: member=%s tool=%s session=%s, resuming", pr.Member, pr.ToolName, pr.SessionID)
 	res, err := guardedResume(func() (*agent.RunResult, error) { return s.rt.resumeAgent(rctx, pr, cont.resume) })
 	if err == nil && res == nil {
@@ -85,6 +86,7 @@ func (s *AppService) answerSubagentQuestion(ctx context.Context, p core.PendingR
 	defer cancel()
 	rctx, untrack := agent.TrackMemberRun(rctx, pr.HandoffID)
 	defer untrack()
+	rctx = runner.ResumedMemberContext(rctx, pr.ParentSession, pr.Member)
 	res, err := guardedResume(func() (*agent.RunResult, error) {
 		return runner.ResumeInterrupt(rctx, s.rt.AgentLLMSettings(), pr.SessionID, pr.InterruptID, answerJSON)
 	})
