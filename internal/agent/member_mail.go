@@ -143,7 +143,7 @@ func (r *Runner) memberMailContext(ctx context.Context, parent string, profile S
 		for i, d := range mates {
 			names[i] = d.Name
 		}
-		parts = append(parts, "[团队里的同事] "+strings.Join(names, "、")+"。需要他们手里的信息时：先用 tool_search 搜 ask_member（当场问，等回答）或 send_member_message（留言，对方下次开工时看到）；用不着就别问。")
+		parts = append(parts, "[团队里的同事] "+strings.Join(names, "、")+"。需要他们手里的信息时，直接调用 ask_member（当场问，等回答）或 send_member_message（留言，对方下次开工时看到）；没调用工具就不要说自己问过、留过言；用不着就别问。")
 	}
 	return strings.Join(parts, "\n\n")
 }

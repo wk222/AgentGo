@@ -46,15 +46,27 @@ func (m *lateToolsMiddleware) BeforeModelRewriteState(ctx context.Context, state
 			late = append(late, name)
 		}
 	}
+	// A team member's mail tools are deferred like any other, which leaves them one tool_search away; members
+	// forgot that step and wrote about the mail instead of sending it. They are in the member's list from the start.
+	if _, member := memberFrom(ctx); member && MemberMailEnabled() {
+		late = append(late, memberMailToolNames...)
+	}
 	if len(late) == 0 {
 		return ctx, state, nil
 	}
 	have := make(map[string]bool, len(state.ToolInfos))
+	kept := state.ToolInfos[:0:0]
 	for _, ti := range state.ToolInfos {
+		// tool_search may add a tool this middleware already offered; a list may name a tool only once.
+		if ti != nil && have[ti.Name] {
+			continue
+		}
 		if ti != nil {
 			have[ti.Name] = true
 		}
+		kept = append(kept, ti)
 	}
+	state.ToolInfos = kept
 	access := m.mode.toolAccessIn(true, m.reg.Declarations())
 	for _, name := range late {
 		if have[name] || !access.reachable(name) {

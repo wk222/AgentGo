@@ -340,6 +340,7 @@
    "default_model",
    "degraded",
    "deleted",
+   "deliverables",
    "delivered_to",
    "delta",
    "depends_on",

@@ -30,6 +30,8 @@ type TaskSpec struct {
 	Agent     string   `json:"agent" jsonschema:"description=Name or id of the team member who does it"`
 	Task      string   `json:"task" jsonschema:"description=What the member must do; say what to deliver"`
 	DependsOn []string `json:"depends_on,omitempty" jsonschema:"description=Ids of the tasks that must be done first; their results are handed to this one"`
+	// Deliverables are checked after the member reports done: a missing or empty file fails the task.
+	Deliverables []string `json:"deliverables,omitempty" jsonschema:"description=Workspace-relative paths of the files this task must leave behind (for example outputs/report.md). After the member reports done the system checks they exist and are not empty; if not the task fails and what depends on it is skipped. Name them whenever the task produces files"`
 }
 
 type graphLimits struct {
@@ -94,6 +96,9 @@ func validateTaskGraph(specs []TaskSpec, maxTasks int) error {
 		if strings.TrimSpace(t.Task) == "" {
 			return fmt.Errorf("任务「%s」没有写任务内容（task）", t.ID)
 		}
+		if _, err := cleanDeliverables(t.ID, t.Deliverables); err != nil {
+			return err
+		}
 	}
 	waiting := make([]int, len(specs)) // unmet dependencies, for the topological pass
 	dependents := make([][]int, len(specs))
@@ -149,7 +154,8 @@ func graphHash(sessionID string, specs []TaskSpec) string {
 	for i, t := range specs {
 		deps := append([]string(nil), t.DependsOn...)
 		sort.Strings(deps)
-		norm[i] = TaskSpec{ID: t.ID, Agent: strings.TrimSpace(t.Agent), Task: strings.TrimSpace(t.Task), DependsOn: deps}
+		files, _ := cleanDeliverables(t.ID, t.Deliverables)
+		norm[i] = TaskSpec{ID: t.ID, Agent: strings.TrimSpace(t.Agent), Task: strings.TrimSpace(t.Task), DependsOn: deps, Deliverables: files}
 	}
 	sort.Slice(norm, func(i, j int) bool { return norm[i].ID < norm[j].ID })
 	raw, _ := json.Marshal(struct {
@@ -188,6 +194,9 @@ type graphRun struct {
 	maxConc  int
 	budget   *tokenBudget
 	limits   graphLimits
+
+	deliverables map[string][]string // task local id -> files it must leave (see auditDeliverables)
+	audited      map[string]bool     // tasks whose deliverables were already checked
 
 	mu      sync.Mutex
 	driving bool
@@ -250,6 +259,7 @@ func (r *Runner) StartTaskGraph(ctx context.Context, cfg LLMSettings, sessionID,
 		return GraphReport{}, false, err
 	}
 	profiles := map[string]SubagentDef{}
+	deliverables := map[string][]string{}
 	tasks := make([]TeamTask, len(specs))
 	for i, t := range specs {
 		def, ok, err := r.subagentReg.Get(ctx, t.Agent)
@@ -260,6 +270,7 @@ func (r *Runner) StartTaskGraph(ctx context.Context, cfg LLMSettings, sessionID,
 			return GraphReport{}, false, fmt.Errorf("任务「%s」指定的成员「%s」不在名册里或已停用；先用名册里的成员名", t.ID, t.Agent)
 		}
 		profiles[t.ID] = def
+		deliverables[t.ID], _ = cleanDeliverables(t.ID, t.Deliverables)
 		title := t.Title
 		if strings.TrimSpace(title) == "" {
 			title = t.Task
@@ -289,7 +300,7 @@ func (r *Runner) StartTaskGraph(ctx context.Context, cfg LLMSettings, sessionID,
 	dctx := WithUsageObserver(ctx, budget)
 	gr := &graphRun{
 		id: run.ID, session: sessionID, base: context.WithoutCancel(dctx), cfg: cfg, depth: governance.SubagentDepth(ctx),
-		profiles: profiles, maxConc: conc, budget: budget, limits: lim, wake: make(chan struct{}, 1), driving: true,
+		profiles: profiles, deliverables: deliverables, audited: map[string]bool{}, maxConc: conc, budget: budget, limits: lim, wake: make(chan struct{}, 1), driving: true,
 	}
 	graphRuns.Lock()
 	graphRuns.m[run.ID] = gr
@@ -394,6 +405,7 @@ func (r *Runner) driveGraph(ctx context.Context, gr *graphRun, background bool) 
 		for _, t := range tasks {
 			byLocal[t.LocalID] = t
 		}
+		r.auditDeliverables(ctx, gr, tasks, byLocal)
 		settle := func(t TeamTask, status, reason string) {
 			if ok, _ := store.EndPendingTask(context.WithoutCancel(ctx), t.ID, status, reason); ok {
 				t.Status, t.Result = status, reason
@@ -487,7 +499,7 @@ func (r *Runner) startGraphTask(ctx context.Context, gr *graphRun, t TeamTask, b
 		finish(ctx, context.Canceled, "")
 		return false
 	}
-	prompt := graphTaskPrompt(t, byLocal, gr.limits.resultRunes)
+	prompt := graphTaskPrompt(t, byLocal, gr.limits.resultRunes) + deliverablesNote(gr.deliverables[t.LocalID])
 	go func() {
 		defer func() { events <- struct{}{} }()
 		release, err := graphSlot(ctx, gr.limits.globalSlots)

@@ -138,6 +138,9 @@ func (r *Runtime) runBackgroundTask(ctx context.Context, t taskhub.Task, emit fu
 		// UI projection only: the run itself already stored this answer in the
 		// model's own log, so writing it there again would replay it twice.
 		_, _ = r.Sessions().AppendMessage(context.Background(), sid, "assistant", answer, "text", map[string]any{"source": t.Kind, "task_id": t.ID})
+		if t.Kind == "wake" {
+			r.showWakeAnswer(sid, answer)
+		}
 	}
 	if res != nil && res.PendingApproval != nil {
 		return r.pauseTaskForApproval(t, sid, res.PendingApproval, emit)
