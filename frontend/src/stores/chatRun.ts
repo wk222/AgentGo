@@ -56,10 +56,14 @@ export function createRun(sid: string): SessionRun {
   }) as SessionRun
 }
 
-/** "新会话已就绪" / "加载会话…" 这类占位消息：不是真实对话内容。 */
+/**
+ * "新会话已就绪，输入消息开始对话。" / "加载会话…" 这类占位消息：不是真实对话内容。
+ * 只认这两句本身；正文里碰巧出现"就绪"的真实回答（"工具已就绪可用"）不能被当成占位吞掉。
+ */
 export function isPlaceholderMessage(m: Message): boolean {
-  const c = String(m?.content || '')
-  return m?.role === 'assistant' && (c.includes('就绪') || c.includes('加载会话'))
+  if (m?.role !== 'assistant') return false
+  const c = String(m.content || '').trim()
+  return c.startsWith('新会话已就绪') || /^加载会话…?$/.test(c)
 }
 
 export type RunBadge = 'running' | 'awaiting'
