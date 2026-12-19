@@ -15,6 +15,7 @@ import { browserStepCount } from '../models/browserPanel'
 import { buildSteps, pendingInteraction, planLine } from '../models/progressModel'
 import { planOf } from '../models/planModel'
 import { visibleMessages } from '../models/transcript'
+import { createThreadFollow, replyLanded } from '../models/threadFollow'
 import { useMateChat, useTaskActions } from '../state/mateChat'
 import { panelTabs, useMate } from '../state/useMate'
 import { useTeam } from '../state/useTeam'
@@ -23,9 +24,6 @@ import ErrorCard from './ErrorCard'
 import PlanCard from './PlanCard'
 import { MenuDivider, MenuItem, Popover } from './Popover'
 import ReplyActions from './ReplyActions'
-
-// Closer than this to the bottom counts as "following along": new content keeps the view pinned.
-const FOLLOW_PX = 120
 
 export default defineComponent({
   name: 'MateTask',
@@ -80,15 +78,11 @@ export default defineComponent({
     const plan = computed(() => planLine(extractSessionPlanTasks(ctx.messages)))
     const artifactCount = computed(() => collectArtifacts(messages.value, parseArtifact).filter(a => a.status !== 'removed').length)
 
-    const nearBottom = () => {
-      const el = thread.value
-      return !el || el.scrollHeight - el.scrollTop - el.clientHeight < FOLLOW_PX
-    }
-    const toBottom = (smooth = false) => {
-      const el = thread.value
-      if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
-    }
-    const onScroll = () => { follow.value = nearBottom() }
+    const threadFollow = createThreadFollow(() => thread.value, run => requestAnimationFrame(run), v => { follow.value = v })
+    const toBottom = (smooth = false) => threadFollow.toBottom(smooth)
+    // Wheel up or dragging the scrollbar is the reader choosing to stay where they are.
+    const onWheel = (e: WheelEvent) => { if (e.deltaY < 0) threadFollow.holdUp() }
+    const onThreadPointerDown = (e: PointerEvent) => { if (e.target === thread.value) threadFollow.holdUp() }
 
     const jumpTo = (index: number) => {
       thread.value?.querySelector<HTMLElement>(`[data-msg-idx="${index}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -102,7 +96,7 @@ export default defineComponent({
     let observer: ResizeObserver | null = null
     onMounted(() => {
       if (content.value && typeof ResizeObserver !== 'undefined') {
-        observer = new ResizeObserver(() => { if (follow.value) toBottom() })
+        observer = new ResizeObserver(() => threadFollow.onGrow())
         observer.observe(content.value)
       }
       toBottom()
@@ -111,14 +105,25 @@ export default defineComponent({
 
     // Opening another task, or sending a message, always lands on the newest content.
     watch(() => [ctx.sessionId, ctx.chatPaneKey, ctx.sessionLoading] as const, () => {
-      follow.value = true
+      threadFollow.pin()
       void nextTick(() => requestAnimationFrame(() => toBottom()))
     })
     watch(() => ctx.sending, sending => {
       if (!sending) return
-      follow.value = true
+      threadFollow.pin()
       void nextTick(() => toBottom())
     })
+    // A reply that arrives whole (a hand-off finished in the background, the manager's report after a task
+    // graph ends) is not streamed, so nothing here asked for it: bring it into view.
+    let lastSeen: { key: string; count: number } | undefined
+    watch(() => {
+      const last = ctx.messages[ctx.messages.length - 1]
+      return { key: String(last?._key ?? ''), count: ctx.messages.length }
+    }, next => {
+      const landed = replyLanded(lastSeen, next, ctx.sending || ctx.sessionLoading)
+      lastSeen = next
+      if (landed) void nextTick(() => threadFollow.landed())
+    }, { flush: 'post', immediate: true })
 
     // The first file a task delivers opens the panel on it, once per task.
     let seenId = ctx.sessionId
@@ -231,7 +236,7 @@ export default defineComponent({
             </div>
           </header>
 
-          <div class="mt-thread" ref={thread} onScroll={onScroll}>
+          <div class="mt-thread" ref={thread} onScroll={threadFollow.onScroll} onWheel={onWheel} onPointerdown={onThreadPointerDown}>
             <div class="mt-thread-inner" ref={content}>
               {ctx.sessionLoading ? (
                 <div class="mt-loading"><LoaderCircle class="mt-spin" size={18} />正在打开任务…</div>
@@ -257,7 +262,7 @@ export default defineComponent({
 
           <div class="mt-dock">
             {!follow.value && (
-              <button type="button" class="mt-to-bottom" title="回到最新" aria-label="回到最新" onClick={() => { follow.value = true; toBottom(true) }}>
+              <button type="button" class="mt-to-bottom" title="回到最新" aria-label="回到最新" onClick={() => { threadFollow.pin(); toBottom(true) }}>
                 <ArrowDown size={16} />
               </button>
             )}
