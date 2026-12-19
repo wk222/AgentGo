@@ -18,20 +18,27 @@ import (
 	"agentgo/internal/sandbox"
 
 	einotool "github.com/cloudwego/eino/components/tool"
-	"github.com/cloudwego/eino/components/tool/utils"
 	"github.com/cloudwego/eino/schema"
+	"github.com/eino-contrib/jsonschema"
 )
-
-// dynamicInvokeInput accepts arbitrary JSON arguments for compiled dynamic tools.
-type dynamicInvokeInput struct {
-	Arguments string `json:"arguments" jsonschema:"description=JSON object of tool arguments"`
-}
 
 type dynamicInvokeOutput struct {
 	Stdout   string `json:"stdout"`
 	Stderr   string `json:"stderr"`
 	ExitCode int    `json:"exit_code"`
 	Error    string `json:"error,omitempty"`
+}
+
+// legacyArgumentsParam is the one parameter a generated tool offers when its definition declares none: the
+// arguments as a JSON object in a string.
+const legacyArgumentsParam = "arguments"
+
+// pythonDynamicTool is a persisted generated tool as a first-class tool. The model calls it with the parameters
+// its definition declares, and the script reads them as the dict args.
+type pythonDynamicTool struct {
+	def  DynamicToolDef
+	dir  string
+	info *schema.ToolInfo
 }
 
 // NewPythonDynamicTool materializes a persisted tool as a first-class einotool.BaseTool (C3: tool_search discoverable).
@@ -44,20 +51,68 @@ func NewPythonDynamicTool(def DynamicToolDef, sandboxDir string) (einotool.BaseT
 	if ug := strings.TrimSpace(def.UsageGuide); ug != "" {
 		desc = desc + "\n\nWhen to use: " + ug
 	}
-	defCopy := def
-	dir := sandboxDir
+	return &pythonDynamicTool{def: def, dir: sandboxDir, info: &schema.ToolInfo{Name: name, Desc: desc, ParamsOneOf: dynamicToolParams(def.Parameters)}}, nil
+}
 
-	t, err := utils.InferTool(name, desc, func(ctx context.Context, in dynamicInvokeInput) (dynamicInvokeOutput, error) {
-		argsJSON := strings.TrimSpace(in.Arguments)
-		if argsJSON == "" {
-			argsJSON = "{}"
+// dynamicToolParams is the parameter schema the model is shown: the definition's own JSON schema when it declares
+// properties, else the single string parameter the tool always had. Showing the model something other than what
+// the definition declares made it call a tool with the parameters it had just declared and get an empty args.
+func dynamicToolParams(declared string) *schema.ParamsOneOf {
+	declared = strings.TrimSpace(declared)
+	if declared != "" {
+		var s jsonschema.Schema
+		if err := json.Unmarshal([]byte(declared), &s); err == nil && s.Properties != nil && s.Properties.Len() > 0 {
+			if s.Type == "" {
+				s.Type = "object"
+			}
+			return schema.NewParamsOneOfByJSONSchema(&s)
 		}
-		return runPythonToolBody(ctx, dir, defCopy, argsJSON)
-	})
-	if err != nil {
-		return nil, err
 	}
-	return t, nil
+	return schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+		legacyArgumentsParam: {Type: schema.String, Desc: "JSON object of tool arguments"},
+	})
+}
+
+func (t *pythonDynamicTool) Info(context.Context) (*schema.ToolInfo, error) {
+	cp := *t.info
+	return &cp, nil
+}
+
+func (t *pythonDynamicTool) InvokableRun(ctx context.Context, argsJSON string, _ ...einotool.Option) (string, error) {
+	out, err := runPythonToolBody(ctx, t.dir, t.def, scriptArgs(argsJSON))
+	if err != nil {
+		return "", err
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+// scriptArgs is what the script gets as args: the call's arguments as they are, except that the old single
+// "arguments" parameter (a JSON object, as a string or inline) is unwrapped, so a call made that way still works.
+func scriptArgs(callJSON string) string {
+	callJSON = strings.TrimSpace(callJSON)
+	if callJSON == "" {
+		return "{}"
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal([]byte(callJSON), &fields) != nil || len(fields) != 1 {
+		return callJSON
+	}
+	inner, ok := fields[legacyArgumentsParam]
+	if !ok {
+		return callJSON
+	}
+	var asString string
+	if json.Unmarshal(inner, &asString) == nil {
+		if asString = strings.TrimSpace(asString); asString == "" {
+			return "{}"
+		}
+		return asString
+	}
+	return string(inner)
 }
 
 // pythonInterpreter locates the interpreter dynamic Python tools run under: the managed environment
