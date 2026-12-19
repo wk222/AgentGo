@@ -57,6 +57,9 @@ func (r *Runner) buildADKHandlers(ctx context.Context, chatModel model.ToolCalli
 			}
 			handlers = append(handlers, ts)
 		}
+		if late := newLateToolsMiddleware(r.toolReg, sm); late != nil {
+			handlers = append(handlers, late)
+		}
 	}
 	handlers = append(handlers, execution.calls...)
 
