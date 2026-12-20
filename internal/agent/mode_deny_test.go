@@ -88,3 +88,37 @@ func TestDenialHoldsOnTheBareRegistryFallback(t *testing.T) {
 		t.Errorf("fallback list with a denial: %v", got)
 	}
 }
+
+// A conversation started without some tools keeps going without them when it is picked up again by a run that has
+// no memory of how it started (an approval answered in the UI, an interrupt resumed): the list lives with the session.
+func TestASessionStartedWithoutToolsStaysWithoutThemOnAFreshContext(t *testing.T) {
+	r := &Runner{}
+	started := WithDeniedTools(context.Background(), "execute_bash")
+	if got := SessionModeFromContext(r.withSessionMode(started, "react-1")); !got.Denies("execute_bash") {
+		t.Fatalf("the first run lost the denial: %+v", got)
+	}
+	for name, ctx := range map[string]context.Context{
+		"fresh context":       context.Background(),
+		"mode on the context": WithSessionMode(context.Background(), SessionMode{Profile: ModeAdmin, Canvas: CanvasDeep}),
+	} {
+		if got := SessionModeFromContext(r.withSessionMode(ctx, "react-1")); !got.Denies("execute_bash") {
+			t.Errorf("%s: the resumed run got the tool back: %+v", name, got)
+		}
+		if got := SessionModeFromContext(r.withSessionMode(ctx, " react-1 ")); !got.Denies("execute_bash") {
+			t.Errorf("%s: a padded session id missed the list: %+v", name, got)
+		}
+		if got := SessionModeFromContext(r.withSessionMode(ctx, "someone-elses")); got.Denies("execute_bash") {
+			t.Errorf("%s: another conversation inherited the denial: %+v", name, got)
+		}
+		if got := SessionModeFromContext(r.withSessionMode(ctx, "")); got.Denies("execute_bash") {
+			t.Errorf("%s: a run without a session id inherited a denial: %+v", name, got)
+		}
+	}
+	if got := r.denials.remember("react-1", []string{"execute_bash", "execute_bash", "git_push"}); !slices.Equal(got, []string{"execute_bash", "git_push"}) {
+		t.Errorf("the list repeats itself or lost a name: %v", got)
+	}
+	var none *Runner
+	if got := none.deniedFor(started, "x"); !slices.Equal(got, []string{"execute_bash"}) {
+		t.Errorf("a nil runner must still honour the context: %v", got)
+	}
+}

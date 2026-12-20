@@ -46,6 +46,7 @@ type Runner struct {
 	// zero value works, so a rig-built Runner does not need construction.
 	armorGrants        armorbreak.SessionGrants
 	modes              sessionModeBook
+	denials            sessionDenials
 	experts            expertSlot
 	promptSecs         promptSectionSet
 	queue              *governance.ApprovalQueue
@@ -486,9 +487,9 @@ func (r *Runner) SessionModeForSession(sessionID string) SessionMode {
 
 func (r *Runner) modeForRun(ctx context.Context, sessionID string) SessionMode {
 	if sm, ok := sessionModeFromContext(ctx); ok {
-		return sm.WithDenied(deniedToolsFromContext(ctx)...)
+		return sm.WithDenied(r.deniedFor(ctx, sessionID)...)
 	}
-	return r.SessionModeForSession(sessionID).WithDenied(deniedToolsFromContext(ctx)...)
+	return r.SessionModeForSession(sessionID).WithDenied(r.deniedFor(ctx, sessionID)...)
 }
 
 // withToolDeclarations binds the declaration set of the tools this Runner offers,
