@@ -28,6 +28,14 @@ func (f *fakeTeamProfile) SetTeamMemberNote(_ context.Context, sid, member, text
 	f.calls = append(f.calls, "note:"+sid+":"+member+":"+text)
 	return nil, nil
 }
+func (f *fakeTeamProfile) SetTeamKnowledge(_ context.Context, sid, agent, title, body string) (any, error) {
+	f.calls = append(f.calls, "kset:"+sid+":"+agent+":"+title+":"+body)
+	return nil, nil
+}
+func (f *fakeTeamProfile) RemoveTeamKnowledge(_ context.Context, sid, agent, title string) (any, error) {
+	f.calls = append(f.calls, "kdel:"+sid+":"+agent+":"+title)
+	return nil, nil
+}
 
 func TestTeamProfileToolActsOnTheCallersConversation(t *testing.T) {
 	r := NewRegistry()
@@ -48,13 +56,22 @@ func TestTeamProfileToolActsOnTheCallersConversation(t *testing.T) {
 	if out := invokeByName(t, r, ctx, "team_profile", `{"action":"set_note","member":"取数员","text":"只读"}`); !strings.Contains(out, `"success":true`) {
 		t.Fatalf("set_note: %s", out)
 	}
-	if got := strings.Join(f.calls, "|"); got != "read:sess-A|brief:sess-A:新设定|note:sess-A:取数员:只读" {
+	if out := invokeByName(t, r, ctx, "team_profile", `{"action":"set_knowledge","member":"复核员","title":"口径","text":"以业绩为准"}`); !strings.Contains(out, `"success":true`) {
+		t.Fatalf("set_knowledge: %s", out)
+	}
+	if out := invokeByName(t, r, ctx, "team_profile", `{"action":"remove_knowledge","member":"复核员","title":"口径"}`); !strings.Contains(out, `"success":true`) {
+		t.Fatalf("remove_knowledge: %s", out)
+	}
+	if got := strings.Join(f.calls, "|"); got != "read:sess-A|brief:sess-A:新设定|note:sess-A:取数员:只读|kset:sess-A:复核员:口径:以业绩为准|kdel:sess-A:复核员:口径" {
 		t.Fatalf("every call carries the conversation it came from: %s", got)
 	}
 
 	for name, args := range map[string]string{
 		"a note without a member": `{"action":"set_note","text":"x"}`,
 		"an unknown action":       `{"action":"delete"}`,
+		"knowledge without title": `{"action":"set_knowledge","member":"复核员","text":"x"}`,
+		"knowledge without text":  `{"action":"set_knowledge","member":"复核员","title":"t"}`,
+		"remove without a title":  `{"action":"remove_knowledge","member":"复核员"}`,
 		"a member who is gone":    `{"action":"set_note","member":"没有这个人","text":"x"}`,
 	} {
 		if out := invokeByName(t, r, ctx, "team_profile", args); strings.Contains(out, `"success":true`) || !strings.Contains(out, `"error"`) {

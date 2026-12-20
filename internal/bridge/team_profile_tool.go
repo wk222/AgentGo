@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"agentgo/internal/agent"
 )
@@ -97,20 +98,89 @@ func (r *Runtime) SetTeamMemberNote(ctx context.Context, sessionID, member, text
 	if err != nil {
 		return nil, err
 	}
-	member = strings.TrimSpace(member)
-	id := ""
-	for _, m := range r.teamView(ctx, p).Members {
-		if m.ID == member || strings.EqualFold(strings.TrimSpace(m.Name), member) {
-			id = m.ID
-			break
-		}
-	}
-	if id == "" {
-		return nil, errors.New("团队里没有叫「" + member + "」的成员（先 read 看名册）")
+	id, err := r.rosterMemberID(ctx, p, member)
+	if err != nil {
+		return nil, err
 	}
 	if p.MemberNotes == nil {
 		p.MemberNotes = map[string]string{}
 	}
 	p.MemberNotes[id] = text
+	return r.saveTeamProfile(ctx, store, p)
+}
+
+// rosterMemberID resolves a name or an id to someone on the project's roster.
+func (r *Runtime) rosterMemberID(ctx context.Context, p *agent.TeamProfile, member string) (string, error) {
+	member = strings.TrimSpace(member)
+	for _, m := range r.teamView(ctx, p).Members {
+		if m.ID == member || strings.EqualFold(strings.TrimSpace(m.Name), member) {
+			return m.ID, nil
+		}
+	}
+	return "", errors.New("团队里没有叫「" + member + "」的成员（先 read 看名册）")
+}
+
+// knowledgeOwner is the key a knowledge base is stored under: "manager" for the management agent, else a roster member's id.
+func (r *Runtime) knowledgeOwner(ctx context.Context, p *agent.TeamProfile, target string) (string, error) {
+	if strings.EqualFold(strings.TrimSpace(target), "manager") {
+		return "manager", nil
+	}
+	return r.rosterMemberID(ctx, p, target)
+}
+
+// SetTeamKnowledge implements tools.TeamProfileHandler. The title names the entry: writing a title that exists replaces
+// that entry (its id stays), any other title adds one.
+func (r *Runtime) SetTeamKnowledge(ctx context.Context, sessionID, target, title, body string) (any, error) {
+	store, p, err := r.teamProfileOf(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	owner, err := r.knowledgeOwner(ctx, p, target)
+	if err != nil {
+		return nil, err
+	}
+	title, body = strings.TrimSpace(title), strings.TrimSpace(body)
+	if p.Knowledge == nil {
+		p.Knowledge = map[string][]agent.KnowledgeItem{}
+	}
+	items := append([]agent.KnowledgeItem(nil), p.Knowledge[owner]...)
+	replaced := false
+	for i := range items {
+		if items[i].Title == title {
+			items[i].Body, items[i].UpdatedAt = body, time.Now().Unix()
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		items = append(items, agent.KnowledgeItem{Title: title, Body: body})
+	}
+	p.Knowledge[owner] = items
+	return r.saveTeamProfile(ctx, store, p)
+}
+
+// RemoveTeamKnowledge implements tools.TeamProfileHandler.
+func (r *Runtime) RemoveTeamKnowledge(ctx context.Context, sessionID, target, title string) (any, error) {
+	store, p, err := r.teamProfileOf(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	owner, err := r.knowledgeOwner(ctx, p, target)
+	if err != nil {
+		return nil, err
+	}
+	title = strings.TrimSpace(title)
+	var kept []agent.KnowledgeItem
+	var titles []string
+	for _, it := range p.Knowledge[owner] {
+		titles = append(titles, "「"+it.Title+"」")
+		if it.Title != title {
+			kept = append(kept, it)
+		}
+	}
+	if len(kept) == len(p.Knowledge[owner]) {
+		return nil, errors.New("「" + target + "」的知识库里没有标题为「" + title + "」的条目；现有：" + strings.Join(titles, "、"))
+	}
+	p.Knowledge[owner] = kept
 	return r.saveTeamProfile(ctx, store, p)
 }

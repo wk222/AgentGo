@@ -19,6 +19,10 @@ type TeamProfileHandler interface {
 	SetTeamBrief(ctx context.Context, sessionID, text string) (any, error)
 	// SetTeamMemberNote sets (or, with empty text, clears) what one member must know about this project.
 	SetTeamMemberNote(ctx context.Context, sessionID, member, text string) (any, error)
+	// SetTeamKnowledge writes one knowledge entry of an agent ("manager" or a member): a title that already exists is replaced, a new one is added.
+	SetTeamKnowledge(ctx context.Context, sessionID, agent, title, body string) (any, error)
+	// RemoveTeamKnowledge deletes the knowledge entry with this title from an agent.
+	RemoveTeamKnowledge(ctx context.Context, sessionID, agent, title string) (any, error)
 }
 
 var (
@@ -34,9 +38,10 @@ func SetTeamProfileHandler(h TeamProfileHandler) {
 }
 
 type teamProfileInput struct {
-	Action string `json:"action" jsonschema:"description=read | set_brief | set_note"`
-	Text   string `json:"text,omitempty" jsonschema:"description=New brief (replaces all) or note (empty clears)"`
-	Member string `json:"member,omitempty" jsonschema:"description=Member name or id (set_note)"`
+	Action string `json:"action" jsonschema:"description=read | set_brief | set_note | set_knowledge | remove_knowledge"`
+	Text   string `json:"text,omitempty" jsonschema:"description=New brief (replaces all), note (empty clears) or knowledge entry body"`
+	Member string `json:"member,omitempty" jsonschema:"description=Member name or id (set_note, set_knowledge, remove_knowledge); 'manager' for the management agent's own knowledge"`
+	Title  string `json:"title,omitempty" jsonschema:"description=Knowledge entry title (set_knowledge, remove_knowledge); an existing title is replaced"`
 }
 
 type teamProfileOutput struct {
@@ -51,8 +56,8 @@ type teamProfileOutput struct {
 // Work Team is set up for the project of this conversation, so the person can do it by talking.
 func RegisterTeamProfileTool(r *Registry) error {
 	t, err := utils.InferTool("team_profile",
-		"Read or change the Work Team setup of this conversation's project: the project brief every team agent is told, and a member's note for this project. "+
-			"Use when the user wants those changed. read first: set_brief replaces the whole brief.",
+		"Read or change the Work Team setup of this conversation's project: the project brief every team agent is told, a member's note for this project, and each agent's knowledge base (reference entries with a title and a body). "+
+			"Use when the user wants those changed. read first: set_brief replaces the whole brief; set_knowledge replaces the entry with the same title, so carry over the text you were not asked to change.",
 		func(ctx context.Context, in teamProfileInput) (teamProfileOutput, error) {
 			teamProfileMu.RLock()
 			h := teamProfileHandler
@@ -81,8 +86,20 @@ func RegisterTeamProfileTool(r *Registry) error {
 				}
 				res, err := h.SetTeamMemberNote(ctx, sid, in.Member, in.Text)
 				return done(res, err, "已保存成员备注，下一次派活起生效。")
+			case "set_knowledge":
+				if strings.TrimSpace(in.Member) == "" || strings.TrimSpace(in.Title) == "" || strings.TrimSpace(in.Text) == "" {
+					return done(nil, fmt.Errorf("member, title and text are required"), "")
+				}
+				res, err := h.SetTeamKnowledge(ctx, sid, in.Member, in.Title, in.Text)
+				return done(res, err, "已保存知识条目，下一次派活起生效。")
+			case "remove_knowledge":
+				if strings.TrimSpace(in.Member) == "" || strings.TrimSpace(in.Title) == "" {
+					return done(nil, fmt.Errorf("member and title are required"), "")
+				}
+				res, err := h.RemoveTeamKnowledge(ctx, sid, in.Member, in.Title)
+				return done(res, err, "已删除知识条目。")
 			default:
-				return done(nil, fmt.Errorf("unknown action %q, use read/set_brief/set_note", in.Action), "")
+				return done(nil, fmt.Errorf("unknown action %q, use read/set_brief/set_note/set_knowledge/remove_knowledge", in.Action), "")
 			}
 		},
 	)

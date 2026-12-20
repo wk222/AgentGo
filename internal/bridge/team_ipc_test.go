@@ -174,6 +174,43 @@ func TestTeamProfileToolChangesTheProjectOfTheConversation(t *testing.T) {
 	if got, _ = store.Profile(ctx, "pa"); len(got.MemberNotes) != 0 {
 		t.Fatalf("an empty note clears it: %+v", got.MemberNotes)
 	}
+
+	// knowledge: a new title adds, the same title replaces in place, the manager has its own base, the rest stays
+	if _, err := rt.SetTeamKnowledge(ctx, "s1", "m2", "复核口径", "第一版"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rt.SetTeamKnowledge(ctx, "s1", "m2", "通报口径", "只写事实"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rt.SetTeamKnowledge(ctx, "s1", "m2", "复核口径", "第二版"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rt.SetTeamKnowledge(ctx, "s1", "manager", "总则", "先取数后通报"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = store.Profile(ctx, "pa")
+	items := got.Knowledge["m2"]
+	if len(items) != 2 || items[0].Title != "复核口径" || items[0].Body != "第二版" || items[1].Body != "只写事实" || items[0].ID == "" || items[0].ID == items[1].ID {
+		t.Fatalf("same title replaces in place: %+v", items)
+	}
+	if len(got.Knowledge["manager"]) != 1 || got.Brief != "新设定" || got.StyleID != "steady" {
+		t.Fatalf("manager's base is separate and the rest is kept: %+v", got)
+	}
+	if _, err := rt.SetTeamKnowledge(ctx, "s1", "m9", "x", "y"); err == nil {
+		t.Fatal("knowledge for someone who is not on the roster must be refused")
+	}
+	if _, err := rt.RemoveTeamKnowledge(ctx, "s1", "m2", "没有的标题"); err == nil || !strings.Contains(err.Error(), "复核口径") {
+		t.Fatalf("removing an unknown title says what exists: %v", err)
+	}
+	if _, err := rt.RemoveTeamKnowledge(ctx, "s1", "m2", "复核口径"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rt.RemoveTeamKnowledge(ctx, "s1", "m2", "通报口径"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = store.Profile(ctx, "pa"); len(got.Knowledge["m2"]) != 0 || len(got.Knowledge["manager"]) != 1 {
+		t.Fatalf("remove deletes only that entry: %+v", got.Knowledge)
+	}
 }
 func TestExtensionHostProjectOfFollowsTheConversationThenTheOpenProject(t *testing.T) {
 	rt, _ := expertRuntime(t)
