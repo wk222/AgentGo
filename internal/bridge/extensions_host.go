@@ -53,7 +53,7 @@ func extensionPlugin(rt *Runtime, ext extension.Extension) (plugin.Plugin, bool)
 			if err != nil {
 				return err
 			}
-			host := &extensionHost{rt: rt, dataDir: dataDir, reg: reg, ctx: c, id: man.ID, readLLM: slices.Contains(man.Permissions, "read-llm")}
+			host := &extensionHost{rt: rt, dataDir: dataDir, reg: reg, ctx: c, id: man.ID, readLLM: slices.Contains(man.Permissions, "read-llm"), startConv: slices.Contains(man.Permissions, "start-conversation")}
 			if brain, err := plugin.Use[extensionLLMConfigAccess](c, svcBrain); err == nil {
 				host.brain = brain
 			} else {
@@ -84,6 +84,8 @@ type extensionHost struct {
 	brain   extensionLLMConfigAccess
 	id      string
 	readLLM bool // manifest declares the "read-llm" permission
+
+	startConv bool // manifest declares the "start-conversation" permission
 
 	mu         sync.Mutex
 	toolNames  []string
@@ -159,6 +161,37 @@ func (h *extensionHost) ReadLLM() (apiBase, apiKey, model string, ok bool) {
 		return "", "", "", false
 	}
 	return cfg.APIBase, cfg.APIKey, cfg.Model, true
+}
+
+// StartConversation implements extension.ConversationStarter: a new background conversation, the same way a scheduled
+// job that is not bound to a session starts one. Refused unless the manifest declares "start-conversation".
+func (h *extensionHost) StartConversation(prompt string) (string, error) {
+	if !h.startConv {
+		return "", fmt.Errorf("extension %q did not declare the start-conversation permission", h.id)
+	}
+	if h.rt == nil || h.rt.taskHub == nil {
+		return "", fmt.Errorf("task hub unavailable")
+	}
+	if strings.TrimSpace(prompt) == "" {
+		return "", fmt.Errorf("empty prompt")
+	}
+	t, err := h.rt.taskHub.Start("cron", "", prompt)
+	if err != nil {
+		return "", err
+	}
+	return t.ID, nil
+}
+
+// ConversationStatus implements extension.ConversationStarter.
+func (h *extensionHost) ConversationStatus(runID string) string {
+	if !h.startConv || h.rt == nil || h.rt.taskHub == nil || runID == "" {
+		return ""
+	}
+	t, err := h.rt.taskHub.Get(runID)
+	if err != nil {
+		return ""
+	}
+	return t.Status
 }
 
 // ProjectOf implements extension.ProjectScoped. A conversation bound to a project answers with it; one that is bound

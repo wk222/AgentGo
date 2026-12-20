@@ -33,7 +33,7 @@ type Manifest struct {
 	Summary     string        `json:"summary,omitempty"`
 	Version     string        `json:"version,omitempty"`
 	Contributes []string      `json:"contributes,omitempty"` // "settings-card" | "model-provider" | "tools"
-	Permissions []string      `json:"permissions,omitempty"` // "network" | "bind-llm" | "read-llm" | "open-external" | "workspace-write"
+	Permissions []string      `json:"permissions,omitempty"` // "network" | "bind-llm" | "read-llm" | "open-external" | "workspace-write" | "start-conversation"
 	Config      []ConfigField `json:"config,omitempty"`
 }
 
@@ -67,6 +67,16 @@ type Host interface {
 // extension that keeps data of its own can keep it apart per project.
 type ProjectScoped interface {
 	ProjectOf(ctx context.Context) string
+}
+
+// ConversationStarter is an optional host capability, answered only for extensions whose manifest declares the
+// "start-conversation" permission. StartConversation opens a new conversation that runs prompt in the background (the
+// same as a scheduled job with no bound session) and returns the id of that run; ConversationStatus reports where that run is
+// ("queued", "running", "completed", "failed", "cancelled", or "" when unknown), so an extension can avoid stacking
+// runs on the same work and tell a finished run from a failed one.
+type ConversationStarter interface {
+	StartConversation(prompt string) (runID string, err error)
+	ConversationStatus(runID string) string
 }
 
 // Extension is one mod. Start is called once when the app assembles; Call
