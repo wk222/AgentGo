@@ -114,7 +114,7 @@ func TestASessionStartedWithoutToolsStaysWithoutThemOnAFreshContext(t *testing.T
 			t.Errorf("%s: a run without a session id inherited a denial: %+v", name, got)
 		}
 	}
-	if got := r.denials.remember("react-1", []string{"execute_bash", "execute_bash", "git_push"}); !slices.Equal(got, []string{"execute_bash", "git_push"}) {
+	if got, _ := r.denials.remember("react-1", []string{"execute_bash", "execute_bash", "git_push"}); !slices.Equal(got, []string{"execute_bash", "git_push"}) {
 		t.Errorf("the list repeats itself or lost a name: %v", got)
 	}
 	var none *Runner

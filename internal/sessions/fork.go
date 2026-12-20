@@ -153,6 +153,13 @@ func (s *Store) ForkSession(ctx context.Context, sourceID, title string) (ForkRe
 	}
 	out.Mode = rowsAffected(res) > 0
 
+	if _, err = tx.ExecContext(ctx, `
+		INSERT INTO session_denials (session_id, tool)
+		SELECT ?, tool FROM session_denials WHERE session_id = ?
+	`, out.Session.ID, sourceID); err != nil {
+		return ForkResult{}, fmt.Errorf("fork denials: %w", err)
+	}
+
 	if expertID != "" {
 		if _, err = tx.ExecContext(ctx, `
 			INSERT INTO chat_session_experts (session_id, expert_id, bound_at) VALUES (?, ?, ?)

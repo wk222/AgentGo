@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -34,6 +35,9 @@ func seedConversation(t *testing.T, s *Store, id string) {
 		}
 	}
 	if err := s.SaveMode(ctx, id, ModeRecord{Profile: "coding", Canvas: "focused"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddDenials(ctx, id, []string{"execute_bash", "git_push"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SetExpert(ctx, id, "software-engineer"); err != nil {
@@ -102,6 +106,14 @@ func TestForkSessionCopiesTranscriptEventsAndMode(t *testing.T) {
 	}
 	if res.ParentID != "orig" || res.ParentTitle != "重构方案" {
 		t.Fatalf("lineage: %+v", res)
+	}
+	// A fork of a conversation that runs without a shell must not get the shell back.
+	denied, err := s.LoadDenials(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"execute_bash", "git_push"}; !slices.Equal(denied[res.Session.ID], want) || !slices.Equal(denied["orig"], want) {
+		t.Fatalf("denials after fork: %v", denied)
 	}
 
 	// Transcript: same rows in the same order, but every row is the fork's own.

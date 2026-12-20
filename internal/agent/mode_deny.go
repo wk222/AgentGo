@@ -39,14 +39,15 @@ func deniedToolsFromContext(ctx context.Context) []string {
 
 // sessionDenials remembers, per conversation, the tools it was started without. A run that picks the conversation up
 // again later (an approval answered in the UI, an interrupt resumed) starts from a fresh context that no longer
-// carries the list, so the list has to live with the session. The zero value is ready to use.
+// carries the list, so the list has to live with the session (and, through the sessions store, across restarts).
+// The zero value is ready to use.
 type sessionDenials struct {
 	mu   sync.Mutex
 	byID map[string][]string
 }
 
-// remember adds names to the session's list and returns the whole list.
-func (d *sessionDenials) remember(sessionID string, names []string) []string {
+// remember adds names to the session's list and returns the whole list plus the names that were new.
+func (d *sessionDenials) remember(sessionID string, names []string) (all, added []string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for _, n := range names {
@@ -55,9 +56,10 @@ func (d *sessionDenials) remember(sessionID string, names []string) []string {
 				d.byID = map[string][]string{}
 			}
 			d.byID[sessionID] = append(d.byID[sessionID], n)
+			added = append(added, n)
 		}
 	}
-	return append([]string(nil), d.byID[sessionID]...)
+	return append([]string(nil), d.byID[sessionID]...), added
 }
 
 // deniedFor is the list a run in sessionID goes without: what its context says plus what the session was started without.
@@ -67,7 +69,9 @@ func (r *Runner) deniedFor(ctx context.Context, sessionID string) []string {
 	if r == nil || sessionID == "" {
 		return names
 	}
-	return r.denials.remember(sessionID, names)
+	all, added := r.denials.remember(sessionID, names)
+	r.persistDenials(sessionID, added)
+	return all
 }
 
 // WithDenied returns the mode with names added to the tools it hides.

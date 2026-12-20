@@ -58,6 +58,9 @@ func seedDeletionSession(t *testing.T, s *Store, id string) {
 	if err := s.SetProject(ctx, id, "proj-1", "/tmp/proj-1"); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.AddDenials(ctx, id, []string{"execute_bash"}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.AppendRunEvent(ctx, RunEvent{SessionID: id, RunID: "run-" + id, Kind: KindStatus}); err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +99,7 @@ func TestSessionDeleteIsAtomicAndRemovesTree(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, table := range []string{"chat_messages", "chat_entries", "chat_lanes", "chat_context_events", "chat_run_events", "chat_session_forks", "chat_session_experts", "chat_session_projects", "pending_runs", "session_modes", "chat_sessions"} {
+			for _, table := range []string{"chat_messages", "chat_entries", "chat_lanes", "chat_context_events", "chat_run_events", "chat_session_forks", "chat_session_experts", "chat_session_projects", "pending_runs", "session_modes", "session_denials", "chat_sessions"} {
 				col := "session_id"
 				if table == "chat_sessions" {
 					col = "id"

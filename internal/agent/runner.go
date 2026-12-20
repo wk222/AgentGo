@@ -412,6 +412,7 @@ func (r *Runner) loadPersistedSessionModes() {
 		parsed[id] = ParseSessionMode(m.Profile, m.Canvas)
 	}
 	r.modes.restore(ParseSessionMode(def.Profile, def.Canvas), ok, parsed)
+	r.loadPersistedDenials()
 }
 
 func (r *Runner) importLegacySessionModesFile() {

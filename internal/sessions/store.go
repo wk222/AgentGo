@@ -105,6 +105,9 @@ func NewStore(db *sql.DB) error {
 	if _, err = db.Exec(sessionModesSchema); err != nil {
 		return err
 	}
+	if _, err = db.Exec(sessionDenialsSchema); err != nil {
+		return err
+	}
 	if _, err = db.Exec(sessionExpertsSchema); err != nil {
 		return err
 	}
@@ -281,7 +284,7 @@ func (s *Store) Delete(ctx context.Context, sessionID string) error {
 // Every table keyed by session_id belongs here: a table left out survives the
 // session it describes and comes back as a ghost binding on the next id.
 func deleteSessionRows(ctx context.Context, tx *sql.Tx, suffix string, args ...any) (int, error) {
-	for _, table := range []string{"chat_lanes", "chat_entries", "chat_messages", "chat_context_events", "chat_run_events", "chat_session_forks", "chat_session_experts", "chat_session_projects", "pending_runs", "session_modes"} {
+	for _, table := range []string{"chat_lanes", "chat_entries", "chat_messages", "chat_context_events", "chat_run_events", "chat_session_forks", "chat_session_experts", "chat_session_projects", "pending_runs", "session_modes", "session_denials"} {
 		query := "DELETE FROM " + table + " WHERE session_id" + suffix
 		values := append([]any(nil), args...)
 		if table == "session_modes" {
