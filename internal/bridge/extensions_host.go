@@ -163,6 +163,16 @@ func (h *extensionHost) ReadLLM() (apiBase, apiKey, model string, ok bool) {
 	return cfg.APIBase, cfg.APIKey, cfg.Model, true
 }
 
+// extensionConversationDeniedTools are the tools a conversation started for an extension never gets. Such a
+// conversation reads text an outside party wrote (group messages, alert mails) and runs with nobody watching, so
+// it is kept away from everything that runs a command, runs a script, makes a tool of its own or publishes code,
+// however the profile would treat a person at the keyboard. The extension's own tools are its way to act.
+var extensionConversationDeniedTools = []string{
+	"execute_bash", "shell_start", "shell_input", "shell_read", "shell_stop", "run_batch_script", "run_elevated",
+	"execute_code", "run_skill_script", "run_uv_skill", "create_tool", "create_tool_from_template",
+	"git_commit", "git_push", "github_create_pr",
+}
+
 // StartConversation implements extension.ConversationStarter: a new background conversation, the same way a scheduled
 // job that is not bound to a session starts one. Refused unless the manifest declares "start-conversation".
 func (h *extensionHost) StartConversation(prompt string) (string, error) {
@@ -175,7 +185,7 @@ func (h *extensionHost) StartConversation(prompt string) (string, error) {
 	if strings.TrimSpace(prompt) == "" {
 		return "", fmt.Errorf("empty prompt")
 	}
-	t, err := h.rt.taskHub.Start("cron", "", prompt)
+	t, err := h.rt.taskHub.StartRestricted("cron", "", prompt, extensionConversationDeniedTools)
 	if err != nil {
 		return "", err
 	}

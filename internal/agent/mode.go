@@ -53,6 +53,9 @@ func (m SessionMode) ArmorBreakActive() bool {
 type SessionMode struct {
 	Profile ModeProfile
 	Canvas  ExecutionCanvas
+	// Deny lists tools this run must not see at all, whatever the profile allows (comma-joined, sorted; see
+	// WithDenied). It is a string so a SessionMode stays comparable.
+	Deny string
 }
 
 func DefaultSessionMode() SessionMode {
@@ -155,7 +158,7 @@ func ParseSessionMode(profile, canvas string) SessionMode {
 
 func (m SessionMode) Normalized() SessionMode {
 	p, c := m.normalized()
-	return SessionMode{Profile: p, Canvas: c}
+	return SessionMode{Profile: p, Canvas: c, Deny: m.Deny}
 }
 
 func (m SessionMode) MaxIterations() int {

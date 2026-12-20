@@ -27,6 +27,7 @@ func (r *Runtime) runBackgroundTask(ctx context.Context, t taskhub.Task, emit fu
 	if projectRoot != "" {
 		ctx = governance.WithWorkspaceRoot(ctx, projectRoot)
 	}
+	ctx = agent.WithDeniedTools(ctx, t.DenyTools...)
 	// The autonomous wake-up kinds pass the same kernel gate as capability
 	// events — one run per session, a bounded chain, a ledger line — only when
 	// the matrix family is on. "swarm" and manual starts stay ungated: a person

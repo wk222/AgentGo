@@ -219,3 +219,30 @@ func TestAFailingTaskIsFailedNotCancelled(t *testing.T) {
 		t.Fatalf("active = %+v", h.Active())
 	}
 }
+
+// A task started with StartRestricted hands the denied tools to its runner; an ordinary Start hands over none,
+// and the list is not part of what the hub stores or shows.
+func TestStartRestrictedHandsTheDeniedToolsToTheRunner(t *testing.T) {
+	got := make(chan []string, 2)
+	h := newTestHub(t, func(_ context.Context, tk Task, _ func(Event)) error {
+		got <- tk.DenyTools
+		return nil
+	})
+	if _, err := h.Start("cron", "", "plain"); err != nil {
+		t.Fatal(err)
+	}
+	if deny := <-got; len(deny) != 0 {
+		t.Fatalf("an ordinary start must deny nothing: %v", deny)
+	}
+	tk, err := h.StartRestricted("cron", "", "restricted", []string{"execute_bash", "git_push"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deny := <-got; len(deny) != 2 || deny[0] != "execute_bash" || deny[1] != "git_push" {
+		t.Fatalf("the runner must see the denied tools: %v", deny)
+	}
+	waitFor(t, "completion", func() bool { s, _ := h.Get(tk.ID); return s.Status == StatusCompleted })
+	if s, _ := h.Get(tk.ID); len(s.DenyTools) != 0 {
+		t.Fatalf("the denied list is not stored with the task: %v", s.DenyTools)
+	}
+}

@@ -255,7 +255,7 @@ func (m SessionMode) AllowsDynamicTool(name string) bool {
 func (m SessionMode) AllowsDynamicToolIn(name string, decl *tools.Declarations) bool {
 	originalName := strings.TrimSpace(name)
 	name = strings.ToLower(originalName)
-	if name == "" {
+	if name == "" || m.deniedSet()[name] {
 		return false
 	}
 	p, c := m.normalized()

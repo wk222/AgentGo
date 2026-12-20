@@ -24,7 +24,7 @@ func RegistryToolsForMode(reg *tools.Registry, sm SessionMode) []einotool.BaseTo
 		// when the allowed static set was empty (bare test registries, or a mode
 		// whose tools were registered dynamically). Keep that assembly behavior
 		// here; submit_plan is still removed outside its own canvas.
-		return withoutUnofferedPlanTool(reg.GetAllTools(), sm)
+		return withoutDeniedTools(withoutUnofferedPlanTool(reg.GetAllTools(), sm), a)
 	}
 	return filterByAccess(list, a)
 }

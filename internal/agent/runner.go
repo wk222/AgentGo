@@ -486,9 +486,9 @@ func (r *Runner) SessionModeForSession(sessionID string) SessionMode {
 
 func (r *Runner) modeForRun(ctx context.Context, sessionID string) SessionMode {
 	if sm, ok := sessionModeFromContext(ctx); ok {
-		return sm
+		return sm.WithDenied(deniedToolsFromContext(ctx)...)
 	}
-	return r.SessionModeForSession(sessionID)
+	return r.SessionModeForSession(sessionID).WithDenied(deniedToolsFromContext(ctx)...)
 }
 
 // withToolDeclarations binds the declaration set of the tools this Runner offers,

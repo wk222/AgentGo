@@ -46,6 +46,9 @@ type Task struct {
 	// none (see SetProjectResolver / SetDefaultProject).
 	ProjectID   string `json:"project_id,omitempty"`
 	ProjectRoot string `json:"project_root,omitempty"`
+	// DenyTools names tools the run must go without (StartRestricted). It is for the process that started the task:
+	// it is neither stored nor shown.
+	DenyTools []string `json:"-"`
 }
 
 // Event is an append-only log entry for reconnect (after_seq).
@@ -152,16 +155,22 @@ func (h *Hub) appendEvent(taskID, typ, payload string) Event {
 // project its session belongs to, or the hub's default project when the session
 // has none (see SetProjectResolver / SetDefaultProject).
 func (h *Hub) Start(kind, sessionID, input string) (Task, error) {
-	return h.start(kind, sessionID, input, "", "")
+	return h.start(kind, sessionID, input, "", "", nil)
+}
+
+// StartRestricted is Start for a task whose run must not be given the named tools (a conversation started on
+// behalf of an extension, reading text nobody vetted).
+func (h *Hub) StartRestricted(kind, sessionID, input string, denyTools []string) (Task, error) {
+	return h.start(kind, sessionID, input, "", "", denyTools)
 }
 
 // StartInProject is Start with the project named by the caller, for a task that
 // does not run in a session.
 func (h *Hub) StartInProject(kind, sessionID, input, projectID, projectRoot string) (Task, error) {
-	return h.start(kind, sessionID, input, projectID, projectRoot)
+	return h.start(kind, sessionID, input, projectID, projectRoot, nil)
 }
 
-func (h *Hub) start(kind, sessionID, input, projectID, projectRoot string) (Task, error) {
+func (h *Hub) start(kind, sessionID, input, projectID, projectRoot string, denyTools []string) (Task, error) {
 	projectID, projectRoot = strings.TrimSpace(projectID), strings.TrimSpace(projectRoot)
 	if projectID == "" || projectRoot == "" {
 		projectID, projectRoot = h.projectFor(sessionID)
@@ -170,7 +179,7 @@ func (h *Hub) start(kind, sessionID, input, projectID, projectRoot string) (Task
 	now := time.Now().Unix()
 	t := Task{
 		ID: id, Kind: kind, SessionID: sessionID, Input: input, Status: StatusQueued,
-		CreatedAt: now, UpdatedAt: now, ProjectID: projectID, ProjectRoot: projectRoot,
+		CreatedAt: now, UpdatedAt: now, ProjectID: projectID, ProjectRoot: projectRoot, DenyTools: denyTools,
 	}
 	_, err := h.db.Exec(`INSERT INTO tasks (id, kind, session_id, input, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?)`,
 		t.ID, t.Kind, t.SessionID, t.Input, t.Status, t.CreatedAt, t.UpdatedAt)

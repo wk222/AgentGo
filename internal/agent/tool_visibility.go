@@ -1,6 +1,10 @@
 package agent
 
-import "agentgo/internal/tools"
+import (
+	"strings"
+
+	"agentgo/internal/tools"
+)
 
 // toolVisibility is how a session can reach one tool.
 type toolVisibility uint8
@@ -28,6 +32,7 @@ type toolAccess struct {
 	allowStatic map[string]bool // nil = every registered static tool
 	withSearch  bool
 	decl        *tools.Declarations // the set this run's tools were declared in
+	denied      map[string]bool     // tools this run must not see (SessionMode.Deny); nil = none
 }
 
 func (m SessionMode) toolAccess(withSearch bool) toolAccess {
@@ -40,7 +45,7 @@ func (m SessionMode) toolAccessIn(withSearch bool, decl *tools.Declarations) too
 	if decl == nil {
 		decl = tools.DefaultDeclarations()
 	}
-	return toolAccess{mode: m.Normalized(), allowStatic: m.StaticToolAllowlistIn(decl), withSearch: withSearch, decl: decl}
+	return toolAccess{mode: m.Normalized(), allowStatic: m.StaticToolAllowlistIn(decl), withSearch: withSearch, decl: decl, denied: m.deniedSet()}
 }
 
 // visibilityOf classifies name. The order matters:
@@ -52,7 +57,7 @@ func (m SessionMode) toolAccessIn(withSearch bool, decl *tools.Declarations) too
 //     only receive the deferred pack up front, while the chat agent can search
 //     for all of them.
 func (a toolAccess) visibilityOf(name string) toolVisibility {
-	if name == "" {
+	if name == "" || a.denied[strings.ToLower(name)] {
 		return toolHidden
 	}
 	if name == tools.SubmitPlanTool && !a.mode.offersPlanTool() {

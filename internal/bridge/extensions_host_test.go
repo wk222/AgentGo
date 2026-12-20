@@ -3,11 +3,13 @@ package bridge
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"testing"
 	"time"
 
 	_ "modernc.org/sqlite"
 
+	"agentgo/internal/agent"
 	"agentgo/internal/extension"
 	"agentgo/internal/taskhub"
 )
@@ -129,5 +131,52 @@ func TestExtensionHostStartConversationIsPermissionGated(t *testing.T) {
 			t.Fatalf("跑完后应报告 completed：%q", allowed.ConversationStatus(id))
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+// A conversation started for an extension reads text an outside party wrote, so it must never be handed a shell,
+// a script runner or a way to publish code. The host starts it restricted; the list it passes must hide those tools
+// from the model on the real first turn of every profile, while the ordinary tools stay.
+func TestExtensionConversationRunsWithoutShellAndPublishTools(t *testing.T) {
+	conn, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = conn.Close() })
+	hub, err := taskhub.New(conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	denied := make(chan []string, 1)
+	hub.SetRunner(func(_ context.Context, tk taskhub.Task, _ func(taskhub.Event)) error {
+		denied <- tk.DenyTools
+		return nil
+	})
+	host := &extensionHost{rt: &Runtime{taskHub: hub}, id: "x", startConv: true}
+	if _, err := host.StartConversation("处理群消息"); err != nil {
+		t.Fatal(err)
+	}
+	got := <-denied
+	for _, name := range []string{"execute_bash", "shell_start", "run_elevated", "execute_code", "git_push", "github_create_pr"} {
+		if !slices.Contains(got, name) {
+			t.Errorf("%s is not denied to an extension's conversation: %v", name, got)
+		}
+	}
+
+	rt := bootWithFirstPartyPlugins(t)
+	for _, p := range []agent.ModeProfile{agent.ModeAssistant, agent.ModeAppMatrix, agent.ModeReverse, agent.ModeAdmin} {
+		plain := agent.SessionMode{Profile: p, Canvas: agent.CanvasBalanced}
+		if !slices.Contains(agent.FirstTurnToolNames(rt.toolReg, plain), "execute_bash") {
+			t.Fatalf("%s: without a denial execute_bash is offered; the check below would prove nothing", p)
+		}
+		offered := agent.FirstTurnToolNames(rt.toolReg, plain.WithDenied(got...))
+		for _, name := range got {
+			if slices.Contains(offered, name) {
+				t.Errorf("%s: a conversation started for an extension is offered %s", p, name)
+			}
+		}
+		if !slices.Contains(offered, "code_view") {
+			t.Errorf("%s: the denial took the ordinary tools away too: %v", p, offered)
+		}
 	}
 }
