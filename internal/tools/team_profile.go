@@ -57,7 +57,8 @@ type teamProfileOutput struct {
 func RegisterTeamProfileTool(r *Registry) error {
 	t, err := utils.InferTool("team_profile",
 		"Read or change the Work Team setup of this conversation's project: the project brief every team agent is told, a member's note for this project, and each agent's knowledge base (reference entries with a title and a body). "+
-			"Use when the user wants those changed. read first: set_brief replaces the whole brief; set_knowledge replaces the entry with the same title, so carry over the text you were not asked to change.",
+			"Use when the user wants those changed. read first: set_brief replaces the whole brief; set_knowledge replaces the entry with the same title, so carry over the text you were not asked to change. "+
+			"set_knowledge and remove_knowledge answer with a receipt read back from the store (titles_now lists what the agent's knowledge base holds). A write counts as done only when you called the tool and it returned success; tell the user only what a receipt shows, and say plainly which writes you did not make or that failed.",
 		func(ctx context.Context, in teamProfileInput) (teamProfileOutput, error) {
 			teamProfileMu.RLock()
 			h := teamProfileHandler

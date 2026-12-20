@@ -3,9 +3,11 @@ package bridge
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	_ "modernc.org/sqlite"
@@ -247,5 +249,117 @@ func TestExtensionHostProjectOfFollowsTheConversationThenTheOpenProject(t *testi
 	}
 	if got := (&extensionHost{}).ProjectOf(context.Background()); got != "" {
 		t.Fatalf("no runtime, no project, got %q", got)
+	}
+}
+
+// teamToolRuntime is a runtime over a team store with one project ("pa", conversation "s1") whose team has members m1 and m2.
+func teamToolRuntime(t *testing.T, name string) (*Runtime, *agent.TeamStore, *sql.DB) {
+	t.Helper()
+	rt, _ := expertRuntime(t)
+	db, err := sql.Open("sqlite", "file:"+name+"?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = db.Close() })
+	if err := sessions.NewStore(db); err != nil {
+		t.Fatal(err)
+	}
+	store, err := agent.NewTeamStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt.AgentRunner().SetTeamStore(store)
+	if _, err := db.Exec(`INSERT INTO chat_session_projects(session_id, project_id, project_root, bound_at) VALUES('s1','pa','/a',1)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SaveProfile(context.Background(), "pa", agent.TeamProfile{MemberIDs: []string{"m1", "m2"}}); err != nil {
+		t.Fatal(err)
+	}
+	return rt, store, db
+}
+
+func TestKnowledgeWriteAnswersWithAReceiptReadBackFromTheStore(t *testing.T) {
+	rt, _, _ := teamToolRuntime(t, "knowledge_receipt")
+	ctx := context.Background()
+
+	res, err := rt.SetTeamKnowledge(ctx, "s1", "m2", "复核口径", "第一版")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok := res.(knowledgeReceipt)
+	if !ok || got.Action != "set_knowledge" || got.Agent != "m2" || got.Title != "复核口径" || got.Replaced || got.StoredRune != 3 ||
+		len(got.Titles) != 1 || got.Titles[0] != "复核口径" || got.Verified == "" {
+		t.Fatalf("a new entry is reported as added, with the titles the store holds now: %+v", res)
+	}
+	res, _ = rt.SetTeamKnowledge(ctx, "s1", "m2", "通报口径", "只写事实")
+	res, _ = rt.SetTeamKnowledge(ctx, "s1", "m2", "复核口径", "第二版")
+	got = res.(knowledgeReceipt)
+	if !got.Replaced || len(got.Titles) != 2 {
+		t.Fatalf("the same title is reported as replaced: %+v", got)
+	}
+	res, err = rt.RemoveTeamKnowledge(ctx, "s1", "m2", "通报口径")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = res.(knowledgeReceipt)
+	if got.Action != "remove_knowledge" || len(got.Titles) != 1 || got.Titles[0] != "复核口径" {
+		t.Fatalf("a removal reports what is left: %+v", got)
+	}
+}
+
+// A write the store silently does not keep must come back as an error, not as a success the model then repeats to the person.
+func TestKnowledgeWriteThatDoesNotStickIsAnErrorNotASuccess(t *testing.T) {
+	rt, store, db := teamToolRuntime(t, "knowledge_not_sticking")
+	ctx := context.Background()
+	if _, err := rt.SetTeamKnowledge(ctx, "s1", "m1", "旧条目", "旧正文"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TRIGGER undo_write AFTER UPDATE OF data ON team_profiles WHEN NEW.data != OLD.data
+		BEGIN UPDATE team_profiles SET data = OLD.data WHERE project_id = NEW.project_id; END`); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, call := range map[string]func() (any, error){
+		"set":    func() (any, error) { return rt.SetTeamKnowledge(ctx, "s1", "m1", "新条目", "新正文") },
+		"remove": func() (any, error) { return rt.RemoveTeamKnowledge(ctx, "s1", "m1", "旧条目") },
+		"brief":  func() (any, error) { return rt.SetTeamBrief(ctx, "s1", "新设定") },
+		"note":   func() (any, error) { return rt.SetTeamMemberNote(ctx, "s1", "m1", "备注") },
+	} {
+		res, err := call()
+		if err == nil || !strings.Contains(err.Error(), "回读") {
+			t.Fatalf("%s: a change that is not in the read-back must be refused, got %v / %v", name, res, err)
+		}
+	}
+	got, _ := store.Profile(ctx, "pa")
+	if len(got.Knowledge["m1"]) != 1 || got.Knowledge["m1"][0].Title != "旧条目" || got.Brief != "" {
+		t.Fatalf("the store still holds what it held: %+v", got)
+	}
+}
+
+// The model may issue several team_profile calls at once; each one's entry must survive the others.
+func TestConcurrentKnowledgeWritesDoNotOverwriteEachOther(t *testing.T) {
+	rt, store, _ := teamToolRuntime(t, "knowledge_concurrent")
+	ctx := context.Background()
+	var wg sync.WaitGroup
+	errs := make(chan error, 12)
+	for i := 0; i < 12; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			owner := []string{"m1", "m2", "manager"}[i%3]
+			if _, err := rt.SetTeamKnowledge(ctx, "s1", owner, fmt.Sprintf("条目%d", i), fmt.Sprintf("正文%d", i)); err != nil {
+				errs <- err
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	got, _ := store.Profile(ctx, "pa")
+	if n := len(got.Knowledge["m1"]) + len(got.Knowledge["m2"]) + len(got.Knowledge["manager"]); n != 12 {
+		t.Fatalf("12 simultaneous writes must leave 12 entries, found %d: %+v", n, got.Knowledge)
 	}
 }
