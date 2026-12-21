@@ -91,6 +91,15 @@ func Clear(dataDir, agentID string) error {
 	return save(dataDir, m)
 }
 
+// Put makes prompt the one agentID runs. base is the Digest of the pack's own prompt; a prompt that is the pack's
+// own needs no overlay, so its entry is dropped instead.
+func Put(dataDir, agentID, prompt, base string) error {
+	if Digest(prompt) == base {
+		return Clear(dataDir, agentID)
+	}
+	return Set(dataDir, agentID, prompt, base)
+}
+
 // Resolve is the prompt agentID should run: the overlay's when it grew from packPrompt, else packPrompt itself.
 func Resolve(overlay map[string]Entry, agentID, packPrompt string) string {
 	if e, ok := overlay[agentID]; ok && e.Prompt != "" && e.Base == Digest(packPrompt) {
