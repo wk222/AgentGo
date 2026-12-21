@@ -209,7 +209,7 @@
 .mt-dlg-foot { display: flex; flex: none; justify-content: flex-end; gap: 8px; padding: 14px 22px 18px; }
 .mt-field { display: flex; flex-direction: column; gap: 7px; }
 .mt-field > span { color: var(--text-2); font-size: 12.5px; font-weight: 600; }
-.mt-field input, .mt-field textarea {
+.mt-field input, .mt-field textarea, .mt-field select {
   width: 100%;
   padding: 9px 12px;
   border: 1px solid var(--border2);
@@ -222,8 +222,8 @@
   resize: vertical;
 }
 .mt-field input::placeholder, .mt-field textarea::placeholder { color: var(--text-dim); opacity: 0.8; }
-.mt-field input:focus, .mt-field textarea:focus { border-color: color-mix(in srgb, var(--accent) 55%, var(--border2)); box-shadow: 0 0 0 3px var(--focus-ring); }
-.mt-field input:focus-visible, .mt-field textarea:focus-visible { outline: 0; }
+.mt-field input:focus, .mt-field textarea:focus, .mt-field select:focus { border-color: color-mix(in srgb, var(--accent) 55%, var(--border2)); box-shadow: 0 0 0 3px var(--focus-ring); }
+.mt-field input:focus-visible, .mt-field textarea:focus-visible, .mt-field select:focus-visible { outline: 0; }
 
 @media (max-width: 760px) {
   .mt-page-inner { padding: 0 18px 32px; }

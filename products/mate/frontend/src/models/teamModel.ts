@@ -297,9 +297,26 @@ export function styleFromDraft(draft: StyleDraft): TeamStyle {
   }
 }
 
-export interface MemberDraft { id: string; name: string; role: string; prompt: string }
+/** kind 'app': the member is one action of a process app and runs no model; prompt is not used then. */
+export interface MemberDraft { id: string; name: string; role: string; prompt: string; kind?: 'app'; app?: string; action?: string; args?: string }
 
 export const emptyMemberDraft = (): MemberDraft => ({ id: '', name: '', role: '', prompt: '' })
+
+/** The roster once the default members are made: they come first and anyone already on it stays (nobody is dropped by seeding). */
+export const rosterAfterSeeding = (seeded: readonly string[], existing: readonly string[]): string[] =>
+  [...seeded, ...existing.filter(id => !seeded.includes(id))]
+
+/** The default request fields of an app member: '' for none, else a JSON object. Returns the error line, '' when fine. */
+export function validateAppArgs(args: string | undefined): string {
+  const text = (args ?? '').trim()
+  if (!text) return ''
+  try {
+    const v = JSON.parse(text)
+    return v && typeof v === 'object' && !Array.isArray(v) ? '' : '默认参数要写成一个 JSON 对象，例如 {"date":"今天"}'
+  } catch {
+    return '默认参数不是合法的 JSON；不需要就留空'
+  }
+}
 
 /** existing: the names already used by sub-agents (the engine deletes by name, so a repeat would remove both). */
 export function validateMember(draft: MemberDraft, existing: ReadonlyArray<{ id: string; name: string }>): string {
@@ -309,6 +326,11 @@ export function validateMember(draft: MemberDraft, existing: ReadonlyArray<{ id:
   const clash = existing.find(e => e.id !== draft.id && e.name.trim().toLowerCase() === name.toLowerCase())
   if (clash) return `已经有叫「${clash.name}」的子智能体：同名的会在删除时一起消失，换个名字`
   if (runes(oneLine(draft.role, 200)) > MAX_ROLE_RUNES) return `职责最多 ${MAX_ROLE_RUNES} 个字`
+  if (draft.kind === 'app') {
+    if (!draft.app) return '选一个应用'
+    if (!draft.action) return '选这个应用的一个动作'
+    return validateAppArgs(draft.args)
+  }
   const prompt = draft.prompt.trim()
   if (runes(prompt) < 10) return '写几句这位成员该怎么工作：它决定成员的做事方式'
   if (runes(prompt) > MAX_PROMPT_RUNES) return `最多 ${MAX_PROMPT_RUNES} 个字，现在 ${runes(prompt)} 个字`

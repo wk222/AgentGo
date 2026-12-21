@@ -116,6 +116,23 @@ test('a member needs a name no sub-agent has, a short role and a prompt that say
   assert.match(m.validateMember({ ...ok, prompt: '字'.repeat(2001) }, others), /2000/)
 })
 
+test('an app member needs an app and one of its actions, not a prompt; its default args must be a JSON object', () => {
+  const others = [{ id: 'a', name: '架构师' }]
+  const ok = { id: '', name: '取数员', role: '按日期取数', prompt: '', kind: 'app', app: 'demo', action: 'fetch', args: '' }
+  assert.equal(m.validateMember(ok, others), '')
+  assert.equal(m.validateMember({ ...ok, args: '{"unit":"all"}' }, others), '')
+  assert.match(m.validateMember({ ...ok, app: '' }, others), /应用/)
+  assert.match(m.validateMember({ ...ok, action: '' }, others), /动作/)
+  assert.match(m.validateMember({ ...ok, args: '[1]' }, others), /JSON 对象/)
+  assert.match(m.validateMember({ ...ok, args: '{bad' }, others), /JSON/)
+  assert.match(m.validateMember({ ...ok, name: '架构师' }, others), /已经有/, 'the name rule is the same as an agent\'s')
+})
+
+test('seeding the defaults keeps whoever is already on the roster, defaults first, nobody twice', () => {
+  assert.deepEqual(m.rosterAfterSeeding(['d1', 'd2'], []), ['d1', 'd2'])
+  assert.deepEqual(m.rosterAfterSeeding(['d1', 'd2'], ['x', 'd2']), ['d1', 'd2', 'x'])
+})
+
 test('avatar helpers are stable', () => {
   assert.equal(m.tintOf('abc'), m.tintOf('abc'))
   assert.ok(m.tintOf('abc') >= 0 && m.tintOf('abc') < 6)

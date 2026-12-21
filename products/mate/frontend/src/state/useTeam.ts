@@ -16,7 +16,7 @@ import type { TeamHandoff, TeamThread } from '@agentgo/shared/ipc/types'
 import { toPayload, type SubagentDef } from '@agentgo/features/extensions/subagentsModel'
 import {
   DEFAULT_MEMBERS, DEFAULT_STYLE_ID, MANAGER_ID, MANAGER_KEY, MANAGER_NAME, MAX_BRIEF_RUNES, MAX_NOTE_RUNES, agentExpertId, allStyles,
-  blankSaved, emptyMemberDraft, emptyStyleDraft, managerMarkdown, memberBlurb, memberMarkdown, rosterRole, normalizeSaved, styleFromDraft, styleOf,
+  blankSaved, emptyMemberDraft, emptyStyleDraft, managerMarkdown, memberBlurb, memberMarkdown, rosterAfterSeeding, rosterRole, normalizeSaved, styleFromDraft, styleOf,
   stopHandoffWords, cancelGraphWords, toProfile, validateKnowledge, validateMember, validateStyle, withProfile, newKnowledgeId,
   type GraphRow, type HandoffRow, type MemberDraft, type StyleDraft, type TeamSaved, type TeamStyle,
 } from '../models/teamModel'
@@ -208,7 +208,8 @@ async function seedDefaults() {
     if (id) ids.push(String(id))
     else state.problem = failure(res, `没能创建成员「${t.name}」`)
   }
-  state.saved.memberIds = ids
+  // Members that are already on the roster (an agent may have added one before this page first opened) stay.
+  state.saved.memberIds = rosterAfterSeeding(ids, state.saved.memberIds)
   state.saved.seeded = true
   await refreshSubagents()
   await persistProfile()
@@ -298,9 +299,14 @@ async function saveMember(draft: MemberDraft): Promise<string> {
   const bad = validateMember(draft, state.subagents)
   if (bad) return bad
   const original = state.subagents.find(s => s.id === draft.id)
-  const res = await wailsCall('UpsertSubagent', toPayload({
+  const payload = toPayload({
     id: draft.id, name: draft.name.trim(), role: draft.role.trim(), system_prompt: draft.prompt.trim(), model_hint: original?.model_hint || '', enabled: true,
-  }, original))
+  }, original)
+  // An app member carries what it calls instead of a prompt; the backend writes its description.
+  const body = draft.kind === 'app'
+    ? JSON.stringify({ ...JSON.parse(payload), kind: 'app', app: draft.app, action: draft.action, args: (draft.args ?? '').trim() })
+    : payload
+  const res = await wailsCall('UpsertSubagent', body)
   const err = failure(res, '没能保存成员')
   if (err) return err
   const id = String(res?.subagent?.id || draft.id)
@@ -448,11 +454,29 @@ const dialogs = reactive({
   style: null as null | StyleDraft,
 })
 
+/** A process app an app member can call, with its declared actions (the form's choices). */
+export interface AppChoice { name: string; description: string; actions: Array<{ name: string; description: string; mutating: boolean }> }
+
+/** The registered process apps, for the "app" kind of the member form. A failure is returned as the line the form shows. */
+async function loadAppChoices(): Promise<{ apps: AppChoice[]; problem: string }> {
+  const r = await wailsCall('ListProcessApps')
+  const problem = failure(r, '没能读取应用列表')
+  const list: any[] = Array.isArray(r?.apps) ? r.apps : []
+  return {
+    problem,
+    apps: list.filter(a => a?.name && Array.isArray(a.actions) && a.actions.length > 0).map(a => ({
+      name: String(a.name),
+      description: String(a.description || ''),
+      actions: a.actions.map((x: any) => ({ name: String(x.name), description: String(x.description || ''), mutating: Boolean(x.mutating) })),
+    })),
+  }
+}
+
 export function useTeam() {
   return {
     state, members, style, styles, focused, dialogs,
     load, reloadProfile, refresh, refreshThreads, refreshHandoffs, refreshGraphs, cancelGraph, setStyle, saveStyle, removeStyle, saveMember, removeMember, stopHandoff, setBrief, setMemberNote, saveKnowledge, removeKnowledge,
-    pickFor, nameOf, threadOf, bindThread, clearThread,
+    pickFor, nameOf, threadOf, bindThread, clearThread, loadAppChoices,
     focus: (key: string) => { state.focus = key },
     openMemberForm: (draft: MemberDraft = emptyMemberDraft()) => { dialogs.member = { ...draft } },
     openStyleForm: (draft: StyleDraft = emptyStyleDraft()) => { dialogs.style = { ...draft } },
