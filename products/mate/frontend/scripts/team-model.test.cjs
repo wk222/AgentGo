@@ -76,7 +76,7 @@ test('an empty team is said so, and a very long roster is cut to fit the engine\
   const many = Array.from({ length: 400 }, (_, i) => ({ name: `成员${i}`, role: '负责一件很具体的事情，写得比较长一些以便占满空间' }))
   const text = m.managerMarkdown(m.BUILTIN_STYLES[2], many)
   const body = text.split(/^---$/m)[2]
-  assert.ok(bytes(body) <= 8000, `body ${bytes(body)} bytes`)
+  assert.ok(bytes(body) <= 12000, `body ${bytes(body)} bytes`)
   assert.ok(body.includes('- 成员0：'))
   assert.ok(!body.includes('- 成员399：'))
 })
@@ -142,9 +142,9 @@ test('a member runs as its own expert: the id fits the engine and the file says 
   assert.match(text, /category: team/)
   assert.match(text, /先弄清目标再给方案/)
   assert.match(text, /不能把活再派给别人/)
-  assert.ok(bytes(text) < 8000)
+  assert.ok(bytes(text) < 12000)
   const long = m.memberMarkdown({ name: 'x: "y"', system_prompt: '字'.repeat(2000) })
-  assert.ok(bytes(long) < 8000, 'the longest allowed prompt still fits the engine limit')
+  assert.ok(bytes(long) < 12000, 'the longest allowed prompt still fits the engine limit')
   assert.match(long, /^---\nname: "x: \\"y\\""\n/)
 })
 
@@ -187,7 +187,7 @@ test('the project brief and a member note reach the agents and can never make th
 
   const huge = '字'.repeat(4000)
   const crowded = m.managerMarkdown(style, roster, huge, roster.map(r => ({ name: r.name, note: huge })))
-  assert.ok(bytes(crowded) <= 7600 + 200, `manager file ${bytes(crowded)}`)
+  assert.ok(bytes(crowded) <= 11600 + 200, `manager file ${bytes(crowded)}`)
   assert.ok(crowded.includes('## 团队名册') && crowded.includes('- 乙：写稿'), 'the roster is cut last')
 
   const member = { name: '甲', role: '查数', system_prompt: '你是甲。'.repeat(20) }
@@ -195,7 +195,7 @@ test('the project brief and a member note reach the agents and can never make th
   assert.ok(mm.includes('## 你在这个项目里要注意的\n这位成员要注意的一句'))
   assert.ok(mm.includes('## 这个项目\n项目背景一句'))
   const big = m.memberMarkdown({ ...member, system_prompt: '长'.repeat(1900) }, huge, huge)
-  assert.ok(bytes(big) <= 7600, `member file ${bytes(big)}`)
+  assert.ok(bytes(big) <= 11600, `member file ${bytes(big)}`)
   assert.equal(m.memberMarkdown(member), m.memberMarkdown(member, '', ''), 'unchanged without a project text')
 })
 
@@ -263,12 +263,12 @@ test('a knowledge base is kept for the manager and the roster, cleaned, and reac
 
   const huge = [{ id: 'h', title: '会议纪要', body: '字'.repeat(6000) }, { id: 's', title: '短要点', body: '一句话' }]
   const big = m.managerMarkdown(style, roster, '', [], huge)
-  assert.ok(bytes(big) <= 8000, 'never over the engine limit')
+  assert.ok(bytes(big) <= 12000, 'never over the engine limit')
   assert.ok(big.includes('「会议纪要」') && big.includes('「短要点」') && big.includes('team_profile'), 'what does not fit is named with where to read it')
   assert.ok(!big.includes('字'.repeat(50)), 'and is not cut in half')
 
   const mm = m.memberMarkdown({ name: '甲', system_prompt: '你是甲，负责查数。' }, '背景'.repeat(2500), '', huge)
-  assert.ok(bytes(mm) <= 8000 && mm.includes('「会议纪要」'), 'a long brief cannot squeeze the knowledge names out of a member file')
+  assert.ok(bytes(mm) <= 12000 && mm.includes('「会议纪要」'), 'a long brief cannot squeeze the knowledge names out of a member file')
 })
 
 test('a knowledge entry needs a title and text, and each agent has a limit', () => {
@@ -283,8 +283,69 @@ test('a knowledge entry needs a title and text, and each agent has a limit', () 
 test('a role text longer than the engine allows is cut in a member file, so the file still loads', () => {
   const long = '字'.repeat(4000)
   const md = m.memberMarkdown({ name: '甲', system_prompt: long }, '项目背景', '备注', [{ id: 'k', title: '要点', body: '内容' }])
-  assert.ok(bytes(md) <= 8000, 'under the limit')
+  assert.ok(bytes(md) <= 12000, 'under the limit')
   assert.ok(md.includes('角色设定太长') && md.includes('## 现在的情况') && md.includes('项目背景') && md.includes('### 要点'))
   const short = m.memberMarkdown({ name: '甲', system_prompt: '你是甲。' })
   assert.ok(!short.includes('角色设定太长'), 'a role that fits is untouched')
+})
+
+// The backend writes member expert files too (internal/bridge/team_experts.go); both sides must produce the same
+// text, so they share this golden file. UPDATE_GOLDEN=1 rewrites it from this model.
+test('member expert files match the golden file the backend checks against', () => {
+  const fs = require('node:fs')
+  const path = require('node:path')
+  const file = path.join(__dirname, '..', '..', '..', '..', 'internal', 'bridge', 'testdata', 'member_expert_golden.json')
+  const kb = [
+    { id: 'k1', title: '口径', body: '  按月累计，\n不含县直。 ' },
+    { id: 'k2', title: '样稿', body: '表头：分局 | 目标 | 完成' },
+  ]
+  const cases = [
+    { name: 'short role', member: { name: '甲', role: '查数', system_prompt: '你是甲，负责查数。' }, brief: '', note: '', knowledge: [] },
+    { name: 'brief note and knowledge', member: { name: '乙', role: '写稿', system_prompt: '你是乙。\n先读数据再写稿。' }, brief: '业绩通报项目：每天发群', note: '只读，不许发送', knowledge: kb },
+    { name: 'no role uses the prompt', member: { name: 'x: "y"', role: '', system_prompt: '  你是丙，负责复核，  只找问题，不做原作者。  ' }, brief: '背景', note: '', knowledge: [] },
+    { name: 'role too long is cut', member: { name: '丁', role: '长文', system_prompt: '字'.repeat(4500) }, brief: '项目背景', note: '备注', knowledge: [{ id: 'k', title: '要点', body: '内容' }] },
+    { name: 'long brief keeps knowledge names', member: { name: '戊', role: '', system_prompt: '你是戊，负责查数。' }, brief: '背景'.repeat(2500), note: '要注意的'.repeat(300), knowledge: [{ id: 'h', title: '会议纪要', body: '字'.repeat(6000) }, { id: 's', title: '短要点', body: '一句话' }] },
+    { name: 'long name and emoji', member: { name: '名字特别特别特别特别长的成员甲乙丙丁戊己庚辛', role: '🌷职责🌷', system_prompt: '你是成员🌷。' }, brief: '', note: '', knowledge: kb },
+  ]
+  const got = cases.map(c => ({ ...c, want: m.memberMarkdown(c.member, c.brief, c.note, c.knowledge) }))
+  if (process.env.UPDATE_GOLDEN === '1') fs.mkdirSync(path.dirname(file), { recursive: true })
+  if (process.env.UPDATE_GOLDEN === '1') fs.writeFileSync(file, `${JSON.stringify({ cases: got }, null, 1)}\n`)
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).cases, got)
+})
+// The management agent's file is written by the backend as well (internal/bridge/team_manager.go): the words come
+// from a generated Go file, and the layout is held to this model's output by a golden file.
+test('the backend copy of the management agent text is up to date', () => {
+  const fs = require('node:fs')
+  const gen = require('./gen-team-manager-go.cjs')
+  assert.equal(fs.readFileSync(gen.target, 'utf8'), gen.render(), 'run: node scripts/gen-team-manager-go.cjs')
+})
+
+test('management agent files match the golden file the backend checks against', () => {
+  const fs = require('node:fs')
+  const path = require('node:path')
+  const file = path.join(__dirname, '..', '..', '..', '..', 'internal', 'bridge', 'testdata', 'manager_expert_golden.json')
+  const steady = m.BUILTIN_STYLES[0]
+  const mine = { id: 'custom-x', name: '风格: "稳"', tagline: '', rules: '  先问清楚，再动手。\n最后复核一遍。  ', builtin: false }
+  const roster = [{ name: '甲', role: '查数' }, { name: '乙', role: '写稿，只写不发' }, { name: '丙', role: '' }]
+  const notes = [{ name: '甲', note: '只读，不许发送' }, { name: '乙', note: '  两行\n   备注  ' }, { name: '丙', note: '' }]
+  const kb = [{ id: 'k1', title: '调度要点', body: ' 先看进度，再派活 ' }, { id: 'k2', title: '口径', body: '按月累计' }]
+  const odd = [
+    { name: 'a: "b"', role: '带 "引号" 和: 冒号' },
+    { name: '🌷花\n名', role: '职责🌷\n换行   空格' },
+    { name: '名字特别特别特别特别长的成员甲乙丙丁戊己庚辛', role: '长'.repeat(80) },
+    { name: '空职责', role: '' },
+  ]
+  const hugeKb = [{ id: 'h', title: '会议纪要', body: '字'.repeat(6000) }, { id: 's', title: '短要点', body: '一句话' }]
+  const many = Array.from({ length: 400 }, (_, i) => ({ name: `成员${i}`, role: '负责一件很具体的事情，写得比较长一些以便占满空间' }))
+  const cases = [
+    { name: 'default style', style: steady, roster, brief: '业绩通报项目：每天发群', notes, knowledge: kb },
+    { name: 'custom style', style: mine, roster, brief: '', notes: [], knowledge: [] },
+    { name: 'special characters in the roster', style: m.BUILTIN_STYLES[1], roster: odd, brief: '', notes: [{ name: odd[1].name, note: 'x\n\ny' }], knowledge: [] },
+    { name: 'knowledge too long is named', style: steady, roster, brief: '背景'.repeat(2000), notes: roster.map(r => ({ name: r.name, note: '要注意的'.repeat(500) })), knowledge: hugeKb },
+    { name: 'empty team', style: m.BUILTIN_STYLES[2], roster: [], brief: '', notes: [], knowledge: [] },
+    { name: 'very long roster is cut', style: steady, roster: many, brief: '', notes: [], knowledge: kb },
+  ]
+  const got = cases.map(c => ({ ...c, want: m.managerMarkdown(c.style, c.roster, c.brief, c.notes, c.knowledge) }))
+  if (process.env.UPDATE_GOLDEN === '1') fs.writeFileSync(file, `${JSON.stringify({ cases: got }, null, 1)}\n`)
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).cases, got)
 })

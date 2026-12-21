@@ -4,13 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"agentgo/internal/agent"
 	"agentgo/internal/applog"
-	"agentgo/internal/experts"
 )
 
 // TeamManagerID is the expert the management agent's conversation runs as. Its rules are
@@ -38,19 +35,8 @@ func (s *AppService) SaveTeamExpert(id, text string) map[string]any {
 	if dir == "" {
 		return map[string]any{"success": false, "error": "数据文件夹尚未就绪"}
 	}
-	if _, _, err := experts.Parse(id, text); err != nil {
-		return map[string]any{"success": false, "error": err.Error()}
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return map[string]any{"success": false, "error": err.Error()}
-	}
-	path := filepath.Join(dir, id+".md")
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(text), 0o644); err != nil {
-		return map[string]any{"success": false, "error": err.Error()}
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
+	path, _, err := writeTeamExpertFile(dir, id, text)
+	if err != nil {
 		return map[string]any{"success": false, "error": err.Error()}
 	}
 	applog.Session("SaveTeamExpert id=%s bytes=%d", id, len(text))

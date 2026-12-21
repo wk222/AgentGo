@@ -6,7 +6,7 @@ package experts
 const (
 	// MaxRulesBytes caps the rules text (the Markdown after the front matter). It
 	// is added to the system prompt of every model call of a conversation.
-	MaxRulesBytes = 8000
+	MaxRulesBytes = 12000
 	// MinRulesRunes rejects a file that has a name but nothing to follow.
 	MinRulesRunes = 20
 

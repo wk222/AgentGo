@@ -12,7 +12,7 @@ export const DEFAULT_STYLE_ID = 'steady'
 export const TEAM_MODE_ID = 'deep'
 
 /** The engine's limits on an expert file (internal/experts/limits.go), kept a little under. */
-const MAX_RULES_BYTES = 7600
+const MAX_RULES_BYTES = 11600
 const MAX_NAME_RUNES = 20
 const MAX_STYLE_RULES_RUNES = 1500
 const MAX_ROLE_RUNES = 60
@@ -315,7 +315,7 @@ export function validateMember(draft: MemberDraft, existing: ReadonlyArray<{ id:
   return ''
 }
 
-const BASE_RULES = [
+export const BASE_RULES = [
   `你是「${MANAGER_NAME}」，一个 AI 小团队的管理者。用户把任务交给你，你负责拆解、派活、汇总、核对；你不亲手包办所有工作。`,
   '',
   '## 怎么带团队',

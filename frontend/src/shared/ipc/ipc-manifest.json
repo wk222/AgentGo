@@ -188,6 +188,7 @@
    "agentic_message",
    "agentsmd_mw",
    "alloc_mb",
+   "answer",
    "answered",
    "any_profile",
    "api.anthropic.com",
@@ -991,6 +992,7 @@
    "world_updated_at",
    "writable",
    "write",
+   "written",
    "written_at"
   ]
  },
@@ -9545,6 +9547,35 @@
    ]
   },
   {
+   "name": "ShadowAnswer",
+   "params": [
+    "string",
+    "string",
+    "string"
+   ],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "answer",
+    "canvas",
+    "checkpoint",
+    "checkpoint_error",
+    "checkpoint_id",
+    "elapsed_ms",
+    "error",
+    "harness",
+    "holder_run_id",
+    "max_iterations",
+    "profile",
+    "project",
+    "reason",
+    "session_id",
+    "success"
+   ]
+  },
+  {
    "name": "ShowAmbientToast",
    "params": [
     "string"
@@ -9785,6 +9816,20 @@
     "problems",
     "source",
     "success"
+   ]
+  },
+  {
+   "name": "SyncTeamExperts",
+   "params": [],
+   "returns": {
+    "elem": "any",
+    "kind": "map"
+   },
+   "mapKeys": [
+    "error",
+    "files",
+    "success",
+    "written"
    ]
   },
   {

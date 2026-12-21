@@ -11,6 +11,7 @@ import (
 	"agentgo/internal/extpack"
 	"agentgo/internal/plugin"
 	"agentgo/internal/proactive"
+	"agentgo/internal/subagentoverlay"
 	"agentgo/internal/tools"
 	"agentgo/internal/userhooks"
 	"agentgo/internal/workflow"
@@ -154,16 +155,21 @@ func extpacksPlugin(rt *Runtime) (plugin.Plugin, bool) {
 			if len(bundle.Subagents) > 0 {
 				if reg := rt.subagentRegistry(); reg != nil {
 					sctx, scancel := context.WithTimeout(context.Background(), 5*time.Second)
+					overlay, oerr := subagentoverlay.Load(rt.DataDir())
+					if oerr != nil {
+						log.Printf("[extpacks] subagent overlay unreadable, packs' own prompts run: %v", oerr)
+					}
 					for _, rs := range bundle.Subagents {
 						subID := strings.TrimSpace(rs.Decl.ID)
 						if subID == "" {
 							subID = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(rs.Decl.Name), " ", "-"))
 						}
+						defID := "ext-" + rs.PackID + "-" + subID
 						_, uerr := reg.Upsert(sctx, agent.SubagentDef{
-							ID:           "ext-" + rs.PackID + "-" + subID,
+							ID:           defID,
 							Name:         rs.Decl.Name,
 							Role:         rs.Decl.Role,
-							SystemPrompt: rs.Decl.SystemPrompt,
+							SystemPrompt: subagentoverlay.Resolve(overlay, defID, rs.Decl.SystemPrompt),
 							ModelHint:    rs.Decl.ModelHint,
 							Enabled:      true,
 						})
@@ -172,6 +178,7 @@ func extpacksPlugin(rt *Runtime) (plugin.Plugin, bool) {
 						}
 					}
 					scancel()
+					rt.syncTeamExpertsLogged()
 				}
 			}
 
