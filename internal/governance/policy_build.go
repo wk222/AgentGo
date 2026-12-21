@@ -16,11 +16,15 @@ func (p Policy) NormalizeControl() ControlPolicy {
 	return ControlPolicyFromMode(string(ControlBalanced))
 }
 
+// DefaultDailyBudget 是每个自然日的策略点数上限（单位：一次 critical 调用算 1 点）。
+// invoke_subagent 属 critical：团队每轮完整巡检要委派约 8~12 次，上限太低会让后半天的巡检被治理层拒绝。
+const DefaultDailyBudget = 300.0
+
 // BuildPolicy merges control preset + static risk table for runtime middleware.
 func BuildPolicy(mode string, workspaceRoot string) Policy {
 	ctrl := ControlPolicyFromMode(mode)
 	p := Policy{
-		MaxDailyBudget: 100.0,
+		MaxDailyBudget: DefaultDailyBudget,
 		Control:        ctrl,
 		WorkspaceRoot:  strings.TrimSpace(workspaceRoot),
 		BlockedTools:   ctrl.blockedSet(),
