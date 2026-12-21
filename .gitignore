@@ -20,6 +20,8 @@
 !internal/skills/builtin/**/*.md
 # 官方专家同理（internal/experts/builtin.go 的 go:embed）
 !internal/experts/builtin/*.md
+# 进化管理器的评分器口径与题库说明：改评分器前要先读它，和代码一起入库（mods/demo 下其余 .md 仍忽略）
+!mods/demo/evolve/bank/*.md
 frontend-legacy/
 
 # Wails 构建临时文件
