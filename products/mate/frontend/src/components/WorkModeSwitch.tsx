@@ -58,7 +58,7 @@ export default defineComponent({
                 <MenuItem label={product.productName} hint="你的个人 AI 助手" selected={!team} onSelect={() => choose('partner')}>
                   {{ icon: () => <User size={15} /> }}
                 </MenuItem>
-                <MenuItem label={`${TEAM_TITLE}  Beta`} hint="构建你的专属 AI 团队：团队助理拆任务、派活、汇总" selected={team} onSelect={() => choose('team')}>
+                <MenuItem label={TEAM_TITLE} hint="构建你的专属 AI 团队：团队助理拆任务、派活、汇总" selected={team} onSelect={() => choose('team')}>
                   {{ icon: () => <Users size={15} /> }}
                 </MenuItem>
               </>
