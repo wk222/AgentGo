@@ -16,7 +16,7 @@ import type { TeamHandoff, TeamThread } from '@agentgo/shared/ipc/types'
 import { toPayload, type SubagentDef } from '@agentgo/features/extensions/subagentsModel'
 import {
   DEFAULT_MEMBERS, DEFAULT_STYLE_ID, MANAGER_ID, MANAGER_KEY, MANAGER_NAME, MAX_BRIEF_RUNES, MAX_NOTE_RUNES, agentExpertId, allStyles,
-  blankSaved, emptyMemberDraft, emptyStyleDraft, managerMarkdown, memberBlurb, memberMarkdown, normalizeSaved, styleFromDraft, styleOf,
+  blankSaved, emptyMemberDraft, emptyStyleDraft, managerMarkdown, memberBlurb, memberMarkdown, rosterRole, normalizeSaved, styleFromDraft, styleOf,
   stopHandoffWords, cancelGraphWords, toProfile, validateKnowledge, validateMember, validateStyle, withProfile, newKnowledgeId,
   type GraphRow, type HandoffRow, type MemberDraft, type StyleDraft, type TeamSaved, type TeamStyle,
 } from '../models/teamModel'
@@ -84,7 +84,7 @@ const written = new Map<string, string>()
 
 /** The files the agents run from: the management agent's (style and roster) and one per member. */
 function expertFiles(): Array<[string, string]> {
-  const roster = members.value.map(m => ({ name: m.name, role: memberBlurb(m.role, m.system_prompt) }))
+  const roster = members.value.map(m => ({ name: m.name, role: rosterRole(m) }))
   const { brief, memberNotes, knowledge } = state.saved
   const notes = members.value.map(m => ({ name: m.name, note: memberNotes[m.id] ?? '' }))
   return [

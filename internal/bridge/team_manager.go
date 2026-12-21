@@ -152,7 +152,7 @@ func syncTeamManager(dir string, profile *agent.TeamProfile, defs []agent.Subage
 		if !ok {
 			continue
 		}
-		members = append(members, rosterEntry{Name: d.Name, Role: memberBlurb(d.Role, d.SystemPrompt)})
+		members = append(members, rosterEntry{Name: d.Name, Role: rosterRole(d)})
 		notes = append(notes, rosterNote{Name: d.Name, Note: profile.MemberNotes[id]})
 	}
 	existing, _ := os.ReadFile(filepath.Join(dir, TeamManagerID+".md"))

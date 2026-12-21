@@ -129,6 +129,15 @@ test('avatar helpers are stable', () => {
   assert.equal(m.memberBlurb('写代码', 'x'), '写代码')
 })
 
+test('an app member is tagged in the roster, an agent is not; the tag is the one the backend writes', () => {
+  const fs = require('node:fs')
+  const path = require('node:path')
+  assert.equal(m.rosterRole({ role: '写代码', system_prompt: 'x' }), '写代码')
+  assert.equal(m.rosterRole({ role: '按日期取数', system_prompt: 'x', kind: 'app' }), `${m.APP_MEMBER_TAG}按日期取数`)
+  const go = fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'internal', 'bridge', 'team_app_member.go'), 'utf8')
+  assert.ok(go.includes(`appMemberTag = "${m.APP_MEMBER_TAG}"`), 'the Go and TS tags must stay equal')
+})
+
 test('a member runs as its own expert: the id fits the engine and the file says it cannot hand work on', () => {
   assert.equal(m.memberExpertId('sub_9308ba9b'), 'team-m-sub-9308ba9b')
   assert.match(m.memberExpertId('Sub__X!'), /^team-m-sub-x$/)

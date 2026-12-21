@@ -23,6 +23,8 @@ type TeamProfileHandler interface {
 	SetTeamKnowledge(ctx context.Context, sessionID, agent, title, body string) (any, error)
 	// RemoveTeamKnowledge deletes the knowledge entry with this title from an agent.
 	RemoveTeamKnowledge(ctx context.Context, sessionID, agent, title string) (any, error)
+	// AddTeamAppMember puts one action of a registered app on the roster as a member that makes the call without a model.
+	AddTeamAppMember(ctx context.Context, sessionID, name, role, app, action, args string) (any, error)
 }
 
 var (
@@ -38,10 +40,14 @@ func SetTeamProfileHandler(h TeamProfileHandler) {
 }
 
 type teamProfileInput struct {
-	Action string `json:"action" jsonschema:"description=read | set_brief | set_note | set_knowledge | remove_knowledge"`
-	Text   string `json:"text,omitempty" jsonschema:"description=New brief (replaces all), note (empty clears) or knowledge entry body"`
-	Member string `json:"member,omitempty" jsonschema:"description=Member name or id (set_note, set_knowledge, remove_knowledge); 'manager' for the management agent's own knowledge"`
-	Title  string `json:"title,omitempty" jsonschema:"description=Knowledge entry title (set_knowledge, remove_knowledge); an existing title is replaced"`
+	Action    string `json:"action" jsonschema:"description=read | set_brief | set_note | set_knowledge | remove_knowledge | add_app_member"`
+	Text      string `json:"text,omitempty" jsonschema:"description=New brief (replaces all), note (empty clears) or knowledge entry body"`
+	Member    string `json:"member,omitempty" jsonschema:"description=Member name or id (set_note, set_knowledge, remove_knowledge); 'manager' for the management agent's own knowledge"`
+	Title     string `json:"title,omitempty" jsonschema:"description=Knowledge entry title (set_knowledge, remove_knowledge); an existing title is replaced"`
+	Role      string `json:"role,omitempty" jsonschema:"description=add_app_member: what the member does, one short line"`
+	App       string `json:"app,omitempty" jsonschema:"description=add_app_member: the registered app's name"`
+	AppAction string `json:"app_action,omitempty" jsonschema:"description=add_app_member: the app action this member calls (member is the name it gets on the roster)"`
+	Args      string `json:"args,omitempty" jsonschema:"description=add_app_member: default request fields as a JSON object; the task's own fields override them"`
 }
 
 type teamProfileOutput struct {
@@ -99,8 +105,14 @@ func RegisterTeamProfileTool(r *Registry) error {
 				}
 				res, err := h.RemoveTeamKnowledge(ctx, sid, in.Member, in.Title)
 				return done(res, err, "已删除知识条目。")
+			case "add_app_member":
+				if strings.TrimSpace(in.Member) == "" || strings.TrimSpace(in.App) == "" || strings.TrimSpace(in.AppAction) == "" {
+					return done(nil, fmt.Errorf("member (the name on the roster), app and app_action are required"), "")
+				}
+				res, err := h.AddTeamAppMember(ctx, sid, in.Member, in.Role, in.App, in.AppAction, in.Args)
+				return done(res, err, "已把应用动作加为团队成员，下一次派活起可以派给它；task 只写 JSON 请求。")
 			default:
-				return done(nil, fmt.Errorf("unknown action %q, use read/set_brief/set_note/set_knowledge/remove_knowledge", in.Action), "")
+				return done(nil, fmt.Errorf("unknown action %q, use read/set_brief/set_note/set_knowledge/remove_knowledge/add_app_member", in.Action), "")
 			}
 		},
 	)

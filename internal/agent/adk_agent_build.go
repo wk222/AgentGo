@@ -16,6 +16,9 @@ import (
 )
 
 func (r *Runner) newOpenAIModel(ctx context.Context, cfg LLMSettings, modelName string) (model.ToolCallingChatModel, error) {
+	if m, ok := r.appMemberModelFor(ctx); ok {
+		return m, nil
+	}
 	name := strings.TrimSpace(modelName)
 	if name == "" {
 		name = cfg.Model

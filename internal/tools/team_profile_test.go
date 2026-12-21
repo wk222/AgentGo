@@ -36,6 +36,10 @@ func (f *fakeTeamProfile) RemoveTeamKnowledge(_ context.Context, sid, agent, tit
 	f.calls = append(f.calls, "kdel:"+sid+":"+agent+":"+title)
 	return nil, nil
 }
+func (f *fakeTeamProfile) AddTeamAppMember(_ context.Context, sid, name, role, app, action, args string) (any, error) {
+	f.calls = append(f.calls, "app:"+sid+":"+name+":"+role+":"+app+":"+action+":"+args)
+	return nil, nil
+}
 
 func TestTeamProfileToolActsOnTheCallersConversation(t *testing.T) {
 	r := NewRegistry()
@@ -62,17 +66,21 @@ func TestTeamProfileToolActsOnTheCallersConversation(t *testing.T) {
 	if out := invokeByName(t, r, ctx, "team_profile", `{"action":"remove_knowledge","member":"复核员","title":"口径"}`); !strings.Contains(out, `"success":true`) {
 		t.Fatalf("remove_knowledge: %s", out)
 	}
-	if got := strings.Join(f.calls, "|"); got != "read:sess-A|brief:sess-A:新设定|note:sess-A:取数员:只读|kset:sess-A:复核员:口径:以业绩为准|kdel:sess-A:复核员:口径" {
+	if out := invokeByName(t, r, ctx, "team_profile", `{"action":"add_app_member","member":"取数员","role":"按日期取数","app":"fetcher","app_action":"fetch","args":"{\"unit\":\"all\"}"}`); !strings.Contains(out, `"success":true`) {
+		t.Fatalf("add_app_member: %s", out)
+	}
+	if got := strings.Join(f.calls, "|"); got != "read:sess-A|brief:sess-A:新设定|note:sess-A:取数员:只读|kset:sess-A:复核员:口径:以业绩为准|kdel:sess-A:复核员:口径|app:sess-A:取数员:按日期取数:fetcher:fetch:{\"unit\":\"all\"}" {
 		t.Fatalf("every call carries the conversation it came from: %s", got)
 	}
 
 	for name, args := range map[string]string{
-		"a note without a member": `{"action":"set_note","text":"x"}`,
-		"an unknown action":       `{"action":"delete"}`,
-		"knowledge without title": `{"action":"set_knowledge","member":"复核员","text":"x"}`,
-		"knowledge without text":  `{"action":"set_knowledge","member":"复核员","title":"t"}`,
-		"remove without a title":  `{"action":"remove_knowledge","member":"复核员"}`,
-		"a member who is gone":    `{"action":"set_note","member":"没有这个人","text":"x"}`,
+		"a note without a member":         `{"action":"set_note","text":"x"}`,
+		"an unknown action":               `{"action":"delete"}`,
+		"knowledge without title":         `{"action":"set_knowledge","member":"复核员","text":"x"}`,
+		"knowledge without text":          `{"action":"set_knowledge","member":"复核员","title":"t"}`,
+		"remove without a title":          `{"action":"remove_knowledge","member":"复核员"}`,
+		"a member who is gone":            `{"action":"set_note","member":"没有这个人","text":"x"}`,
+		"an app member without an action": `{"action":"add_app_member","member":"取数员","app":"fetcher"}`,
 	} {
 		if out := invokeByName(t, r, ctx, "team_profile", args); strings.Contains(out, `"success":true`) || !strings.Contains(out, `"error"`) {
 			t.Errorf("%s must be refused with a reason: %s", name, out)

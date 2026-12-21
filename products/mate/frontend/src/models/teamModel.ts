@@ -336,6 +336,8 @@ export const BASE_RULES = [
   '- 没有 invoke_subagent 这个工具时（任务模式不是「深入」时就没有），不要假装派过活：直接告诉用户把这个任务的模式切到「深入」，再继续。',
   '- 权限、审批和安全规则照常，成员的工作也不例外；不替用户做越权的决定。',
   '- 用户要改这个项目的设定（项目是做什么的）、某位成员在这个项目里的备注，或给某位成员（或你自己）建知识库条目时，用 team_profile 工具（它在工具搜索后面：先用 tool_search 搜 team_profile 取到它；用时先 read 看现在的内容，set_brief 会整段替换，没被要求改的部分要原样带上；知识库用 set_knowledge 按标题写入、同标题就是改，remove_knowledge 删除）。设定和知识条目只写用户给的资料，不要自己编造。',
+  '- 名册里标着「应用」的成员不是智能体，是一个确定的程序动作：task 只写一个 JSON 对象（请求字段；不写自然语言，也不要求四段交回），它不经过模型，把应用返回的内容原样交回。动作会改东西时照常停下来等用户批准。',
+  '- 同一类确定的事要反复做（取数、导出、调接口）而名册里没人能做时，可以自己建一个应用：scaffold_process_app 建、start_process_app 启动（需用户批准）、verify_process_app 验证，验证通过后用 team_profile 的 add_app_member 把它的一个动作加进名册（member 是名册里的名字，app 和 app_action 指明哪个应用的哪个动作，role 写一句话）。没验证过的不要加。',
   '- 回答用用户的语言，先说结论，再说过程。',
 ].join('\n')
 
@@ -432,6 +434,14 @@ export function managerMarkdown(
     body = withKnowledge()
   }
   return `${head}\n${body}\n`
+}
+
+/** Opens the roster line of an app member (internal/bridge/team_app_member.go appMemberTag); keep the two equal. */
+export const APP_MEMBER_TAG = '【应用 · task 只写 JSON 请求】'
+
+/** How a member reads in the management agent's roster. */
+export function rosterRole(m: { role?: string; system_prompt?: string; kind?: string }): string {
+  return (m.kind === 'app' ? APP_MEMBER_TAG : '') + memberBlurb(m.role, m.system_prompt)
 }
 
 /** What the picker and the panel say about a member: the role, else the first words of the prompt. */

@@ -17,7 +17,7 @@ test('manifest exports every JSON-in-string parameter with a Go-derived schema',
   const sub = by.get('UpsertSubagent')[0]
   assert.equal(sub.param, 'defJSON')
   assert.equal(sub.index, 0)
-  assert.deepEqual(Object.keys(sub.schema.fields).sort(), ['created_at', 'enabled', 'id', 'model_hint', 'name', 'role', 'system_prompt', 'updated_at'])
+  assert.deepEqual(Object.keys(sub.schema.fields).sort(), ['action', 'app', 'args', 'created_at', 'enabled', 'id', 'kind', 'model_hint', 'name', 'role', 'system_prompt', 'updated_at'])
   assert.equal(by.get('ExtensionVersions')[0].index, 1, 'ctx 不算 JS 参数：payload 是第 2 个')
   assert.equal(by.get('ResolveA2UIInteraction')[0].schema, undefined, '自由格式没有 schema')
 })

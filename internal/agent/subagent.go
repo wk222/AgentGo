@@ -30,7 +30,14 @@ func (r *Runner) runSubagentFull(ctx context.Context, cfg LLMSettings, sessionID
 	if task == "" {
 		return "", nil, false, fmt.Errorf("empty subagent task")
 	}
-	prompt := subagentPrompt(profile, joinContext(r.memberProjectContext(ctx, sessionID, profile.ID), r.memberMailContext(ctx, sessionID, profile)), task)
+	var prompt string
+	if profile.Kind == SubagentKindApp {
+		if prompt, err = appMemberPrompt(profile, task); err != nil {
+			return "", nil, false, err
+		}
+	} else {
+		prompt = subagentPrompt(profile, joinContext(r.memberProjectContext(ctx, sessionID, profile.ID), r.memberMailContext(ctx, sessionID, profile)), task)
+	}
 	if hint := strings.TrimSpace(profile.ModelHint); hint != "" && cfg.Model == "" {
 		cfg.Model = hint
 	}

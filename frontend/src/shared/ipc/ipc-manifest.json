@@ -271,6 +271,7 @@
    "can_start",
    "cancelled",
    "canvas",
+   "capability",
    "category",
    "chain",
    "change",
@@ -338,6 +339,7 @@
    "declared",
    "deep",
    "default",
+   "default_args",
    "default_model",
    "degraded",
    "deleted",
@@ -681,6 +683,7 @@
    "paused_manual",
    "paused_until",
    "payload",
+   "payload_json",
    "pending",
    "pending_approval",
    "pending_count",
@@ -1555,6 +1558,18 @@
     "kind": "object",
     "name": "SubagentDef",
     "fields": {
+     "action": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "app": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "args": {
+      "kind": "scalar",
+      "name": "string"
+     },
      "created_at": {
       "kind": "scalar",
       "name": "int64"
@@ -1564,6 +1579,10 @@
       "name": "bool"
      },
      "id": {
+      "kind": "scalar",
+      "name": "string"
+     },
+     "kind": {
       "kind": "scalar",
       "name": "string"
      },
@@ -6085,6 +6104,21 @@
     "elem": {
      "fields": [
       {
+       "name": "action",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "app",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
+       "name": "args",
+       "shape": "string",
+       "omitempty": true
+      },
+      {
        "name": "created_at",
        "shape": "int"
       },
@@ -6095,6 +6129,11 @@
       {
        "name": "id",
        "shape": "string"
+      },
+      {
+       "name": "kind",
+       "shape": "string",
+       "omitempty": true
       },
       {
        "name": "model_hint",
