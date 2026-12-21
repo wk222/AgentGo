@@ -123,10 +123,12 @@ func (appMemberModel) Generate(_ context.Context, in []*schema.Message, _ ...mod
 	if len(in) == 0 {
 		return nil, errors.New("app member: no input")
 	}
-	if last := in[len(in)-1]; last.Role == schema.Tool {
-		return schema.AssistantMessage(last.Content, nil), nil
-	}
+	// The newest of the two decides: a tool result after the request means the call has come back, whatever the
+	// middleware appended behind it (reminders, notes), so nothing is read from the last message alone.
 	for i := len(in) - 1; i >= 0; i-- {
+		if in[i].Role == schema.Tool {
+			return schema.AssistantMessage(in[i].Content, nil), nil
+		}
 		if in[i].Role != schema.User || !strings.HasPrefix(in[i].Content, appMemberMarker) {
 			continue
 		}

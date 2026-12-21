@@ -11,6 +11,7 @@ import (
 
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/components/tool/utils"
+	"github.com/cloudwego/eino/schema"
 
 	"agentgo/internal/governance"
 	"agentgo/internal/tools"
@@ -134,6 +135,29 @@ func TestAnAppMemberStoppedAtAnApprovalIsFiledAndResumesWithoutTheModel(t *testi
 	}
 	if n := len(g.up.Bodies()); n != 0 {
 		t.Errorf("the language model was called %d times", n)
+	}
+}
+
+// Seen on a live run: after the tool result the host appends a context message of its own, so the result is not the
+// last message. The member must still answer with the result instead of calling the app again until the step limit.
+func TestAnAppMemberModelAnswersWithTheResultEvenWhenTheHostAppendsAfterIt(t *testing.T) {
+	ask := schema.UserMessage(appMemberMarker + `{"app_name":"a","capability":"b"}`)
+	note := schema.UserMessage("运行上下文（宿主提供的参考数据）")
+	call := schema.AssistantMessage("", []schema.ToolCall{{ID: "app-member-call", Function: schema.FunctionCall{Name: appMemberTool}}})
+	result := schema.ToolMessage(`{"ok":true}`, "app-member-call")
+
+	first, err := appMemberModel{}.Generate(context.Background(), []*schema.Message{schema.SystemMessage("rules"), ask, note})
+	if err != nil || len(first.ToolCalls) != 1 || first.ToolCalls[0].Function.Name != appMemberTool {
+		t.Fatalf("the first turn asks for the call even with a note behind the request: %+v %v", first, err)
+	}
+	for name, in := range map[string][]*schema.Message{
+		"result last":              {ask, call, result},
+		"a note appended after it": {schema.SystemMessage("rules"), ask, call, result, note},
+	} {
+		got, err := appMemberModel{}.Generate(context.Background(), in)
+		if err != nil || len(got.ToolCalls) != 0 || got.Content != `{"ok":true}` {
+			t.Errorf("%s: must answer with the result, got %+v %v", name, got, err)
+		}
 	}
 }
 

@@ -57,6 +57,8 @@ export default defineComponent({
       if (key === MANAGER_KEY) return [clear]
       const m = team.members.value.find(x => x.id === key)
       if (!m) return [clear]
+      // An app member has no conversation and no role text to edit: all that can be done to it is to take it off the team.
+      if (m.kind === 'app') return [{ key: 'remove', label: '移出团队', Icon: UserMinus, danger: true, run: () => { void removeMember(m.id, m.name) } }]
       return [
         clear,
         { key: 'edit', label: '编辑角色设定', Icon: Pencil, run: () => team.openMemberForm({ id: m.id, name: m.name, role: m.role || '', prompt: m.system_prompt }) },
@@ -78,19 +80,22 @@ export default defineComponent({
         ? '工作中…'
         : thread?.preview || (key === MANAGER_KEY ? `拆任务、派给成员、汇总 · ${team.style.value.name}` : memberBlurb(m?.role, m?.system_prompt))
       const active = isOpen(key)
+      const isApp = m?.kind === 'app'
+      const open = () => { if (!isApp) void actions.openAgent(key) }
       return (
         <div
           key={key}
-          class={['mt-agent', active && 'active', menu.value?.key === key && 'menu-open']}
+          class={['mt-agent', active && 'active', isApp && 'app', menu.value?.key === key && 'menu-open']}
           role="button"
           tabindex={0}
           aria-current={active ? 'true' : undefined}
-          title={key === MANAGER_KEY ? '团队助理：拆任务、派给成员、汇总并核对' : memberBlurb(m?.role, m?.system_prompt)}
-          onClick={() => { void actions.openAgent(key) }}
+          aria-disabled={isApp ? 'true' : undefined}
+          title={key === MANAGER_KEY ? '团队助理：拆任务、派给成员、汇总并核对' : isApp ? '应用成员由团队助理自动调度，不能直接对话' : memberBlurb(m?.role, m?.system_prompt)}
+          onClick={open}
           onContextmenu={(e: MouseEvent) => { e.preventDefault(); openMenuAt(key, e.clientX, e.clientY) }}
           onKeydown={(e: KeyboardEvent) => {
             if (e.target !== e.currentTarget) return
-            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void actions.openAgent(key) }
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open() }
           }}
         >
           <AgentAvatar agentKey={key} name={name} />

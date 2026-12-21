@@ -89,7 +89,8 @@ function expertFiles(): Array<[string, string]> {
   const notes = members.value.map(m => ({ name: m.name, note: memberNotes[m.id] ?? '' }))
   return [
     [MANAGER_ID, managerMarkdown(style.value, roster, brief, notes, knowledge[MANAGER_KEY] ?? [])],
-    ...members.value.map((m): [string, string] => [agentExpertId(m.id), memberMarkdown(m, brief, memberNotes[m.id] ?? '', knowledge[m.id] ?? [])]),
+    // An app member has no conversation of its own, so it gets no expert file.
+    ...members.value.filter(m => m.kind !== 'app').map((m): [string, string] => [agentExpertId(m.id), memberMarkdown(m, brief, memberNotes[m.id] ?? '', knowledge[m.id] ?? [])]),
   ]
 }
 

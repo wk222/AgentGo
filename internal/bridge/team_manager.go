@@ -195,7 +195,7 @@ func (r *Runtime) SyncTeamExperts(ctx context.Context) (written, total int, err 
 	}
 	for _, id := range profile.MemberIDs {
 		def, ok := byID[id]
-		if !ok {
+		if !ok || def.Kind == agent.SubagentKindApp { // an app member has no conversation of its own
 			continue
 		}
 		total++

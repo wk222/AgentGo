@@ -72,6 +72,7 @@
 }
 .mt-agent:hover { background: var(--surface-hover); }
 .mt-agent.active { background: var(--mt-select); color: var(--text-strong); }
+.mt-agent.app { cursor: default; }
 .mt-agent-text { display: flex; flex: 1; flex-direction: column; min-width: 0; line-height: 1.3; }
 .mt-agent-text b { overflow: hidden; font-size: 13.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .mt-agent-text em { overflow: hidden; color: var(--text-dim); font-size: 11.5px; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }

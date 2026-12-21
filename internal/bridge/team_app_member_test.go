@@ -2,6 +2,8 @@ package bridge
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -19,6 +21,9 @@ func TestTheManagerCanPutAnAppActionOnTheRoster(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	rt.mu.Lock()
+	rt.activeProjectID = "pa"
+	rt.mu.Unlock()
 	if _, err := rt.AddTeamAppMember(ctx, "s1", "取数员", "", "no-such-app", "fetch", ""); err == nil || !strings.Contains(err.Error(), "没有叫") {
 		t.Fatalf("an app that does not exist must be refused with the way to make one: %v", err)
 	}
@@ -50,6 +55,14 @@ func TestTheManagerCanPutAnAppActionOnTheRoster(t *testing.T) {
 	}
 	if line := rosterRole(def); !strings.HasPrefix(line, appMemberTag) || !strings.Contains(line, "按日期取数") {
 		t.Fatalf("the roster tells an app member from an agent: %q", line)
+	}
+
+	dir := rt.expertOptions().UserDir
+	if _, err := os.Stat(filepath.Join(dir, TeamManagerID+".md")); err != nil {
+		t.Fatalf("adding a member rewrites the management agent's file: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, memberExpertID(receipt.ID)+".md")); err == nil {
+		t.Fatal("an app member has no conversation, so it must get no expert file")
 	}
 
 	// calling again with the same name updates the member, it does not add a second one
