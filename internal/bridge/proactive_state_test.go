@@ -136,6 +136,7 @@ func TestProactivePauseAndControlPresets(t *testing.T) {
 	dir := t.TempDir()
 	rt := (&Runtime{dataDir: dir}).bindHosts()
 	svc := NewAppService(rt)
+	t.Cleanup(svc.Close)
 
 	if !IsPrivacyBlocked("mate.exe", "Work Partner", nil) {
 		t.Fatal("expected mate.exe / Work Partner to be privacy-blocked")
@@ -209,6 +210,7 @@ func TestAttentionQuietHoursAndExternalError(t *testing.T) {
 	dir := t.TempDir()
 	rt := (&Runtime{dataDir: dir}).bindHosts()
 	svc := NewAppService(rt)
+	t.Cleanup(svc.Close)
 	svc.SetProactiveControl("enable", 0, "")
 
 	// Always-active quiet window 00:00-23:59 so normal priority downgrades to StageDigest.
@@ -249,6 +251,7 @@ func TestCapabilityBindingRunWorkflowAndOpenApp(t *testing.T) {
 		},
 	}).bindHosts()
 	svc := NewAppService(rt)
+	t.Cleanup(svc.Close)
 	svc.SetProactiveControl("enable", 0, "")
 
 	// DiscoverWithCatalog injects workflow catalog and preserves action binding.
@@ -336,6 +339,7 @@ func TestKanbanOpenLoopClosing(t *testing.T) {
 	}
 	rt := (&Runtime{dataDir: dir, kanban: kb}).bindHosts()
 	svc := NewAppService(rt)
+	t.Cleanup(svc.Close)
 	svc.SetProactiveControl("enable", 0, "")
 
 	ctx := context.Background()
@@ -377,6 +381,7 @@ func TestHabitPromotionAndWorkflowCreation(t *testing.T) {
 	}
 	rt := (&Runtime{dataDir: dir, wfStore: wfs}).bindHosts()
 	svc := NewAppService(rt)
+	t.Cleanup(svc.Close)
 	svc.SetProactiveControl("enable", 0, "")
 
 	// Seed 2 already-accepted + 1 pending item sharing one recurring key.
@@ -460,6 +465,7 @@ func TestHabitPromoteCronAndApp(t *testing.T) {
 		appsRoot: appsRoot,
 	}).bindHosts()
 	svc := NewAppService(rt)
+	t.Cleanup(svc.Close)
 	svc.SetProactiveControl("enable", 0, "")
 
 	_ = rt.proactiveStore().Record(proactive.Delivery{
@@ -527,6 +533,7 @@ func TestProactiveSystemOverviewAndExport(t *testing.T) {
 		},
 	}).bindHosts()
 	svc := NewAppService(rt)
+	t.Cleanup(svc.Close)
 	svc.SetProactiveControl("enable", 0, "")
 
 	_ = rt.proactiveStore().Record(proactive.Delivery{
@@ -573,6 +580,7 @@ func TestSpeculativePrepareAndMerge(t *testing.T) {
 
 	rt := (&Runtime{dataDir: dir, workspace: ws}).bindHosts()
 	svc := NewAppService(rt)
+	t.Cleanup(svc.Close)
 	svc.SetProactiveControl("enable", 0, "")
 
 	d := proactive.Delivery{
@@ -620,6 +628,7 @@ func TestGenerateDailyBriefAndMultiNodeDistill(t *testing.T) {
 	wfs, _ := workflow.NewStore(db)
 	rt := (&Runtime{dataDir: dir, kanban: kb, wfStore: wfs}).bindHosts()
 	svc := NewAppService(rt)
+	t.Cleanup(svc.Close)
 	svc.SetProactiveControl("enable", 0, "")
 
 	// Seed a kanban task so daily brief has real context.

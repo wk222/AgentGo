@@ -35,8 +35,7 @@ type gateRun struct {
 // the gate's calls go through the real unknown-tool handler.
 func runWithGate(t *testing.T, maxIterations int, m *scriptedModel) gateRun {
 	t.Helper()
-	config.CompletionGate.Set(true)
-	t.Cleanup(func() { config.CompletionGate.Set(false) })
+	pinGate(t, "1", "", "")
 	ctx, _ := withToolUsageTracker(context.Background())
 	bash, err := utils.InferTool("execute_bash", "runs a command", func(_ context.Context, in gateBashArgs) (gateBashOut, error) {
 		if strings.Contains(in.Command, "FAIL") {
@@ -184,12 +183,11 @@ func TestGateStepsAsideOnTheLastCalls(t *testing.T) {
 }
 
 func TestGateCanBeDisabled(t *testing.T) {
-	config.CompletionGate.Set(false)
+	pinGate(t, "0", "", "")
 	if mw := NewCompletionGateMiddleware(); mw != nil {
 		t.Fatal("the gate must be nil when explicitly disabled")
 	}
-	config.CompletionGate.Set(true)
-	t.Cleanup(func() { config.CompletionGate.Set(true) })
+	pinGate(t, "1", "", "")
 	if mw := NewCompletionGateMiddleware(); mw == nil {
 		t.Fatal("the gate is the default coding-loop enforcement when enabled")
 	}

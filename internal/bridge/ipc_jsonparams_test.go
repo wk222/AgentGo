@@ -633,6 +633,7 @@ func TestSaveWorkflowFlowgramRejectsBrokenJSONWithoutTouchingTheStore(t *testing
 		t.Fatalf("workflow.NewStore: %v", err)
 	}
 	svc := NewAppService(&Runtime{dataDir: t.TempDir(), wfStore: wfs})
+	t.Cleanup(svc.Close)
 	good := `{"nodes":[{"id":"start","type":"start","meta":{"position":{"x":1,"y":2}}}],"edges":[]}`
 	if res := svc.SaveWorkflowFlowgram("wf-keep", good); res["success"] != true {
 		t.Fatalf("正常保存失败：%+v", res)

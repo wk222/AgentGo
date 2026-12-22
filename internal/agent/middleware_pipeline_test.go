@@ -10,6 +10,7 @@ import (
 	"github.com/cloudwego/eino/adk"
 	"github.com/stretchr/testify/require"
 
+	"agentgo/internal/config"
 	"agentgo/internal/governance"
 )
 
@@ -20,6 +21,18 @@ func handlerTypeNames(hs []adk.ChatModelAgentMiddleware) []string {
 		out = append(out, strings.TrimPrefix(fmt.Sprintf("%T", h), "*"))
 	}
 	return out
+}
+
+// With the gate off the spine is followed only by the wrap-up.
+func TestBuildADKHandlers_GateOffLeavesTheWrapUpRightAfterTheSpine(t *testing.T) {
+	t.Setenv(config.CompletionGate.Name(), "0")
+	r := newPipelineTestRunner(t)
+	hs, err := r.BuildADKHandlers(context.Background(), nil)
+	require.NoError(t, err)
+	names := handlerTypeNames(hs)
+	require.Equal(t, 0, countOfType(names, "completionGateMiddleware"), names)
+	require.Equal(t, len(names)-1, indexOfType(names, "iterationWrapUpMiddleware"), names)
+	require.Equal(t, len(names)-2, indexOfType(names, "SessionSpineMiddleware"), names)
 }
 
 func indexOfType(names []string, sub string) int {
@@ -53,6 +66,8 @@ func newPipelineTestRunner(t *testing.T) *Runner {
 // TestBuildADKHandlers_OrderAndDedup locks the main-agent middleware list:
 // each guard exactly once, with a fixed relative order.
 func TestBuildADKHandlers_OrderAndDedup(t *testing.T) {
+	// The gate is on by default; pinning it keeps the expected tail from depending on what ran before.
+	t.Setenv(config.CompletionGate.Name(), "1")
 	r := newPipelineTestRunner(t)
 	hs, err := r.BuildADKHandlers(context.Background(), nil)
 	require.NoError(t, err)
@@ -81,7 +96,10 @@ func TestBuildADKHandlers_OrderAndDedup(t *testing.T) {
 	// matching and compaction among them) should take it for something the user said.
 	require.Equal(t, 1, countOfType(names, "iterationWrapUpMiddleware"), names)
 	require.Equal(t, len(names)-1, indexOfType(names, "iterationWrapUpMiddleware"), "wrap-up must be last: %v", names)
-	require.Equal(t, len(names)-2, spine, "spine must be the final context projection, followed only by the wrap-up: %v", names)
+	// The completion gate sits between them: it must see the finished conversation, and it steps aside on the last calls.
+	require.Equal(t, 1, countOfType(names, "completionGateMiddleware"), names)
+	require.Equal(t, len(names)-2, indexOfType(names, "completionGateMiddleware"), "the gate sits right before the wrap-up: %v", names)
+	require.Equal(t, len(names)-3, spine, "spine must be the final context projection, followed only by the gate and the wrap-up: %v", names)
 	require.Less(t, indexOfType(names, "safeToolMiddleware"), indexOfType(names, "ADKToolHealMiddleware"), names)
 	require.Less(t, indexOfType(names, "ADKToolHealMiddleware"), gov, names)
 }

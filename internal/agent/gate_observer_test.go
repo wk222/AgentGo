@@ -7,21 +7,13 @@ import (
 
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/schema"
-
-	"agentgo/internal/config"
 )
 
 // The gate is one of the few places that catches an unfinished answer before a
 // person has to complain, so it reports what it caught. These tests pin the
 // callback itself: whether the rest of the gate works is covered elsewhere.
 func TestTheGateReportsWhatItCaught(t *testing.T) {
-	config.CompletionGate.Set(true)
-	config.CompletionGateKinds.Set("self_admitted_unfinished")
-	config.CompletionGateMax.Set(1)
-	t.Cleanup(func() {
-		config.CompletionGate.Set(false)
-		config.CompletionGateMax.Set(0)
-	})
+	pinGate(t, "1", "self_admitted_unfinished", "1")
 
 	var mu sync.Mutex
 	var got []string

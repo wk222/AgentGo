@@ -63,6 +63,7 @@ func TestRetryObserverBecomesNoticeEvents(t *testing.T) {
 
 func TestNewAppServiceRegistersEinoAsDefault(t *testing.T) {
 	s := NewAppService(nil)
+	t.Cleanup(s.Close)
 	ids := s.ListEngines()
 	if len(ids) != 1 || ids[0] != EinoEngineID {
 		t.Fatalf("engines = %v", ids)
