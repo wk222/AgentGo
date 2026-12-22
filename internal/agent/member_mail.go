@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
+	"agentgo/internal/config"
 	"agentgo/internal/governance"
 )
 
@@ -19,8 +19,8 @@ import (
 // member on a conversation of its own; the other member answers from what it is told in the question and what its
 // project says, not from the task it may be working on right now.
 
-// MemberMailEnabled is false when AGENTGO_MEMBER_MAIL=0.
-func MemberMailEnabled() bool { return strings.TrimSpace(os.Getenv("AGENTGO_MEMBER_MAIL")) != "0" }
+// MemberMailEnabled is false when AGENTGO_MEMBER_MAIL is off.
+func MemberMailEnabled() bool { return config.MemberMail.On() }
 
 type mailLimits struct {
 	maxUnread  int
@@ -32,10 +32,10 @@ type mailLimits struct {
 // loadMailLimits reads the limits from the environment. None of the numbers is measured; they are settings.
 func loadMailLimits() mailLimits {
 	return mailLimits{
-		maxUnread:  envPositive("AGENTGO_MEMBER_INBOX_MAX", 20),
-		retention:  time.Duration(envPositive("AGENTGO_MEMBER_MAIL_HOURS", 24)) * time.Hour,
-		askTimeout: time.Duration(envPositive("AGENTGO_ASK_TIMEOUT_SEC", 120)) * time.Second,
-		askDepth:   envPositive("AGENTGO_ASK_MAX_DEPTH", 2),
+		maxUnread:  positiveOr(config.MemberInboxMax.Get(), 20),
+		retention:  time.Duration(positiveOr(config.MemberMailHours.Get(), 24)) * time.Hour,
+		askTimeout: time.Duration(positiveOr(config.AskTimeoutSec.Get(), 120)) * time.Second,
+		askDepth:   positiveOr(config.AskMaxDepth.Get(), 2),
 	}
 }
 

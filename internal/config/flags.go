@@ -65,6 +65,36 @@ var (
 	CompletionGateMax = newInt("AGENTGO_COMPLETION_GATE_MAX", 2, GroupAgent,
 		"most times the completion gate may send a run back to work in one turn")
 
+	// Team members talking to each other (send_member_message, check_inbox, ask_member). None of the numbers is
+	// measured; they are settings. A value that is not a positive number falls back to the default.
+	MemberMail = newBool("AGENTGO_MEMBER_MAIL", true, GroupAgent,
+		"let team members leave each other messages and ask each other questions (send_member_message, check_inbox, ask_member)")
+	MemberInboxMax = newInt("AGENTGO_MEMBER_INBOX_MAX", 20, GroupAgent,
+		"most unread messages one member's inbox holds before a sender is turned away")
+	MemberMailHours = newInt("AGENTGO_MEMBER_MAIL_HOURS", 24, GroupAgent,
+		"hours a member message is kept before it is dropped")
+	AskTimeoutSec = newInt("AGENTGO_ASK_TIMEOUT_SEC", 120, GroupAgent,
+		"seconds ask_member waits for the other member's answer")
+	AskMaxDepth = newInt("AGENTGO_ASK_MAX_DEPTH", 2, GroupAgent,
+		"how many members deep a question may be passed on by ask_member")
+
+	// Task graphs: the manager handing the team a whole job at once. A limit that is not a positive number (a
+	// token budget: not a non-negative one, 0 = no limit) falls back to the default.
+	TaskGraph = newBool("AGENTGO_TASKGRAPH", true, GroupAgent,
+		"offer the task-graph tools (run_task_graph and friends) to the team manager")
+	TaskGraphWake = newBool("AGENTGO_TASKGRAPH_WAKE", true, GroupAgent,
+		"when a task graph ends in the background, give the manager a turn to report it; off = the result is only left on the board")
+	TaskGraphMaxTasks = newInt("AGENTGO_TASKGRAPH_MAX_TASKS", 12, GroupAgent,
+		"most tasks one graph may hold")
+	TaskGraphMaxConcurrent = newInt("AGENTGO_TASKGRAPH_MAX_CONCURRENT", 3, GroupAgent,
+		"most tasks of one graph that run at the same time")
+	TaskGraphGlobalConcurrent = newInt("AGENTGO_TASKGRAPH_GLOBAL_CONCURRENT", 6, GroupAgent,
+		"most graph tasks that run at the same time across all graphs")
+	TaskGraphResultRunes = newInt("AGENTGO_TASKGRAPH_RESULT_RUNES", 3000, GroupAgent,
+		"how much of an upstream task's result (in characters) a dependent task is handed")
+	TaskGraphMaxTokens = newInt("AGENTGO_TASKGRAPH_MAX_TOKENS", 1000000, GroupAgent,
+		"tokens one graph may spend in all; 0 = no limit")
+
 	InlineCompletionMS = newInt("AGENTGO_INLINE_COMPLETION_MS", 2500, GroupAgent,
 		"how long inline (ghost text) completion may wait for the model, in milliseconds; a late suggestion is worthless because the user has typed on, so the default is far below a chat call's; 0 uses 2500")
 

@@ -7,14 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 
+	"agentgo/internal/config"
 	"agentgo/internal/governance"
 )
 
@@ -45,30 +44,32 @@ type graphLimits struct {
 // loadGraphLimits reads the limits from the environment. None of the numbers is measured; they are settings.
 func loadGraphLimits() graphLimits {
 	return graphLimits{
-		maxTasks:      envPositive("AGENTGO_TASKGRAPH_MAX_TASKS", 12),
-		maxConcurrent: envPositive("AGENTGO_TASKGRAPH_MAX_CONCURRENT", 3),
-		globalSlots:   envPositive("AGENTGO_TASKGRAPH_GLOBAL_CONCURRENT", 6),
-		resultRunes:   envPositive("AGENTGO_TASKGRAPH_RESULT_RUNES", 3000),
-		maxTokens:     int64(envNonNegative("AGENTGO_TASKGRAPH_MAX_TOKENS", 1_000_000)),
+		maxTasks:      positiveOr(config.TaskGraphMaxTasks.Get(), 12),
+		maxConcurrent: positiveOr(config.TaskGraphMaxConcurrent.Get(), 3),
+		globalSlots:   positiveOr(config.TaskGraphGlobalConcurrent.Get(), 6),
+		resultRunes:   positiveOr(config.TaskGraphResultRunes.Get(), 3000),
+		maxTokens:     int64(nonNegativeOr(config.TaskGraphMaxTokens.Get(), 1_000_000)),
 	}
 }
 
-func envPositive(name string, def int) int {
-	if n, err := strconv.Atoi(strings.TrimSpace(os.Getenv(name))); err == nil && n > 0 {
+// positiveOr is n when it is a positive number, else the default: a limit of zero or less would stop every graph.
+func positiveOr(n, def int) int {
+	if n > 0 {
 		return n
 	}
 	return def
 }
 
-func envNonNegative(name string, def int) int {
-	if n, err := strconv.Atoi(strings.TrimSpace(os.Getenv(name))); err == nil && n >= 0 {
+// nonNegativeOr is n when it is zero or more, else the default.
+func nonNegativeOr(n, def int) int {
+	if n >= 0 {
 		return n
 	}
 	return def
 }
 
-// TaskGraphEnabled is false when AGENTGO_TASKGRAPH=0.
-func TaskGraphEnabled() bool { return strings.TrimSpace(os.Getenv("AGENTGO_TASKGRAPH")) != "0" }
+// TaskGraphEnabled is false when AGENTGO_TASKGRAPH is off.
+func TaskGraphEnabled() bool { return config.TaskGraph.On() }
 
 var taskIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 

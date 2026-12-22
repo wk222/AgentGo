@@ -3,10 +3,10 @@ package bridge
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 
 	"agentgo/internal/agent"
+	"agentgo/internal/config"
 )
 
 // A task graph the manager submitted (run_task_graph) is shown on the team's task overview next to the plain
@@ -85,6 +85,6 @@ func (rt *Runtime) onGraphDone(ctx context.Context, rep agent.GraphReport) {
 	}
 }
 
-// graphWakeEnabled is false when AGENTGO_TASKGRAPH_WAKE=0: a graph that ends in the background then only leaves
+// graphWakeEnabled is false when AGENTGO_TASKGRAPH_WAKE is off: a graph that ends in the background then only leaves
 // its note, and the manager speaks when the person next writes.
-func graphWakeEnabled() bool { return strings.TrimSpace(os.Getenv("AGENTGO_TASKGRAPH_WAKE")) != "0" }
+func graphWakeEnabled() bool { return config.TaskGraphWake.On() }

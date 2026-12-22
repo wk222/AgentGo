@@ -100,6 +100,7 @@ var PackageLayer = map[string]Layer{
 	"computeruse":                     LayerFoundation, // screen, mouse, keyboard and UI Automation behind the computer_use tool; processutil, x/sys, x/image and go-winio only
 	"redact":                          LayerFoundation, // hides credentials in text that leaves the process; stdlib only
 	"artifact":                        LayerFoundation, // checked, versioned delivery of files the agent made; stdlib only
+	"subagentoverlay":                 LayerFoundation, // a mod's per-member prompt overlay files, checked and applied by hash; stdlib only
 	"proactive":                       LayerFoundation, // proactive observation, judgement, delivery ladder and calibration; stdlib only
 	"matrixcore":                      LayerFoundation, // deterministic admission gate and chain budget for autonomous runs; stdlib only
 	"im":                              LayerSystems,    // chat-app bridge: allowlist, sessions, commands, approvals over gateway
