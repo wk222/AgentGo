@@ -176,6 +176,8 @@
 工具以自己的身份被调用，所以它内部的登记原样发生：业绩的 `demo_fetch` 与 `demo_data` 共用同一个取数函数，
 取到的数字进同一个证据池，`demo_send` 照样据此核对通报里的数字；证据规则只在这一处定义，成员入口不另开通道。
 工具成员可由人在团队页添加，也可由团队助理用 `team_profile` 的 `add_tool_member` 添加（与 `add_app_member` 共用同一个落库函数）。
+扩展包的 `subagents` 条目同样可以声明 `kind`（`app`/`tool`）、`app`、`action`、`tool`、`args`，此时不需要 `system_prompt`，
+装包时按同一规范化落库。
 
 **`add_app_member` 治理规则**（`team_profile` 的动作）
 

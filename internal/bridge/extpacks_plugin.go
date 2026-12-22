@@ -160,19 +160,7 @@ func extpacksPlugin(rt *Runtime) (plugin.Plugin, bool) {
 						log.Printf("[extpacks] subagent overlay unreadable, packs' own prompts run: %v", oerr)
 					}
 					for _, rs := range bundle.Subagents {
-						subID := strings.TrimSpace(rs.Decl.ID)
-						if subID == "" {
-							subID = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(rs.Decl.Name), " ", "-"))
-						}
-						defID := "ext-" + rs.PackID + "-" + subID
-						_, uerr := reg.Upsert(sctx, agent.SubagentDef{
-							ID:           defID,
-							Name:         rs.Decl.Name,
-							Role:         rs.Decl.Role,
-							SystemPrompt: subagentoverlay.Resolve(overlay, defID, rs.Decl.SystemPrompt),
-							ModelHint:    rs.Decl.ModelHint,
-							Enabled:      true,
-						})
+						_, uerr := reg.Upsert(sctx, extensionMemberDef(rs, overlay))
 						if uerr != nil {
 							log.Printf("[extpacks] upsert subagent %s: %v", rs.Decl.Name, uerr)
 						}
@@ -199,4 +187,31 @@ func extpacksPlugin(rt *Runtime) (plugin.Plugin, bool) {
 			return nil
 		},
 	}, true
+}
+
+// extensionMemberDef is the member a pack declares, as the registry stores it. An agent member's prompt can be
+// overridden by the person (overlay); a scripted member (kind app/tool) has no prompt to override and keeps the
+// default request fields the pack gave it.
+func extensionMemberDef(rs extpack.ResolvedSubagent, overlay map[string]subagentoverlay.Entry) agent.SubagentDef {
+	subID := strings.TrimSpace(rs.Decl.ID)
+	if subID == "" {
+		subID = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(rs.Decl.Name), " ", "-"))
+	}
+	defID := "ext-" + rs.PackID + "-" + subID
+	def := agent.SubagentDef{
+		ID:           defID,
+		Name:         rs.Decl.Name,
+		Role:         rs.Decl.Role,
+		SystemPrompt: subagentoverlay.Resolve(overlay, defID, rs.Decl.SystemPrompt),
+		ModelHint:    rs.Decl.ModelHint,
+		Enabled:      true,
+		Kind:         rs.Decl.Kind,
+		App:          rs.Decl.App,
+		Action:       rs.Decl.Action,
+		Tool:         rs.Decl.Tool,
+	}
+	if args := strings.TrimSpace(string(rs.Decl.Args)); args != "null" {
+		def.Args = args
+	}
+	return def
 }

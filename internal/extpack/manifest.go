@@ -65,8 +65,15 @@ type SubagentDecl struct {
 	ID           string `json:"id"`
 	Name         string `json:"name"`
 	Role         string `json:"role,omitempty"`
-	SystemPrompt string `json:"system_prompt"`
+	SystemPrompt string `json:"system_prompt,omitempty"`
 	ModelHint    string `json:"model_hint,omitempty"`
+	// Kind "app" or "tool" makes a scripted member that makes one fixed call without a model (it then needs no
+	// system_prompt): an app member names App and Action, a tool member names Tool. Args are the default request fields.
+	Kind   string          `json:"kind,omitempty"`
+	App    string          `json:"app,omitempty"`
+	Action string          `json:"action,omitempty"`
+	Tool   string          `json:"tool,omitempty"`
+	Args   json.RawMessage `json:"args,omitempty"`
 }
 
 // ProactiveRuleDecl lets an extension pack plug into the proactive agent's discovery loop.

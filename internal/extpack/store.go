@@ -577,7 +577,7 @@ func (s *Store) ActiveContributions() ActiveBundle {
 			})
 		}
 		for _, sDecl := range m.Subagents {
-			if strings.TrimSpace(sDecl.Name) == "" || strings.TrimSpace(sDecl.SystemPrompt) == "" {
+			if strings.TrimSpace(sDecl.Name) == "" || (strings.TrimSpace(sDecl.SystemPrompt) == "" && strings.TrimSpace(sDecl.Kind) == "") {
 				continue
 			}
 			bundle.Subagents = append(bundle.Subagents, ResolvedSubagent{
