@@ -46,6 +46,9 @@ type memberIdentity struct {
 	ID     string
 	Name   string
 	Chain  []string
+	// Scripted marks an app or tool member: its run makes one fixed call and answers with what comes back,
+	// so recalling memories for it (and remembering its answer) has nothing to work with.
+	Scripted bool
 }
 
 type memberIdentityKey struct{}
@@ -70,7 +73,7 @@ func (r *Runner) ResumedMemberContext(ctx context.Context, parent, member string
 	if err != nil || !ok {
 		return ctx
 	}
-	return withMember(ctx, memberIdentity{Parent: parent, ID: def.ID, Name: def.Name, Chain: []string{def.ID}})
+	return withMember(ctx, memberIdentity{Parent: parent, ID: def.ID, Name: def.Name, Chain: []string{def.ID}, Scripted: def.Scripted()})
 }
 
 // asAskedRun marks a run that answers a question: if it stops at an approval there is nobody to file it with.

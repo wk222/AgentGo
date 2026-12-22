@@ -55,7 +55,7 @@ func (r *Runner) runSubagentFull(ctx context.Context, cfg LLMSettings, sessionID
 	ctx, untrack := TrackMemberRun(ctx, handoffID)
 	defer untrack()
 	prev, _ := memberFrom(ctx)
-	ctx = withMember(ctx, memberIdentity{Parent: sessionID, ID: profile.ID, Name: profile.Name, Chain: append(append([]string(nil), prev.Chain...), profile.ID)})
+	ctx = withMember(ctx, memberIdentity{Parent: sessionID, ID: profile.ID, Name: profile.Name, Chain: append(append([]string(nil), prev.Chain...), profile.ID), Scripted: profile.Scripted()})
 	res, err := r.Generate(ownRun(ctx), cfg, sid, prompt, nil)
 	if MemberRunCanceled(ctx) {
 		return "", nil, false, ErrMemberCanceled

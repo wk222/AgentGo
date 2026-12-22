@@ -42,7 +42,7 @@ func (r *Runner) buildADKHandlers(ctx context.Context, chatModel model.ToolCalli
 	if r.wsMW != nil {
 		handlers = append(handlers, r.wsMW)
 	}
-	if r.memMW != nil {
+	if self, ok := memberFrom(ctx); r.memMW != nil && !(ok && self.Scripted) {
 		handlers = append(handlers, r.memMW)
 	}
 	handlers = append(handlers, stack...)
