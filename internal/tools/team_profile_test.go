@@ -41,6 +41,40 @@ func (f *fakeTeamProfile) AddTeamAppMember(_ context.Context, sid, name, role, a
 	return nil, nil
 }
 
+func (f *fakeTeamProfile) AddTeamToolMember(_ context.Context, sid, name, role, tool, args string) (any, error) {
+	if tool == "invoke_subagent" {
+		return nil, errors.New("工具不能做成员")
+	}
+	f.calls = append(f.calls, "tool:"+sid+":"+name+":"+role+":"+tool+":"+args)
+	return nil, nil
+}
+
+func TestTeamProfileToolAddsAToolMemberOnTheCallersConversation(t *testing.T) {
+	r := NewRegistry()
+	if err := RegisterTeamProfileTool(r); err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeTeamProfile{}
+	SetTeamProfileHandler(f)
+	t.Cleanup(func() { SetTeamProfileHandler(nil) })
+	ctx := governance.WithSessionID(context.Background(), "sess-B")
+	if out := invokeByName(t, r, ctx, "team_profile", `{"action":"add_tool_member","member":"取数工具","role":"按数据集取数","tool":"demo_fetch","args":"{\"dataset\":\"contract_realtime\"}"}`); !strings.Contains(out, `"success":true`) {
+		t.Fatalf("add_tool_member: %s", out)
+	}
+	if got := strings.Join(f.calls, "|"); got != `tool:sess-B:取数工具:按数据集取数:demo_fetch:{"dataset":"contract_realtime"}` {
+		t.Fatalf("the call carries the conversation and every field: %s", got)
+	}
+	for name, args := range map[string]string{
+		"no member":      `{"action":"add_tool_member","tool":"demo_fetch"}`,
+		"no tool":        `{"action":"add_tool_member","member":"取数工具"}`,
+		"a refused tool": `{"action":"add_tool_member","member":"派活","tool":"invoke_subagent"}`,
+	} {
+		if out := invokeByName(t, r, ctx, "team_profile", args); strings.Contains(out, `"success":true`) || !strings.Contains(out, `"error"`) {
+			t.Errorf("%s must be refused with a reason: %s", name, out)
+		}
+	}
+}
+
 func TestTeamProfileToolActsOnTheCallersConversation(t *testing.T) {
 	r := NewRegistry()
 	if err := RegisterTeamProfileTool(r); err != nil {

@@ -367,6 +367,7 @@ export const BASE_RULES = [
   '- 用户要改这个项目的设定（项目是做什么的）、某位成员在这个项目里的备注，或给某位成员（或你自己）建知识库条目时，用 team_profile 工具（它在工具搜索后面：先用 tool_search 搜 team_profile 取到它；用时先 read 看现在的内容，set_brief 会整段替换，没被要求改的部分要原样带上；知识库用 set_knowledge 按标题写入、同标题就是改，remove_knowledge 删除）。设定和知识条目只写用户给的资料，不要自己编造。',
   '- 名册里标着「应用」或「工具」的成员不是智能体，是一个确定的程序动作（应用的一个动作，或一个工具）：task 只写一个 JSON 对象（请求字段；不写自然语言，也不要求四段交回），它不经过模型，把应用或工具返回的内容原样交回。会改东西时照常停下来等用户批准。',
   '- 同一类确定的事要反复做（取数、导出、调接口）而名册里没人能做时，可以自己建一个应用：scaffold_process_app 建、start_process_app 启动（需用户批准）、verify_process_app 验证，验证通过后用 team_profile 的 add_app_member 把它的一个动作加进名册（member 是名册里的名字，app 和 app_action 指明哪个应用的哪个动作，role 写一句话）。没验证过的不要加。',
+  '- 已有的工具里正好有一个能把这件确定的事做完（比如按名字取一份数据）时，不必建应用：先用 tool_search 确认工具名和它的参数，再用 team_profile 的 add_tool_member 把它加进名册（member 是名册里的名字，tool 是工具名，args 可写默认参数的 JSON，role 写一句话）。派活、委派和改名册的工具（invoke_subagent、run_task_graph、team_profile）不能做成员。',
   '- 回答用用户的语言，先说结论，再说过程。',
 ].join('\n')
 
