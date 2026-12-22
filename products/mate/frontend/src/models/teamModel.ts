@@ -297,8 +297,11 @@ export function styleFromDraft(draft: StyleDraft): TeamStyle {
   }
 }
 
-/** kind 'app': the member is one action of a process app and runs no model; prompt is not used then. */
-export interface MemberDraft { id: string; name: string; role: string; prompt: string; kind?: 'app'; app?: string; action?: string; args?: string }
+/** kind 'app': the member is one action of a process app; kind 'tool': one tool of the host. Neither runs a model, so prompt is not used then. */
+export interface MemberDraft { id: string; name: string; role: string; prompt: string; kind?: 'app' | 'tool'; app?: string; action?: string; tool?: string; args?: string }
+
+/** A member that makes one fixed call instead of thinking: an app's action or a tool. */
+export const isScriptedMember = (m: { kind?: string }): boolean => m.kind === 'app' || m.kind === 'tool'
 
 export const emptyMemberDraft = (): MemberDraft => ({ id: '', name: '', role: '', prompt: '' })
 
@@ -331,6 +334,10 @@ export function validateMember(draft: MemberDraft, existing: ReadonlyArray<{ id:
     if (!draft.action) return '选这个应用的一个动作'
     return validateAppArgs(draft.args)
   }
+  if (draft.kind === 'tool') {
+    if (!(draft.tool ?? '').trim()) return '选一个工具'
+    return validateAppArgs(draft.args)
+  }
   const prompt = draft.prompt.trim()
   if (runes(prompt) < 10) return '写几句这位成员该怎么工作：它决定成员的做事方式'
   if (runes(prompt) > MAX_PROMPT_RUNES) return `最多 ${MAX_PROMPT_RUNES} 个字，现在 ${runes(prompt)} 个字`
@@ -358,7 +365,7 @@ export const BASE_RULES = [
   '- 没有 invoke_subagent 这个工具时（任务模式不是「深入」时就没有），不要假装派过活：直接告诉用户把这个任务的模式切到「深入」，再继续。',
   '- 权限、审批和安全规则照常，成员的工作也不例外；不替用户做越权的决定。',
   '- 用户要改这个项目的设定（项目是做什么的）、某位成员在这个项目里的备注，或给某位成员（或你自己）建知识库条目时，用 team_profile 工具（它在工具搜索后面：先用 tool_search 搜 team_profile 取到它；用时先 read 看现在的内容，set_brief 会整段替换，没被要求改的部分要原样带上；知识库用 set_knowledge 按标题写入、同标题就是改，remove_knowledge 删除）。设定和知识条目只写用户给的资料，不要自己编造。',
-  '- 名册里标着「应用」的成员不是智能体，是一个确定的程序动作：task 只写一个 JSON 对象（请求字段；不写自然语言，也不要求四段交回），它不经过模型，把应用返回的内容原样交回。动作会改东西时照常停下来等用户批准。',
+  '- 名册里标着「应用」或「工具」的成员不是智能体，是一个确定的程序动作（应用的一个动作，或一个工具）：task 只写一个 JSON 对象（请求字段；不写自然语言，也不要求四段交回），它不经过模型，把应用或工具返回的内容原样交回。会改东西时照常停下来等用户批准。',
   '- 同一类确定的事要反复做（取数、导出、调接口）而名册里没人能做时，可以自己建一个应用：scaffold_process_app 建、start_process_app 启动（需用户批准）、verify_process_app 验证，验证通过后用 team_profile 的 add_app_member 把它的一个动作加进名册（member 是名册里的名字，app 和 app_action 指明哪个应用的哪个动作，role 写一句话）。没验证过的不要加。',
   '- 回答用用户的语言，先说结论，再说过程。',
 ].join('\n')
@@ -461,9 +468,13 @@ export function managerMarkdown(
 /** Opens the roster line of an app member (internal/bridge/team_app_member.go appMemberTag); keep the two equal. */
 export const APP_MEMBER_TAG = '【应用 · task 只写 JSON 请求】'
 
+/** The same for a member that is one tool (toolMemberTag in the same Go file). */
+export const TOOL_MEMBER_TAG = '【工具 · task 只写 JSON 参数】'
+
 /** How a member reads in the management agent's roster. */
 export function rosterRole(m: { role?: string; system_prompt?: string; kind?: string }): string {
-  return (m.kind === 'app' ? APP_MEMBER_TAG : '') + memberBlurb(m.role, m.system_prompt)
+  const tag = m.kind === 'app' ? APP_MEMBER_TAG : m.kind === 'tool' ? TOOL_MEMBER_TAG : ''
+  return tag + memberBlurb(m.role, m.system_prompt)
 }
 
 /** What the picker and the panel say about a member: the role, else the first words of the prompt. */

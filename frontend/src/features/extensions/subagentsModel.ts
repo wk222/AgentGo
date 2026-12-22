@@ -16,10 +16,11 @@ export interface SubagentDef {
   system_prompt: string
   model_hint?: string
   enabled: boolean
-  /** "app" = 应用成员：不经过模型，直接调用 app 的 action（internal/agent/member_app.go）；空 = 智能体。 */
+  /** "app" = 应用成员、"tool" = 工具成员：都不经过模型，直接调用 app 的 action / 宿主的工具（internal/agent/member_app.go）；空 = 智能体。 */
   kind?: string
   app?: string
   action?: string
+  tool?: string
   args?: string
   created_at?: number
   updated_at?: number
@@ -84,7 +85,7 @@ export function toPayload(draft: SubagentDraft, original?: SubagentDef): string 
   }
   if (original?.created_at) body.created_at = original.created_at
   // 草稿里没有这几项：不带回去，保存就会把应用成员悄悄改回智能体。
-  if (original?.kind) Object.assign(body, { kind: original.kind, app: original.app ?? '', action: original.action ?? '', args: original.args ?? '' })
+  if (original?.kind) Object.assign(body, { kind: original.kind, app: original.app ?? '', action: original.action ?? '', tool: original.tool ?? '', args: original.args ?? '' })
   return JSON.stringify(body)
 }
 

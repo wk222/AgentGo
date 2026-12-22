@@ -13,11 +13,17 @@ import (
 // reading the rules again: what it is handed is a request body, not a briefing.
 const appMemberTag = "【应用 · task 只写 JSON 请求】"
 
+// toolMemberTag is the same for a member that is one tool.
+const toolMemberTag = "【工具 · task 只写 JSON 参数】"
+
 // rosterRole is how one member reads in the management agent's roster.
 func rosterRole(d agent.SubagentDef) string {
 	blurb := memberBlurb(d.Role, d.SystemPrompt)
-	if d.Kind == agent.SubagentKindApp {
+	switch d.Kind {
+	case agent.SubagentKindApp:
 		return appMemberTag + blurb
+	case agent.SubagentKindTool:
+		return toolMemberTag + blurb
 	}
 	return blurb
 }

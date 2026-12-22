@@ -31,8 +31,8 @@ func (r *Runner) runSubagentFull(ctx context.Context, cfg LLMSettings, sessionID
 		return "", nil, false, fmt.Errorf("empty subagent task")
 	}
 	var prompt string
-	if profile.Kind == SubagentKindApp {
-		if prompt, err = appMemberPrompt(profile, task); err != nil {
+	if profile.Scripted() {
+		if prompt, err = scriptedMemberPrompt(profile, task); err != nil {
 			return "", nil, false, err
 		}
 	} else {

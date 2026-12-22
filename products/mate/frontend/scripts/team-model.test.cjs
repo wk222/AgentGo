@@ -128,6 +128,21 @@ test('an app member needs an app and one of its actions, not a prompt; its defau
   assert.match(m.validateMember({ ...ok, name: '架构师' }, others), /已经有/, 'the name rule is the same as an agent\'s')
 })
 
+test('a tool member needs a tool, not a prompt; its tag is the one the backend writes', () => {
+  const fs = require('node:fs')
+  const path = require('node:path')
+  const ok = { id: '', name: '取数工具', role: '按数据集取数', prompt: '', kind: 'tool', tool: 'demo_fetch', args: '{"dataset":"reverse_stats"}' }
+  assert.equal(m.validateMember(ok, []), '')
+  assert.match(m.validateMember({ ...ok, tool: '  ' }, []), /工具/)
+  assert.match(m.validateMember({ ...ok, args: '[1]' }, []), /JSON 对象/)
+  assert.equal(m.isScriptedMember({ kind: 'tool' }), true)
+  assert.equal(m.isScriptedMember({ kind: 'app' }), true)
+  assert.equal(m.isScriptedMember({}), false)
+  assert.equal(m.rosterRole({ role: '取数', system_prompt: 'x', kind: 'tool' }), `${m.TOOL_MEMBER_TAG}取数`)
+  const go = fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'internal', 'bridge', 'team_app_member.go'), 'utf8')
+  assert.ok(go.includes(`toolMemberTag = "${m.TOOL_MEMBER_TAG}"`), 'the Go and TS tags must stay equal')
+})
+
 test('seeding the defaults keeps whoever is already on the roster, defaults first, nobody twice', () => {
   assert.deepEqual(m.rosterAfterSeeding(['d1', 'd2'], []), ['d1', 'd2'])
   assert.deepEqual(m.rosterAfterSeeding(['d1', 'd2'], ['x', 'd2']), ['d1', 'd2', 'x'])

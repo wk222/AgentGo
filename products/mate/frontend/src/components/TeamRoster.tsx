@@ -6,7 +6,7 @@ import { Ellipsis, FolderOpen, LayoutGrid, LoaderCircle, Pencil, Plus, Eraser, U
 import { mergeBadges } from '@agentgo/stores/runningWorkModel'
 import { useRunningWork } from '@agentgo/stores/useRunningWork'
 import { confirmDialog } from '@agentgo/shared/ui/notify'
-import { MANAGER_KEY, busyMembers, memberBlurb } from '../models/teamModel'
+import { MANAGER_KEY, busyMembers, isScriptedMember, memberBlurb } from '../models/teamModel'
 import { sessionTime, whenLabel } from '../models/sessionGroups'
 import { useMate } from '../state/useMate'
 import { useMateChat, useTaskActions } from '../state/mateChat'
@@ -58,7 +58,7 @@ export default defineComponent({
       const m = team.members.value.find(x => x.id === key)
       if (!m) return [clear]
       // An app member has no conversation and no role text to edit: all that can be done to it is to take it off the team.
-      if (m.kind === 'app') return [{ key: 'remove', label: '移出团队', Icon: UserMinus, danger: true, run: () => { void removeMember(m.id, m.name) } }]
+      if (isScriptedMember(m)) return [{ key: 'remove', label: '移出团队', Icon: UserMinus, danger: true, run: () => { void removeMember(m.id, m.name) } }]
       return [
         clear,
         { key: 'edit', label: '编辑角色设定', Icon: Pencil, run: () => team.openMemberForm({ id: m.id, name: m.name, role: m.role || '', prompt: m.system_prompt }) },
@@ -80,7 +80,7 @@ export default defineComponent({
         ? '工作中…'
         : thread?.preview || (key === MANAGER_KEY ? `拆任务、派给成员、汇总 · ${team.style.value.name}` : memberBlurb(m?.role, m?.system_prompt))
       const active = isOpen(key)
-      const isApp = m?.kind === 'app'
+      const isApp = m ? isScriptedMember(m) : false
       const open = () => { if (!isApp) void actions.openAgent(key) }
       return (
         <div
@@ -90,7 +90,7 @@ export default defineComponent({
           tabindex={0}
           aria-current={active ? 'true' : undefined}
           aria-disabled={isApp ? 'true' : undefined}
-          title={key === MANAGER_KEY ? '团队助理：拆任务、派给成员、汇总并核对' : isApp ? '应用成员由团队助理自动调度，不能直接对话' : memberBlurb(m?.role, m?.system_prompt)}
+          title={key === MANAGER_KEY ? '团队助理：拆任务、派给成员、汇总并核对' : isApp ? '应用和工具成员由团队助理自动调度，不能直接对话' : memberBlurb(m?.role, m?.system_prompt)}
           onClick={open}
           onContextmenu={(e: MouseEvent) => { e.preventDefault(); openMenuAt(key, e.clientX, e.clientY) }}
           onKeydown={(e: KeyboardEvent) => {

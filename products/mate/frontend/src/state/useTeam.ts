@@ -16,7 +16,7 @@ import type { TeamHandoff, TeamThread } from '@agentgo/shared/ipc/types'
 import { toPayload, type SubagentDef } from '@agentgo/features/extensions/subagentsModel'
 import {
   DEFAULT_MEMBERS, DEFAULT_STYLE_ID, MANAGER_ID, MANAGER_KEY, MANAGER_NAME, MAX_BRIEF_RUNES, MAX_NOTE_RUNES, agentExpertId, allStyles,
-  blankSaved, emptyMemberDraft, emptyStyleDraft, managerMarkdown, memberBlurb, memberMarkdown, rosterAfterSeeding, rosterRole, normalizeSaved, styleFromDraft, styleOf,
+  blankSaved, emptyMemberDraft, emptyStyleDraft, isScriptedMember, managerMarkdown, memberBlurb, memberMarkdown, rosterAfterSeeding, rosterRole, normalizeSaved, styleFromDraft, styleOf,
   stopHandoffWords, cancelGraphWords, toProfile, validateKnowledge, validateMember, validateStyle, withProfile, newKnowledgeId,
   type GraphRow, type HandoffRow, type MemberDraft, type StyleDraft, type TeamSaved, type TeamStyle,
 } from '../models/teamModel'
@@ -90,7 +90,7 @@ function expertFiles(): Array<[string, string]> {
   return [
     [MANAGER_ID, managerMarkdown(style.value, roster, brief, notes, knowledge[MANAGER_KEY] ?? [])],
     // An app member has no conversation of its own, so it gets no expert file.
-    ...members.value.filter(m => m.kind !== 'app').map((m): [string, string] => [agentExpertId(m.id), memberMarkdown(m, brief, memberNotes[m.id] ?? '', knowledge[m.id] ?? [])]),
+    ...members.value.filter(m => !isScriptedMember(m)).map((m): [string, string] => [agentExpertId(m.id), memberMarkdown(m, brief, memberNotes[m.id] ?? '', knowledge[m.id] ?? [])]),
   ]
 }
 
@@ -302,10 +302,11 @@ async function saveMember(draft: MemberDraft): Promise<string> {
   const payload = toPayload({
     id: draft.id, name: draft.name.trim(), role: draft.role.trim(), system_prompt: draft.prompt.trim(), model_hint: original?.model_hint || '', enabled: true,
   }, original)
-  // An app member carries what it calls instead of a prompt; the backend writes its description.
-  const body = draft.kind === 'app'
-    ? JSON.stringify({ ...JSON.parse(payload), kind: 'app', app: draft.app, action: draft.action, args: (draft.args ?? '').trim() })
-    : payload
+  // An app or tool member carries what it calls instead of a prompt; the backend writes its description.
+  const args = (draft.args ?? '').trim()
+  const body = draft.kind === 'app' ? JSON.stringify({ ...JSON.parse(payload), kind: 'app', app: draft.app, action: draft.action, args })
+    : draft.kind === 'tool' ? JSON.stringify({ ...JSON.parse(payload), kind: 'tool', tool: (draft.tool ?? '').trim(), args })
+      : payload
   const res = await wailsCall('UpsertSubagent', body)
   const err = failure(res, '没能保存成员')
   if (err) return err
@@ -457,6 +458,13 @@ const dialogs = reactive({
 /** A process app an app member can call, with its declared actions (the form's choices). */
 export interface AppChoice { name: string; description: string; actions: Array<{ name: string; description: string; mutating: boolean }> }
 
+/** The names of the tools a tool member can call, for the "tool" kind of the member form. A failure comes back as the line the form shows. */
+async function loadToolNames(): Promise<{ names: string[]; problem: string }> {
+  const r = await wailsCall('ListRegisteredTools')
+  const names = (Array.isArray(r) ? r : []).map(String).filter(Boolean).sort()
+  return { names, problem: names.length ? '' : '没能读取工具列表' }
+}
+
 /** The registered process apps, for the "app" kind of the member form. A failure is returned as the line the form shows. */
 async function loadAppChoices(): Promise<{ apps: AppChoice[]; problem: string }> {
   const r = await wailsCall('ListProcessApps')
@@ -476,7 +484,7 @@ export function useTeam() {
   return {
     state, members, style, styles, focused, dialogs,
     load, reloadProfile, refresh, refreshThreads, refreshHandoffs, refreshGraphs, cancelGraph, setStyle, saveStyle, removeStyle, saveMember, removeMember, stopHandoff, setBrief, setMemberNote, saveKnowledge, removeKnowledge,
-    pickFor, nameOf, threadOf, bindThread, clearThread, loadAppChoices,
+    pickFor, nameOf, threadOf, bindThread, clearThread, loadAppChoices, loadToolNames,
     focus: (key: string) => { state.focus = key },
     openMemberForm: (draft: MemberDraft = emptyMemberDraft()) => { dialogs.member = { ...draft } },
     openStyleForm: (draft: StyleDraft = emptyStyleDraft()) => { dialogs.style = { ...draft } },

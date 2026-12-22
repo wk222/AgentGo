@@ -1602,6 +1602,10 @@
       "kind": "scalar",
       "name": "string"
      },
+     "tool": {
+      "kind": "scalar",
+      "name": "string"
+     },
      "updated_at": {
       "kind": "scalar",
       "name": "int64"
@@ -6151,6 +6155,11 @@
       {
        "name": "system_prompt",
        "shape": "string"
+      },
+      {
+       "name": "tool",
+       "shape": "string",
+       "omitempty": true
       },
       {
        "name": "updated_at",

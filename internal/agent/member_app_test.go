@@ -33,6 +33,13 @@ type appMemberRig struct {
 	mu     sync.Mutex
 	calls  []appCallInput
 	member SubagentDef
+
+	probeCalls []probeInput
+}
+
+type probeInput struct {
+	Dataset string `json:"dataset"`
+	Date    string `json:"date,omitempty"`
 }
 
 func newAppMemberRig(t *testing.T, gate bool) *appMemberRig {
@@ -54,8 +61,18 @@ func newAppMemberRig(t *testing.T, gate bool) *appMemberRig {
 	if err != nil {
 		t.Fatal(err)
 	}
+	probe, err := utils.InferTool("probe_data", "A read-only tool of the host.", func(_ context.Context, in probeInput) (string, error) {
+		g.mu.Lock()
+		g.probeCalls = append(g.probeCalls, in)
+		g.mu.Unlock()
+		return `{"rows":[{"分局":"新区","完成率":"67.5%"}],"stale":false}`, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	registry := tools.NewRegistry()
 	registry.AddTool(app)
+	registry.AddTool(probe)
 
 	_, db := testRuntimeStore(t, filepath.Join(t.TempDir(), "run.db"))
 	g.runner = contextEntryRunner(t, registry, db)

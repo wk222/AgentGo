@@ -55,6 +55,42 @@ export default defineComponent({
         choicesState.value = 'ready'
       })
     }
+    // The tools a tool member can call: read once, the first time the form is switched to "工具".
+    const toolNames = ref<string[]>([])
+    const toolsState = ref<'idle' | 'loading' | 'ready'>('idle')
+    const toolsProblem = ref('')
+    const pickTool = (m: MemberDraft) => {
+      m.kind = 'tool'
+      if (toolsState.value !== 'idle') return
+      toolsState.value = 'loading'
+      void team.loadToolNames().then(r => {
+        toolNames.value = r.names
+        toolsProblem.value = r.problem
+        toolsState.value = 'ready'
+      })
+    }
+    const argsField = (m: MemberDraft) => (
+      <label class="mt-field">
+        <span>默认参数<em class="mt-field-sub">可不写；JSON 对象，派活时 task 里的同名字段优先</em></span>
+        <textarea rows={3} value={m.args ?? ''} placeholder={'{"unit":"all"}'} onInput={(e: Event) => { m.args = (e.target as HTMLTextAreaElement).value }} />
+      </label>
+    )
+    const toolFields = (m: MemberDraft) => {
+      if (toolsState.value !== 'ready') return <p class="mt-field-sub">正在读取工具…</p>
+      if (toolNames.value.length === 0) return <p class="mt-field-sub">{toolsProblem.value}</p>
+      return (
+        <>
+          <label class="mt-field">
+            <span>工具<em class="mt-field-sub">这位成员每次被派活，就调用它（会改东西的工具，调用时要你批准）</em></span>
+            <input list="mt-tool-names" value={m.tool ?? ''} placeholder="例如：demo_fetch" onInput={(e: Event) => { m.tool = (e.target as HTMLInputElement).value }} />
+            <datalist id="mt-tool-names">
+              {toolNames.value.map(n => <option key={n} value={n} />)}
+            </datalist>
+          </label>
+          {argsField(m)}
+        </>
+      )
+    }
     const actionsOf = (app: string) => choices.value.find(a => a.name === app)?.actions ?? []
 
     const appFields = (m: MemberDraft) => {
@@ -80,10 +116,7 @@ export default defineComponent({
             </select>
             {chosen?.description && <em class="mt-field-sub">{chosen.description}</em>}
           </label>
-          <label class="mt-field">
-            <span>默认参数<em class="mt-field-sub">可不写；JSON 对象，派活时 task 里的同名字段优先</em></span>
-            <textarea rows={3} value={m.args ?? ''} placeholder={'{"unit":"all"}'} onInput={(e: Event) => { m.args = (e.target as HTMLTextAreaElement).value }} />
-          </label>
+          {argsField(m)}
         </>
       )
     }
@@ -123,17 +156,18 @@ export default defineComponent({
                   <div class="mt-seg" role="group" aria-label="成员类型">
                     <button type="button" class={m.kind !== 'app' && 'on'} aria-pressed={m.kind !== 'app'} onClick={() => { m.kind = undefined }}>智能体</button>
                     <button type="button" class={m.kind === 'app' && 'on'} aria-pressed={m.kind === 'app'} onClick={() => pickApp(m)}>应用</button>
+                    <button type="button" class={m.kind === 'tool' && 'on'} aria-pressed={m.kind === 'tool'} onClick={() => pickTool(m)}>工具</button>
                   </div>
                 )}
                 <label class="mt-field">
                   <span>名字</span>
-                  <input value={m.name} maxlength={20} placeholder={m.kind === 'app' ? '例如：取数员' : '例如：文案、数据分析师'} onInput={(e: Event) => { m.name = (e.target as HTMLInputElement).value }} />
+                  <input value={m.name} maxlength={20} placeholder={m.kind ? '例如：取数员' : '例如：文案、数据分析师'} onInput={(e: Event) => { m.name = (e.target as HTMLInputElement).value }} />
                 </label>
                 <label class="mt-field">
                   <span>职责<em class="mt-field-sub">一句话，团队助理按它决定派谁</em></span>
-                  <input value={m.role} maxlength={60} placeholder={m.kind === 'app' ? '例如：按日期取当天数据' : '例如：把材料写成清楚的文字'} onInput={(e: Event) => { m.role = (e.target as HTMLInputElement).value }} />
+                  <input value={m.role} maxlength={60} placeholder={m.kind ? '例如：按日期取当天数据' : '例如：把材料写成清楚的文字'} onInput={(e: Event) => { m.role = (e.target as HTMLInputElement).value }} />
                 </label>
-                {m.kind === 'app' ? appFields(m) : (
+                {m.kind === 'app' ? appFields(m) : m.kind === 'tool' ? toolFields(m) : (
                   <label class="mt-field">
                     <span>怎么工作<em class="mt-field-sub">这位成员的系统提示</em></span>
                     <textarea rows={7} value={m.prompt} placeholder="你是团队里的……先做什么，交付什么，哪些事不做。" onInput={(e: Event) => { m.prompt = (e.target as HTMLTextAreaElement).value }} />

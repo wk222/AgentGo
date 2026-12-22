@@ -21,13 +21,15 @@ type SubagentDef struct {
 	Enabled      bool   `json:"enabled"`
 	CreatedAt    int64  `json:"created_at"`
 	UpdatedAt    int64  `json:"updated_at"`
-	// Kind is "" for an agent and SubagentKindApp for a member that is one action of an app: it runs no model of
-	// its own, so it has no prompt; App and Action say what it calls and Args holds default request fields (a JSON
-	// object) that the task's own fields override.
+	// Kind is "" for an agent, SubagentKindApp for a member that is one action of an app and SubagentKindTool for
+	// one that is a tool: those run no model of their own, so they have no prompt; App and Action (or Tool) say
+	// what they call and Args holds default request fields (a JSON object) that the task's own fields override.
 	Kind   string `json:"kind,omitempty"`
 	App    string `json:"app,omitempty"`
 	Action string `json:"action,omitempty"`
-	Args   string `json:"args,omitempty"`
+	// Tool is what a SubagentKindTool member calls; Args are its default arguments.
+	Tool string `json:"tool,omitempty"`
+	Args string `json:"args,omitempty"`
 }
 
 // SubagentRegistry stores and resolves registered subagents.
@@ -63,7 +65,7 @@ func (r *SubagentRegistry) migrate() error {
 	if err != nil {
 		return err
 	}
-	for _, col := range []string{"kind", "app", "action", "args"} {
+	for _, col := range []string{"kind", "app", "action", "tool", "args"} {
 		if err := r.addColumn(col); err != nil {
 			return err
 		}
@@ -98,7 +100,7 @@ func (r *SubagentRegistry) addColumn(column string) error {
 	return err
 }
 
-const subagentColumns = `id, name, role, system_prompt, model_hint, enabled, created_at, updated_at, kind, app, action, args`
+const subagentColumns = `id, name, role, system_prompt, model_hint, enabled, created_at, updated_at, kind, app, action, tool, args`
 
 type rowScanner interface{ Scan(dest ...any) error }
 
@@ -106,7 +108,7 @@ func scanSubagent(row rowScanner) (SubagentDef, error) {
 	var d SubagentDef
 	var en int
 	var role, hint sql.NullString
-	err := row.Scan(&d.ID, &d.Name, &role, &d.SystemPrompt, &hint, &en, &d.CreatedAt, &d.UpdatedAt, &d.Kind, &d.App, &d.Action, &d.Args)
+	err := row.Scan(&d.ID, &d.Name, &role, &d.SystemPrompt, &hint, &en, &d.CreatedAt, &d.UpdatedAt, &d.Kind, &d.App, &d.Action, &d.Tool, &d.Args)
 	d.Role, d.ModelHint, d.Enabled = role.String, hint.String, en != 0
 	return d, err
 }
@@ -169,12 +171,12 @@ func (r *SubagentRegistry) Upsert(ctx context.Context, d SubagentDef) (SubagentD
 	}
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO subagents (`+subagentColumns+`)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET
 			name=excluded.name, role=excluded.role, system_prompt=excluded.system_prompt,
 			model_hint=excluded.model_hint, enabled=excluded.enabled, updated_at=excluded.updated_at,
-			kind=excluded.kind, app=excluded.app, action=excluded.action, args=excluded.args`,
-		d.ID, d.Name, d.Role, d.SystemPrompt, d.ModelHint, en, d.CreatedAt, d.UpdatedAt, d.Kind, d.App, d.Action, d.Args)
+			kind=excluded.kind, app=excluded.app, action=excluded.action, tool=excluded.tool, args=excluded.args`,
+		d.ID, d.Name, d.Role, d.SystemPrompt, d.ModelHint, en, d.CreatedAt, d.UpdatedAt, d.Kind, d.App, d.Action, d.Tool, d.Args)
 	return d, err
 }
 
