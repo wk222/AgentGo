@@ -47,7 +47,7 @@ func TestMemberExpertMarkdownMatchesThePage(t *testing.T) {
 
 func TestMemberExpertID(t *testing.T) {
 	cases := map[string]string{
-		"ext-demo-patrol-reviewer": "team-m-ext-demo-patrol-reviewer",
+		"ext-sample-patrol-reviewer": "team-m-ext-sample-patrol-reviewer",
 		"sub_931b54bf":                "team-m-sub-931b54bf",
 		"___":                         "team-m-x",
 	}
@@ -56,7 +56,7 @@ func TestMemberExpertID(t *testing.T) {
 			t.Errorf("memberExpertID(%q) = %q, want %q", in, got, want)
 		}
 	}
-	long := memberExpertID("ext-demo-patrol-a-very-long-member-name-that-goes-on-and-on")
+	long := memberExpertID("ext-sample-patrol-a-very-long-member-name-that-goes-on-and-on")
 	if len(long) > 48 {
 		t.Errorf("%q is %d long, the engine takes 48", long, len(long))
 	}

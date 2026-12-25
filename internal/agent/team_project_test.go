@@ -138,13 +138,13 @@ func TestTeamProfileIsPerProjectAndValidated(t *testing.T) {
 	saved, err := store.SaveProfile(ctx, "pa", TeamProfile{
 		StyleID:     " lead ",
 		MemberIDs:   []string{"s1", "s2", "s1", " "},
-		Brief:       "  业绩通报项目  ",
+		Brief:       "  数据通报项目  ",
 		MemberNotes: map[string]string{"s1": " 查数 ", "ghost": "不在名册", "s2": " "},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if saved.StyleID != "lead" || strings.Join(saved.MemberIDs, ",") != "s1,s2" || saved.Brief != "业绩通报项目" ||
+	if saved.StyleID != "lead" || strings.Join(saved.MemberIDs, ",") != "s1,s2" || saved.Brief != "数据通报项目" ||
 		len(saved.MemberNotes) != 1 || saved.MemberNotes["s1"] != "查数" {
 		t.Fatalf("trimmed, de-duplicated, notes only for people on the roster: %+v", saved)
 	}
@@ -153,7 +153,7 @@ func TestTeamProfileIsPerProjectAndValidated(t *testing.T) {
 	}
 	a, _ := store.Profile(ctx, "pa")
 	b, _ := store.Profile(ctx, "pb")
-	if a.Brief != "业绩通报项目" || strings.Join(b.MemberIDs, ",") != "s9" || b.Brief != "" {
+	if a.Brief != "数据通报项目" || strings.Join(b.MemberIDs, ",") != "s9" || b.Brief != "" {
 		t.Fatalf("each project keeps its own: %+v / %+v", a, b)
 	}
 	if any, _ := store.AnyProfile(ctx); !any {
@@ -162,7 +162,7 @@ func TestTeamProfileIsPerProjectAndValidated(t *testing.T) {
 	if _, err := store.SaveProfile(ctx, "pa", TeamProfile{Brief: strings.Repeat("字", profileBriefRunes+1)}); err == nil {
 		t.Fatal("an over-long brief must be refused, not truncated silently")
 	}
-	if again, _ := store.Profile(ctx, "pa"); again.Brief != "业绩通报项目" {
+	if again, _ := store.Profile(ctx, "pa"); again.Brief != "数据通报项目" {
 		t.Fatalf("a refused save leaves the stored profile alone: %+v", again)
 	}
 }
@@ -234,15 +234,15 @@ func TestMemberIsToldWhatItsProjectSaysAboutIt(t *testing.T) {
 	teamBindSession(t, db, "sa", "pa")
 	teamBindSession(t, db, "sb", "pb")
 	if _, err := store.SaveProfile(ctx, "pa", TeamProfile{
-		MemberIDs: []string{"m1", "m2"}, Brief: "业绩通报", MemberNotes: map[string]string{"m1": "只读，不许发送"},
+		MemberIDs: []string{"m1", "m2"}, Brief: "数据通报", MemberNotes: map[string]string{"m1": "只读，不许发送"},
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	if got := store.MemberContext(ctx, "sa", "m1"); got != "[这个项目]\n业绩通报\n\n[你在这个项目里要注意的]\n只读，不许发送" {
+	if got := store.MemberContext(ctx, "sa", "m1"); got != "[这个项目]\n数据通报\n\n[你在这个项目里要注意的]\n只读，不许发送" {
 		t.Fatalf("brief then the member's own note: %q", got)
 	}
-	if got := store.MemberContext(ctx, "sa", "m2"); got != "[这个项目]\n业绩通报" {
+	if got := store.MemberContext(ctx, "sa", "m2"); got != "[这个项目]\n数据通报" {
 		t.Fatalf("a member with no note gets the brief only: %q", got)
 	}
 	for name, got := range map[string]string{
@@ -267,13 +267,13 @@ func TestMemberIsToldWhatItsProjectSaysAboutIt(t *testing.T) {
 
 func TestSubagentPromptPutsTheProjectBetweenThePromptAndTheTask(t *testing.T) {
 	member := SubagentDef{SystemPrompt: " 你是甲。 "}
-	if got := subagentPrompt(member, "[这个项目]\n业绩", "查数"); got != "你是甲。\n\n[这个项目]\n业绩\n\n[子任务]\n查数\n请专注完成，简洁汇报。" {
+	if got := subagentPrompt(member, "[这个项目]\n数据", "查数"); got != "你是甲。\n\n[这个项目]\n数据\n\n[子任务]\n查数\n请专注完成，简洁汇报。" {
 		t.Fatalf("%q", got)
 	}
 	if got := subagentPrompt(member, "", "查数"); got != "你是甲。\n\n[子任务]\n查数\n请专注完成，简洁汇报。" {
 		t.Fatalf("no project text, no extra block: %q", got)
 	}
-	if got := subagentPrompt(SubagentDef{}, "[这个项目]\n业绩", "查数"); strings.Contains(got, "业绩") {
+	if got := subagentPrompt(SubagentDef{}, "[这个项目]\n数据", "查数"); strings.Contains(got, "数据") {
 		t.Fatalf("a generic sub-agent has no role to attach the project to: %q", got)
 	}
 }

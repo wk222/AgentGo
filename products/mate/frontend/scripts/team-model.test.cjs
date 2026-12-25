@@ -131,7 +131,7 @@ test('an app member needs an app and one of its actions, not a prompt; its defau
 test('a tool member needs a tool, not a prompt; its tag is the one the backend writes', () => {
   const fs = require('node:fs')
   const path = require('node:path')
-  const ok = { id: '', name: '取数工具', role: '按数据集取数', prompt: '', kind: 'tool', tool: 'demo_fetch', args: '{"dataset":"reverse_stats"}' }
+  const ok = { id: '', name: '取数工具', role: '按数据集取数', prompt: '', kind: 'tool', tool: 'data_fetch', args: '{"dataset":"reverse_stats"}' }
   assert.equal(m.validateMember(ok, []), '')
   assert.match(m.validateMember({ ...ok, tool: '  ' }, []), /工具/)
   assert.match(m.validateMember({ ...ok, args: '[1]' }, []), /JSON 对象/)
@@ -220,8 +220,8 @@ test('a project profile lays over the custom styles of the person and nothing el
 test('the project brief and a member note reach the agents and can never make the expert file too big', () => {
   const style = m.BUILTIN_STYLES[0]
   const roster = [{ name: '甲', role: '查数' }, { name: '乙', role: '写稿' }]
-  const md = m.managerMarkdown(style, roster, '业绩通报项目：每天发群', [{ name: '甲', note: '只读，不许发送' }, { name: '乙', note: '' }])
-  assert.ok(md.includes('## 这个项目\n业绩通报项目：每天发群'))
+  const md = m.managerMarkdown(style, roster, '数据通报项目：每天发群', [{ name: '甲', note: '只读，不许发送' }, { name: '乙', note: '' }])
+  assert.ok(md.includes('## 这个项目\n数据通报项目：每天发群'))
   assert.ok(md.includes('- 甲：只读，不许发送'))
   assert.ok(!md.split('## 成员在这个项目里')[1].includes('乙'), 'a member with no note has no line')
   assert.ok(!m.managerMarkdown(style, roster).includes('## 这个项目'), 'no brief, no section')
@@ -342,7 +342,7 @@ test('member expert files match the golden file the backend checks against', () 
   ]
   const cases = [
     { name: 'short role', member: { name: '甲', role: '查数', system_prompt: '你是甲，负责查数。' }, brief: '', note: '', knowledge: [] },
-    { name: 'brief note and knowledge', member: { name: '乙', role: '写稿', system_prompt: '你是乙。\n先读数据再写稿。' }, brief: '业绩通报项目：每天发群', note: '只读，不许发送', knowledge: kb },
+    { name: 'brief note and knowledge', member: { name: '乙', role: '写稿', system_prompt: '你是乙。\n先读数据再写稿。' }, brief: '数据通报项目：每天发群', note: '只读，不许发送', knowledge: kb },
     { name: 'no role uses the prompt', member: { name: 'x: "y"', role: '', system_prompt: '  你是丙，负责复核，  只找问题，不做原作者。  ' }, brief: '背景', note: '', knowledge: [] },
     { name: 'role too long is cut', member: { name: '丁', role: '长文', system_prompt: '字'.repeat(4500) }, brief: '项目背景', note: '备注', knowledge: [{ id: 'k', title: '要点', body: '内容' }] },
     { name: 'long brief keeps knowledge names', member: { name: '戊', role: '', system_prompt: '你是戊，负责查数。' }, brief: '背景'.repeat(2500), note: '要注意的'.repeat(300), knowledge: [{ id: 'h', title: '会议纪要', body: '字'.repeat(6000) }, { id: 's', title: '短要点', body: '一句话' }] },
@@ -379,7 +379,7 @@ test('management agent files match the golden file the backend checks against', 
   const hugeKb = [{ id: 'h', title: '会议纪要', body: '字'.repeat(6000) }, { id: 's', title: '短要点', body: '一句话' }]
   const many = Array.from({ length: 400 }, (_, i) => ({ name: `成员${i}`, role: '负责一件很具体的事情，写得比较长一些以便占满空间' }))
   const cases = [
-    { name: 'default style', style: steady, roster, brief: '业绩通报项目：每天发群', notes, knowledge: kb },
+    { name: 'default style', style: steady, roster, brief: '数据通报项目：每天发群', notes, knowledge: kb },
     { name: 'custom style', style: mine, roster, brief: '', notes: [], knowledge: [] },
     { name: 'special characters in the roster', style: m.BUILTIN_STYLES[1], roster: odd, brief: '', notes: [{ name: odd[1].name, note: 'x\n\ny' }], knowledge: [] },
     { name: 'knowledge too long is named', style: steady, roster, brief: '背景'.repeat(2000), notes: roster.map(r => ({ name: r.name, note: '要注意的'.repeat(500) })), knowledge: hugeKb },

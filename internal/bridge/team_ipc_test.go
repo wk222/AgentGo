@@ -117,12 +117,12 @@ func TestTeamProfileIPCSavesForTheProjectThePageReadIt(t *testing.T) {
 	if out := s.SaveTeamProfile(project, `{not json`); out["success"] != false {
 		t.Fatalf("a malformed profile must be refused: %v", out)
 	}
-	if out := s.SaveTeamProfile(project, `{"style_id":"steady","member_ids":["a","b"],"brief":"业绩通报","member_notes":{"a":"只读"}}`); out["success"] != true {
+	if out := s.SaveTeamProfile(project, `{"style_id":"steady","member_ids":["a","b"],"brief":"数据通报","member_notes":{"a":"只读"}}`); out["success"] != true {
 		t.Fatalf("save: %v", out)
 	}
 	got := s.GetTeamProfile()
 	p, ok := got["profile"].(*agent.TeamProfile)
-	if !ok || p == nil || p.Brief != "业绩通报" || len(p.MemberIDs) != 2 || p.MemberNotes["a"] != "只读" || got["any_profile"] != true {
+	if !ok || p == nil || p.Brief != "数据通报" || len(p.MemberIDs) != 2 || p.MemberNotes["a"] != "只读" || got["any_profile"] != true {
 		t.Fatalf("what was saved comes back: %v", got)
 	}
 }

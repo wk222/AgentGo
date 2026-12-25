@@ -15,14 +15,14 @@ func TestPackMemberOfKindToolIsStoredAsAToolMember(t *testing.T) {
 	ctx := context.Background()
 
 	tool := extensionMemberDef(extpack.ResolvedSubagent{PackID: "p", Decl: extpack.SubagentDecl{
-		ID: "fetch", Name: "取数（工具）", Role: "按数据集取数", Kind: "tool", Tool: "demo_fetch",
+		ID: "fetch", Name: "取数（工具）", Role: "按数据集取数", Kind: "tool", Tool: "data_fetch",
 		Args: json.RawMessage(`{ "dataset": "contract_realtime" }`),
 	}}, nil)
 	if _, err := reg.Upsert(ctx, tool); err != nil {
 		t.Fatal(err)
 	}
 	got, ok, _ := reg.Get(ctx, "ext-p-fetch")
-	if !ok || got.Kind != agent.SubagentKindTool || got.Tool != "demo_fetch" || got.Args != `{"dataset":"contract_realtime"}` || got.SystemPrompt == "" {
+	if !ok || got.Kind != agent.SubagentKindTool || got.Tool != "data_fetch" || got.Args != `{"dataset":"contract_realtime"}` || got.SystemPrompt == "" {
 		t.Fatalf("a pack member with kind=tool is stored as a tool member with its default args: %+v ok=%v", got, ok)
 	}
 

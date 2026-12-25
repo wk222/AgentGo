@@ -15,7 +15,7 @@ type fakeTeamProfile struct {
 
 func (f *fakeTeamProfile) ReadTeamProfile(_ context.Context, sid string) (any, error) {
 	f.calls = append(f.calls, "read:"+sid)
-	return map[string]string{"brief": "业绩通报"}, nil
+	return map[string]string{"brief": "数据通报"}, nil
 }
 func (f *fakeTeamProfile) SetTeamBrief(_ context.Context, sid, text string) (any, error) {
 	f.calls = append(f.calls, "brief:"+sid+":"+text)
@@ -58,14 +58,14 @@ func TestTeamProfileToolAddsAToolMemberOnTheCallersConversation(t *testing.T) {
 	SetTeamProfileHandler(f)
 	t.Cleanup(func() { SetTeamProfileHandler(nil) })
 	ctx := governance.WithSessionID(context.Background(), "sess-B")
-	if out := invokeByName(t, r, ctx, "team_profile", `{"action":"add_tool_member","member":"取数工具","role":"按数据集取数","tool":"demo_fetch","args":"{\"dataset\":\"contract_realtime\"}"}`); !strings.Contains(out, `"success":true`) {
+	if out := invokeByName(t, r, ctx, "team_profile", `{"action":"add_tool_member","member":"取数工具","role":"按数据集取数","tool":"data_fetch","args":"{\"dataset\":\"contract_realtime\"}"}`); !strings.Contains(out, `"success":true`) {
 		t.Fatalf("add_tool_member: %s", out)
 	}
-	if got := strings.Join(f.calls, "|"); got != `tool:sess-B:取数工具:按数据集取数:demo_fetch:{"dataset":"contract_realtime"}` {
+	if got := strings.Join(f.calls, "|"); got != `tool:sess-B:取数工具:按数据集取数:data_fetch:{"dataset":"contract_realtime"}` {
 		t.Fatalf("the call carries the conversation and every field: %s", got)
 	}
 	for name, args := range map[string]string{
-		"no member":      `{"action":"add_tool_member","tool":"demo_fetch"}`,
+		"no member":      `{"action":"add_tool_member","tool":"data_fetch"}`,
 		"no tool":        `{"action":"add_tool_member","member":"取数工具"}`,
 		"a refused tool": `{"action":"add_tool_member","member":"派活","tool":"invoke_subagent"}`,
 	} {
@@ -85,7 +85,7 @@ func TestTeamProfileToolActsOnTheCallersConversation(t *testing.T) {
 	t.Cleanup(func() { SetTeamProfileHandler(nil) })
 	ctx := governance.WithSessionID(context.Background(), "sess-A")
 
-	if out := invokeByName(t, r, ctx, "team_profile", `{"action":"read"}`); !strings.Contains(out, `"success":true`) || !strings.Contains(out, "业绩通报") {
+	if out := invokeByName(t, r, ctx, "team_profile", `{"action":"read"}`); !strings.Contains(out, `"success":true`) || !strings.Contains(out, "数据通报") {
 		t.Fatalf("read: %s", out)
 	}
 	if out := invokeByName(t, r, ctx, "team_profile", `{"action":"set_brief","text":"新设定"}`); !strings.Contains(out, `"success":true`) {
@@ -94,7 +94,7 @@ func TestTeamProfileToolActsOnTheCallersConversation(t *testing.T) {
 	if out := invokeByName(t, r, ctx, "team_profile", `{"action":"set_note","member":"取数员","text":"只读"}`); !strings.Contains(out, `"success":true`) {
 		t.Fatalf("set_note: %s", out)
 	}
-	if out := invokeByName(t, r, ctx, "team_profile", `{"action":"set_knowledge","member":"复核员","title":"口径","text":"以业绩为准"}`); !strings.Contains(out, `"success":true`) {
+	if out := invokeByName(t, r, ctx, "team_profile", `{"action":"set_knowledge","member":"复核员","title":"口径","text":"以数据为准"}`); !strings.Contains(out, `"success":true`) {
 		t.Fatalf("set_knowledge: %s", out)
 	}
 	if out := invokeByName(t, r, ctx, "team_profile", `{"action":"remove_knowledge","member":"复核员","title":"口径"}`); !strings.Contains(out, `"success":true`) {
@@ -103,7 +103,7 @@ func TestTeamProfileToolActsOnTheCallersConversation(t *testing.T) {
 	if out := invokeByName(t, r, ctx, "team_profile", `{"action":"add_app_member","member":"取数员","role":"按日期取数","app":"fetcher","app_action":"fetch","args":"{\"unit\":\"all\"}"}`); !strings.Contains(out, `"success":true`) {
 		t.Fatalf("add_app_member: %s", out)
 	}
-	if got := strings.Join(f.calls, "|"); got != "read:sess-A|brief:sess-A:新设定|note:sess-A:取数员:只读|kset:sess-A:复核员:口径:以业绩为准|kdel:sess-A:复核员:口径|app:sess-A:取数员:按日期取数:fetcher:fetch:{\"unit\":\"all\"}" {
+	if got := strings.Join(f.calls, "|"); got != "read:sess-A|brief:sess-A:新设定|note:sess-A:取数员:只读|kset:sess-A:复核员:口径:以数据为准|kdel:sess-A:复核员:口径|app:sess-A:取数员:按日期取数:fetcher:fetch:{\"unit\":\"all\"}" {
 		t.Fatalf("every call carries the conversation it came from: %s", got)
 	}
 

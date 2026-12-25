@@ -82,7 +82,7 @@ export default defineComponent({
         <>
           <label class="mt-field">
             <span>工具<em class="mt-field-sub">这位成员每次被派活，就调用它（会改东西的工具，调用时要你批准）</em></span>
-            <input list="mt-tool-names" value={m.tool ?? ''} placeholder="例如：demo_fetch" onInput={(e: Event) => { m.tool = (e.target as HTMLInputElement).value }} />
+            <input list="mt-tool-names" value={m.tool ?? ''} placeholder="例如：data_fetch" onInput={(e: Event) => { m.tool = (e.target as HTMLInputElement).value }} />
             <datalist id="mt-tool-names">
               {toolNames.value.map(n => <option key={n} value={n} />)}
             </datalist>
