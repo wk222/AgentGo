@@ -1,8 +1,9 @@
 # docs/ 是本地笔记目录，不进公开仓库。Markdown 默认忽略，只放行 README、随发行包分发的说明和第三方许可文本
 /docs/*
 **/*.md
-!README.md
-!README_zh-CN.md
+# README 放行只针对仓库根目录，子目录私有 README（如 mods/ 下）仍受 **/*.md 约束
+/README.md
+/README_zh-CN.md
 !packaging/*.md
 !licenses/**/*.md
 # 尺子本身要入库：任务包规格与预登记是读数的依据，抹掉它们等于抹掉测量口径
@@ -106,11 +107,10 @@ config.local.json
 .tasks/
 
 # 内置 PPT 模板（母版、背景图、logo）编进二进制（internal/officedoc/builtin_tpl，go:embed）。
-# 默认不入库；只有 README.txt 和 mobile.pptx（移动模板，仅含背景与版式，无文字、无人名，私有库）入库。
+# 默认不入库；只放行 README.txt，模板文件一律不进公开仓库。
 # 没有某个模板时 builtin:<名字> 会说“本构建没有”，create_pptx 退回朴素页面。
 /internal/officedoc/builtin_tpl/*
 !/internal/officedoc/builtin_tpl/README.txt
-!/internal/officedoc/builtin_tpl/mobile.pptx
 
 # 私有扩展（不开源，仅本地注入）。具体目录名写在各机器的 .git/info/exclude，不入库。
 *.private.*
