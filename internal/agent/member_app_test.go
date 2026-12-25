@@ -87,7 +87,7 @@ func newAppMemberRig(t *testing.T, gate bool) *appMemberRig {
 	g.runner.SetSubagentRegistry(g.reg)
 	g.member, err = g.reg.Upsert(context.Background(), SubagentDef{
 		Name: "取数应用", Role: "取今日数据", Enabled: true, Kind: SubagentKindApp, App: "demo-fetch", Action: "fetch_pack",
-		Args: `{"county":"云溪","pack":"lineone"}`,
+		Args: `{"county":"示例县","pack":"lineone"}`,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +116,7 @@ func TestAnAppMemberMakesTheCallWithoutTheModelAndReturnsWhatTheAppSaid(t *testi
 	if err := json.Unmarshal([]byte(g.calls[0].PayloadJSON), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body["county"] != "云溪" || body["pack"] != "product" || body["date"] != "2026-12-22" {
+	if body["county"] != "示例县" || body["pack"] != "product" || body["date"] != "2026-12-22" {
 		t.Errorf("the task's fields go over the member's defaults: %v", body)
 	}
 	if n := len(g.up.Bodies()); n != 0 {
@@ -198,7 +198,7 @@ func TestAppMemberFieldsAreCheckedAndStoredAndAnOldCatalogOpens(t *testing.T) {
 	g := newAppMemberRig(t, false)
 	ctx := context.Background()
 	got, ok, err := g.reg.Get(ctx, "取数应用")
-	if err != nil || !ok || got.Kind != SubagentKindApp || got.App != "demo-fetch" || got.Action != "fetch_pack" || got.Args != `{"county":"云溪","pack":"lineone"}` || got.SystemPrompt == "" {
+	if err != nil || !ok || got.Kind != SubagentKindApp || got.App != "demo-fetch" || got.Action != "fetch_pack" || got.Args != `{"county":"示例县","pack":"lineone"}` || got.SystemPrompt == "" {
 		t.Fatalf("an app member keeps its binding and gets a description: %+v ok=%v err=%v", got, ok, err)
 	}
 	for name, d := range map[string]SubagentDef{
