@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -47,7 +48,7 @@ func NewServer(cfg Config, backend Backend) *Server {
 	s.registerThreadRoutes(mux)
 	s.http = &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           corsMiddleware(authMiddleware(cfg.Token, mux)),
+		Handler:           corsMiddleware(cfg.Token, authMiddleware(cfg.Token, mux)),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	return s
@@ -56,6 +57,14 @@ func NewServer(cfg Config, backend Backend) *Server {
 func (s *Server) Broker() *Broker { return s.cfg.Broker }
 
 func (s *Server) Start() error {
+	if s.cfg.Token == "" && !loopbackBind(s.cfg.Addr) {
+		// Binding beyond loopback without a token hands the chat/tool API to the whole network.
+		// Refuse loudly; the fix is one env var (AGENTGO_GATEWAY_TOKEN).
+		return errors.New("gateway refuses to bind beyond loopback without a token: set AGENTGO_GATEWAY_TOKEN, or keep the address on 127.0.0.1")
+	}
+	if s.cfg.Token == "" {
+		log.Printf("[gateway] no token configured: loopback-only open access (set AGENTGO_GATEWAY_TOKEN to require auth)")
+	}
 	log.Printf("[gateway] SSE listening on http://%s", s.cfg.Addr)
 	return s.http.ListenAndServe()
 }
@@ -236,9 +245,21 @@ func (s *Server) handleWorkflowItem(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func corsMiddleware(next http.Handler) http.Handler {
+// corsMiddleware decides which browser pages may read gateway responses.
+// Non-browser clients (curl, PyBot, coze servers) send no Origin and are unaffected either way.
+//   - loopback origins (local web UIs) are always reflected;
+//   - any other origin is reflected only when a bearer token guards the API: without the token the
+//     browser gets nothing anyway, and a page that knows the token could call the gateway directly.
+//     The dangerous combination is "no token + echo any origin": every website the user visits could
+//     drive the local gateway through the browser, so that case echoes nothing.
+func corsMiddleware(token string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
+		if origin := r.Header.Get("Origin"); origin != "" {
+			if isLoopbackOrigin(origin) || token != "" {
+				w.Header().Set("Access-Control-Allow-Origin", origin)
+				w.Header().Add("Vary", "Origin")
+			}
+		}
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-AgentGo-Token")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		if r.Method == http.MethodOptions {
@@ -247,6 +268,44 @@ func corsMiddleware(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// isLoopbackOrigin reports whether the origin's host is loopback (http://127.0.0.1:3000 etc.).
+func isLoopbackOrigin(origin string) bool {
+	host := origin
+	if i := strings.Index(host, "://"); i >= 0 {
+		host = host[i+3:]
+	}
+	host = strings.SplitN(host, "/", 2)[0]
+	if strings.HasPrefix(host, "[") { // [::1]:port
+		end := strings.Index(host, "]")
+		if end < 0 {
+			return false
+		}
+		host = host[1:end]
+	} else if i := strings.LastIndex(host, ":"); i >= 0 {
+		host = host[:i]
+	}
+	return host == "127.0.0.1" || host == "localhost" || host == "::1"
+}
+
+// loopbackBind reports whether addr keeps the gateway on this machine.
+func loopbackBind(addr string) bool {
+	host := addr
+	if strings.HasPrefix(host, "[") {
+		end := strings.Index(host, "]")
+		if end < 0 {
+			return false
+		}
+		host = host[1:end]
+	} else if i := strings.LastIndex(host, ":"); i >= 0 {
+		host = host[:i]
+	}
+	switch host {
+	case "", "127.0.0.1", "localhost", "::1":
+		return true
+	}
+	return false
 }
 
 func authMiddleware(token string, next http.Handler) http.Handler {
