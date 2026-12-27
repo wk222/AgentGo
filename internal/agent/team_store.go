@@ -106,6 +106,9 @@ func NewTeamStore(conn *sql.DB) (*TeamStore, error) {
 		HandoffFailed, "应用中途退出，这次派活被中断", time.Now().Unix(), HandoffRunning); err != nil {
 		return nil, err
 	}
+	if err := s.initTaskTemplates(); err != nil {
+		return nil, err
+	}
 	if err := s.initTaskGraphs(); err != nil {
 		return nil, err
 	}

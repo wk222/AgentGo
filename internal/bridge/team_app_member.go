@@ -47,7 +47,7 @@ type toolMemberReceipt struct {
 
 // toolMemberRefused are the tools that hand work on or rewrite the team: as the fixed call of a member they would let
 // a roster entry delegate again or change the roster behind the management agent's back.
-var toolMemberRefused = map[string]bool{"invoke_subagent": true, "run_task_graph": true, "team_profile": true}
+var toolMemberRefused = map[string]bool{"invoke_subagent": true, "run_task_graph": true, "task_template": true, "team_profile": true}
 
 // AddTeamAppMember implements tools.TeamProfileHandler: it makes one action of a registered app a member of the
 // project's team. The app and the action must exist now, so a member cannot be bound to a name the model made up.
