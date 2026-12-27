@@ -168,8 +168,9 @@ func RegisterJobMonitorTool(r *Registry, workspaceRoot string) error {
 				started := job.snapshot()
 				mon.mu.Unlock()
 
-				// Launch background worker goroutine (0 LLM tokens consumed)
-				go mon.run(jobCtx, job, workspaceRoot)
+				// Launch background worker goroutine (0 LLM tokens consumed).
+				// 提交时定型工作区：后台任务活得比回合久，不能等跑起来再读已经失效的回合上下文。
+				go mon.run(jobCtx, job, workspaceRootFor(ctx, workspaceRoot))
 
 				return jobMonitorOutput{
 					Success: true,

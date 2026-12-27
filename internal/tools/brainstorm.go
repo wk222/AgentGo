@@ -48,7 +48,7 @@ var (
 
 // RegisterBrainstormTool registers the `brainstorm` tool in registry,
 // ported and enhanced from PurrCat's BrainStorm tool architecture.
-func RegisterBrainstormTool(r *Registry, workspaceRoot string) error {
+func RegisterBrainstormTool(r *Registry) error {
 	t, err := utils.InferTool("brainstorm",
 		"Spawn, coordinate, or cancel parallel divergent exploration sub-branches with explicit deliverables and kill-switch control. Disallows recursive sub-branch creation.",
 		func(ctx context.Context, in brainstormInput) (brainstormOutput, error) {

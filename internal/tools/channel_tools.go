@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -36,12 +37,37 @@ type channelManagerOutput struct {
 	Message  string                   `json:"message,omitempty"`
 }
 
+// migrateLegacyChannels 把旧位置的配置搬到数据目录一次；两边都在时以数据目录为准，旧文件留在原地不动。
+func migrateLegacyChannels(legacy, target string) {
+	if legacy == "" || target == "" || legacy == target {
+		return
+	}
+	if _, err := os.Stat(target); err == nil {
+		return // 新位置已有配置，不覆盖
+	}
+	raw, err := os.ReadFile(legacy)
+	if err != nil {
+		return // 没有旧配置，没什么可搬
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return
+	}
+	_ = os.WriteFile(target, raw, 0o600) // 里面有 webhook secret，权限收紧
+}
+
 // RegisterChannelManagerTool registers `manage_channel` so the agent can add,
 // configure, test and dispatch to external IM/webhook channels (Feishu, DingTalk,
 // WeCom, Telegram, generic Webhooks).
-func RegisterChannelManagerTool(r *Registry, workspaceRoot string) error {
+func RegisterChannelManagerTool(r *Registry, workspaceRoot, dataDir string) error {
+	// 渠道是全应用基础设施：IM 会话按名字引用渠道，跟「当前打开哪个项目」无关。
+	// 配置存数据目录；早期版本存在工作区 .agentgo/channels.json 的，首次启动搬过来。
 	cfgPath := ""
-	if strings.TrimSpace(workspaceRoot) != "" {
+	if strings.TrimSpace(dataDir) != "" {
+		cfgPath = filepath.Join(dataDir, "channels.json")
+		if legacy := filepath.Join(workspaceRoot, ".agentgo", "channels.json"); strings.TrimSpace(workspaceRoot) != "" {
+			migrateLegacyChannels(legacy, cfgPath)
+		}
+	} else if strings.TrimSpace(workspaceRoot) != "" {
 		cfgPath = filepath.Join(workspaceRoot, ".agentgo", "channels.json")
 	}
 	hub := channels.NewHub(cfgPath)

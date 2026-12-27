@@ -56,7 +56,7 @@ func registerRunElevated(r *Registry, workspaceRoot string) error {
 	root := workspaceRoot
 	t, err := utils.InferTool("run_elevated", runElevatedDescription,
 		func(ctx context.Context, in elevatedInput) (elevatedOutput, error) {
-			return runElevatedCommand(ctx, root, in), nil
+			return runElevatedCommand(ctx, workspaceRootFor(ctx, root), in), nil
 		})
 	if err != nil {
 		return err

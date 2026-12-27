@@ -87,6 +87,7 @@ func RegisterSkillEvolveTool(r *Registry, workspaceRoot string, opts ...SkillEvo
 	t, err := utils.InferTool("evolve_skill",
 		"Self-evolution engine for skills and dynamic tools: generates clean Eino/Go tool scaffolds, audits code against safety checklists, generates user guidance, and persists/lists workspace SKILL.md playbooks.",
 		func(ctx context.Context, in skillEvolveInput) (skillEvolveOutput, error) {
+			ws := workspaceRootFor(ctx, ws)
 			action := strings.ToLower(strings.TrimSpace(in.Action))
 			name := strings.TrimSpace(in.SkillName)
 			if action != "list" && action != "review" && name == "" {

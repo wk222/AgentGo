@@ -94,7 +94,7 @@ func RegisterExternalAgentTool(r *Registry, workspaceRoot string) error {
 				}
 				return externalAgentOutput{Success: true, Action: action, Session: label, Message: "已关闭，这个标签之后从头开始"}, nil
 			case "run":
-				return runExternalAgent(ctx, in, custom, workspaceRoot), nil
+				return runExternalAgent(ctx, in, custom, workspaceRootFor(ctx, workspaceRoot)), nil
 			}
 			return externalAgentOutput{Action: action, Error: fmt.Sprintf("unknown action %q, use run/list/close", in.Action)}, nil
 		},

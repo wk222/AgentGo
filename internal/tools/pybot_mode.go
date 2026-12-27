@@ -39,11 +39,12 @@ func registerUVRunSkill(r *Registry, workspaceRoot string) error {
 			if dir == "" {
 				return uvRunOutput{Error: "skill_path required"}, nil
 			}
+			root := workspaceRootFor(ctx, workspaceRoot)
 			if !filepath.IsAbs(dir) {
-				dir = filepath.Join(workspaceRoot, dir)
+				dir = filepath.Join(root, dir)
 			}
 			dir = filepath.Clean(dir)
-			if !strings.HasPrefix(dir, filepath.Clean(workspaceRoot)) {
+			if !strings.HasPrefix(dir, filepath.Clean(root)) {
 				return uvRunOutput{Error: "skill_path must stay under workspace"}, nil
 			}
 			timeout := time.Duration(in.TimeoutSec) * time.Second

@@ -9,7 +9,7 @@ import (
 
 func TestBrainstormTool(t *testing.T) {
 	r := NewRegistry()
-	assert.NoError(t, RegisterBrainstormTool(r, "/test/workspace"))
+	assert.NoError(t, RegisterBrainstormTool(r))
 
 	// 1. Create sub-branches
 	createJSON := `{

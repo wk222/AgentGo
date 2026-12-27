@@ -58,7 +58,7 @@ func registerParseFile(r *Registry, workspaceRoot string) error {
 			"preview_chunks optionally returns chunk IDs, heading context, parent relationships and source ranges without duplicating the text; chunk ranges refer to the full parsed document. "+
 			"When citation is present, cite this exact returned excerpt as [[citation.id]] in answers, substituting the complete ID. Supports: .pdf, .docx, .xlsx, and plain-text files.",
 		func(ctx context.Context, in parseFileInput) (parseFileOutput, error) {
-			return readParsedFileWithChunker(ctx, root, in, r.getDocumentChunker())
+			return readParsedFileWithChunker(ctx, workspaceRootFor(ctx, root), in, r.getDocumentChunker())
 		},
 	)
 	if err != nil {

@@ -9,7 +9,7 @@ import (
 )
 
 // Bootstrap registers built-in tools and optionally MCP servers from environment.
-func Bootstrap(ctx context.Context, r *Registry, workspaceRoot string) error {
+func Bootstrap(ctx context.Context, r *Registry, workspaceRoot, dataDir string) error {
 	if err := registerGetTime(r); err != nil {
 		return err
 	}
@@ -42,6 +42,16 @@ func Bootstrap(ctx context.Context, r *Registry, workspaceRoot string) error {
 	}
 	if err := registerGitHubTools(r, workspaceRoot); err != nil {
 		return err
+	}
+
+	// 渠道是应用级设施，不随工作区切换重绑，只在这里注册一次
+	if err := RegisterChannelManagerTool(r, workspaceRoot, dataDir); err != nil {
+		_ = err
+	}
+
+	// brainstorm 不碰文件系统（分支只是协调状态，执行靠模型自己），与工作区无关
+	if err := RegisterBrainstormTool(r); err != nil {
+		_ = err
 	}
 
 	// Auto load standard MCP config files (e.g. mcp_servers.json / agentgo_mcp.json)
@@ -83,16 +93,10 @@ func RegisterWorkspaceBoundTools(r *Registry, workspaceRoot string) error {
 	if err := RegisterVisionAdvisorTool(r, workspaceRoot); err != nil {
 		_ = err
 	}
-	if err := RegisterBrainstormTool(r, workspaceRoot); err != nil {
-		_ = err
-	}
 	if err := RegisterSkillEvolveTool(r, workspaceRoot); err != nil {
 		_ = err
 	}
 	if err := RegisterMCPManagerTool(r, workspaceRoot); err != nil {
-		_ = err
-	}
-	if err := RegisterChannelManagerTool(r, workspaceRoot); err != nil {
 		_ = err
 	}
 	if err := RegisterSendFileTool(r, workspaceRoot); err != nil {

@@ -69,8 +69,8 @@ func RegisterVisionAdvisorTool(r *Registry, workspaceRoot string) error {
 			}
 
 			// Resolve path against workspace if relative
-			if !filepath.IsAbs(path) && workspaceRoot != "" {
-				path = filepath.Join(workspaceRoot, path)
+			if root := workspaceRootFor(ctx, workspaceRoot); !filepath.IsAbs(path) && root != "" {
+				path = filepath.Join(root, path)
 			}
 
 			fi, err := os.Stat(path)

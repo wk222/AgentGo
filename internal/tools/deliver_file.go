@@ -39,7 +39,7 @@ func RegisterDeliverFileTool(r *Registry, workspaceRoot string) error {
 				return deliverFileOutput{Error: "path is required"}, nil
 			}
 			if !filepath.IsAbs(path) {
-				path = filepath.Join(workspaceRoot, path)
+				path = filepath.Join(workspaceRootFor(ctx, workspaceRoot), path)
 			}
 			path = filepath.Clean(path)
 			if why := pathgrant.Default.Forbidden(path); why != "" {

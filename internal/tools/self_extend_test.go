@@ -82,7 +82,7 @@ func TestSelfExtendMCPScaffoldRegisterInvokeAndRemove(t *testing.T) {
 func TestSelfExtendChannelManagerTool(t *testing.T) {
 	ws := t.TempDir()
 	r := NewRegistry()
-	if err := RegisterChannelManagerTool(r, ws); err != nil {
+	if err := RegisterChannelManagerTool(r, ws, t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	chTool, ok := r.Get("manage_channel")
@@ -224,5 +224,43 @@ func TestSelfAdaptFileParserCLIAndLSP(t *testing.T) {
 	listSkillOut, err := r.InvokeJSON(ctx, "evolve_skill", `{"action":"list"}`)
 	if err != nil || !strings.Contains(listSkillOut, "mybin-reverse") {
 		t.Fatalf("evolve_skill list failed: %s err=%v", listSkillOut, err)
+	}
+}
+
+func TestMigrateLegacyChannelsMovesOnceAndNeverOverwrites(t *testing.T) {
+	dir := t.TempDir()
+	legacy := filepath.Join(dir, "ws", ".agentgo", "channels.json")
+	target := filepath.Join(dir, "data", "channels.json")
+	if err := os.MkdirAll(filepath.Dir(legacy), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacy, []byte(`{"channels":[{"name":"a"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	migrateLegacyChannels(legacy, target)
+	raw, err := os.ReadFile(target)
+	if err != nil || !strings.Contains(string(raw), `"a"`) {
+		t.Fatalf("旧配置应搬到数据目录: %v %q", err, raw)
+	}
+	// 旧文件留在原地，不动它
+	if _, err := os.Stat(legacy); err != nil {
+		t.Fatal("旧文件不应被删")
+	}
+
+	// 新位置已有配置时不覆盖
+	if err := os.WriteFile(target, []byte(`{"channels":[{"name":"b"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	migrateLegacyChannels(legacy, target)
+	raw, _ = os.ReadFile(target)
+	if !strings.Contains(string(raw), `"b"`) {
+		t.Fatal("数据目录已有配置时不得覆盖")
+	}
+
+	// 没有旧文件时安静无事
+	migrateLegacyChannels(filepath.Join(dir, "nowhere.json"), filepath.Join(dir, "data2", "channels.json"))
+	if _, err := os.Stat(filepath.Join(dir, "data2")); !os.IsNotExist(err) {
+		t.Fatal("没有旧配置不应造出文件")
 	}
 }

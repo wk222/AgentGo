@@ -104,6 +104,7 @@ func RegisterAdapterManagerTool(r *Registry, workspaceRoot string) error {
 		"manage_adapter",
 		"Self-adaptation hub beyond MCP & channels: dynamically adapt (1) 'file_parser' so parse_file can decode custom binary/document formats (.sqlite, .pcap, .parquet, .bin, etc.), (2) 'lsp' in lsp.json for new programming languages, (3) 'cli_tool' to wrap any local CLI with {{param}} placeholders into a live registered tool, and (4) 'llm_profile' to register/probe task-specific model endpoints.",
 		func(ctx context.Context, in manageAdapterInput) (string, error) {
+			ws := workspaceRootFor(ctx, ws)
 			domain := strings.ToLower(strings.TrimSpace(in.Domain))
 			action := strings.ToLower(strings.TrimSpace(in.Action))
 			switch domain {

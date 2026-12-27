@@ -126,6 +126,7 @@ func RegisterMCPManagerTool(r *Registry, workspaceRoot string) error {
 		func(ctx context.Context, in mcpManagerInput) (mcpManagerOutput, error) {
 			action := strings.ToLower(strings.TrimSpace(in.Action))
 			name := strings.TrimSpace(in.Name)
+			workspaceRoot := workspaceRootFor(ctx, workspaceRoot)
 			cfgPath := ""
 			if strings.TrimSpace(workspaceRoot) != "" {
 				cfgPath = filepath.Join(workspaceRoot, "mcp_servers.json")
