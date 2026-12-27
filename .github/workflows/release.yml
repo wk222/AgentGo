@@ -37,7 +37,8 @@ jobs:
       - name: wails3 (embeds the icon and manifest)
         shell: pwsh
         run: |
-          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-beta.6
+          # CLI 与 go.mod 的 wails 库同版本（它的唯一用途是 generate syso，已验证 v3.1.0 可用）
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
           Add-Content -Path $env:GITHUB_PATH -Value (Join-Path (go env GOPATH) 'bin')
       - name: package
         shell: pwsh

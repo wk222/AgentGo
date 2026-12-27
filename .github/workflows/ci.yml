@@ -36,6 +36,26 @@ jobs:
           path: frontend/dist
           retention-days: 3
 
+  mate-frontend:
+    name: mate frontend (typecheck / test / build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # mate 没有自己的 node_modules：scripts/link-deps.mjs 把它链接到 frontend/node_modules
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run typecheck
+        working-directory: products/mate/frontend
+      - run: npm test
+        working-directory: products/mate/frontend
+      - run: npm run build
+        working-directory: products/mate/frontend
+
   go-windows:
     name: go (windows, full)
     needs: frontend
@@ -77,6 +97,19 @@ jobs:
       - run: go test -timeout 15m ./internal/computeruse/... ./internal/sandbox/... ./internal/coderuntime/... ./internal/governance/... ./internal/trigger/...
       # 终端客户端带 -tags web 不依赖 Wails，Linux 与 macOS 上都应当能编译
       - run: go build -tags web -o "$RUNNER_TEMP/agentgo-cli" ./cmd/agentgo-cli
+
+  go-race:
+    name: go race（并发敏感包子集）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      # 会话漏斗、任务中枢、网关、调度器是并发最密集的面；全量 -race 太慢，先守住这几个。
+      # CGO 是 race detector 的前提，ubuntu 上默认开着。
+      - run: go test -race -timeout 15m ./internal/agent/... ./internal/taskhub/... ./internal/gateway/... ./internal/scheduler/...
 
   gofmt-new-files:
     name: gofmt (仅本次改动的文件)
