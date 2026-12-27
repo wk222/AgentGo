@@ -189,16 +189,12 @@ test('a member runs as its own expert: the id fits the engine and the file says 
   assert.match(long, /^---\nname: "x: \\"y\\""\n/)
 })
 
-test('the overview board sorts hand-offs into states, newest first', () => {
+test('busy members are the ones running or waiting on the person', () => {
   const row = (id, status, at) => ({ id, agent_id: 'a', agent_name: 'A', title: id, task: id, status, result: '', created_at: at, updated_at: at })
-  const cols = m.handoffColumns([row('1', 'done', 1), row('2', 'running', 2), row('3', 'done', 3), row('4', 'failed', 4), row('5', 'canceled', 5), row('6', 'weird', 6), row('7', 'waiting', 7)])
-  assert.deepEqual(cols.map(c => c.id), ['running', 'waiting', 'done', 'canceled', 'failed'])
-  assert.deepEqual(cols.map(c => c.label), ['进行中', '等你批准', '已完成', '已取消', '失败'])
-  assert.deepEqual(cols[1].items.map(r => r.id), ['7'])
-  assert.deepEqual(cols[2].items.map(r => r.id), ['6', '3', '1'])
   assert.deepEqual([...m.busyMembers([row('1', 'running', 1), row('2', 'done', 2)])], ['a'])
   // a member waiting for the person still holds its conversation, so it stays busy
   assert.deepEqual([...m.busyMembers([row('1', 'waiting', 1)])], ['a'])
+  assert.deepEqual([...m.busyMembers([row('1', 'done', 1)])], [])
 })
 
 test('a project profile lays over the custom styles of the person and nothing else leaks across projects', () => {
@@ -389,4 +385,87 @@ test('management agent files match the golden file the backend checks against', 
   const got = cases.map(c => ({ ...c, want: m.managerMarkdown(c.style, c.roster, c.brief, c.notes, c.knowledge) }))
   if (process.env.UPDATE_GOLDEN === '1') fs.writeFileSync(file, `${JSON.stringify({ cases: got }, null, 1)}\n`)
   assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).cases, got)
+})
+// ---- Rounds, revision chains and structured report-backs (shapes observed in the real demo deployment) ----
+
+const ho = (id, title, created, status = 'done', agent = 'a1') => ({
+  id, agent_id: agent, agent_name: '成员' + agent, title, task: '', status, result: '', created_at: created, updated_at: created,
+})
+
+test('handoffs cluster into rounds by time gaps, newest round first, dispatch order inside', () => {
+  // day 1: three close together; 3 hours later two more = second round; next day one = third round
+  const rows = [
+    ho('h5', '写稿', 1020000),
+    ho('h1', '取数', 1000000),
+    ho('h3', '复核', 1000000 + 3400),
+    ho('h2', '写稿', 1000000 + 1800),
+    ho('h4', '发送', 1000000 + 3500),
+  ]
+  const rounds = m.handoffRounds(rows)
+  assert.equal(rounds.length, 2)
+  assert.deepEqual(rounds[0].items.map(r => r.id), ['h5']) // newest first
+  assert.deepEqual(rounds[1].items.map(r => r.id), ['h1', 'h2', 'h3', 'h4']) // dispatch order inside
+  assert.equal(rounds[1].start, 1000000 * 1000)
+  // exactly at the gap boundary it is still the same round
+  const tight = m.handoffRounds([ho('a', 'x', 1000000), ho('b', 'y', 1000000 + 7200)])
+  assert.equal(tight.length, 1)
+  assert.equal(m.handoffRounds([ho('a', 'x', 1000000), ho('b', 'y', 1000000 + 7201)]).length, 2)
+  assert.equal(m.handoffRounds([]).length, 0)
+})
+
+test('chainBase strips version tails, repeatedly, and leaves plain titles alone', () => {
+  assert.equal(m.chainBase('写装维线通报稿'), '写装维线通报稿')
+  assert.equal(m.chainBase('写装维线通报稿v3'), '写装维线通报稿')
+  assert.equal(m.chainBase('写装维线通报稿（修订）'), '写装维线通报稿')
+  assert.equal(m.chainBase('重预检千兆提速稿v3'), '重预检千兆提速稿')
+  assert.equal(m.chainBase('通报稿v2修订'), '通报稿')
+  assert.equal(m.chainBase('出考核发力清单 终版'), '出考核发力清单')
+  assert.equal(m.chainBase('复核发展线通报稿第二版'), '复核发展线通报稿')
+  assert.equal(m.chainBase(''), '')
+})
+
+test('roundEntries collapses revisions into one entry in first-dispatch order', () => {
+  const items = [
+    ho('h1', '写通报稿', 1000, 'done'),
+    ho('h2', '取数', 1001, 'done'),
+    ho('h3', '写通报稿v2', 1002, 'done'),
+    ho('h4', '写通报稿v3', 1003, 'failed'),
+  ]
+  const entries = m.roundEntries(items)
+  assert.equal(entries.length, 2)
+  const chain = entries.find(e => e.items.length > 1)
+  assert.equal(chain.base, '写通报稿')
+  assert.deepEqual(chain.items.map(r => r.id), ['h1', 'h3', 'h4'])
+  assert.equal(entries[0].base, '写通报稿') // first dispatch order: 写通报稿 before 取数
+})
+
+test('roundCounts and roundMembers describe a round for its header', () => {
+  const round = { items: [ho('h1', 'a', 1, 'done', 'x'), ho('h2', 'b', 2, 'running', 'y'), ho('h3', 'c', 3, 'done', 'x')] }
+  const counts = m.roundCounts(round)
+  assert.equal(counts.done, 2)
+  assert.equal(counts.running, 1)
+  assert.deepEqual(m.roundMembers(round).map(r => r.id), ['x', 'y'])
+})
+
+test('resultSections reads the four-part report-back; unstructured text stays plain', () => {
+  const real = [
+    '### 结论', '', '预检通过，receipt=abc。', '', '### 验证', '', '- 调用工具 x1', '', '### 未验证的地方', '', '- 下轮补', '', '### 产物', '', 'text: 正文',
+  ].join('\n')
+  const sections = m.resultSections(real)
+  assert.deepEqual(sections.map(s => s.key), ['结论', '验证', '未验证', '产物'])
+  assert.equal(sections[0].text, '预检通过，receipt=abc。')
+  assert.equal(sections[3].text, 'text: 正文')
+  // leading text before the first header is kept under 开头
+  const withIntro = m.resultSections('先说一句。\n\n## 结论\n行')
+  assert.equal(withIntro[0].key, '开头')
+  assert.equal(withIntro[0].text, '先说一句。')
+  assert.equal(withIntro[1].key, '结论')
+  // decoration variants: bold, colon, plain
+  assert.equal(m.resultSections('**结论**\n行')?.[0].key, '结论')
+  assert.equal(m.resultSections('验证：\n行')?.[0].key, '验证')
+  // no structure -> null, the page renders it as plain text
+  assert.equal(m.resultSections('就是一段话，没有分段标题。'), null)
+  assert.equal(m.resultSections(''), null)
+  // a header word inside prose is not a section head
+  assert.equal(m.resultSections('我验证了一下没有问题，结论明天给。'), null)
 })

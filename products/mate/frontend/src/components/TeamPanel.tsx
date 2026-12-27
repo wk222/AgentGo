@@ -23,8 +23,9 @@ import AgentKnowledge from './AgentKnowledge'
 import AgentToolbox from './AgentToolbox'
 import MemberFeed from './MemberFeed'
 import PreviewPane from './PreviewPane'
+import TeamLoungeTab from './TeamLoungeTab'
 
-type Tab = 'work' | 'config'
+type Tab = 'work' | 'config' | 'lounge'
 
 const RECENT = 6
 
@@ -357,8 +358,9 @@ export default defineComponent({
               <div class="mt-tabs mt-matrix-tabs" role="tablist">
                 <button type="button" role="tab" aria-selected={tab.value === 'work'} class={['mt-tab', tab.value === 'work' && 'active']} onClick={() => { tab.value = 'work' }}>工作详情</button>
                 <button type="button" role="tab" aria-selected={tab.value === 'config'} class={['mt-tab', tab.value === 'config' && 'active']} onClick={() => { tab.value = 'config' }}>能力配置</button>
+                <button type="button" role="tab" aria-selected={tab.value === 'lounge'} class={['mt-tab', tab.value === 'lounge' && 'active']} onClick={() => { tab.value = 'lounge' }}>茶水间</button>
               </div>
-              {tab.value === 'work' ? renderWork() : renderConfig()}
+              {tab.value === 'work' ? renderWork() : tab.value === 'config' ? renderConfig() : <TeamLoungeTab />}
             </div>
           )}
         </aside>

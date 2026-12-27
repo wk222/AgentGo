@@ -364,10 +364,11 @@ export const BASE_RULES = [
   '- 同一块任务不要重复派。成员交回的结果为空或说「没有文字汇报」，先看它留下的产出（文件、改动），再汇总；确实什么都没有才换一种说法重派一次。',
   '- 没有 invoke_subagent 这个工具时（任务模式不是「深入」时就没有），不要假装派过活：直接告诉用户把这个任务的模式切到「深入」，再继续。',
   '- 权限、审批和安全规则照常，成员的工作也不例外；不替用户做越权的决定。',
+  '- 同一套流程会反复跑（用户说「以后每天」「每次都」、或你发现自己连续几天派出形状相同的一张图）时，不要每次重新规划：用 task_template 的 save 把任务图存成模板（同样先 tool_search 取它；任务文本里会变的部分写成 {{变量}}，日期时间类不用写，会自动填），之后用 run_task_graph template=模板名 运行。模板只冻结形状，不冻结判断：某天的活确实不一样时照常当场拆。',
   '- 用户要改这个项目的设定（项目是做什么的）、某位成员在这个项目里的备注，或给某位成员（或你自己）建知识库条目时，用 team_profile 工具（它在工具搜索后面：先用 tool_search 搜 team_profile 取到它；用时先 read 看现在的内容，set_brief 会整段替换，没被要求改的部分要原样带上；知识库用 set_knowledge 按标题写入、同标题就是改，remove_knowledge 删除）。设定和知识条目只写用户给的资料，不要自己编造。',
   '- 名册里标着「应用」或「工具」的成员不是智能体，是一个确定的程序动作（应用的一个动作，或一个工具）：task 只写一个 JSON 对象（请求字段；不写自然语言，也不要求四段交回），它不经过模型，把应用或工具返回的内容原样交回。会改东西时照常停下来等用户批准。',
   '- 同一类确定的事要反复做（取数、导出、调接口）而名册里没人能做时，可以自己建一个应用：scaffold_process_app 建、start_process_app 启动（需用户批准）、verify_process_app 验证，验证通过后用 team_profile 的 add_app_member 把它的一个动作加进名册（member 是名册里的名字，app 和 app_action 指明哪个应用的哪个动作，role 写一句话）。没验证过的不要加。',
-  '- 已有的工具里正好有一个能把这件确定的事做完（比如按名字取一份数据）时，不必建应用：先用 tool_search 确认工具名和它的参数，再用 team_profile 的 add_tool_member 把它加进名册（member 是名册里的名字，tool 是工具名，args 可写默认参数的 JSON，role 写一句话）。派活、委派和改名册的工具（invoke_subagent、run_task_graph、team_profile）不能做成员。',
+  '- 已有的工具里正好有一个能把这件确定的事做完（比如按名字取一份数据）时，不必建应用：先用 tool_search 确认工具名和它的参数，再用 team_profile 的 add_tool_member 把它加进名册（member 是名册里的名字，tool 是工具名，args 可写默认参数的 JSON，role 写一句话）。派活、委派和改名册的工具（invoke_subagent、run_task_graph、task_template、team_profile）不能做成员。',
   '- 回答用用户的语言，先说结论，再说过程。',
 ].join('\n')
 
@@ -587,18 +588,6 @@ export const HANDOFF_LABEL: Record<HandoffState, string> = { running: '进行中
 const stateOf = (status: string): HandoffState =>
   status === 'running' || status === 'waiting' || status === 'failed' || status === 'canceled' ? status : 'done'
 
-export interface HandoffColumn { id: HandoffState; label: string; items: HandoffRow[] }
-
-/** The overview board: one column per state, in the order a person reads it, each newest first. */
-export function handoffColumns(rows: readonly HandoffRow[]): HandoffColumn[] {
-  const order: HandoffState[] = ['running', 'waiting', 'done', 'canceled', 'failed']
-  return order.map(id => ({
-    id,
-    label: HANDOFF_LABEL[id],
-    items: rows.filter(r => stateOf(r.status) === id).sort((a, b) => b.created_at - a.created_at),
-  }))
-}
-
 export const handoffState = stateOf
 
 /** A task the person can still stop: one a member is working on, or one that waits for the person's answer. */
@@ -616,6 +605,128 @@ export function stopHandoffWords(h: Pick<HandoffRow, 'title' | 'agent_name' | 's
 /** A thread's row in the sidebar and the number of hand-offs a member has running (a member is busy while one runs). */
 export function busyMembers(rows: readonly HandoffRow[]): Set<string> {
   return new Set(rows.filter(r => r.status === 'running' || r.status === 'waiting').map(r => r.agent_id))
+}
+
+// ---- Rounds, revision chains and structured report-backs ----
+//
+// These shapes come from watching a real team run for weeks (the demo deployment): work does not arrive as a
+// flat stream of tasks. The management agent dispatches in bursts — a round is one such burst, roughly one work
+// cycle; inside it several members go in parallel. A draft comes back, gets reviewed, and is handed out again as
+// v2, v3, 「修订」… — the same piece of work wearing a new title each time. And members report back in the four
+// sections their prompts demand: 结论 / 验证 / 未验证 / 产物.
+
+const msOf = (unixish: number): number => (unixish < 1e11 ? unixish * 1000 : unixish)
+
+/** Two hand-offs further apart than this belong to different rounds of work. */
+export const ROUND_GAP_MS = 2 * 3600 * 1000
+
+/** One burst of work: the hand-offs close together in time, in the order they were dispatched. */
+export interface HandoffRound {
+  /** ms; first and last dispatch of the round. */
+  start: number
+  end: number
+  items: HandoffRow[]
+}
+
+/** The rounds a set of hand-offs forms, newest round first; inside a round, dispatch order. */
+export function handoffRounds(rows: readonly HandoffRow[], gapMs: number = ROUND_GAP_MS): HandoffRound[] {
+  const sorted = [...rows].sort((a, b) => msOf(a.created_at) - msOf(b.created_at))
+  const rounds: HandoffRound[] = []
+  for (const row of sorted) {
+    const at = msOf(row.created_at)
+    const cur = rounds[rounds.length - 1]
+    if (cur && at - cur.end <= gapMs) {
+      cur.items.push(row)
+      cur.end = Math.max(cur.end, at)
+    } else {
+      rounds.push({ start: at, end: at, items: [row] })
+    }
+  }
+  return rounds.reverse()
+}
+
+/** Trailing version markers a revision carries, one round at a time; applied in a loop so 「稿v2修订」 strips fully. */
+const VERSION_TAIL = /[\s（(]*(v\d+|第[0-9一二三四五六七八九十]+版|修订稿?|修改稿?|更新版?|终版|最终版?|定稿)\s*[)）]?\s*$/i
+
+/** The title a revision chain shares: the version markers taken off the end. */
+export function chainBase(title: string): string {
+  let base = title.trim()
+  for (;;) {
+    const next = base.replace(VERSION_TAIL, '').trim()
+    if (next === base || !next) return base
+    base = next
+  }
+}
+
+/** A piece of work inside a round: one hand-off, or every revision of it in dispatch order. */
+export interface RoundEntry {
+  base: string
+  items: HandoffRow[]
+}
+
+/** The round as the pieces of work it actually was: revisions of one piece collapse into one entry, ordered by first dispatch. */
+export function roundEntries(items: readonly HandoffRow[]): RoundEntry[] {
+  const byBase = new Map<string, HandoffRow[]>()
+  for (const row of items) {
+    const base = chainBase(row.title) || row.title || '（没有写任务说明）'
+    const list = byBase.get(base)
+    if (list) list.push(row)
+    else byBase.set(base, [row])
+  }
+  return [...byBase.entries()].map(([base, rs]) => ({
+    base,
+    items: [...rs].sort((a, b) => msOf(a.created_at) - msOf(b.created_at)),
+  }))
+}
+
+/** How a round went, for its header line. */
+export function roundCounts(round: Pick<HandoffRound, 'items'>): Record<HandoffState, number> {
+  const counts: Record<HandoffState, number> = { running: 0, waiting: 0, done: 0, failed: 0, canceled: 0 }
+  for (const row of round.items) counts[stateOf(row.status)] += 1
+  return counts
+}
+
+/** The members who worked in a round, in first-dispatch order, no repeats. */
+export function roundMembers(round: Pick<HandoffRound, 'items'>): Array<{ id: string; name: string }> {
+  const seen = new Set<string>()
+  const out: Array<{ id: string; name: string }> = []
+  for (const row of round.items) {
+    if (seen.has(row.agent_id)) continue
+    seen.add(row.agent_id)
+    out.push({ id: row.agent_id, name: row.agent_name })
+  }
+  return out
+}
+
+export interface ResultSection {
+  key: '开头' | '结论' | '验证' | '未验证' | '产物'
+  text: string
+}
+
+/** A line that is only a section header, markdown decoration allowed: 「### 结论」「**验证**」「未验证的地方：」. */
+const SECTION_HEAD = /^[#>*\s]*(结论|验证|未验证(?:的地方)?|产物)[:：*#]*\s*$/
+
+/**
+ * The four sections a member is told to report back in, when it did. null when the text has no such structure,
+ * so the page can tell a wall of text apart from a structured report instead of forcing one. The text before the
+ * first header is kept under '开头'; an empty section is kept (an empty 验证 says something).
+ */
+export function resultSections(result: string): ResultSection[] | null {
+  const lines = result.split('\n')
+  const heads: Array<{ line: number; key: ResultSection['key'] }> = []
+  lines.forEach((text, line) => {
+    const hit = text.match(SECTION_HEAD)
+    if (hit) heads.push({ line, key: hit[1].startsWith('未验证') ? '未验证' : hit[1] as ResultSection['key'] })
+  })
+  if (heads.length === 0) return null
+  const sections: ResultSection[] = []
+  const intro = lines.slice(0, heads[0].line).join('\n').trim()
+  if (intro) sections.push({ key: '开头', text: intro })
+  heads.forEach((head, i) => {
+    const till = i + 1 < heads.length ? heads[i + 1].line : lines.length
+    sections.push({ key: head.key, text: lines.slice(head.line + 1, till).join('\n').trim() })
+  })
+  return sections
 }
 
 /** A graph's task is a hand-off that may not have started (`pending`: it waits for what it depends on) or never will (`skipped`). */
