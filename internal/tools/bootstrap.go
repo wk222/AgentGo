@@ -54,6 +54,12 @@ func Bootstrap(ctx context.Context, r *Registry, workspaceRoot, dataDir string) 
 		_ = err
 	}
 
+	// 外部事件收件箱（webhook/IM/监控信号）也是应用级设施：游标式耐用存储，
+	// 与 trigger 的 inbox 动作共用同一实例
+	if err := RegisterEventInboxTool(r, dataDir); err != nil {
+		_ = err
+	}
+
 	// brainstorm 不碰文件系统（分支只是协调状态，执行靠模型自己），与工作区无关
 	if err := RegisterBrainstormTool(r); err != nil {
 		_ = err

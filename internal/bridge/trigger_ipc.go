@@ -52,6 +52,19 @@ func (r *Runtime) fireTrigger(_ context.Context, t trigger.Trigger, ev trigger.E
 	case trigger.ActionEmitSignal:
 		workflow.DefaultSignalBus().Emit(t.RunID, t.Signal, string(evJSON))
 		return nil
+	case trigger.ActionInbox:
+		// Durable-first: the event lands in the inbox before anything else, so
+		// nothing depends on a session being awake or a turn succeeding. The
+		// consumer is woken through the inbox wake log it watches.
+		store, err := tools.InboxFor(r.dataDir)
+		if err != nil {
+			return err
+		}
+		text := string(evJSON)
+		_, err = store.Append(string(t.Kind), text, map[string]any{
+			"trigger_id": t.ID, "title": t.Title, "kind": string(t.Kind),
+		}, false)
+		return err
 	}
 	return fmt.Errorf("unknown trigger action %q", t.Action)
 }

@@ -936,6 +936,7 @@
    "transport",
    "tray_resident",
    "trigger",
+   "trigger_id",
    "triggers",
    "triggers_count",
    "truncated",

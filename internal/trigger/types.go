@@ -32,6 +32,7 @@ const (
 const (
 	ActionWakeSession = "wake_session" // start a background agent turn in SessionID with Prompt + event
 	ActionEmitSignal  = "emit_signal"  // deliver Signal to workflow run RunID
+	ActionInbox       = "inbox"        // durably append the event to the external-events inbox (no LLM round-trip)
 )
 
 type Trigger struct {
