@@ -24,6 +24,7 @@ type channelManagerInput struct {
 	Note       string            `json:"note,omitempty" jsonschema:"description=Usage notes for this channel"`
 	Title      string            `json:"title,omitempty" jsonschema:"description=Message title for action=send"`
 	Text       string            `json:"text,omitempty" jsonschema:"description=Message body for action=send, or raw inbound JSON for action=parse_inbound"`
+	TextRef    string            `json:"text_ref,omitempty" jsonschema:"description=For action=send: a content_vault receipt (cref:...) instead of text — the pinned original is sent byte-identical, immune to re-transcription drift"`
 	DryRun     bool              `json:"dry_run,omitempty" jsonschema:"description=For action=send: build and sign the envelope without sending over the network"`
 }
 
@@ -121,7 +122,19 @@ func RegisterChannelManagerTool(r *Registry, workspaceRoot, dataDir string) erro
 				return channelManagerOutput{Success: ok, Action: "remove", Message: msg}, nil
 
 			case "send":
-				res, err := hub.Send(ctx, in.Name, in.Title, in.Text, in.DryRun)
+				text := in.Text
+				if ref := strings.TrimSpace(in.TextRef); ref != "" {
+					v, verr := vaultFor(dataDir)
+					if verr != nil {
+						return channelManagerOutput{Success: false, Action: "send", Message: verr.Error()}, nil
+					}
+					resolved, rerr := v.Resolve(ctx, ref)
+					if rerr != nil {
+						return channelManagerOutput{Success: false, Action: "send", Message: rerr.Error()}, nil
+					}
+					text = resolved
+				}
+				res, err := hub.Send(ctx, in.Name, in.Title, text, in.DryRun)
 				if err != nil {
 					return channelManagerOutput{Success: false, Action: "send", Message: err.Error()}, nil
 				}

@@ -49,6 +49,11 @@ func Bootstrap(ctx context.Context, r *Registry, workspaceRoot, dataDir string) 
 		_ = err
 	}
 
+	// 内容保险柜（封存/回执）同样是应用级设施，与渠道共用同一 vault 实例
+	if err := RegisterContentVaultTool(r, dataDir); err != nil {
+		_ = err
+	}
+
 	// brainstorm 不碰文件系统（分支只是协调状态，执行靠模型自己），与工作区无关
 	if err := RegisterBrainstormTool(r); err != nil {
 		_ = err
