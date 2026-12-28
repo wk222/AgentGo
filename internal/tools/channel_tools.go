@@ -147,6 +147,21 @@ func RegisterChannelManagerTool(r *Registry, workspaceRoot, dataDir string) erro
 				if err != nil {
 					return channelManagerOutput{Success: false, Action: "send", Message: err.Error()}, nil
 				}
+				// 真发成功由工具落账，不靠模型自觉：「我发出去了」是最容易出现
+				// 漂移的那类声称，团队小本本只认工具写的事实。dry_run 不算发。
+				if !in.DryRun && res.StatusCode >= 200 && res.StatusCode < 300 {
+					if l, lerr := LedgerFor(dataDir); lerr == nil {
+						summary := in.Title
+						if summary == "" {
+							if rs := []rune(text); len(rs) > 80 {
+								summary = string(rs[:80])
+							} else {
+								summary = text
+							}
+						}
+						_ = l.CommitEntry(ctx, ledgerScope(ctx), "channel_send", in.Name, strings.TrimSpace(in.TextRef), summary)
+					}
+				}
 				return channelManagerOutput{
 					Success: true,
 					Action:  "send",
