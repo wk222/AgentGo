@@ -20,6 +20,7 @@ func setupEvidenceChannel(t *testing.T) (*Registry, context.Context) {
 		_, _ = w.Write([]byte(`{"code":0}`))
 	}))
 	t.Cleanup(srv.Close)
+	evidence.ResetSharedNumPoolForTest()
 	r := NewRegistry()
 	require.NoError(t, RegisterChannelManagerTool(r, t.TempDir(), t.TempDir()))
 	ctx := context.Background()
@@ -52,8 +53,8 @@ func TestFabricatedNumberCannotLeave(t *testing.T) {
 // The same number, once it appears in a tool return (here: harvested into the
 // shared pool the way the middleware does), flows out fine.
 func TestToolSourcedNumberLeaves(t *testing.T) {
-	evidence.SharedNumPool().Add(`{"calc_result": {"growth": 37.8}}`)
 	r, ctx := setupEvidenceChannel(t)
+	evidence.SharedNumPool().Add(`{"calc_result": {"growth": 37.8}}`)
 	res := sendText(t, r, ctx, "我县增速 37.8% 创纪录")
 	assert.Contains(t, res, `"success":true`, res)
 }
@@ -74,6 +75,7 @@ func TestDegradedStaleSendEndToEnd(t *testing.T) {
 		_, _ = w.Write([]byte(`{"code":0}`))
 	}))
 	t.Cleanup(srv.Close)
+	evidence.ResetSharedNumPoolForTest()
 	t.Setenv("AGENTGO_ALLOW_STALE_SEND", "on")
 
 	// Stale evidence carrying an as-of — what a data tool returns when its

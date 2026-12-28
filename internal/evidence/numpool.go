@@ -6,7 +6,9 @@ package evidence
 //
 // 豁免与阈值是生产调出来的，不是拍脑袋：小整数（序号、几项）查了只会误杀；日期时间期数
 // 是文字的一部分不是业务数字；百分比可能来自小数写法（92.3% 出自 0.923）；小数位数按文字
-// 写出的算（证据 92.317 支持文字里的 92.3）。
+// 写出的算（证据 92.317 支持文字里的 92.3）。中文数量级单位按值缩放（130万=1300000，
+// 精度随单位移位）。字面匹配不上时做一层衍生重算：百分号数字试同一条证据里两数的比值
+// （完成率/占比），其余试和差——算术一致即忠于证据，链式多步推算不算。
 
 import (
 	"fmt"
@@ -31,7 +33,8 @@ var (
 	// 引号前可带反斜杠：结果被工具层包成预览字符串后，里面的引号是转义过的。
 	staleRe  = regexp.MustCompile(`\\?"stale\\?"\s*:\s*true`)
 	asOfRe   = regexp.MustCompile(`"as_of"\s*:\s*"([^"]+)"`)
-	numberRe = regexp.MustCompile(`\d[\d,]*(?:\.\d+)?%?`)
+	// 尾部可带中文数量级单位（万/亿）：1.5万 就是 15000，精度随单位移位（1.5万 的精度是千位不是十分位）。
+	numberRe = regexp.MustCompile(`\d[\d,]*(?:\.\d+)?%?[万亿]?`)
 	// 日期、时间、期数、列表序号：它们是文字的一部分，不是业务数字。
 	numSkipRes = []*regexp.Regexp{
 		regexp.MustCompile(`\d{4}\s*[-/年.]\s*\d{1,2}\s*[-/月.]\s*\d{1,2}\s*[日号]?`),
@@ -76,12 +79,45 @@ type numItem struct {
 	asOf  string // 返回里 as_of 报告的数据截止时间，没有就空
 }
 
-func (it numItem) hasNumber(v float64, decimals int) bool {
-	scale := math.Pow10(decimals)
+func (it numItem) hasNumber(v float64, k int) bool {
+	scale := math.Pow10(k)
 	want := math.Round(v * scale)
 	for _, e := range it.nums {
 		if math.Round(e*scale) == want {
 			return true
+		}
+	}
+	return false
+}
+
+// deriveMaxNums 衍生核验只在条目数字量有界时做——工具返回注水太多时组合成本失控，
+// 且那种返回本身就不像正经数据源。
+const deriveMaxNums = 60
+
+// derivedHas 衍生数字重算核验：字面找不到时，看这个数字能否由同一条证据里的两个数
+// 直接算出——百分号数字试比值（完成率、占比、环比），其余试和差。算术一致即视为有
+// 出处：模型引用的就算不是它心里想的那个推法，数值本身仍然忠于证据，这正是允许
+// 衍生数字的语义依据。只试一层推导，不做链式。
+func (it numItem) derivedHas(v float64, k int, percent bool) bool {
+	if len(it.nums) < 2 || len(it.nums) > deriveMaxNums {
+		return false
+	}
+	scale := math.Pow10(k)
+	want := math.Round(v * scale)
+	for i, a := range it.nums {
+		for j, b := range it.nums {
+			if i == j {
+				continue
+			}
+			if percent {
+				if b != 0 && math.Round(a/b*100*scale) == want {
+					return true
+				}
+			} else {
+				if math.Round((a+b)*scale) == want || math.Round(math.Abs(a-b)*scale) == want {
+					return true
+				}
+			}
 		}
 	}
 	return false
@@ -106,20 +142,30 @@ var sharedPool = NewNumPool()
 // (channel send) check at the tools layer.
 func SharedNumPool() *NumPool { return sharedPool }
 
-func parseNum(tok string) (v float64, decimals int, percent bool, ok bool) {
+// parseNum 返回数值、精度指数 k（10^-k 是写出精度；万/亿让 k 负移，1.5万 的精度是千位）
+// 与是否百分号。带单位的按单位缩放：1.5万=15000、2亿=2e8。
+func parseNum(tok string) (v float64, k int, percent bool, ok bool) {
 	tok = strings.ReplaceAll(tok, ",", "")
+	unitExp := 0
+	if strings.HasSuffix(tok, "万") {
+		unitExp = 4
+		tok = strings.TrimSuffix(tok, "万")
+	} else if strings.HasSuffix(tok, "亿") {
+		unitExp = 8
+		tok = strings.TrimSuffix(tok, "亿")
+	}
 	if strings.HasSuffix(tok, "%") {
 		percent = true
 		tok = strings.TrimSuffix(tok, "%")
 	}
 	if i := strings.IndexByte(tok, '.'); i >= 0 {
-		decimals = len(tok) - i - 1
+		k = len(tok) - i - 1
 	}
 	f, err := strconv.ParseFloat(tok, 64)
 	if err != nil {
 		return 0, 0, false, false
 	}
-	return f, decimals, percent, true
+	return f * math.Pow10(unitExp), k - unitExp, percent, true
 }
 
 // Add 记下一次工具返回里的所有数字；返回里带 stale=true 的单独标记，不能当发布依据。
@@ -156,9 +202,18 @@ func (p *NumPool) prune(now time.Time) {
 	}
 }
 
-func (p *NumPool) has(v float64, decimals int, stale bool) bool {
+// backed 判一个数字在指定新鲜度的证据里有没有出处：先字面匹配（含百分号的小数写法
+// 回退），字面没有再做衍生重算。两层都只在同新鲜度的条目里找，过期证据撑不起新鲜发布。
+func (p *NumPool) backed(v float64, k int, pct bool, stale bool) bool {
 	for _, it := range p.items {
-		if it.stale == stale && it.hasNumber(v, decimals) {
+		if it.stale != stale {
+			continue
+		}
+		// 百分比可以来自 0.923 这样的小数写法
+		if it.hasNumber(v, k) || pct && it.hasNumber(v/100, k+2) {
+			return true
+		}
+		if it.derivedHas(v, k, pct) {
 			return true
 		}
 	}
@@ -185,10 +240,7 @@ func (p *NumPool) Unsupported(text string) (missing, staleOnly []string) {
 		if !pct && dec == 0 && v >= 0 && v <= smallIntMax {
 			continue
 		}
-		found := func(stale bool) bool {
-			// 百分比可以来自 0.923 这样的小数写法
-			return p.has(v, dec, stale) || pct && p.has(v/100, dec+2, stale)
-		}
+		found := func(stale bool) bool { return p.backed(v, dec, pct, stale) }
 		switch {
 		case found(false):
 		case found(true):
@@ -208,7 +260,7 @@ func (p *NumPool) Check(text string) error {
 			joinShownNums(staleOnly))
 	}
 	if len(missing) > 0 {
-		return fmt.Errorf("这些数字在最近 %d 小时的工具返回里找不到出处：%s。数字必须是工具算出来并原样抄的，不能估算或心算；请先用工具取到这些数字再写，取不到就删掉",
+		return fmt.Errorf("这些数字在最近 %d 小时的工具返回里找不到出处：%s。数字要么原样出自工具返回、要么能由同一次返回里的两个数直接算出（占比/和差），不能估算或心算；请先用工具取到这些数字再写，取不到就删掉",
 			int(NumPoolTTL/time.Hour), joinShownNums(missing))
 	}
 	return nil
@@ -224,7 +276,7 @@ func (p *NumPool) Check(text string) error {
 func (p *NumPool) CheckAllowStale(text string) (asOfs []string, err error) {
 	missing, staleOnly := p.Unsupported(text)
 	if len(missing) > 0 {
-		return nil, fmt.Errorf("这些数字在最近 %d 小时的工具返回里找不到出处：%s。数字必须是工具算出来并原样抄的，不能估算或心算；请先用工具取到这些数字再写，取不到就删掉",
+		return nil, fmt.Errorf("这些数字在最近 %d 小时的工具返回里找不到出处：%s。数字要么原样出自工具返回、要么能由同一次返回里的两个数直接算出（占比/和差），不能估算或心算；请先用工具取到这些数字再写，取不到就删掉",
 			int(NumPoolTTL/time.Hour), joinShownNums(missing))
 	}
 	if len(staleOnly) == 0 {
@@ -250,7 +302,10 @@ func (p *NumPool) staleAsOf(toks []string) (asOfs []string, ok bool) {
 		}
 		found := false
 		for _, it := range p.items {
-			if it.stale && it.asOf != "" && (it.hasNumber(v, dec) || pct && it.hasNumber(v/100, dec+2)) {
+			if !it.stale || it.asOf == "" {
+				continue
+			}
+			if it.hasNumber(v, dec) || pct && it.hasNumber(v/100, dec+2) || it.derivedHas(v, dec, pct) {
 				set[it.asOf], found = true, true
 			}
 		}
@@ -272,4 +327,13 @@ func joinShownNums(toks []string) string {
 		toks = toks[:numPoolShown]
 	}
 	return strings.Join(toks, "、") + more
+}
+
+// ResetSharedNumPoolForTest empties the process-wide pool. Tests share the
+// process and the pool is deliberately process-wide, so without this hook one
+// test's seeded evidence contaminates a sibling — worst under -count=N.
+func ResetSharedNumPoolForTest() {
+	sharedPool.mu.Lock()
+	defer sharedPool.mu.Unlock()
+	sharedPool.items = nil
 }

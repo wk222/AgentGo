@@ -104,3 +104,83 @@ func TestDegradedRequiresAsOfOnEveryStaleNumber(t *testing.T) {
 		t.Fatalf("fresh evidence is a normal send: %v %v", asOfs, err)
 	}
 }
+
+func TestChineseScaleUnitsWanAndYi(t *testing.T) {
+	p := NewNumPool()
+	p.Add(`{"total":1300000,"revenue":200000000}`)
+	if err := p.Check("总量 130万，营收 2亿"); err != nil {
+		t.Fatalf("raw evidence must back 万/亿 writings: %v", err)
+	}
+	// Precision scales with the unit: 131234 rounds to 13万 and to 13.12万.
+	p2 := NewNumPool()
+	p2.Add(`{"total":131234}`)
+	if err := p2.Check("总量 13万"); err != nil {
+		t.Fatalf("131234 must round to 13万: %v", err)
+	}
+	if err := p2.Check("总量 13.12万"); err != nil {
+		t.Fatalf("131234 must round to 13.12万: %v", err)
+	}
+	if err := p2.Check("总量 13.13万"); err == nil {
+		t.Fatal("131234 must not round to 13.13万")
+	}
+}
+
+func TestEvidenceWrittenInWanBacksRawNumbers(t *testing.T) {
+	p := NewNumPool()
+	p.Add(`通报：总量 130万 已到位`)
+	if err := p.Check("total is 1300000 units"); err != nil {
+		t.Fatalf("万-written evidence must back raw digits: %v", err)
+	}
+}
+
+func TestDerivedPercentageFromRatio(t *testing.T) {
+	p := NewNumPool()
+	p.Add(`{"done":520,"total":540}`)
+	if err := p.Check("完成率 96.3%"); err != nil {
+		t.Fatalf("520/540=96.3%% must be accepted as derived: %v", err)
+	}
+	if err := p.Check("完成率 88.8%"); err == nil {
+		t.Fatal("a percentage no pair derives must still be refused")
+	}
+}
+
+func TestDerivedSumAndDifference(t *testing.T) {
+	p := NewNumPool()
+	p.Add(`{"east":1200,"west":350}`)
+	if err := p.Check("合计 1550"); err != nil {
+		t.Fatalf("1200+350 must back the sum: %v", err)
+	}
+	if err := p.Check("差值 850"); err != nil {
+		t.Fatalf("1200-350 must back the difference: %v", err)
+	}
+	if err := p.Check("合计 1024"); err == nil {
+		t.Fatal("a number no pair derives must still be refused")
+	}
+}
+
+func TestDerivedFromStaleOnlyIsRefusedAsExpired(t *testing.T) {
+	p := NewNumPool()
+	p.Add(`{"stale":true,"done":520,"total":540,"as_of":"10:00"}`)
+	err := p.Check("完成率 96.3%")
+	if err == nil || !strings.Contains(err.Error(), "过期") {
+		t.Fatalf("derived numbers from stale data must be refused as expired, got %v", err)
+	}
+	// …but the degraded path accepts them and can name the cutoff.
+	asOfs, err := p.CheckAllowStale("完成率 96.3%")
+	if err != nil {
+		t.Fatalf("degraded publish must accept derived numbers with as_of: %v", err)
+	}
+	if len(asOfs) != 1 || asOfs[0] != "10:00" {
+		t.Fatalf("expected as_of 10:00, got %v", asOfs)
+	}
+}
+
+func TestDerivationIsWithinSingleEvidenceItem(t *testing.T) {
+	p := NewNumPool()
+	// 520 and 540 live in separate fetches — no cross-item arithmetic.
+	p.Add(`{"done":520}`)
+	p.Add(`{"total":540}`)
+	if err := p.Check("完成率 96.3%"); err == nil {
+		t.Fatal("derivation must not reach across separate evidence items")
+	}
+}
