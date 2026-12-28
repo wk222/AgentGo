@@ -4,6 +4,7 @@ import { defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Coffee, Play, RefreshCw, Send, Sparkles } from 'lucide-vue-next'
 import { extensionCall, registerDirectMethod } from '@agentgo/shared/wails'
 import { notify } from '@agentgo/shared/ui/notify'
+import { loungeAvailable } from '../models/loungeProbe'
 
 interface LoungeRoom { id: string; name: string; scene: string }
 interface LoungePost { id: number; room: string; author: string; role: string; kind: string; title: string; body: string; created_at: string }
@@ -60,11 +61,13 @@ export default defineComponent({
           state.value = res as unknown as LoungeState
           problem.value = ''
           extensionMissing.value = false
+          loungeAvailable.value = true
           if (!moodDraft.value) moodDraft.value = res.mood || ''
         } else {
           const msg = String(res?.error || '茶水间暂不可用')
           problem.value = msg
           extensionMissing.value = msg.includes('未启用该扩展')
+          if (extensionMissing.value) loungeAvailable.value = false
         }
       } catch (err) {
         problem.value = errorText(err, '茶水间请求失败')

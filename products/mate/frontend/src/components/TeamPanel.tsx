@@ -24,6 +24,7 @@ import AgentToolbox from './AgentToolbox'
 import MemberFeed from './MemberFeed'
 import PreviewPane from './PreviewPane'
 import TeamLoungeTab from './TeamLoungeTab'
+import { ensureLoungeProbe, loungeAvailable } from '../models/loungeProbe'
 
 type Tab = 'work' | 'config' | 'lounge'
 
@@ -49,7 +50,9 @@ export default defineComponent({
     watch(() => team.state.focus, () => { tab.value = 'work'; draft.value = null; draftError.value = ''; mate.closePreview() })
     watch(() => team.state.projectId, () => { draft.value = null; draftError.value = '' })
 
-    onMounted(() => { void refreshMemberTools() })
+    onMounted(() => { void refreshMemberTools(); ensureLoungeProbe() })
+    // 扩展被停用时若正停在茶水间，退回工作详情——留着只会看到永远的错误页
+    watch(loungeAvailable, (v) => { if (v === false && tab.value === 'lounge') tab.value = 'work' })
     watch(tab, t => { if (t === 'config') void refreshMemberTools() })
 
     const delivered = computed(() => outputs.artifacts.value.filter(a => a.status !== 'removed').slice(0, RECENT))
@@ -358,7 +361,9 @@ export default defineComponent({
               <div class="mt-tabs mt-matrix-tabs" role="tablist">
                 <button type="button" role="tab" aria-selected={tab.value === 'work'} class={['mt-tab', tab.value === 'work' && 'active']} onClick={() => { tab.value = 'work' }}>工作详情</button>
                 <button type="button" role="tab" aria-selected={tab.value === 'config'} class={['mt-tab', tab.value === 'config' && 'active']} onClick={() => { tab.value = 'config' }}>能力配置</button>
-                <button type="button" role="tab" aria-selected={tab.value === 'lounge'} class={['mt-tab', tab.value === 'lounge' && 'active']} onClick={() => { tab.value = 'lounge' }}>茶水间</button>
+                {loungeAvailable.value !== false && (
+                  <button type="button" role="tab" aria-selected={tab.value === 'lounge'} class={['mt-tab', tab.value === 'lounge' && 'active']} onClick={() => { tab.value = 'lounge' }}>茶水间</button>
+                )}
               </div>
               {tab.value === 'work' ? renderWork() : tab.value === 'config' ? renderConfig() : <TeamLoungeTab />}
             </div>
