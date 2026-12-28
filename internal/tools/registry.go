@@ -31,6 +31,8 @@ type Registry struct {
 	dynamicCompiled           map[string]bool
 	dynamicSandbox            string
 	mcpServers                map[string]*MCPServerSummary
+	projectMCP                map[string]bool // servers claimed from the active project's own files
+	mcpReloadMu               sync.Mutex      // serializes project-scoped reloads on workspace switch
 	mcpBindings               map[*mcpBinding]struct{}
 	mcpLoads                  map[string]*mcpLoad
 	mcpRisks                  map[string]int
@@ -65,6 +67,7 @@ func NewRegistryWithDeclarations(d *Declarations) *Registry {
 		tools:           make(map[string]einotool.BaseTool),
 		dynamicCompiled: make(map[string]bool),
 		mcpServers:      make(map[string]*MCPServerSummary),
+		projectMCP:      make(map[string]bool),
 		mcpBindings:     make(map[*mcpBinding]struct{}),
 		mcpLoads:        make(map[string]*mcpLoad),
 		mcpRisks:        make(map[string]int),
@@ -203,6 +206,35 @@ func (r *Registry) RemoveToolsWithPrefix(prefix string) {
 			delete(r.tools, name)
 		}
 	}
+}
+
+// HasMCPServer reports whether a server with this exact name is connected.
+func (r *Registry) HasMCPServer(serverName string) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	_, ok := r.mcpServers[serverName]
+	return ok
+}
+
+// noteProjectMCPServers replaces the set of servers the active project claimed.
+// ReloadProjectMCPServers uses it to unload exactly those on workspace switch.
+func (r *Registry) noteProjectMCPServers(names []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.projectMCP = make(map[string]bool, len(names))
+	for _, n := range names {
+		r.projectMCP[n] = true
+	}
+}
+
+func (r *Registry) projectMCPServerNames() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]string, 0, len(r.projectMCP))
+	for n := range r.projectMCP {
+		out = append(out, n)
+	}
+	return out
 }
 
 // UnloadMCPServer removes an MCP server summary, closes its stdio client, and deletes all tools it registered.

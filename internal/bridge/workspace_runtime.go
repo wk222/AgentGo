@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -290,6 +291,10 @@ func (r *Runtime) applyWorkspaceRoot(abs string) error {
 			return err
 		}
 		_ = tools.RegisterActivateSkill(r.toolReg, loader)
+		// Project-scoped MCP servers follow the project: handshakes take seconds,
+		// so the swap runs off the workspace-switch path. ReloadProjectMCPServers
+		// serializes itself against rapid successive switches.
+		go tools.ReloadProjectMCPServers(context.Background(), r.toolReg, abs)
 	}
 	if r.agentRunner != nil {
 		r.agentRunner.SetWorkspaceRoot(abs, wsMW, policy)

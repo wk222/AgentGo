@@ -57,29 +57,56 @@ const (
 // AutoLoadMCPServers scans workspace and user data directories for MCP configurations.
 // Remote servers connect in parallel, so a slow one costs one timeout in total
 // rather than one per server.
+//
+// Precedence: the project's own files win over user-level files because they are
+// scanned first and a name belongs to the first file that claims it.
 func AutoLoadMCPServers(ctx context.Context, r *Registry, workspaceRoot string) {
-	// Candidate config file locations
-	candidates := []string{
+	projectFiles := projectMCPFiles(workspaceRoot)
+	loaded := scanMCPFiles(ctx, r, projectFiles)
+	r.noteProjectMCPServers(loaded)
+
+	userFiles := userMCPFiles(r)
+	scanMCPFiles(ctx, r, userFiles)
+}
+
+func projectMCPFiles(workspaceRoot string) []string {
+	return []string{
 		filepath.Join(workspaceRoot, "mcp_servers.json"),
 		filepath.Join(workspaceRoot, "agentgo_mcp.json"),
 		filepath.Join(workspaceRoot, "agentgo_open_ipa_mcp.json"),
 	}
+}
 
+func userMCPFiles(r *Registry) []string {
+	var out []string
 	// The user-level file, when the host gave the registry a place for it (the app's data folder).
 	if p := r.MCPConfigPath(); p != "" {
-		candidates = append(candidates, p)
+		out = append(out, p)
 	}
-
 	// Also check home / appdata
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		candidates = append(candidates, filepath.Join(home, ".agentgo", "mcp_servers.json"))
+		out = append(out, filepath.Join(home, ".agentgo", "mcp_servers.json"))
 	}
+	return out
+}
 
+// scanMCPFiles loads every server the files define, skipping names already
+// claimed by an earlier file or already connected in the registry. It returns
+// the names this scan claimed, so the caller can track their provenance.
+func scanMCPFiles(ctx context.Context, r *Registry, files []string) []string {
 	claimed := make(map[string]bool)
+	claimOrder := []string{}
 	var wg sync.WaitGroup
 	defer wg.Wait()
 
-	for _, p := range candidates {
+	claim := func(name string) {
+		if !claimed[name] {
+			claimed[name] = true
+			claimOrder = append(claimOrder, name)
+		}
+	}
+
+	for _, p := range files {
 		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
 			cfg, err := LoadMCPConfigFile(p)
 			if err != nil {
@@ -91,6 +118,10 @@ func AutoLoadMCPServers(ctx context.Context, r *Registry, workspaceRoot string) 
 				if srv.Disabled || claimed[name] {
 					continue
 				}
+				if r.HasMCPServer(name) {
+					log.Printf("[agentgo-mcp] skip MCP server %q: already connected", name)
+					continue
+				}
 				target, err := srv.target()
 				if err != nil {
 					log.Printf("[agentgo-mcp] skip MCP server %q: %v", name, err)
@@ -99,7 +130,7 @@ func AutoLoadMCPServers(ctx context.Context, r *Registry, workspaceRoot string) 
 
 				if target.remote() {
 					// A name belongs to the first file that defines it.
-					claimed[name] = true
+					claim(name)
 					wg.Add(1)
 					go func() {
 						defer wg.Done()
@@ -107,12 +138,29 @@ func AutoLoadMCPServers(ctx context.Context, r *Registry, workspaceRoot string) 
 					}()
 					continue
 				}
-				if loadAutoMCP(ctx, r, name, target, mcpLocalInitTimeout) {
-					claimed[name] = true
-				}
+				claim(name)
+				loadAutoMCP(ctx, r, name, target, mcpLocalInitTimeout)
 			}
 		}
 	}
+	return claimOrder
+}
+
+// ReloadProjectMCPServers swaps the project-scoped servers for a new workspace
+// root: the ones the previous project claimed are unloaded, then the new
+// project's files are scanned. User-level servers are untouched. A name the
+// user level already owns is skipped with a log rather than hijacked.
+func ReloadProjectMCPServers(ctx context.Context, r *Registry, workspaceRoot string) {
+	r.mcpReloadMu.Lock()
+	defer r.mcpReloadMu.Unlock()
+
+	for _, name := range r.projectMCPServerNames() {
+		r.UnloadMCPServer(name)
+	}
+	r.noteProjectMCPServers(nil)
+
+	loaded := scanMCPFiles(ctx, r, projectMCPFiles(workspaceRoot))
+	r.noteProjectMCPServers(loaded)
 }
 
 func loadAutoMCP(ctx context.Context, r *Registry, name string, target mcpTarget, timeout time.Duration) bool {
