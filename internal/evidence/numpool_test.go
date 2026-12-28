@@ -80,3 +80,27 @@ func TestIdentifierDigitsAreNotQuantities(t *testing.T) {
 		t.Fatal("bare quantities are still checked even next to identifiers")
 	}
 }
+
+func TestDegradedRequiresAsOfOnEveryStaleNumber(t *testing.T) {
+	p := NewNumPool()
+	// Stale evidence WITHOUT as_of: the cutoff is unknowable, so degraded
+	// publishing must be refused even though the number itself has provenance.
+	p.Add(`{"stale":true,"growth":25.5}`)
+	if _, err := p.CheckAllowStale("增长 25.5%"); err == nil {
+		t.Fatal("stale numbers without as_of must refuse degraded publishing")
+	}
+	// With as_of: passes and reports the cutoff.
+	p2 := NewNumPool()
+	p2.Add(`{"stale":true,"as_of":"15:04","growth":25.5}`)
+	asOfs, err := p2.CheckAllowStale("增长 25.5%")
+	if err != nil || len(asOfs) != 1 || asOfs[0] != "15:04" {
+		t.Fatalf("want as_of [15:04], got %v %v", asOfs, err)
+	}
+	// Fresh evidence: not a degraded send at all.
+	p3 := NewNumPool()
+	p3.Add(`{"growth":25.5}`)
+	asOfs, err = p3.CheckAllowStale("增长 25.5%")
+	if err != nil || len(asOfs) != 0 {
+		t.Fatalf("fresh evidence is a normal send: %v %v", asOfs, err)
+	}
+}

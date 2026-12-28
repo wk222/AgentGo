@@ -10,6 +10,7 @@ package evidence
 
 import (
 	"fmt"
+	"sort"
 	"math"
 	"regexp"
 	"strconv"
@@ -29,6 +30,7 @@ const (
 var (
 	// 引号前可带反斜杠：结果被工具层包成预览字符串后，里面的引号是转义过的。
 	staleRe  = regexp.MustCompile(`\\?"stale\\?"\s*:\s*true`)
+	asOfRe   = regexp.MustCompile(`"as_of"\s*:\s*"([^"]+)"`)
 	numberRe = regexp.MustCompile(`\d[\d,]*(?:\.\d+)?%?`)
 	// 日期、时间、期数、列表序号：它们是文字的一部分，不是业务数字。
 	numSkipRes = []*regexp.Regexp{
@@ -70,7 +72,8 @@ func maskIdentifiers(text string) string {
 type numItem struct {
 	at    time.Time
 	nums  []float64
-	stale bool // 工具自己报告这批数据没刷新成功（返回里 stale=true）：数字只是旧快照
+	stale bool   // 工具自己报告这批数据没刷新成功（返回里 stale=true）：数字只是旧快照
+	asOf  string // 返回里 as_of 报告的数据截止时间，没有就空
 }
 
 func (it numItem) hasNumber(v float64, decimals int) bool {
@@ -133,7 +136,11 @@ func (p *NumPool) Add(text string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := p.now()
-	p.items = append(p.items, numItem{at: now, nums: nums, stale: staleRe.MatchString(text)})
+	it := numItem{at: now, nums: nums, stale: staleRe.MatchString(text)}
+	if m := asOfRe.FindStringSubmatch(text); m != nil {
+		it.asOf = m[1]
+	}
+	p.items = append(p.items, it)
 	p.prune(now)
 }
 
@@ -205,6 +212,57 @@ func (p *NumPool) Check(text string) error {
 			int(NumPoolTTL/time.Hour), joinShownNums(missing))
 	}
 	return nil
+}
+
+// CheckAllowStale is the degraded-publish check: numbers with no provenance
+// at all are still refused; numbers found only in stale evidence pass, and
+// their evidence's as-of timestamps are returned (deduplicated, sorted) so
+// the caller can label the outbound text honestly. All-fresh evidence returns
+// an empty slice — a normal send, not a degraded one. If any stale-sourced
+// number cannot say when its data was current, degraded publishing is
+// refused: the reader must always be told the cutoff.
+func (p *NumPool) CheckAllowStale(text string) (asOfs []string, err error) {
+	missing, staleOnly := p.Unsupported(text)
+	if len(missing) > 0 {
+		return nil, fmt.Errorf("这些数字在最近 %d 小时的工具返回里找不到出处：%s。数字必须是工具算出来并原样抄的，不能估算或心算；请先用工具取到这些数字再写，取不到就删掉",
+			int(NumPoolTTL/time.Hour), joinShownNums(missing))
+	}
+	if len(staleOnly) == 0 {
+		return nil, nil
+	}
+	asOfs, ok := p.staleAsOf(staleOnly)
+	if !ok {
+		return nil, fmt.Errorf("这些数字来自过期数据，但返回里没有 as_of，说不清数据截至几点，不能降级发布：%s", joinShownNums(staleOnly))
+	}
+	return asOfs, nil
+}
+
+// staleAsOf finds, for each token, a stale evidence item that both backs the
+// number and carries an as-of. Any token without one fails the whole check.
+func (p *NumPool) staleAsOf(toks []string) (asOfs []string, ok bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	set := map[string]bool{}
+	for _, tok := range toks {
+		v, dec, pct, parsed := parseNum(tok)
+		if !parsed {
+			continue
+		}
+		found := false
+		for _, it := range p.items {
+			if it.stale && it.asOf != "" && (it.hasNumber(v, dec) || pct && it.hasNumber(v/100, dec+2)) {
+				set[it.asOf], found = true, true
+			}
+		}
+		if !found {
+			return nil, false
+		}
+	}
+	for a := range set {
+		asOfs = append(asOfs, a)
+	}
+	sort.Strings(asOfs)
+	return asOfs, true
 }
 
 func joinShownNums(toks []string) string {

@@ -27,6 +27,7 @@ type channelManagerInput struct {
 	Text       string            `json:"text,omitempty" jsonschema:"description=Message body for action=send, or raw inbound JSON for action=parse_inbound"`
 	TextRef    string            `json:"text_ref,omitempty" jsonschema:"description=For action=send: a content_vault receipt (cref:...) instead of text — the pinned original is sent byte-identical, immune to re-transcription drift"`
 	DryRun     bool              `json:"dry_run,omitempty" jsonschema:"description=For action=send: build and sign the envelope without sending over the network"`
+	AllowStale bool              `json:"allow_stale,omitempty" jsonschema:"description=For action=send: permit numbers sourced only from stale tool data — requires the deployment opt-in and every such number must carry an as-of; the program prepends the cutoff honesty label itself"`
 }
 
 type channelManagerOutput struct {
@@ -138,8 +139,25 @@ func RegisterChannelManagerTool(r *Registry, workspaceRoot, dataDir string) erro
 				// 数字不经过模型的手： outbound 文本里有分量的数字必须能回溯到
 				// 最近的工具返回或用户原话。用户明确提供的数字（在会话里说过）天然
 				// 通过；模型估算、心算、编造的在任何返回里都找不到出处，发不出去。
+				degraded := false
 				if os.Getenv("AGENTGO_NUMPOOL_SEND") != "off" {
-					if cerr := evidence.SharedNumPool().Check(text); cerr != nil {
+					if in.AllowStale {
+						// 降级发送是双重闸门：部署要开（AGENTGO_ALLOW_STALE_SEND=on），
+						// 调用也要点名（allow_stale=true）——数据过期时「不发」永远是默认。
+						if os.Getenv("AGENTGO_ALLOW_STALE_SEND") != "on" {
+							return channelManagerOutput{Success: false, Action: "send", Message: "没有开启过期降级发送（AGENTGO_ALLOW_STALE_SEND=on），不能带 allow_stale；数据过期时不要发"}, nil
+						}
+						asOfs, cerr := evidence.SharedNumPool().CheckAllowStale(text)
+						if cerr != nil {
+							return channelManagerOutput{Success: false, Action: "send", Message: cerr.Error()}, nil
+						}
+						if len(asOfs) > 0 {
+							// 诚实前缀由程序加，不靠模型自觉：读者必须一眼看出这批
+							// 数字不是最新的，以及数据截至什么时候。
+							degraded = true
+							text = "【数据非最新】数据截至 " + strings.Join(asOfs, "、") + "，上游刷新延迟\n" + text
+						}
+					} else if cerr := evidence.SharedNumPool().Check(text); cerr != nil {
 						return channelManagerOutput{Success: false, Action: "send", Message: cerr.Error()}, nil
 					}
 				}
@@ -159,7 +177,13 @@ func RegisterChannelManagerTool(r *Registry, workspaceRoot, dataDir string) erro
 								summary = text
 							}
 						}
-						_ = l.CommitEntry(ctx, ledgerScope(ctx), "channel_send", in.Name, strings.TrimSpace(in.TextRef), summary)
+						entryKind := "channel_send"
+						if degraded {
+							// 降级发送是事实但必须要能区分：过期数字不能当作
+							// 「上次通报的数字」被后来引用。
+							entryKind = "channel_send_stale"
+						}
+						_ = l.CommitEntry(ctx, ledgerScope(ctx), entryKind, in.Name, strings.TrimSpace(in.TextRef), summary)
 					}
 				}
 				return channelManagerOutput{

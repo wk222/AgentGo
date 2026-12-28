@@ -64,3 +64,60 @@ func TestCasualMessageUnaffected(t *testing.T) {
 	res := sendText(t, r, ctx, "明天下午 3 点会议室见")
 	assert.Contains(t, res, `"success":true`, res)
 }
+
+// The degraded escape hatch, end to end: deployment opted in, caller names it,
+// every stale number carries an as-of — the program itself prepends the
+// honesty label, the fact lands in the ledger distinguishably.
+func TestDegradedStaleSendEndToEnd(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+		_, _ = w.Write([]byte(`{"code":0}`))
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("AGENTGO_ALLOW_STALE_SEND", "on")
+
+	// Stale evidence carrying an as-of — what a data tool returns when its
+	// refresh failed but it still has the old snapshot.
+	evidence.SharedNumPool().Add(`{"stale":true,"as_of":"15:04","growth":41.2}`)
+
+	dataDir := t.TempDir()
+	t.Cleanup(CloseLedgersForTest)
+	r := NewRegistry()
+	require.NoError(t, RegisterChannelManagerTool(r, t.TempDir(), dataDir))
+	require.NoError(t, RegisterTeamLedgerTool(r, dataDir))
+	ctx := context.Background()
+
+	upsert, _ := json.Marshal(map[string]any{
+		"action": "upsert", "name": "hook3", "kind": "webhook", "webhook_url": srv.URL,
+	})
+	_, err := r.InvokeJSON(ctx, "manage_channel", string(upsert))
+	require.NoError(t, err)
+
+	// Without allow_stale: hard refusal.
+	send, _ := json.Marshal(map[string]any{"action": "send", "name": "hook3", "text": "增速 41.2%"})
+	res, err := r.InvokeJSON(ctx, "manage_channel", string(send))
+	require.NoError(t, err)
+	assert.Contains(t, res, "过期")
+
+	// With allow_stale: passes, program-labelled.
+	send2, _ := json.Marshal(map[string]any{"action": "send", "name": "hook3", "text": "增速 41.2%", "allow_stale": true})
+	res2, err := r.InvokeJSON(ctx, "manage_channel", string(send2))
+	require.NoError(t, err)
+	assert.Contains(t, res2, `"success":true`, res2)
+	assert.Contains(t, res2, "数据截至 15:04")
+
+	// Ledgered distinguishably.
+	entries, err := r.InvokeJSON(ctx, "team_ledger", `{"action":"entries"}`)
+	require.NoError(t, err)
+	assert.Contains(t, entries, "channel_send_stale")
+}
+
+// Without the deployment opt-in, naming allow_stale is itself refused.
+func TestDegradedSendRequiresDeploymentOptIn(t *testing.T) {
+	r, ctx := setupEvidenceChannel(t)
+	evidence.SharedNumPool().Add(`{"stale":true,"as_of":"15:04","growth":41.2}`)
+	send, _ := json.Marshal(map[string]any{"action": "send", "name": "hook", "text": "增速 41.2%", "allow_stale": true})
+	res, err := r.InvokeJSON(ctx, "manage_channel", string(send))
+	require.NoError(t, err)
+	assert.Contains(t, res, "没有开启过期降级发送")
+}
