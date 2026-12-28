@@ -24,15 +24,15 @@ func writeAt(t *testing.T, path, body string, mtime time.Time) {
 func TestFindDroppedFileNeedsNameSizeAndTime(t *testing.T) {
 	desktop, docs := t.TempDir(), t.TempDir()
 	mtime := time.Date(2026, 10, 27, 9, 30, 0, 0, time.Local)
-	want := filepath.Join(docs, "WeChat Files", "wxid_x", "FileStorage", "File", "2026-10", "传送带提速实时通报2610(1)(1).xlsx")
+	want := filepath.Join(docs, "WeChat Files", "wxid_x", "FileStorage", "File", "2026-10", "周报表2610(1)(1).xlsx")
 	writeAt(t, want, "0123456789", mtime)
 	// Decoys: same name with other content / other time, and a different name.
-	writeAt(t, filepath.Join(desktop, "传送带提速实时通报2610(1)(1).xlsx"), "01234", mtime)
-	writeAt(t, filepath.Join(desktop, "old", "传送带提速实时通报2610(1)(1).xlsx"), "0123456789", mtime.Add(-48*time.Hour))
+	writeAt(t, filepath.Join(desktop, "周报表2610(1)(1).xlsx"), "01234", mtime)
+	writeAt(t, filepath.Join(desktop, "old", "周报表2610(1)(1).xlsx"), "0123456789", mtime.Add(-48*time.Hour))
 	writeAt(t, filepath.Join(desktop, "other.xlsx"), "0123456789", mtime)
 	roots := []searchRoot{{desktop, 4}, {docs, 8}}
 	ctx := context.Background()
-	name := "传送带提速实时通报2610(1)(1).xlsx"
+	name := "周报表2610(1)(1).xlsx"
 
 	if got := findDroppedFile(ctx, roots, name, 10, mtime.UnixMilli()); got != want {
 		t.Fatalf("found %q, want the one that matches name, size and time: %q", got, want)
@@ -51,7 +51,7 @@ func TestFindDroppedFileNeedsNameSizeAndTime(t *testing.T) {
 		t.Error("without a time, name and size must still find a file")
 	}
 	// Name matching ignores case, as Windows does.
-	if got := findDroppedFile(ctx, roots, "传送带提速实时通报2610(1)(1).XLSX", 10, mtime.UnixMilli()); got != want {
+	if got := findDroppedFile(ctx, roots, "周报表2610(1)(1).XLSX", 10, mtime.UnixMilli()); got != want {
 		t.Errorf("case-insensitive name: %q", got)
 	}
 }

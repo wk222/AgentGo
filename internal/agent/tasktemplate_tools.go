@@ -27,7 +27,7 @@ type taskTemplateOutput struct {
 }
 
 // registerTaskTemplateTool adds task_template: the manager keeps a reusable pipeline by saving the graph shape
-// once, then runs it by name — the daily demo pipeline is the same every morning and should not be replanned.
+// once, then runs it by name — a daily operations pipeline is the same every morning and should not be replanned.
 func registerTaskTemplateTool(r *tools.Registry, runner *Runner) error {
 	tpl, err := utils.InferTool(taskTemplateTool,
 		"Keep a task graph as a reusable template (save), see what is saved (list/get), or drop one (delete). "+

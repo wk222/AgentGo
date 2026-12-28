@@ -10,7 +10,7 @@ import (
 
 func TestSafeUploadNameKeepsOnlyAPlainFileName(t *testing.T) {
 	for in, want := range map[string]string{
-		"传送带提速实时通报2610(1)(1).xlsx": "传送带提速实时通报2610(1)(1).xlsx",
+		"周报表2610(1)(1).xlsx": "周报表2610(1)(1).xlsx",
 		`C:\fakepath\月报.xlsx`:     "月报.xlsx",
 		"../../etc/passwd":        "passwd",
 		`a<b>c:d"e|f?g*h.txt`:     "a_b_c_d_e_f_g_h.txt",

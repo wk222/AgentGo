@@ -1,10 +1,10 @@
 // Agent Team 内嵌茶水间 / 会议室标签页（借鉴 AgentVerse SimulationRule：多房间、动态点名、成员个人记忆）。
-// 通过扩展统一入口 ExtensionCall('demo', ...) 调用，不依赖独立网页端口，且严格零微信外发。
+// 通过扩展统一入口 ExtensionCall 调用（能力令牌发现承担者），不依赖独立网页端口，且严格零外发。
 import { defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Coffee, Play, RefreshCw, Send, Sparkles } from 'lucide-vue-next'
 import { extensionCall, registerDirectMethod } from '@agentgo/shared/wails'
 import { notify } from '@agentgo/shared/ui/notify'
-import { loungeAvailable } from '../models/loungeProbe'
+import { loungeAvailable, resolveLoungeExtension } from '../models/loungeProbe'
 
 interface LoungeRoom { id: string; name: string; scene: string }
 interface LoungePost { id: number; room: string; author: string; role: string; kind: string; title: string; body: string; created_at: string }
@@ -33,8 +33,13 @@ interface LoungeState {
 // 前端超时须大于后端 ExtensionCall 的 110s 上下文上限，避免 15s 默认超时提前误报失败。
 registerDirectMethod('ExtensionCall', 120000)
 
-const callLounge = (action: string, payload?: unknown) =>
-  extensionCall<Record<string, any>>('ExtensionCall', 120000, 'demo', action, payload ? JSON.stringify(payload) : '')
+// 不硬编码任何具体扩展：茶水间由 contributes 声明 "lounge" 令牌的扩展承担，
+// 每次调用前解析（缓存一轮），承担者缺位时动作自然报错走缺失提示路径。
+const callLounge = async (action: string, payload?: unknown) => {
+  const id = await resolveLoungeExtension()
+  if (!id) return { error: '未启用该扩展' }
+  return extensionCall<Record<string, any>>('ExtensionCall', 120000, id, action, payload ? JSON.stringify(payload) : '')
+}
 
 const errorText = (err: unknown, fallback: string) =>
   err instanceof Error && err.message ? err.message : String(err || fallback)
@@ -171,11 +176,11 @@ export default defineComponent({
             </p>
             {problem.value && (
               <div style="margin:8px 0;padding:8px 10px;border:1px solid var(--mt-border, rgba(128,128,128,.35));border-radius:6px;background:rgba(251,191,36,.10);font-size:12.5px">
-                <div style="font-weight:600">{extensionMissing.value ? '茶水间依赖业绩扩展（demo）' : '茶水间暂时不可用'}</div>
+                <div style="font-weight:600">{extensionMissing.value ? '茶水间由扩展贡献，当前未启用' : '茶水间暂时不可用'}</div>
                 <div class="mt-matrix-note" style="margin:4px 0 0">{problem.value}</div>
                 {extensionMissing.value && (
                   <div class="mt-matrix-note" style="margin:4px 0 0">
-                    请使用 -tags demo 构建客户端，并在「设置 → 扩展」中启用并启动业绩通报扩展后，点击「刷新」重试。
+                    请在「设置 → 扩展」中启用并启动提供茶水间能力的扩展后，点击「刷新」重试。
                   </div>
                 )}
               </div>

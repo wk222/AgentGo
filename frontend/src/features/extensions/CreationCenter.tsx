@@ -11,7 +11,7 @@ const KINDS = [
   {id:'app', label:'应用与页面', icon:AppWindow, hint:'为常用工作生成一个专属界面', example:'做一个装机工单统计面板，可以导入 CSV、按地区汇总并导出结果。', tools:'scaffold_inner_app、update_inner_app_file、verify_inner_app；需要业务执行时连接动态工具或工作流'},
   {id:'tool', label:'工具与连接器', icon:Wrench, hint:'添加计算、文件处理或服务接入能力', example:'创建一个读取 CSV 并按指定列汇总的工具，提供可复用的参数和测试样例。', tools:'create_tool（Python，使用工具提供的参数契约），实际运行样例验证后再报告可用'},
   {id:'workflow', label:'自动化流程', icon:Workflow, hint:'把多步任务变成可复用的流程', example:'创建一个先整理会议记录，再提取待办事项的工作流。', tools:'save_workflow_definition，必须传完整 definition（id/name/nodes/edges），然后用 run_workflow 测试；不得只输出流程描述'},
-  {id:'skill', label:'技能与规范', icon:BookOpen, hint:'记住一种做事方法，供后续任务复用', example:'保存一套每周装机支撑报表的处理规范，包含输入格式、汇总口径与核对步骤。', tools:'evolve_skill 保存完整 SKILL.md；检查保存内容并确认技能可被加载'},
+  {id:'skill', label:'技能与规范', icon:BookOpen, hint:'记住一种做事方法，供后续任务复用', example:'保存一套每周运营报表的处理规范，包含输入格式、汇总口径与核对步骤。', tools:'evolve_skill 保存完整 SKILL.md；检查保存内容并确认技能可被加载'},
   {id:'agent', label:'专用助手', icon:Bot, hint:'为一个领域设置专属职责和工作方式', example:'创建一个代码审查助手，重点检查错误处理、边界条件和回归风险。', tools:'使用 register_inner_app 创建 kind=agent 的 inner app，设置明确的 system_prompt 和能力范围；使用现有内置应用工具保存并实际调用验证'},
 ] as const
 

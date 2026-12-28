@@ -609,7 +609,7 @@ export function busyMembers(rows: readonly HandoffRow[]): Set<string> {
 
 // ---- Rounds, revision chains and structured report-backs ----
 //
-// These shapes come from watching a real team run for weeks (the demo deployment): work does not arrive as a
+// These shapes come from watching a real team run for weeks (a production deployment): work does not arrive as a
 // flat stream of tasks. The management agent dispatches in bursts — a round is one such burst, roughly one work
 // cycle; inside it several members go in parallel. A draft comes back, gets reviewed, and is handed out again as
 // v2, v3, 「修订」… — the same piece of work wearing a new title each time. And members report back in the four

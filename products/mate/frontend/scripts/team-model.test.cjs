@@ -386,7 +386,7 @@ test('management agent files match the golden file the backend checks against', 
   if (process.env.UPDATE_GOLDEN === '1') fs.writeFileSync(file, `${JSON.stringify({ cases: got }, null, 1)}\n`)
   assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).cases, got)
 })
-// ---- Rounds, revision chains and structured report-backs (shapes observed in the real demo deployment) ----
+// ---- Rounds, revision chains and structured report-backs (shapes observed in a real production deployment) ----
 
 const ho = (id, title, created, status = 'done', agent = 'a1') => ({
   id, agent_id: agent, agent_name: '成员' + agent, title, task: '', status, result: '', created_at: created, updated_at: created,

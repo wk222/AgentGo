@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// A task template is a task graph the team keeps for reuse: the demo deployment runs the same pipeline every
+// A task template is a task graph the team keeps for reuse: a production deployment runs the same pipeline every
 // day (fetch numbers, draft the report, review, send), and planning it afresh each morning costs tokens, time,
 // and — worse — variance: some days a step is forgotten or ordered wrong. The template freezes the shape; a run
 // only fills in what the day changes (the date, the dataset snapshot) and hands it to the same graph engine.

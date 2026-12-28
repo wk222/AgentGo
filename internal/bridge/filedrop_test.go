@@ -8,7 +8,7 @@ import (
 
 func TestDroppedFilesPayloadFlagsFoldersAndDropsNoise(t *testing.T) {
 	dir := t.TempDir()
-	file := filepath.Join(dir, "传送带提速实时通报2610(1)(1).xlsx")
+	file := filepath.Join(dir, "周报表2610(1)(1).xlsx")
 	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
