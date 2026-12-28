@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 	"testing"
 
 	"agentgo/internal/coderuntime"
@@ -228,5 +229,65 @@ func TestListenerFollowsTheActiveRoot(t *testing.T) {
 	}
 	if factory.boxes[active].hasListener() {
 		t.Fatal("after retarget the demoted box must drop the listener")
+	}
+}
+
+func TestIdleBoxIsSweptButActiveNever(t *testing.T) {
+	active := t.TempDir()
+	other := t.TempDir()
+	factory := newFakeFactory()
+	rt := newRoutingToolbox(func() string { return active }, factory.build)
+	defer rt.Close()
+
+	runView(t, rt, context.Background()) // active box
+	runView(t, rt, scopedCtx(other))     // other box
+
+	// Make both boxes look ancient, then sweep with a small timeout.
+	rt.mu.Lock()
+	for _, pb := range rt.boxes {
+		pb.lastUse.Store(time.Now().Add(-time.Hour).UnixNano())
+	}
+	rt.mu.Unlock()
+	rt.sweepIdle(time.Minute)
+
+	// The close itself runs in the background; wait for it with a deadline.
+	deadline := time.Now().Add(3 * time.Second)
+	for factory.boxes[other].closed.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if factory.boxes[other].closed.Load() == 0 {
+		t.Fatal("an idle non-active box must be swept")
+	}
+	if factory.boxes[active].closed.Load() != 0 {
+		t.Fatal("the active root's box is exempt even when idle")
+	}
+	// The swept project rebuilds lazily on next use: nothing is lost.
+	if got := runView(t, rt, scopedCtx(other)); !strings.Contains(got, other) {
+		t.Fatalf("a swept project must rebuild on demand, got %q", got)
+	}
+}
+
+func TestToolSchemasSurviveBoxChurn(t *testing.T) {
+	active := t.TempDir()
+	factory := newFakeFactory()
+	rt := newRoutingToolbox(func() string { return active }, factory.build)
+	defer rt.Close()
+
+	first := rt.Tools()
+	if len(first) == 0 {
+		t.Fatal("no tools")
+	}
+	before := len(factory.built)
+
+	// Asking for the tool list again must not build anything: the template is
+	// captured once and schemas are root-independent.
+	rt.Tools()
+	rt.Tools()
+	if len(factory.built) != before {
+		t.Fatalf("the schema list must come from the captured template, built=%v", factory.built)
+	}
+	// And it stays stable across later calls, whatever happens to boxes.
+	if len(rt.Tools()) != len(first) {
+		t.Fatal("the tool surface must not change over the toolbox's life")
 	}
 }

@@ -54,14 +54,33 @@ type routingToolbox struct {
 	boxes    map[string]*pooledBox // key: canonical root
 	listener func(e coderuntime.LSPEvent)
 	closed   bool
+
+	// idleTimeout / sweepEvery drive the idle sweeper (codetools_pool_idle.go);
+	// mutable before first use so tests can shrink them. stopSweep ends the
+	// sweeper goroutine at Close.
+	idleTimeout time.Duration
+	sweepEvery  time.Duration
+	stopSweep   chan struct{}
+
+	// template is the tool schema list captured from the first box built. The
+	// schemas do not depend on the root — every box is built by the same code —
+	// so the registered tool list must not depend on whether any particular box
+	// is alive. Once captured it is never re-derived.
+	template   []coderuntime.Tool
+	templateOK bool
 }
 
 func newRoutingToolbox(activeRoot func() string, build func(root string) (coderuntime.Toolbox, func(), error)) *routingToolbox {
-	return &routingToolbox{
-		activeRoot: activeRoot,
-		build:      build,
-		boxes:      make(map[string]*pooledBox),
+	r := &routingToolbox{
+		activeRoot:  activeRoot,
+		build:       build,
+		boxes:       make(map[string]*pooledBox),
+		idleTimeout: codetoolsIdleTimeout,
+		sweepEvery:  codetoolsSweepInterval,
+		stopSweep:   make(chan struct{}),
 	}
+	go r.runSweeper()
+	return r
 }
 
 // canonicalPoolKey normalizes a root the way SamePath does, so the pool does
@@ -148,7 +167,15 @@ func (r *routingToolbox) evictLRULocked() {
 	victim := cands[0]
 	victim.pb.closing.Store(true)
 	delete(r.boxes, victim.key)
-	closeFn, box := victim.pb.closeFn, victim.pb.box
+	closeBoxAsync(victim.pb)
+	log.Printf("[codetools] pool full: evicted %s", victim.pb.root)
+}
+
+// closeBoxAsync closes a pooled box in the background: stopping language
+// servers takes seconds and must not stall the call that triggered the
+// eviction.
+func closeBoxAsync(pb *pooledBox) {
+	closeFn, box := pb.closeFn, pb.box
 	go func() {
 		if box != nil {
 			box.Close()
@@ -157,7 +184,6 @@ func (r *routingToolbox) evictLRULocked() {
 			closeFn()
 		}
 	}()
-	log.Printf("[codetools] pool full: evicted %s", victim.pb.root)
 }
 
 func (r *routingToolbox) release(pb *pooledBox) {
@@ -181,14 +207,29 @@ func (r *routingToolbox) activeBox() coderuntime.Toolbox {
 }
 
 func (r *routingToolbox) Tools() []coderuntime.Tool {
-	// The schema list comes from the active root's box: it is the one the
-	// plugin builds eagerly, and tool names/schemas do not depend on the root.
-	// Every Run is re-pointed at the box of the turn's own scope.
-	ab := r.activeBox()
-	if ab == nil {
+	// The schema list is captured once from the first box ever built and never
+	// re-derived: schemas are identical across roots because every box comes
+	// out of the same construction code, and the registered tool surface must
+	// not disappear or change because some project's box is down or evicted.
+	r.mu.Lock()
+	base := r.template
+	if !r.templateOK {
+		r.mu.Unlock()
+		ab := r.activeBox()
+		if ab == nil {
+			return nil
+		}
+		r.mu.Lock()
+		if !r.templateOK {
+			r.template = ab.Tools()
+			r.templateOK = true
+		}
+		base = r.template
+	}
+	r.mu.Unlock()
+	if len(base) == 0 {
 		return nil
 	}
-	base := ab.Tools()
 	out := make([]coderuntime.Tool, len(base))
 	for i, t := range base {
 		name := t.Name
@@ -274,6 +315,7 @@ func (r *routingToolbox) Close() {
 		return
 	}
 	r.closed = true
+	close(r.stopSweep)
 	boxes := make([]*pooledBox, 0, len(r.boxes))
 	for key, pb := range r.boxes {
 		pb.closing.Store(true)
