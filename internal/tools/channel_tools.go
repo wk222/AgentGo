@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"agentgo/internal/channels"
+	"agentgo/internal/evidence"
 
 	"github.com/cloudwego/eino/components/tool/utils"
 )
@@ -133,6 +134,14 @@ func RegisterChannelManagerTool(r *Registry, workspaceRoot, dataDir string) erro
 						return channelManagerOutput{Success: false, Action: "send", Message: rerr.Error()}, nil
 					}
 					text = resolved
+				}
+				// 数字不经过模型的手： outbound 文本里有分量的数字必须能回溯到
+				// 最近的工具返回或用户原话。用户明确提供的数字（在会话里说过）天然
+				// 通过；模型估算、心算、编造的在任何返回里都找不到出处，发不出去。
+				if os.Getenv("AGENTGO_NUMPOOL_SEND") != "off" {
+					if cerr := evidence.SharedNumPool().Check(text); cerr != nil {
+						return channelManagerOutput{Success: false, Action: "send", Message: cerr.Error()}, nil
+					}
 				}
 				res, err := hub.Send(ctx, in.Name, in.Title, text, in.DryRun)
 				if err != nil {

@@ -40,7 +40,7 @@ func (r *Runner) toolExecutionHandlers(ctx context.Context) toolExecutionHandler
 	if r.queue != nil {
 		h.calls = append(h.calls, governance.NewGovernanceMiddleware(r.queue, r.effectivePolicyForCtx(ctx)))
 	}
-	h.calls = append(h.calls, governance.NewSubagentMonotoneMiddleware(), NewToolCallEventMiddleware())
+	h.calls = append(h.calls, governance.NewSubagentMonotoneMiddleware(), NewToolCallEventMiddleware(), newNumEvidenceMiddleware())
 	return h
 }
 

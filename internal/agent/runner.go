@@ -650,6 +650,9 @@ func (r *Runner) run(ctx context.Context, cfg LLMSettings, sessionID, userText s
 	if cfg.APIKey == "" {
 		return nil, fmt.Errorf("未配置 API Key")
 	}
+	// Numbers the user dictates are evidence too — they entered the conversation
+	// from a trusted hand, so sending them back out is provenance, not invention.
+	defaultNumPool.Add(userText)
 
 	if r.heartbeat != nil {
 		r.heartbeat.SetIdle(false)

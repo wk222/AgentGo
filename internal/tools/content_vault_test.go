@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"agentgo/internal/evidence"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -39,7 +41,10 @@ func TestSealThenSendByReceiptBytesIdentical(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, res, `"success":true`)
 
+	// The send also passes the numeric-evidence check: every substantive number
+	// must trace to a recent tool return — so harvest one, as a data tool would.
 	exact := "通报：GDP 增长 5.2%，环比 +0.3pp —— 保留全角标点、空格  和格式"
+	evidence.SharedNumPool().Add(`{"growth": 5.2, "delta": 0.3}`)
 	seal, err := json.Marshal(map[string]any{"action": "seal", "text": exact})
 	require.NoError(t, err)
 	sealRes, err := r.InvokeJSON(ctx, "content_vault", string(seal))
