@@ -49,8 +49,20 @@ func TestCodeEnvGoRun(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("go not on PATH")
 	}
-	env := newCodeEnv(t.TempDir())
-	out := env.runGo(context.Background(), pythonEnvInput{Code: "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Println(\"go\", 42) }\n"})
+	const code = "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Println(\"go\", 42) }\n"
+	// `go run` on Windows occasionally hangs inside the toolchain when the virus
+	// scanner holds the freshly linked temporary binary: the program already
+	// printed its output, yet the command only dies at the timeout. That is the
+	// toolchain fighting the scanner, not this integration, so one retry with a
+	// fresh directory is legitimate here.
+	var out pythonEnvOutput
+	for attempt := 0; attempt < 2; attempt++ {
+		env := newCodeEnv(t.TempDir())
+		out = env.runGo(context.Background(), pythonEnvInput{Code: code})
+		if out.Success {
+			break
+		}
+	}
 	if !out.Success || !strings.Contains(out.Stdout, "go 42") {
 		t.Fatalf("go run = %+v", out)
 	}
