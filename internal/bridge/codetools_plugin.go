@@ -12,7 +12,6 @@ import (
 	"agentgo/internal/coderuntime"
 	"agentgo/internal/codetools"
 	"agentgo/internal/config"
-	"agentgo/internal/governance"
 	"agentgo/internal/ideruntime"
 	"agentgo/internal/memory"
 	"agentgo/internal/plugin"
@@ -54,11 +53,12 @@ func (s *AppService) rebindCodetools(string) error {
 	if !ok || st.State == plugin.StateStopped {
 		return nil
 	}
-	if err := s.plugins.Reload("codetools"); err != nil {
-		return fmt.Errorf("reload codetools: %w", err)
-	}
-	if st, _ := s.plugins.Status("codetools"); st.State != plugin.StateRunning {
-		return fmt.Errorf("codetools did not restart (%s): %s", st.State, st.Error)
+	// The pool serves any project lazily, so a switch rebuilds nothing: it only
+	// moves the LSP event listener onto the new active root's box.
+	if s.rt != nil {
+		if routing, ok := s.rt.codetools.(*routingToolbox); ok {
+			routing.retargetListener()
+		}
 	}
 	return nil
 }
@@ -67,16 +67,16 @@ func (s *AppService) rebindCodetools(string) error {
 // language-server tools, with the native file tools (view/write/edit/multiedit,
 // grep/glob/ls) layered on top. The returned func releases it (stops language
 // servers).
-func newToolbox(root, dataDir string, llm LLMConfig) (coderuntime.Toolbox, func(), error) {
+func newToolbox(root, sharedDir, stateDir string, llm LLMConfig) (coderuntime.Toolbox, func(), error) {
 	var approve func(context.Context, coderuntime.FSRequest) bool
 	if !config.CodeToolsAppr.On() {
 		approve = func(context.Context, coderuntime.FSRequest) bool { return false }
 	}
 	search := codetools.ConfiguredSearch(codetools.SearchOptions{WorkDir: root, Approve: approve, Rg: ideruntime.RgBinary})
 
-	overrides, err := codelsp.LoadOverrides(dataDir)
+	overrides, err := codelsp.LoadOverrides(sharedDir)
 	if err != nil {
-		log.Printf("[codetools] ignoring %s: %v", filepath.Join(dataDir, "lsp.json"), err)
+		log.Printf("[codetools] ignoring %s: %v", filepath.Join(sharedDir, "lsp.json"), err)
 	}
 	lsp, err := codelsp.New(codelsp.Options{WorkDir: root, Overrides: overrides, Search: codetools.SymbolSearch(search)})
 	if err != nil {
@@ -89,7 +89,7 @@ func newToolbox(root, dataDir string, llm LLMConfig) (coderuntime.Toolbox, func(
 		model := config.EmbeddingModel.Get()
 		idx := codeindex.New(codeindex.Options{
 			WorkDir:   root,
-			StatePath: filepath.Join(dataDir, "codeindex.json"),
+			StatePath: filepath.Join(stateDir, "codeindex.json"),
 			Embedder: memory.NewEmbedder(memory.EmbeddingConfig{
 				APIBase: llm.APIBase,
 				APIKey:  llm.APIKey,
@@ -100,47 +100,9 @@ func newToolbox(root, dataDir string, llm LLMConfig) (coderuntime.Toolbox, func(
 			MaxChunks: min(max(config.CodeSemanticIndexChunks.Get(), 10), 20000),
 		})
 		native = append(native, codetools.SemanticSearchTool(idx))
-		log.Printf("[codetools] semantic code index enabled model=%s state=%s", model, filepath.Join(dataDir, "codeindex.json"))
+		log.Printf("[codetools] semantic code index enabled model=%s state=%s", model, filepath.Join(stateDir, "codeindex.json"))
 	}
-	return boundToRoot(codetools.Overlay(lsp, native), root), lsp.Close, nil
-}
-
-// rootBoundToolbox refuses calls made under a governance scope for another
-// folder. The code tools are built for one root — language servers, native file
-// tools, search, the semantic index — and none of them follow the context, so a
-// turn authorized to run in another project would otherwise edit the active
-// workspace while governance believes it is working elsewhere. Refusing says so
-// instead of changing the wrong tree.
-type rootBoundToolbox struct {
-	coderuntime.Toolbox
-	root string
-}
-
-func boundToRoot(tb coderuntime.Toolbox, root string) coderuntime.Toolbox {
-	if tb == nil || strings.TrimSpace(root) == "" {
-		return tb
-	}
-	return &rootBoundToolbox{Toolbox: tb, root: root}
-}
-
-func (b *rootBoundToolbox) Tools() []coderuntime.Tool {
-	in := b.Toolbox.Tools()
-	out := make([]coderuntime.Tool, len(in))
-	for i, t := range in {
-		run := t.Run
-		tool := t
-		tool.Run = func(ctx context.Context, sessionID, callID, argsJSON string) (coderuntime.ToolResult, error) {
-			if scoped, ok := governance.WorkspaceRootFromContext(ctx); ok && strings.TrimSpace(scoped) != "" && !sameWorkspacePath(scoped, b.root) {
-				return coderuntime.ToolResult{
-					Content: fmt.Sprintf("代码工具绑定在当前工作区 %s，而这个回合被授权在 %s 里运行；先切换到那个项目再继续。", b.root, scoped),
-					IsError: true,
-				}, nil
-			}
-			return run(ctx, sessionID, callID, argsJSON)
-		}
-		out[i] = tool
-	}
-	return out
+	return codetools.Overlay(lsp, native), lsp.Close, nil
 }
 
 func codetoolsLLMConfig(env codetoolsEnv) LLMConfig {
@@ -157,10 +119,12 @@ func codetoolsLLMConfig(env codetoolsEnv) LLMConfig {
 //	AGENTGO_CODETOOLS=0          disable the plugin
 //	AGENTGO_CODETOOLS_APPROVE=0  deny every mutating action (read-only tools)
 //
-// The toolbox is bound to the workspace root when the plugin starts. A
-// workspace switch goes through Runtime.SetWorkspaceRoot, which runs the binder
-// registered in initPlugins and reloads this plugin, so the tools, grants,
-// visibility and language servers move together or the switch is rolled back.
+// The tools are served by a routing toolbox (codetools_pool.go): every call is
+// served by a per-project box for the root the turn is scoped to, built lazily
+// and pooled, so a turn authorized for another project edits that project —
+// not the active workspace, and not a refusal. The LSP-facing surface (states,
+// events, diagnostics) belongs to active-workspace UI features and follows the
+// active root when Runtime.SetWorkspaceRoot runs the binder in initPlugins.
 func codetoolsPlugin(env codetoolsEnv) (plugin.Plugin, bool) {
 	if env.WorkspaceRoot == nil || !config.CodeTools.On() {
 		return plugin.Plugin{}, false
@@ -177,17 +141,26 @@ func codetoolsPlugin(env codetoolsEnv) (plugin.Plugin, bool) {
 			if root == "" {
 				return fmt.Errorf("no workspace selected")
 			}
-			wrapped, closeBox, err := newToolbox(root, filepath.Join(env.DataDir, "codetools"), codetoolsLLMConfig(env))
-			if err != nil {
-				return err
+			sharedDir := filepath.Join(env.DataDir, "codetools")
+			llm := codetoolsLLMConfig(env)
+			build := func(boxRoot string) (coderuntime.Toolbox, func(), error) {
+				return newToolbox(boxRoot, sharedDir, projectStateDir(sharedDir, boxRoot), llm)
 			}
-			env.Publish(wrapped)
+			routing := newRoutingToolbox(env.WorkspaceRoot, build)
+			// Build the active root's box eagerly: a failure here is the same
+			// startup failure the plugin reported before the pool existed.
+			if pb, err := routing.get(root); err != nil {
+				return err
+			} else {
+				routing.release(pb)
+			}
+			env.Publish(routing)
 			c.Effect("close codetools", func() {
 				env.Publish(nil)
-				closeBox()
+				routing.Close()
 			}) // registered first => released last
 
-			adapted, err := codetools.Adapt(wrapped.Tools())
+			adapted, err := codetools.Adapt(routing.Tools())
 			if err != nil {
 				return err
 			}
@@ -197,7 +170,7 @@ func codetoolsPlugin(env codetoolsEnv) (plugin.Plugin, bool) {
 					return err
 				}
 				name := info.Name
-				raw := wrapped.Tools()[i].Name
+				raw := routing.Tools()[i].Name
 				// One declaration per tool (visibility, file-changing, risk), made
 				// before Contribute so the bus grant it creates sees the risk.
 				c.Effect("declare:"+name, reg.Declare(tools.Spec{

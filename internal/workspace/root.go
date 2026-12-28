@@ -93,6 +93,19 @@ func workspaceRootWarning(abs string) string {
 	return ""
 }
 
+// CanonicalPathForCompare reduces a path to the spelling SamePath compares by:
+// symlinks resolved, cleaned, and case-folded where the file system ignores
+// case. It does not stat the filesystem, so callers can key maps by it even for
+// paths that do not exist (yet). The input must already be absolute.
+func CanonicalPathForCompare(abs string) string {
+	abs = evalSymlinksLenient(abs)
+	abs = filepath.Clean(abs)
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		return strings.ToLower(abs)
+	}
+	return abs
+}
+
 // SamePath reports whether a and b name the same place, however each is
 // spelled: short or long Windows names, a symlink or junction, another letter
 // case where the file system ignores it. The spellings are resolved and then
