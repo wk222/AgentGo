@@ -186,6 +186,7 @@ func (rt *Runtime) featurePlugins() []plugin.Plugin {
 			runner.SetHold(rt.holdScheduled) // quiet hours: runs bound for a phone chat wait for the morning
 			rt.schedRunner = runner
 			tools.SetScheduleHandler(rt) // the agent's schedule_task tool sets up timed work through this
+		rt.wireTemplateScheduler()   // run_task_graph's schedule parameter registers deterministic template runs
 			c.Effect("unset schedule handler", func() { tools.SetScheduleHandler(nil) })
 			// Headless hosts (MCP, terminal sidecars) set AGENTGO_DISABLE_SCHEDULER=1 so cron
 			// jobs are not fired twice when the desktop app shares the same data dir.

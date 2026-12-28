@@ -26,7 +26,7 @@ type TaskTemplate struct {
 
 var templateNamePattern = regexp.MustCompile(`^[\p{Han}A-Za-z0-9_-]{1,40}$`)
 
-var templateVarPattern = regexp.MustCompile(`\{\{([A-Za-z0-9_.]+)\}\}`)
+var templateVarPattern = regexp.MustCompile(`\{\{([\pL\pN_.]+)\}\}`)
 
 // automaticVars are filled from the clock at instantiation; a run var of the same name wins over them.
 func automaticVars(now time.Time) map[string]string {

@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"encoding/json"
 	"database/sql"
 	"fmt"
 	"strings"
@@ -24,6 +25,14 @@ type Job struct {
 	SessionID string `json:"session_id,omitempty"` // empty: every run opens a new conversation
 	Origin    string `json:"origin,omitempty"`     // the conversation whose agent created the job, if one did
 
+	// Template and Vars make the job a deterministic team-template run: firing
+	// instantiates the template with these variables — date/time render at fire
+	// time, so the data is of the moment — and hands the graph to the team
+	// directly, without waking an agent to re-plan what is already decided.
+	// Empty Template means the classic prompt wake-up.
+	Template string            `json:"template,omitempty"`
+	Vars     map[string]string `json:"vars,omitempty"`
+
 	NextRunAt   int64 `json:"next_run_at"`
 	IntervalSec int64 `json:"interval_sec"`
 	Enabled     bool  `json:"enabled"`
@@ -46,6 +55,10 @@ type Job struct {
 // CreateOptions describes a new job.
 type CreateOptions struct {
 	Title, Spec, TZ, Prompt, SessionID, Origin string
+	// Template/Vars: see Job. Vars are serialized into the job row, so a run
+	// months later uses exactly what was decided at creation.
+	Template string
+	Vars     map[string]string
 }
 
 type Store struct {
@@ -53,7 +66,7 @@ type Store struct {
 	now func() time.Time
 }
 
-const jobCols = `id, title, spec, tz, kind, prompt, session_id, origin, next_run_at, interval_sec, enabled, last_run_at, fire_count, created_at, held_until, last_task_id`
+const jobCols = `id, title, spec, tz, kind, prompt, session_id, origin, next_run_at, interval_sec, enabled, last_run_at, fire_count, created_at, held_until, last_task_id, template, vars_json`
 
 func NewStore(db *sql.DB) (*Store, error) {
 	s := &Store{db: db, now: time.Now}
@@ -80,6 +93,8 @@ CREATE TABLE IF NOT EXISTS scheduled_jobs (
 		{"origin", `ALTER TABLE scheduled_jobs ADD COLUMN origin TEXT NOT NULL DEFAULT ''`},
 		{"held_until", `ALTER TABLE scheduled_jobs ADD COLUMN held_until INTEGER NOT NULL DEFAULT 0`},
 		{"last_task_id", `ALTER TABLE scheduled_jobs ADD COLUMN last_task_id TEXT NOT NULL DEFAULT ''`},
+	{"template", `ALTER TABLE scheduled_jobs ADD COLUMN template TEXT NOT NULL DEFAULT ''`},
+	{"vars_json", `ALTER TABLE scheduled_jobs ADD COLUMN vars_json TEXT NOT NULL DEFAULT ''`},
 	} {
 		has, err := s.hasColumn(c.name)
 		if err != nil {
@@ -133,13 +148,19 @@ func (s *Store) CreateWith(o CreateOptions) (Job, error) {
 	if title == "" {
 		title = strings.TrimSpace(o.Spec)
 	}
+	varsJSON := ""
+	if len(o.Vars) > 0 {
+		b, _ := json.Marshal(o.Vars)
+		varsJSON = string(b)
+	}
 	j := Job{
 		ID: uuid.NewString(), Title: title, Spec: sch.Canonical(o.Spec), TZ: strings.TrimSpace(o.TZ),
 		Kind: string(sch.Kind), Prompt: o.Prompt, SessionID: o.SessionID, Origin: o.Origin,
+		Template: strings.TrimSpace(o.Template), Vars: o.Vars,
 		NextRunAt: next.Unix(), IntervalSec: intervalOf(sch, now, next), Enabled: true, CreatedAt: now.Unix(),
 	}
-	_, err = s.db.Exec(`INSERT INTO scheduled_jobs (id, title, spec, tz, kind, prompt, session_id, origin, next_run_at, interval_sec, enabled, fire_count, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,1,0,?)`,
-		j.ID, j.Title, j.Spec, j.TZ, j.Kind, j.Prompt, j.SessionID, j.Origin, j.NextRunAt, j.IntervalSec, j.CreatedAt)
+	_, err = s.db.Exec(`INSERT INTO scheduled_jobs (id, title, spec, tz, kind, prompt, session_id, origin, next_run_at, interval_sec, enabled, fire_count, created_at, template, vars_json) VALUES (?,?,?,?,?,?,?,?,?,?,1,0,?,?,?)`,
+		j.ID, j.Title, j.Spec, j.TZ, j.Kind, j.Prompt, j.SessionID, j.Origin, j.NextRunAt, j.IntervalSec, j.CreatedAt, j.Template, varsJSON)
 	return j, err
 }
 
@@ -172,9 +193,12 @@ type rowScanner interface{ Scan(dest ...any) error }
 func scanJob(r rowScanner) (Job, error) {
 	var j Job
 	var en int
-	var title, sid sql.NullString
-	err := r.Scan(&j.ID, &title, &j.Spec, &j.TZ, &j.Kind, &j.Prompt, &sid, &j.Origin, &j.NextRunAt, &j.IntervalSec, &en, &j.LastRunAt, &j.FireCount, &j.CreatedAt, &j.HeldUntil, &j.LastTaskID)
+	var title, sid, varsJSON sql.NullString
+	err := r.Scan(&j.ID, &title, &j.Spec, &j.TZ, &j.Kind, &j.Prompt, &sid, &j.Origin, &j.NextRunAt, &j.IntervalSec, &en, &j.LastRunAt, &j.FireCount, &j.CreatedAt, &j.HeldUntil, &j.LastTaskID, &j.Template, &varsJSON)
 	j.Title, j.SessionID, j.Enabled = title.String, sid.String, en == 1
+	if varsJSON.Valid && varsJSON.String != "" {
+		_ = json.Unmarshal([]byte(varsJSON.String), &j.Vars)
+	}
 	if j.Kind == "" { // a job made before the column existed
 		if sch, perr := ParseSchedule(j.Spec, j.TZ, time.Now()); perr == nil {
 			j.Kind = string(sch.Kind)

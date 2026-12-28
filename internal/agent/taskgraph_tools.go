@@ -22,6 +22,7 @@ type runTaskGraphInput struct {
 	Tasks         []TaskSpec        `json:"tasks,omitempty" jsonschema:"description=The tasks. A task starts when every task it depends on is done and receives their results; tasks that do not depend on each other run at the same time"`
 	Template      string            `json:"template,omitempty" jsonschema:"description=Name of a saved task template (see task_template) to instantiate instead of writing tasks inline"`
 	Vars          map[string]string `json:"vars,omitempty" jsonschema:"description=Values for the template's {{variables}}; date/time/weekday are automatic"`
+	Schedule      string            `json:"schedule,omitempty" jsonschema:"description=When set with template: do not run now, register a deterministic deferred run instead — every fire instantiates the template fresh (dates are of the moment) without re-planning. Examples: 每天9点 / cron:0 9 * * 1-5 / at:2026-11-05 09:30"`
 	MaxConcurrent int               `json:"max_concurrent,omitempty" jsonschema:"description=Optional: run at most this many tasks at once (cannot raise the configured limit)"`
 }
 
@@ -45,7 +46,9 @@ func RegisterTaskGraphTools(r *tools.Registry, runner *Runner, llm func() LLMSet
 			"that depends on others starts when they are done and is given their results. Returns when everything is done, "+
 			"something failed, or a member waits for the user's approval. Use it when several members' work depends on each "+
 			"other; for one task use invoke_subagent. When a task produces files, list them in its deliverables: a task whose "+
-			"files are missing after the member says it is done is marked failed.",
+			"files are missing after the member says it is done is marked failed. With template+schedule the run is "+
+			"registered instead of started: every fire instantiates the template deterministically — no re-planning, "+
+			"dates are of the moment — so prefer it for recurring routines over asking to be woken up.",
 		func(ctx context.Context, in runTaskGraphInput) (taskGraphOutput, error) {
 			if governance.SubagentDepth(ctx) > 0 {
 				return taskGraphOutput{Error: "只有经理能提交任务图；需要更多人手时，把需求告诉经理。"}, nil
@@ -70,6 +73,19 @@ func RegisterTaskGraphTools(r *tools.Registry, runner *Runner, llm func() LLMSet
 					goal = g
 				}
 				specs = sp
+			}
+			if sched := strings.TrimSpace(in.Schedule); sched != "" {
+				if strings.TrimSpace(in.Template) == "" {
+					return taskGraphOutput{Error: "定时执行只支持模板：先把流程用 task_template 存成模板，再带 schedule 调用"}, nil
+				}
+				if len(in.Tasks) > 0 {
+					return taskGraphOutput{Error: "schedule 与内联 tasks 二选一：定时只跑存好的模板"}, nil
+				}
+				msg, err := scheduleTemplateRun(in.Template, sched, in.Vars, sessionID(ctx))
+				if err != nil {
+					return taskGraphOutput{Error: err.Error()}, nil
+				}
+				return taskGraphOutput{Result: msg}, nil
 			}
 			if len(specs) == 0 {
 				return taskGraphOutput{Error: "要么直接给 tasks，要么用 template 指定一张存好的模板"}, nil

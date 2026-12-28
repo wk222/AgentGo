@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"encoding/json"
 	"context"
 	"errors"
 	"fmt"
@@ -19,6 +20,19 @@ const (
 // fireScheduled starts the background turn of a scheduled job that came due.
 func (r *Runtime) fireScheduled(_ context.Context, j scheduler.Job) {
 	if r.taskHub == nil {
+		return
+	}
+	// A template job does not wake an agent: the shape of the work was decided
+	// when the template was saved, so firing instantiates and hands it to the
+	// team directly. The prompt wake-up below is for everything else.
+	if j.Template != "" {
+		payload, _ := json.Marshal(map[string]any{
+			"template": j.Template, "vars": j.Vars,
+			"late": j.Late, "scheduled_for": j.ScheduledFor,
+		})
+		if t, err := r.taskHub.Start("cron-template", j.SessionID, string(payload)); err == nil && r.sched != nil {
+			_ = r.sched.NoteTask(j.ID, t.ID)
+		}
 		return
 	}
 	input := withPushPreference(scheduledInput(j), r.notifyPrefsStore().Get().Note)

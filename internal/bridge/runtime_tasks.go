@@ -72,6 +72,10 @@ func (r *Runtime) runBackgroundTask(ctx context.Context, t taskhub.Task, emit fu
 		emit(taskhub.Event{Type: taskhub.EventDone, Payload: string(b)})
 		return nil
 	}
+	if t.Kind == "cron-template" {
+		r.runTemplateTask(ctx, t, emit, runner, llm)
+		return nil
+	}
 	// A trigger wake-up happens inside a real conversation: record the event and the agent's reply in
 	// that session so the user sees them in the chat history, not only in the task event log.
 	sid := t.SessionID
