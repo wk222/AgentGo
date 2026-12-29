@@ -97,11 +97,11 @@ L4 Consumer (Wails IPC, desktop windows, Web/SSE gateway, CLI/TUI)
 ## Repository map
 
 ```text
-cmd/agentgo/           Wails v3 desktop entrypoint
+cmd/agentgo/           Stock desktop entrypoint (archived, unmaintained)
 cmd/agentgo-web/       Browser edition, single binary (also the Windows 7 build)
 cmd/agentgo-cli/       Terminal client: TUI, plain line mode, one-shot run
 frontend/src/          Engine bridge (shared/features/stores — active); the stock UI shell is archived
-products/mate/         "Mate" office-assistant product shape on the same engine
+products/mate/         The product: desktop shell (cmd/mate), web edition (cmd/mate-web), UI, product.json
 internal/agent/        Session orchestration, modes, Eino/ADK integration
 internal/bridge/       Application service, IPC, team roster and lounge
 internal/contentvault/ Content-addressed receipt vault

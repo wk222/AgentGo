@@ -82,11 +82,11 @@ L4 消费层（Wails IPC、桌面窗口、Web/SSE 网关、CLI/TUI）
 ## 仓库地图
 
 ```text
-cmd/agentgo/           Wails v3 桌面入口
+cmd/agentgo/           库存桌面入口（已归档，不再维护）
 cmd/agentgo-web/       浏览器版单二进制（兼 Windows 7 构建）
 cmd/agentgo-cli/       终端客户端：TUI、行模式、一次性 run
 frontend/src/          引擎桥接层（shared/features/stores——仍在维护）；库存 UI 壳已归档
-products/mate/         同引擎上的「Mate」办公助手产品形态
+products/mate/         产品本体：桌面壳（cmd/mate）、浏览器版（cmd/mate-web）、界面、product.json
 internal/agent/        会话编排、模式、Eino/ADK 集成
 internal/bridge/       应用服务、IPC、团队名册与茶水间
 internal/contentvault/ 内容寻址回执库

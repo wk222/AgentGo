@@ -12,6 +12,14 @@ archived — they are the engine bridge layer mate itself builds on (its vite
 aliases resolve there). Maintain them as first-class; the archive applies only
 to the stock shell's own components.
 
+## Desktop binary story
+
+The desktop shell IS mate: `products/mate/cmd/mate` embeds the mate frontend
+and runs the engine in mate's own data folder. Release build:
+`powershell -File scripts/release-mate-windows.ps1 -Version <ver>` (add
+`-SkipTests` only for pipeline smoke tests). `cmd/agentgo` is the archived
+stock shell — do not extend it.
+
 ## Verification commands
 
 - Go: `go build ./...` / `go test ./internal/<pkg>` (`-race -count=2` catches
