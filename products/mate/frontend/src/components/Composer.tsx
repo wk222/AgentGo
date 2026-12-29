@@ -6,6 +6,8 @@ import { computed, defineComponent, nextTick, onMounted, ref, watch, type PropTy
 import { ArrowUp, ChevronDown, ClipboardList, FileText, Folder, FolderOpen, Gauge, LoaderCircle, Plus, ShieldCheck, Sparkles, Square, X } from 'lucide-vue-next'
 import { useChatContext } from '@agentgo/features/chat/chatContext'
 import { mentionTag } from '@agentgo/features/chat/droppedFiles'
+import { wailsCall } from '@agentgo/shared/wails'
+import { notify } from '@agentgo/shared/ui/notify'
 import { useWorkspace } from '@agentgo/stores/useWorkspace'
 import { useLlmSettings } from '@agentgo/stores/useLlmSettings'
 import { pendingPlan } from '../models/planModel'
@@ -157,6 +159,30 @@ export default defineComponent({
     }
     const allowOpen = () => { riskOpen.value = false; void perm.change('open') }
 
+    // 增强提示词：草稿交给快速模型改写成清晰的任务指示再落回输入框，人过目后再决定发不发。
+    // 替换的是输入框不是发送键，所以改写错了也只是一次撤销的距离。
+    const enhancing = ref(false)
+    const canEnhance = computed(() => draft.text.trim() !== '' && !enhancing.value)
+    const enhance = async () => {
+      if (!canEnhance.value) return
+      enhancing.value = true
+      try {
+        const res = await wailsCall('EnhancePrompt', draft.text.trim())
+        if (res?.success && res.text) {
+          draft.text = res.text
+          composer.focus()
+        } else if (res?.error) {
+          notify.warning(res.error)
+        } else if (!res?.success) {
+          notify.warning('改写失败，再试一次')
+        }
+      } catch {
+        notify.warning('改写失败，再试一次')
+      } finally {
+        enhancing.value = false
+      }
+    }
+
     const needHint = computed(() => {
       if (draft.need === 'file' && draft.files.length === 0) {
         return { text: '这个任务要用到文件：点左下角「+」添加，或直接把文件拖进来。', action: '添加文件', run: chooseFiles }
@@ -258,6 +284,16 @@ export default defineComponent({
               </div>
 
               <div class="mt-bar-right">
+                <button
+                  type="button"
+                  class="mt-tool"
+                  title={draft.text.trim() === '' ? '先写点草稿，再让它改写得更清楚' : '增强提示词：把草稿改写得更清楚，改完还会停在输入框里由你过目'}
+                  aria-label="增强提示词"
+                  disabled={!canEnhance.value}
+                  onClick={() => { void enhance() }}
+                >
+                  {enhancing.value ? <LoaderCircle class="mt-spin" size={17} /> : <Sparkles size={17} />}
+                </button>
                 <Popover open={menu.value === 'mode'} width={290} align="end" onClose={() => close('mode')}>
                   {{
                     trigger: () => (

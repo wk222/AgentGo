@@ -56,6 +56,7 @@ export type PluginDumpReply = {
 
 export interface IpcContract {
   SelectWorkspaceDirectory: M<[], {success: boolean; cancelled?: boolean; path?: string; error?: string}>
+  EnhancePrompt: M<[text: string], {success: boolean; text?: string; error?: string}>
   GetCreationCenter: M<[], Record<string, any>>
   ExtensionVersions: M<[action: string, payload: string], Record<string, any>>
   // 项目：AgentGo 记住的工作文件夹，最近打开的在前；active_id 是当前工作区所在的那个。
