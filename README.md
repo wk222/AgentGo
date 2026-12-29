@@ -37,7 +37,7 @@
 
 AgentGo is a local-first agent runtime built on **Go**, **ByteDance's Eino ADK**, and **Wails v3**. It runs teams of agents that do real operational work — watch data sources, publish scheduled reports to messaging channels, answer a group chat, coordinate with each other over days and weeks — not just one-shot chat turns.
 
-Everything runs on your own machine: conversations, memory, tools, ledgers, and audit records live in local SQLite stores; models are reached through your own API endpoint. The same runtime ships as a **desktop app** (Wails v3), a **browser edition** (single binary, including a Windows 7-era build), and a **terminal client** (`agentgo-cli`, full-screen TUI or one-shot `run "task"`).
+Everything runs on your own machine: conversations, memory, tools, ledgers, and audit records live in local SQLite stores; models are reached through your own API endpoint. The same runtime ships as a **desktop app** (Wails v3), a **browser edition** (single binary, including a Windows 7-era build), and a **terminal client** (`agentgo-cli`, full-screen TUI or one-shot `run "task"`). The primary product UI is **Mate** (`products/mate`); the original stock desktop shell is archived — the shared engine bridge under `frontend/src` remains actively maintained because Mate builds on it.
 
 The bet the project makes: **an agent fleet you cannot trust is worthless, and trust cannot come from instructions the model may ignore**. So the load-bearing guarantees are structural — enforced in the tool layer where the model has no write access.
 
@@ -100,7 +100,7 @@ L4 Consumer (Wails IPC, desktop windows, Web/SSE gateway, CLI/TUI)
 cmd/agentgo/           Wails v3 desktop entrypoint
 cmd/agentgo-web/       Browser edition, single binary (also the Windows 7 build)
 cmd/agentgo-cli/       Terminal client: TUI, plain line mode, one-shot run
-frontend/src/          Vue 3 TSX UI
+frontend/src/          Engine bridge (shared/features/stores — active); the stock UI shell is archived
 products/mate/         "Mate" office-assistant product shape on the same engine
 internal/agent/        Session orchestration, modes, Eino/ADK integration
 internal/bridge/       Application service, IPC, team roster and lounge

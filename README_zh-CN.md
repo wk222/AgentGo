@@ -22,7 +22,7 @@
 
 AgentGo 是基于 **Go**、**字节跳动 Eino ADK** 和 **Wails v3** 的本地优先智能体运行时。它运行的是**团队**而不只是对话：智能体盯数据源、定时向消息渠道发通报、应答群聊、彼此协作跨越数天到数周——而不是一问一答就结束。
 
-一切都在你自己的机器上运行：会话、记忆、工具、账本、审计记录都在本地 SQLite 里；模型通过你自己的 API 端点接入。同一套运行时有三种形态：**桌面应用**（Wails v3）、**浏览器版**（单二进制，含 Windows 7 时代机器的构建）、**终端客户端**（`agentgo-cli`，全屏 TUI 或一次性 `run "任务"`）。
+一切都在你自己的机器上运行：会话、记忆、工具、账本、审计记录都在本地 SQLite 里；模型通过你自己的 API 端点接入。同一套运行时有三种形态：**桌面应用**（Wails v3）、**浏览器版**（单二进制，含 Windows 7 时代机器的构建）、**终端客户端**（`agentgo-cli`，全屏 TUI 或一次性 `run "任务"`）。主力产品界面是 **Mate**（`products/mate`）；最初的库存桌面壳已归档不再维护——`frontend/src` 下的共享引擎桥接层仍在积极维护，因为 Mate 建立在它之上。
 
 这个项目下的赌注是：**一支你无法信任的智能体队伍一文不值，而信任不可能来自模型可以选择无视的指示**。所以承重的保证都是结构性的——在工具层强制，模型对那一层没有写权限。
 
@@ -85,7 +85,7 @@ L4 消费层（Wails IPC、桌面窗口、Web/SSE 网关、CLI/TUI）
 cmd/agentgo/           Wails v3 桌面入口
 cmd/agentgo-web/       浏览器版单二进制（兼 Windows 7 构建）
 cmd/agentgo-cli/       终端客户端：TUI、行模式、一次性 run
-frontend/src/          Vue 3 TSX 界面
+frontend/src/          引擎桥接层（shared/features/stores——仍在维护）；库存 UI 壳已归档
 products/mate/         同引擎上的「Mate」办公助手产品形态
 internal/agent/        会话编排、模式、Eino/ADK 集成
 internal/bridge/       应用服务、IPC、团队名册与茶水间

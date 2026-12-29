@@ -8,6 +8,7 @@
 !licenses/**/*.md
 # 尺子本身要入库：任务包规格与预登记是读数的依据，抹掉它们等于抹掉测量口径
 !/docs/taskpack-v1.md
+!/AGENTS.md
 !/docs/预登记-P0-2026-12-04.md
 # 被代码点名的契约文档也要入库：ARCHITECTURE.md 是分层硬规则的说明出处
 # （internal/arch/hard_rules_test.go），docs/kernel-plugin-consensus.md 是协议 v1 与插件边界的共识
